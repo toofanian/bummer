@@ -70,3 +70,25 @@ class TestDecryptToken:
         with patch.dict("os.environ", {"TOKEN_ENCRYPTION_KEY": key2}):
             result = decrypt_token(encrypted)
         assert result == encrypted  # Falls back to returning ciphertext
+
+
+class TestDecryptMissingKeyWarning:
+    def test_warns_when_ciphertext_and_no_key(self, caplog):
+        from crypto import decrypt_token, encrypt_token
+
+        key = _generate_key()
+        with patch.dict("os.environ", {"TOKEN_ENCRYPTION_KEY": key}):
+            ciphertext = encrypt_token("my-secret-token")
+        with patch.dict("os.environ", {}, clear=True):
+            with caplog.at_level("WARNING", logger="crypto"):
+                result = decrypt_token(ciphertext)
+        assert result == ciphertext
+        assert "TOKEN_ENCRYPTION_KEY" in caplog.text
+
+    def test_no_warning_for_plaintext_and_no_key(self, caplog):
+        from crypto import decrypt_token
+
+        with patch.dict("os.environ", {}, clear=True):
+            with caplog.at_level("WARNING", logger="crypto"):
+                decrypt_token("plain-refresh-token")
+        assert caplog.text == ""

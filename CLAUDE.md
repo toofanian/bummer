@@ -124,6 +124,7 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - **Black screen** at localhost:5173 → missing or broken `frontend/.env` (no Supabase URL → app can't initialize)
 - **`vite: command not found`** in frontend log → `npm --prefix frontend install` was skipped
 - **Backend 8000 up but frontend 5173 missing** → check `/tmp/bsi-frontend.log` for errors
+- **CORS errors / 401 "Spotify session expired" on every API call** → usually a failed Spotify token refresh, not CORS. Check `/tmp/bsi-backend.log`. Local `backend/.env` has no `TOKEN_ENCRYPTION_KEY` (Vercel sensitive var, can't be pulled), so the encrypted refresh token from the shared DB can't be decrypted and Spotify rejects it. Workaround: open the prod app so prod refreshes the access token; local dev then works for about an hour. Do NOT rotate the key — it would invalidate every user's stored token in the shared DB.
 
 - **Merging PRs** — never use `--auto` or `--admin` flags. When the user approves a merge, poll CI checks (`gh pr checks`) until they pass, then run `gh pr merge --squash --repo toofanian/bummer`. Do not ask the user to merge manually.
 - Compatible with worktrees — agents can work in isolated worktrees on their branch
