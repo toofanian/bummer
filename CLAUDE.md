@@ -52,6 +52,7 @@ bummer/
 ## Preview deploys
 
 - Every PR gets an automatic Vercel preview deploy
+- `vercel[bot]` comments on each PR with the preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`). When a PR watcher (e.g. desktop Auto-fix) relays that comment, it is not review feedback: pass the preview link to the user and change nothing. Never suggest disabling Vercel PR comments — the deploy check only links to the Vercel inspector, not the preview itself.
 - Preview deploys share the **prod Supabase DB** (no per-PR branch DB — Supabase branching is Pro-only and we're on the free tier)
 - Preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy
 - The Spotify OAuth callback proxy (`backend/routers/auth_proxy.py`) lets preview deploys complete Spotify OAuth by proxying the callback through the prod backend, since Spotify only allows one redirect URI
