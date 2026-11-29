@@ -71,3 +71,41 @@ def test_get_spotify_for_user_refreshes_expired_token():
         result = get_spotify_for_user("user-123", db)
     db.table.return_value.update.assert_called_once()
     assert result is not None
+
+
+def test_refresh_failure_raises_401():
+    """Spotify rejecting the refresh token should surface as 401, not a 500."""
+    import requests
+    from fastapi import HTTPException
+
+    from spotify_client import get_spotify_for_user
+
+    db, _ = make_db_with_token(expired=True)
+    mock_response = MagicMock()
+    mock_response.status_code = 400
+    mock_response.raise_for_status.side_effect = requests.HTTPError(
+        "400 Client Error: Bad Request"
+    )
+    with patch("spotify_client.requests.post", return_value=mock_response):
+        with pytest.raises(HTTPException) as exc_info:
+            get_spotify_for_user("user-123", db)
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Spotify session expired. Reconnect Spotify."
+    db.table.return_value.update.assert_not_called()
+
+
+def test_refresh_request_exception_raises_401():
+    """Network failure during refresh should surface as 401, not a 500."""
+    import requests
+    from fastapi import HTTPException
+
+    from spotify_client import get_spotify_for_user
+
+    db, _ = make_db_with_token(expired=True)
+    with patch(
+        "spotify_client.requests.post",
+        side_effect=requests.ConnectionError("connection refused"),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            get_spotify_for_user("user-123", db)
+    assert exc_info.value.status_code == 401

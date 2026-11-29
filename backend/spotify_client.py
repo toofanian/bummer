@@ -1,3 +1,4 @@
+import logging
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -9,6 +10,8 @@ from supabase import Client
 from auth_middleware import get_current_user
 from crypto import decrypt_token, encrypt_token
 from db import get_service_db
+
+logger = logging.getLogger(__name__)
 
 SCOPES = [
     "user-library-read",
@@ -70,17 +73,26 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
 
 
 def _refresh_token(user_id: str, token_data: dict, db: Client) -> dict:
-    response = requests.post(
-        "https://accounts.spotify.com/api/token",
-        data={
-            "grant_type": "refresh_token",
-            "refresh_token": token_data["refresh_token"],
-            "client_id": token_data["client_id"],
-        },
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        timeout=10,
-    )
-    response.raise_for_status()
+    try:
+        response = requests.post(
+            "https://accounts.spotify.com/api/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": token_data["refresh_token"],
+                "client_id": token_data["client_id"],
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=10,
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        # Surface as 401 so the frontend can prompt a reconnect; an uncaught
+        # HTTPError becomes a 500 without CORS headers.
+        logger.warning("Spotify token refresh failed for user %s: %s", user_id, exc)
+        raise HTTPException(
+            status_code=401,
+            detail="Spotify session expired. Reconnect Spotify.",
+        ) from exc
     new_tokens = response.json()
     updated = {
         "access_token": new_tokens["access_token"],
