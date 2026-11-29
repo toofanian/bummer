@@ -1,0 +1,62 @@
+# Writes the Vercel preview URL into the PR description (issue #185).
+#
+# Vercel PR comments are silenced in vercel.json ("github": {"silent": true})
+# because PR watchers such as desktop Auto-fix treat every new comment as
+# review feedback. Editing the PR body is not a comment, so nothing wakes.
+#
+# deployment_status workflows run from the default branch's copy of this file.
+name: Preview link
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+  deployments: read
+  pull-requests: write
+
+jobs:
+  preview-link:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      startsWith(github.event.deployment.environment, 'Preview')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write preview link into PR body
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.deployment.sha }}
+          PREVIEW_URL: ${{ github.event.deployment_status.environment_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PREVIEW_URL}" ]; then
+            echo "No environment_url on deployment status; nothing to do."
+            exit 0
+          fi
+          prs=$(gh api "repos/${REPO}/commits/${SHA}/pulls" \
+            --jq ".[] | select(.state == \"open\" and .head.sha == \"${SHA}\") | .number")
+          if [ -z "${prs}" ]; then
+            echo "No open PR with head ${SHA}; nothing to do."
+            exit 0
+          fi
+          for pr in ${prs}; do
+            gh api "repos/${REPO}/pulls/${pr}" --jq '.body // ""' > body.md
+            python3 - body.md "${PREVIEW_URL}" <<'PY'
+          import re
+          import sys
+
+          path, url = sys.argv[1], sys.argv[2]
+          start, end = "<!-- preview-link -->", "<!-- /preview-link -->"
+          body = open(path, encoding="utf-8").read()
+          block = f"{start}\nPreview: {url}\n{end}"
+          pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
+          if pattern.search(body):
+              body = pattern.sub(lambda _: block, body, count=1)
+          else:
+              body = f"{block}\n\n{body}" if body.strip() else block
+          open(path, "w", encoding="utf-8").write(body)
+          PY
+            gh api -X PATCH "repos/${REPO}/pulls/${pr}" -F body=@body.md > /dev/null
+            echo "PR #${pr}: Preview: ${PREVIEW_URL}"
+          done
