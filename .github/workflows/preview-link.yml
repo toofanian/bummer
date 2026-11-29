@@ -4,7 +4,8 @@
 # because PR watchers such as desktop Auto-fix treat every new comment as
 # review feedback. Editing the PR body is not a comment, so nothing wakes.
 #
-# deployment_status workflows run from the default branch's copy of this file.
+# deployment_status runs use this file as of the deployed commit, so a PR that
+# changes it is tested by its own preview deploy.
 name: Preview link
 
 on:
@@ -50,7 +51,12 @@ jobs:
           start, end = "<!-- preview-link -->", "<!-- /preview-link -->"
           body = open(path, encoding="utf-8").read()
           block = f"{start}\nPreview: {url}\n{end}"
-          pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
+          # Markers must sit on their own lines, so prose that mentions them
+          # (e.g. in backticks) is never matched.
+          pattern = re.compile(
+              "^" + re.escape(start) + r"[ \t]*$.*?^" + re.escape(end) + r"[ \t]*$",
+              re.S | re.M,
+          )
           if pattern.search(body):
               body = pattern.sub(lambda _: block, body, count=1)
           else:
