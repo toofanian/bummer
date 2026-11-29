@@ -45,7 +45,8 @@ bummer/
 - Managed by the Supabase CLI (`brew install supabase/tap/supabase`), tested with v2.84.2
 - The baseline (`20260411000000_remote_schema.sql`) was generated via `pg_dump` against the session pooler — `supabase db pull` itself requires Docker, which we're not using
 - To add a new migration: `supabase migration new <descriptive_name>`, edit the generated file, commit on a feature branch, push, open a PR
-- **How migrations reach prod:** manually, via `supabase db push` (or the Supabase MCP `apply_migration` tool) once the PR is merged. We are not on Supabase Pro, so automatic branch-per-PR application is not available (tracked in `BACKLOG.md` Platform section)
+- **How migrations reach prod:** manually, by the user running `supabase db push` from the repo root once the PR is merged (check first with `supabase db push --dry-run`). We are not on Supabase Pro, so automatic branch-per-PR application is not available (tracked in `BACKLOG.md` Platform section)
+- **Never apply migrations with the Supabase MCP `apply_migration` tool.** It records the migration under its own timestamp instead of the file's, so prod's history stops matching `supabase/migrations/` and `supabase db push` refuses to run (this happened with `create_tags`, fixed in #181). Use the MCP only for read-only checks (`list_migrations`, `list_tables`, `SELECT` queries)
 - Always apply migrations to prod BEFORE merging a PR that depends on them — previews share the prod DB, so a pending migration on an open PR will break prod's preview deploy until applied
 - Source of truth for what's applied: the remote `supabase_migrations.schema_migrations` table, viewable via the Supabase MCP's `list_migrations` tool
 
