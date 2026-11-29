@@ -1,7 +1,7 @@
 import logging
 import threading
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
 import requests
@@ -19,6 +19,10 @@ router = APIRouter(prefix="/digest", tags=["digest"])
 
 # Concurrent GET /artists/{id} requests per image resolution.
 _ARTIST_FETCH_WORKERS = 5
+# Wall-clock budget for all lookups in one call. spotipy sleeps out Spotify's
+# Retry-After on a 429 with no cap, so without this a rate-limited lookup can
+# hold the request open until the function times out.
+_ARTIST_FETCH_DEADLINE_S = 20
 _SPOTIFY_ERRORS = (spotipy.SpotifyException, requests.RequestException)
 _UNRESOLVED = object()
 
@@ -141,21 +145,31 @@ def _resolve_artist_images(
         smallest = min(images, key=lambda img: img.get("height") or 0, default=None)
         return smallest["url"] if smallest else None
 
-    artist_ids = list(name_by_id)
-    with ThreadPoolExecutor(max_workers=_ARTIST_FETCH_WORKERS) as pool:
-        outcomes = list(pool.map(fetch, artist_ids))
+    pool = ThreadPoolExecutor(max_workers=_ARTIST_FETCH_WORKERS)
+    futures = {pool.submit(fetch, artist_id): artist_id for artist_id in name_by_id}
+    done, not_done = wait(futures, timeout=_ARTIST_FETCH_DEADLINE_S)
+    if not_done:
+        stop.set()
+        logger.warning(
+            "Spotify artist lookups hit %ss deadline with %d still pending",
+            _ARTIST_FETCH_DEADLINE_S,
+            len(not_done),
+        )
+    # Don't wait on lookups still stuck in spotipy; they finish on their own.
+    pool.shutdown(wait=False, cancel_futures=True)
 
-    unresolved = 0
-    for artist_id, outcome in zip(artist_ids, outcomes):
+    unresolved = len(not_done)
+    for future in done:
+        outcome = future.result()
         if outcome is _UNRESOLVED:
             unresolved += 1
         else:
-            result[name_by_id[artist_id]] = outcome
+            result[name_by_id[futures[future]]] = outcome
     if unresolved:
         logger.warning(
             "Spotify artist images unresolved for %d of %d artists",
             unresolved,
-            len(artist_ids),
+            len(futures),
         )
     return result
 

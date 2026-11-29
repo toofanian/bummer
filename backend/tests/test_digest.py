@@ -767,3 +767,38 @@ def test_resolve_artist_images_logs_search_failure_with_artist_name(caplog):
     assert "Artist A" in caplog.text
     assert "500" in caplog.text
     sp.artist.assert_not_called()
+
+
+def test_resolve_artist_images_returns_partial_result_after_deadline(
+    monkeypatch, caplog
+):
+    """A lookup stuck in spotipy's Retry-After sleep must not hang the request."""
+    import threading
+    import time
+
+    import routers.digest as digest
+
+    monkeypatch.setattr(digest, "_ARTIST_FETCH_DEADLINE_S", 0.2)
+    release = threading.Event()
+
+    def artist(artist_id):
+        if artist_id == "slow":
+            release.wait(5)
+        return {"id": artist_id, "images": [{"url": f"https://img/{artist_id}.jpg"}]}
+
+    sp = MagicMock()
+    sp.artist.side_effect = artist
+
+    start = time.monotonic()
+    try:
+        with caplog.at_level(logging.WARNING, logger="routers.digest"):
+            result = digest._resolve_artist_images(
+                [("Slow", "slow"), ("Fast", "fast")], sp
+            )
+        elapsed = time.monotonic() - start
+    finally:
+        release.set()
+
+    assert elapsed < 2
+    assert result == {"Fast": "https://img/fast.jpg"}
+    assert "deadline" in caplog.text
