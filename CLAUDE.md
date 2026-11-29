@@ -49,6 +49,17 @@ bummer/
 - Always apply migrations to prod BEFORE merging a PR that depends on them — previews share the prod DB, so a pending migration on an open PR will break prod's preview deploy until applied
 - Source of truth for what's applied: the remote `supabase_migrations.schema_migrations` table, viewable via the Supabase MCP's `list_migrations` tool
 
+## TOKEN_ENCRYPTION_KEY and rotation
+
+- `TOKEN_ENCRYPTION_KEY` (Fernet key, Vercel Production + Preview) encrypts `music_tokens.refresh_token` at rest (`backend/crypto.py`). Encrypted values start with `gAAAAA`; legacy plaintext rows start with `AQ` and are passed through unchanged.
+- A missing, empty, malformed, or wrong key makes `decrypt_token` raise `TokenDecryptError` for every encrypted row. The refresh token is only decrypted when the access token is due for refresh, so requests keep working until the access token expires (~1 hour); after that, Spotify-backed endpoints return 500 and log `Cannot decrypt music_tokens.refresh_token for user <id>`. The ciphertext is never sent to Spotify and rows are **not** deleted automatically — restoring the correct key restores service.
+- Refresh failures: `400 invalid_grant` (refresh tokens expire 6 months after authorization) deletes that user's `music_tokens` row and returns `401 {"code": "spotify_reauth_required"}`, which sends the frontend to the Spotify connect screen. Any other refresh failure (network error, `invalid_client`, 5xx) keeps the row and returns `401 "Spotify session expired. Reconnect Spotify."`. Both log the Spotify status and error body.
+- **Changing the key invalidates every encrypted row.** There is no dual-key support. To rotate, pick one:
+  1. **Re-encrypt**: with both keys in hand, decrypt each `gAAAAA` row with the old key and write it back encrypted with the new key, then swap the env var and redeploy. Do it in one window — requests served between the row rewrite and the deploy will fail.
+  2. **Wipe**: set the new key, redeploy, then delete the `gAAAAA` rows from `music_tokens`. Affected users get `401 spotify_reauth_required` and are sent through the Spotify connect flow on their next request.
+- If the old key is lost, option 2 is the only option.
+- Never set the key to an empty string: `encrypt_token` then stores new tokens as plaintext.
+
 ## Preview deploys
 
 - Every PR gets an automatic Vercel preview deploy
@@ -130,7 +141,7 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - **Black screen** at localhost:5173 → missing or broken `frontend/.env` (no Supabase URL → app can't initialize)
 - **`vite: command not found`** in frontend log → `npm --prefix frontend install` was skipped
 - **Backend 8000 up but frontend 5173 missing** → check `/tmp/bsi-frontend.log` for errors
-- **CORS errors / 401 "Spotify session expired" on every API call** → usually a failed Spotify token refresh, not CORS. Check `/tmp/bsi-backend.log`. Local `backend/.env` has no `TOKEN_ENCRYPTION_KEY` (Vercel sensitive var, can't be pulled), so the encrypted refresh token from the shared DB can't be decrypted and Spotify rejects it. Workaround: open the prod app so prod refreshes the access token; local dev then works for about an hour. Do NOT rotate the key — it would invalidate every user's stored token in the shared DB.
+- **CORS errors / 401 "Spotify session expired" on every API call** → usually a failed Spotify token refresh, not CORS. Check `/tmp/bsi-backend.log`. Local `backend/.env` has no `TOKEN_ENCRYPTION_KEY` (Vercel sensitive var, can't be pulled), so once the access token expires the encrypted refresh token from the shared DB can't be decrypted: the backend logs `Cannot decrypt music_tokens.refresh_token` and returns a 500, which the browser reports as a CORS error. The row is left alone. Workaround: open the prod app so prod refreshes the access token; local dev then works for about an hour. Do NOT rotate the key — it would invalidate every user's stored token in the shared DB.
 
 ## Key APIs
 
