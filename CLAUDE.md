@@ -45,20 +45,34 @@ bummer/
 - Managed by the Supabase CLI (`brew install supabase/tap/supabase`), tested with v2.84.2
 - The baseline (`20260411000000_remote_schema.sql`) was generated via `pg_dump` against the session pooler — `supabase db pull` itself requires Docker, which we're not using
 - To add a new migration: `supabase migration new <descriptive_name>`, edit the generated file, commit on a feature branch, push, open a PR
-- **How migrations reach prod:** manually, via `supabase db push` (or the Supabase MCP `apply_migration` tool) once the PR is merged. We are not on Supabase Pro, so automatic branch-per-PR application is not available (tracked in `BACKLOG.md` Platform section)
+- **How migrations reach prod:** manually, by the user running `supabase db push` from the repo root once the PR is merged (check first with `supabase db push --dry-run`). We are not on Supabase Pro, so automatic branch-per-PR application is not available (tracked in `BACKLOG.md` Platform section)
+- **Never apply migrations with the Supabase MCP `apply_migration` tool.** It records the migration under its own timestamp instead of the file's, so prod's history stops matching `supabase/migrations/` and `supabase db push` refuses to run (this happened with `create_tags`, fixed in #181). Use the MCP only for read-only checks (`list_migrations`, `list_tables`, `SELECT` queries)
 - Always apply migrations to prod BEFORE merging a PR that depends on them — previews share the prod DB, so a pending migration on an open PR will break prod's preview deploy until applied
+- **Migrations under the release flow:** there is one DB for previews, `rc` and `production`, so a migration is live for every environment the moment it is applied — before merge to `main`, which can be days or weeks before that code ships via `rc` → `production`. So every migration must be **backward-compatible with the code currently on `production`** (additive: new tables, new nullable/defaulted columns, new indexes). Destructive changes (drop/rename a column or table, tighten a constraint) are a two-release job: release 1 stops using the old shape; once release 1 is on `production`, a later migration removes it. Applying a migration needs no extra step at release time.
 - Source of truth for what's applied: the remote `supabase_migrations.schema_migrations` table, viewable via the Supabase MCP's `list_migrations` tool
+
+## TOKEN_ENCRYPTION_KEY and rotation
+
+- `TOKEN_ENCRYPTION_KEY` (Fernet key, Vercel Production + Preview) encrypts `music_tokens.refresh_token` at rest (`backend/crypto.py`). Encrypted values start with `gAAAAA`; legacy plaintext rows start with `AQ` and are passed through unchanged.
+- A missing, empty, malformed, or wrong key makes `decrypt_token` raise `TokenDecryptError` for every encrypted row. The refresh token is only decrypted when the access token is due for refresh, so requests keep working until the access token expires (~1 hour); after that, Spotify-backed endpoints return 500 and log `Cannot decrypt music_tokens.refresh_token for user <id>`. The ciphertext is never sent to Spotify and rows are **not** deleted automatically — restoring the correct key restores service.
+- Refresh failures: `400 invalid_grant` (refresh tokens expire 6 months after authorization) deletes that user's `music_tokens` row and returns `401 {"code": "spotify_reauth_required"}`, which sends the frontend to the Spotify connect screen. Any other refresh failure (network error, `invalid_client`, 5xx) keeps the row and returns `401 "Spotify session expired. Reconnect Spotify."`. Both log the Spotify status and error body.
+- **Changing the key invalidates every encrypted row.** There is no dual-key support. To rotate, pick one:
+  1. **Re-encrypt**: with both keys in hand, decrypt each `gAAAAA` row with the old key and write it back encrypted with the new key, then swap the env var and redeploy. Do it in one window — requests served between the row rewrite and the deploy will fail.
+  2. **Wipe**: set the new key, redeploy, then delete the `gAAAAA` rows from `music_tokens`. Affected users get `401 spotify_reauth_required` and are sent through the Spotify connect flow on their next request.
+- If the old key is lost, option 2 is the only option.
+- Never set the key to an empty string: `encrypt_token` then stores new tokens as plaintext.
 
 ## Preview deploys
 
 - Every PR gets an automatic Vercel preview deploy
+- `vercel[bot]` comments on each PR with the preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`). When a PR watcher (e.g. desktop Auto-fix) relays that comment, it is not review feedback: pass the preview link to the user and change nothing. Never suggest disabling Vercel PR comments — the deploy check only links to the Vercel inspector, not the preview itself.
 - Preview deploys share the **prod Supabase DB** (no per-PR branch DB — Supabase branching is Pro-only and we're on the free tier)
 - Preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy
 - The Spotify OAuth callback proxy (`backend/routers/auth_proxy.py`) lets preview deploys complete Spotify OAuth by proxying the callback through the prod backend, since Spotify only allows one redirect URI
 - `IS_PREVIEW` (computed from `VITE_VERCEL_ENV`) is used only in `useSpotifyAuth.js` to route Spotify OAuth through the proxy; it does not bypass authentication
 - Preview users' data lives in the prod DB alongside real users, isolated by `user_id`
 - Prod (`VERCEL_ENV=production`) is unaffected: Vercel injects `VERCEL_ENV=production` for prod deploys, which cannot be overridden from the Vercel env-var UI in the Production scope
-- The `rc` branch deploys to `staging.thedeathofshuffle.com` (via Vercel branch deploy + custom domain). Unlike preview deploys, `rc` uses **direct Spotify OAuth** (its callback URI is registered in the Spotify Dashboard) — not the callback proxy. RC shares the prod Supabase DB, same as preview deploys.
+- The `rc` branch deploys to `staging.thedeathofshuffle.com` (via Vercel branch deploy + custom domain). Unlike preview deploys, `rc` uses **direct Spotify OAuth** (its callback URI is registered in the Spotify Dashboard) — not the callback proxy. RC shares the prod Supabase DB, same as preview deploys. `rc` is a Preview-environment deploy in Vercel, so it needs `rc`-branch-scoped overrides of `VITE_VERCEL_ENV` (anything but `preview`, or the frontend routes Spotify OAuth through the proxy) and `VITE_SPOTIFY_REDIRECT_URI` (the staging callback).
 
 ## Conventions
 
@@ -77,36 +91,42 @@ Avoid patterns that trigger sandbox approval prompts:
 - **Avoid `&&` chains** — use separate Bash tool calls instead of chaining commands. Each call can run in parallel if independent.
 - **`npm`/`npx`** — use `--prefix <path>` or run from the correct `path` parameter instead of `cd frontend &&`
 
+These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` errors): `gh`, `git push`/`fetch`/`pull`, `vercel`, `npm install`, `make dev-bg`/`make stop`, and anything reading `/tmp/bsi-*.log`. `.claude/skills/` is write-protected for shell commands; edit skills with the Edit tool.
+
 ## Git workflow
 
-- **`production` is production** — merging to `production` triggers a Vercel production deploy to live users. Treat every merge to `production` as a release. Never push, force-push, or merge to `production` without passing CI and user approval. `main` is the integration branch and gets preview deploys per PR; merges to `main` do NOT deploy to prod.
-- **Issue-first**: every code change starts from a GitHub issue
+- **`production` is production** — merging to `production` triggers a Vercel production deploy to live users. Treat every merge to `production` as a release. Never push, force-push, or merge to `production` without passing CI and user approval. `main` is the integration branch and gets preview deploys per PR; merges to `main` do NOT deploy to prod. Shipping is the `rc` → `production` step (see "Release flow" below). Until the one-time cutover in `docs/plans/2026-05-05-release-branches.md` (Tasks 4–10) is done, Vercel still deploys `main` to prod — check `gh api repos/toofanian/bummer/branches/production` (404 = not cut over yet) and treat merges to `main` as prod releases until then.
+- **Issue-first**: every code change starts from a GitHub issue. File issues with the `create-issue` skill (it adds the issue to the GitHub Project and sets Area/Priority/Type/Status).
 - **Branch from issue**: branch name is `<issue-number>-<short-title>`, e.g. `18-library-sync-wipes-cache`. No `feat/` prefix.
 - **Session bootstrap**: at the start of any session, check `git branch --show-current`. If the branch name starts with `<digits>-` (e.g. `152-collection-open-crash`), that prefix is the GitHub issue number for the work in this worktree. Fetch the issue body via `gh issue view <num> --repo toofanian/bummer` before doing anything else, and treat it as the source of truth for what to build/fix. This applies even if the user's first message is terse or seems unrelated — confirm scope against the issue first.
-- **Agent view sessions**: a session dispatched from `claude agents` starts in an auto-created worktree under `.claude/worktrees/` on a branch named `worktree-<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` branch.
+- **Auto-named worktree branches**: sessions started from terminal agent view (`claude agents`) get a `worktree-<name>` branch; sessions started from the desktop app get `claude/<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` or `claude/*` branch.
 - **Draft PR immediately**: push branch and open a draft PR linking the issue before writing code. This gives visibility and a place for discussion.
 - **Auto-commit** when all tests pass — no need to ask permission
-- **One commit per task** — each session commits its own work when done. Deleting a session in agent view deletes its worktree, so uncommitted work there is lost.
+- **One commit per task** — each session commits its own work when done. Deleting a session (agent view) or archiving it (desktop app) can delete its worktree, so uncommitted work there is lost.
 - **Never commit directly to `main`** — `main` is branch-protected. All changes go through a PR, no matter how small.
-- Commit message format: concise imperative summary + bullet points for details + `Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>`
+- Commit message format: concise imperative summary + bullet points for details + a `Co-Authored-By:` line naming the Claude model that wrote it
+- **Local preview check**: after tests pass, run `make dev-bg` (pass `MAIN_REPO=<path-to-main-repo>` if in a worktree) to start dev servers in the background. In the desktop app, open `http://localhost:5173` in the built-in browser pane and check the screen and console errors yourself. Then run `make stop`, push, update the PR and mark it ready once CI is green. Do not wait for the user to review the local preview; they review the PR and its Vercel preview. If ports 5173/8000 are already in use (another agent's preview is running), do NOT kill them — skip the local check and say so in the PR description.
+- **Never merge without the user's approval** — pushing and marking a PR ready need no approval; merging does (see below).
+- **Merging PRs** — follow the `merge-pr` skill: after the user approves, wait for required checks, then `gh pr merge --squash --repo toofanian/bummer`. Never `--auto` or `--admin`. Do not ask the user to merge manually. **Exception:** `rc` → `production` PRs use a merge commit (`gh pr merge --merge`), not squash — the merge commit is the ship event and the revert target.
+- Never commit `.env` files or secrets
 
 ### Release flow (rc + production)
 
 Three long-lived branches: `main` (integration), `rc` (release candidate, deploys to `staging.thedeathofshuffle.com`), `production` (live).
 
 1. Feature work merges to `main` via PR (current behavior).
-2. When a batch is ready to ship, snapshot `rc` from current `main` HEAD: `git push origin main:rc`. This is the code freeze. If `rc` has diverged from `main` (because an rc-only fix wasn't backported yet), this push will be rejected as non-fast-forward — that's the signal that step 4's backport rule was skipped. Backport the missing commit to `main` first, then re-run the snapshot. Use `--force-with-lease` only as a last resort, after confirming the divergent commits are accounted for on `main`.
+2. When a batch is ready to ship, snapshot `rc` from current `main` HEAD: `git fetch origin && git push origin origin/main:rc`. This is the code freeze. If `rc` got an rc-only fix during the last soak, this push is rejected as non-fast-forward (the backport on `main` is a different commit). Check that every commit in `git log origin/main..origin/rc` has its backport on `main`, backport any that don't, then snapshot with `git push --force-with-lease=rc:origin/rc origin origin/main:rc`.
 3. Soak the staging URL (`staging.thedeathofshuffle.com`) on phone + Mac with real Spotify auth.
 4. Bug found during soak → fix on `rc` directly (PR `fix/x` → `rc`), then backport to `main` (PR or cherry-pick). Soak continues — no reset. **Every rc-only fix MUST land on `main` before the next `rc` snapshot, or it gets clobbered.**
 5. Stable → open PR `rc` → `production`. CI runs (lint + tests). Merge with a merge commit (no squash, no rebase — the merge commit is the ship event and the revert target).
-6. Tag the release: `git tag vX.Y.Z && git push --tags` (manual semver bump).
-7. Vercel auto-deploys `production`. The `Production Smoke Test` workflow hits `/health` and fails loudly if broken.
+6. Tag the release on the merge commit: `git fetch origin && git tag vX.Y.Z origin/production && git push origin vX.Y.Z` (manual semver bump).
+7. Vercel auto-deploys `production`. The `Production Smoke Test` workflow polls `/health` until it reports the merge commit's SHA, and fails loudly if it never does.
 
 **Rollback:**
 - Fast: Vercel UI → Instant Rollback to prior production deployment.
-- Durable: `git revert -m 1 <merge-sha>` on `production` and push.
+- Durable: `git revert -m 1 <merge-sha>` on a branch off `production`, PR it into `production` (protected). Then fix or revert the bad change on `main` too, or the next `rc` snapshot ships it again.
 
-- **Local preview before PR**: after tests pass, run `make dev-bg` (pass `MAIN_REPO=<path-to-main-repo>` if in a worktree) to start dev servers in the background, then tell the user to open `http://localhost:5173` and review. Do not push or open a PR until the user confirms the local preview looks good. Run `make stop` to clean up after. If ports 5173/8000 are already in use (another agent's preview is running), do NOT kill them — just tell the user another preview is active and wait for them to finish that review first.
+Roles: worker sessions only ever open PRs into `main` (or `fix/x` → `rc` during a soak). The `rc` snapshot, the `rc` → `production` PR merge and the release tag are PM-session steps, each needing the user's approval (see the `merge-pr` skill).
 
 ## Local dev setup
 
@@ -142,16 +162,14 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - **Black screen** at localhost:5173 → missing or broken `frontend/.env` (no Supabase URL → app can't initialize)
 - **`vite: command not found`** in frontend log → `npm --prefix frontend install` was skipped
 - **Backend 8000 up but frontend 5173 missing** → check `/tmp/bsi-frontend.log` for errors
-
-- **Merging PRs** — never use `--auto` or `--admin` flags. When the user approves a merge, poll CI checks (`gh pr checks`) until they pass, then run `gh pr merge --squash --repo toofanian/bummer`. Do not ask the user to merge manually. **Exception:** `rc` → `production` PRs use a merge commit (`gh pr merge --merge`), not squash — see "Release flow" below for why.
-- Compatible with worktrees — agents can work in isolated worktrees on their branch
-- Never commit `.env` files or secrets
+- **CORS errors / 401 "Spotify session expired" on every API call** → usually a failed Spotify token refresh, not CORS. Check `/tmp/bsi-backend.log`. Local `backend/.env` has no `TOKEN_ENCRYPTION_KEY` (Vercel sensitive var, can't be pulled), so once the access token expires the encrypted refresh token from the shared DB can't be decrypted: the backend logs `Cannot decrypt music_tokens.refresh_token` and returns a 500, which the browser reports as a CORS error. The row is left alone. Workaround: open the prod app so prod refreshes the access token; local dev then works for about an hour. Do NOT rotate the key — it would invalidate every user's stored token in the shared DB.
 
 ## Key APIs
 
 - Supabase Personal Access Token in .env expires ~2026-03-29 — regenerate at supabase.com/dashboard/account/tokens
 - Spotify redirect URI must use `http://127.0.0.1:8000/auth/callback` — Spotify Dashboard rejects `localhost` as non-secure; 127.0.0.1 is accepted
 - Spotify Web API: library sync, metadata (albums, tracks, artists)
+- **Spotify API changelog** — `https://developer.spotify.com/documentation/web-api/references/changes/<month>-<year>` (e.g. `july-2026`); the month list is in each page's sidebar. **Last reviewed: 2026-11-28, through July 2026.** Bummer is a Development Mode app, so the February 2026 removals apply (no batch `GET /albums`/`/artists`/`/tracks`, no album `label`, `/me/albums` save/remove → `/me/library` with URIs, search `limit` ≤ 10). Whenever a new changelog entry appears: grep the code for every affected endpoint/field, file an issue per real impact (with an "API status (checked <date>)" section linking the changelog), add the same section to any backlog issue it changes, and update the "Last reviewed" line here.
 - Spotify Connect API: remote playback control (requires Premium)
 - Supabase client: custom metadata persistence
 
@@ -166,9 +184,11 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 
 ## Collaboration style
 
-Parallel work runs through **agent view** (`claude agents`). A session's role depends on where it is running:
+Parallel work runs through separate sessions: **agent view** (`claude agents`) in the terminal, or the session sidebar in the Claude desktop app (where the PM session starts workers as new sessions, each in its own worktree). A session's role depends on where it is running:
 
 - **PM session** — on `main` in the main checkout. This is the space for talking things through, triaging, filing and updating GitHub issues, checking prod (Vercel, Supabase), polling CI, and merging approved PRs. It does not edit code; code changes go to a worker session for the relevant issue.
-- **Worker session** — on an issue branch or a `worktree-*` branch, in its own worktree. One per GitHub issue. It does its task directly: do not hand the task off to background subagents by default, the session is already the worker. Use subagents only when the task itself splits into independent pieces or the user asks for them.
+  - Exception: the PM session may make small docs/config changes itself (`CLAUDE.md`, `.gitignore`, `.claude/skills/`, `.env.example`), still via issue → branch → PR. Anything under `backend/`, `frontend/`, `api/` or `supabase/` goes to a worker session.
+- **Worker session** — on an issue branch or a `worktree-*` / `claude/*` branch, in its own worktree. One per GitHub issue. It does its task directly: do not hand the task off to background subagents by default, the session is already the worker. Use subagents only when the task itself splits into independent pieces or the user asks for them.
+- **Worker session names** start with the PR number and a delimiter: `PR <n>: <short description>` (e.g. `PR 162: Spotify re-auth`). Before a PR exists, use `Issue <n>: <short description>`. No verb prefixes like "Rebase" or "Finish".
 - If a worker is asked for something that belongs to a different issue, say so and suggest a separate session rather than widening this one
-- Keep responses brief. When blocked on the user (preview review, merge approval), say exactly what is needed so it reads clearly from the agent view peek panel
+- Keep responses brief. When blocked on the user (merge approval), say exactly what is needed so it reads clearly from the agent view peek panel or the desktop app's sidebar

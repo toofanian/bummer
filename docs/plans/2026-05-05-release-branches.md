@@ -270,7 +270,7 @@ This pushes a new `production` branch pointing at the same SHA as `main`. No loc
 GitHub UI: Settings → Branches → Add rule. Branch name pattern: `production`. Enable:
 - Require a pull request before merging
 - Require status checks to pass before merging — select: `Lint (ruff)`, `Backend Tests (pytest)`, `Frontend Tests (vitest)`
-- Require branches to be up to date before merging
+- Do NOT enable "Require branches to be up to date before merging" — each release adds a merge commit to `production` that `rc` never gets, so every ship PR would be "out of date", and updating it would merge `production` into `rc` and break the next fast-forward snapshot
 - Do not allow bypassing the above settings
 - Restrict pushes (no force push, no deletion)
 
@@ -336,7 +336,7 @@ git push origin origin/main:refs/heads/rc
 GitHub UI: Settings → Branches → Add rule. Branch name pattern: `rc`. Enable:
 - Require a pull request before merging — but allow administrators (you) to bypass for the fast-forward snapshots
 - Require status checks to pass — same three checks as production
-- Restrict pushes: no force push, no deletion. Allow direct push (needed for fast-forward snapshots).
+- No deletion. Allow direct push (needed for snapshots). Allow force push for the owner only: after any rc-only fix, the next snapshot is non-fast-forward by design and goes out with `--force-with-lease` (see CLAUDE.md "Release flow" step 2). `production`, not `rc`, is the durable record.
 
 Save.
 
@@ -349,7 +349,12 @@ DNS: add a CNAME for `staging.thedeathofshuffle.com` pointing at `cname.vercel-d
 
 - [ ] **Step 4: Configure env vars for the `rc` branch**
 
-Vercel Dashboard → Settings → Environment Variables. For each prod env var, add an entry scoped to the `rc` branch (or set the branch to use Production scope). The full list of env vars is in `CLAUDE.md` under "Local dev setup" — Spotify, Supabase, etc. RC must use the same values as Production scope (it shares the prod DB and prod Spotify app).
+Vercel Dashboard → Settings → Environment Variables. `rc` builds as a Preview deploy, so it already gets the Preview-scope values (prod Supabase DB, prod Spotify app, `TOKEN_ENCRYPTION_KEY`). Add Preview entries scoped to the `rc` Git branch for:
+- `VITE_VERCEL_ENV` → anything but `preview` (e.g. `staging`). With `preview`, `useSpotifyAuth.js` routes Spotify OAuth through the prod callback proxy instead of direct OAuth.
+- `VITE_SPOTIFY_REDIRECT_URI` → `https://staging.thedeathofshuffle.com/auth/spotify/callback` (the frontend callback route in `App.jsx`; must match the URI added in Task 7).
+- Anything else that is set to a preview-only or prod-only origin (compare the Preview and Production lists, e.g. `ALLOWED_ORIGINS`, `VITE_PROD_ORIGIN`).
+
+If Vercel does not let a branch-scoped `VITE_VERCEL_ENV` override the system value, rename the check in `useSpotifyAuth.js` to a custom var instead (code change → issue + worker PR).
 
 - [ ] **Step 5: Verify staging deploys**
 
@@ -364,8 +369,10 @@ Vercel Dashboard → Deployments. Confirm a deploy was triggered for `rc`. Once 
 Spotify Developer Dashboard → your app → Edit Settings → Redirect URIs. Add:
 
 ```
-https://staging.thedeathofshuffle.com/auth/callback
+https://staging.thedeathofshuffle.com/auth/spotify/callback
 ```
+
+(Same path as prod's registered frontend callback; check the existing entries in the dashboard and mirror prod's.)
 
 Save.
 
