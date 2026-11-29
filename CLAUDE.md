@@ -147,6 +147,7 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - Supabase Personal Access Token in .env expires ~2026-03-29 — regenerate at supabase.com/dashboard/account/tokens
 - Spotify redirect URI must use `http://127.0.0.1:8000/auth/callback` — Spotify Dashboard rejects `localhost` as non-secure; 127.0.0.1 is accepted
 - Spotify Web API: library sync, metadata (albums, tracks, artists)
+- **Spotify API changelog** — `https://developer.spotify.com/documentation/web-api/references/changes/<month>-<year>` (e.g. `july-2026`); the month list is in each page's sidebar. **Last reviewed: 2026-11-28, through July 2026.** Bummer is a Development Mode app, so the February 2026 removals apply (no batch `GET /albums`/`/artists`/`/tracks`, no album `label`, `/me/albums` save/remove → `/me/library` with URIs, search `limit` ≤ 10). Whenever a new changelog entry appears: grep the code for every affected endpoint/field, file an issue per real impact (with an "API status (checked <date>)" section linking the changelog), add the same section to any backlog issue it changes, and update the "Last reviewed" line here.
 - Spotify Connect API: remote playback control (requires Premium)
 - Supabase client: custom metadata persistence
 
@@ -166,5 +167,6 @@ Parallel work runs through separate sessions: **agent view** (`claude agents`) i
 - **PM session** — on `main` in the main checkout. This is the space for talking things through, triaging, filing and updating GitHub issues, checking prod (Vercel, Supabase), polling CI, and merging approved PRs. It does not edit code; code changes go to a worker session for the relevant issue.
   - Exception: the PM session may make small docs/config changes itself (`CLAUDE.md`, `.gitignore`, `.claude/skills/`, `.env.example`), still via issue → branch → PR. Anything under `backend/`, `frontend/`, `api/` or `supabase/` goes to a worker session.
 - **Worker session** — on an issue branch or a `worktree-*` / `claude/*` branch, in its own worktree. One per GitHub issue. It does its task directly: do not hand the task off to background subagents by default, the session is already the worker. Use subagents only when the task itself splits into independent pieces or the user asks for them.
+- **Worker session names** start with the PR number and a delimiter: `PR <n>: <short description>` (e.g. `PR 162: Spotify re-auth`). Before a PR exists, use `Issue <n>: <short description>`. No verb prefixes like "Rebase" or "Finish".
 - If a worker is asked for something that belongs to a different issue, say so and suggest a separate session rather than widening this one
 - Keep responses brief. When blocked on the user (preview review, merge approval), say exactly what is needed so it reads clearly from the agent view peek panel or the desktop app's sidebar
