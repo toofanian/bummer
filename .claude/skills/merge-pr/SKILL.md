@@ -9,7 +9,7 @@ When merging a PR, follow this sequence strictly. Never skip steps.
 
 Which base is the PR targeting?
 
-- **`main`** (feature work) or **`rc`** (a `fix/x` during a soak) → Steps 1–4 below. Once the release flow is live, merging to `main` is not a prod deploy; it ships with the next release. Until then (`gh api repos/toofanian/bummer/branches/production` returns 404), `main` still deploys to prod, so treat the merge as a release. After merging a fix into `rc`, make sure it is backported to `main` (PR or cherry-pick) before the next snapshot.
+- **`main`** (feature work) or **`rc`** (a `fix/x` during a soak) → Steps 1–4 below. Merging to `main` is not a prod deploy; it ships with the next release. After merging a fix into `rc`, make sure it is backported to `main` (PR or cherry-pick) before the next snapshot.
 - **`production`** (a ship PR from `rc`) → "Shipping a release" at the end. Never squash it.
 
 ## Step 1: Check CI status
