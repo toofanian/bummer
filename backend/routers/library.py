@@ -48,8 +48,8 @@ def _get_supabase_cache(db: Client, user_id: str = None):
 def _save_supabase_cache(db: Client, albums: list, total: int, user_id: str = None):
     """Upsert the album list into Supabase library_cache.
 
-    Clears artist_images cache so it gets re-resolved on next request
-    (new artists may have been added or removed).
+    Leaves artist_images alone: /library/artist-images resolves only artists
+    missing from it, so new artists are picked up without refetching the rest.
     """
     cache_key = user_id or "albums"
     db.table("library_cache").upsert(
@@ -58,7 +58,6 @@ def _save_supabase_cache(db: Client, albums: list, total: int, user_id: str = No
             "user_id": user_id,
             "albums": albums,
             "total": total,
-            "artist_images": {},
             "synced_at": "now()",
         }
     ).execute()

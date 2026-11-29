@@ -228,6 +228,17 @@ def test_save_supabase_cache_calls_upsert():
     assert call_args["user_id"] == FAKE_USER_ID
 
 
+def test_save_supabase_cache_keeps_artist_images():
+    """Sync must not wipe artist images: refilling them costs one Spotify request
+    per artist, which a large library can't finish within the rate limit."""
+    from routers.library import _save_supabase_cache
+
+    db = mock_db_empty()
+    _save_supabase_cache(db, [{"service_id": "abc", "name": "Test"}], 1, FAKE_USER_ID)
+    call_args = db.table.return_value.upsert.call_args[0][0]
+    assert "artist_images" not in call_args
+
+
 def test_dedupe_empty_list_returns_empty():
     from routers.library import _dedupe_albums_by_service_id
 
