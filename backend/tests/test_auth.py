@@ -15,6 +15,18 @@ def test_health():
     assert "sha" in response.json()
 
 
+def test_health_reports_deployed_sha(monkeypatch):
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "abc123")
+    response = client.get("/health")
+    assert response.json() == {"status": "ok", "sha": "abc123"}
+
+
+def test_health_sha_unknown_outside_vercel(monkeypatch):
+    monkeypatch.delenv("VERCEL_GIT_COMMIT_SHA", raising=False)
+    response = client.get("/health")
+    assert response.json() == {"status": "ok", "sha": "unknown"}
+
+
 # --- redeem-invite tests ---
 # Original validation tests removed — invite code check bypassed (issue #79).
 # See git history for the original tests if re-enabling.
