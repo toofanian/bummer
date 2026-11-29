@@ -52,7 +52,8 @@ bummer/
 ## TOKEN_ENCRYPTION_KEY and rotation
 
 - `TOKEN_ENCRYPTION_KEY` (Fernet key, Vercel Production + Preview) encrypts `music_tokens.refresh_token` at rest (`backend/crypto.py`). Encrypted values start with `gAAAAA`; legacy plaintext rows start with `AQ` and are passed through unchanged.
-- A missing, empty, malformed, or wrong key makes `decrypt_token` raise `TokenDecryptError` for every encrypted row: all Spotify-backed endpoints return 500 and log `Cannot decrypt music_tokens.refresh_token for user <id>`. Rows are **not** deleted automatically — restoring the correct key restores service.
+- A missing, empty, malformed, or wrong key makes `decrypt_token` raise `TokenDecryptError` for every encrypted row. The refresh token is only decrypted when the access token is due for refresh, so requests keep working until the access token expires (~1 hour); after that, Spotify-backed endpoints return 500 and log `Cannot decrypt music_tokens.refresh_token for user <id>`. The ciphertext is never sent to Spotify and rows are **not** deleted automatically — restoring the correct key restores service.
+- Refresh failures: `400 invalid_grant` (refresh tokens expire 6 months after authorization) deletes that user's `music_tokens` row and returns `401 {"code": "spotify_reauth_required"}`, which sends the frontend to the Spotify connect screen. Any other refresh failure (network error, `invalid_client`, 5xx) keeps the row and returns `401 "Spotify session expired. Reconnect Spotify."`. Both log the Spotify status and error body.
 - **Changing the key invalidates every encrypted row.** There is no dual-key support. To rotate, pick one:
   1. **Re-encrypt**: with both keys in hand, decrypt each `gAAAAA` row with the old key and write it back encrypted with the new key, then swap the env var and redeploy. Do it in one window — requests served between the row rewrite and the deploy will fail.
   2. **Wipe**: set the new key, redeploy, then delete the `gAAAAA` rows from `music_tokens`. Affected users get `401 spotify_reauth_required` and are sent through the Spotify connect flow on their next request.
@@ -62,6 +63,7 @@ bummer/
 ## Preview deploys
 
 - Every PR gets an automatic Vercel preview deploy
+- `vercel[bot]` comments on each PR with the preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`). When a PR watcher (e.g. desktop Auto-fix) relays that comment, it is not review feedback: pass the preview link to the user and change nothing. Never suggest disabling Vercel PR comments — the deploy check only links to the Vercel inspector, not the preview itself.
 - Preview deploys share the **prod Supabase DB** (no per-PR branch DB — Supabase branching is Pro-only and we're on the free tier)
 - Preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy
 - The Spotify OAuth callback proxy (`backend/routers/auth_proxy.py`) lets preview deploys complete Spotify OAuth by proxying the callback through the prod backend, since Spotify only allows one redirect URI
@@ -86,19 +88,23 @@ Avoid patterns that trigger sandbox approval prompts:
 - **Avoid `&&` chains** — use separate Bash tool calls instead of chaining commands. Each call can run in parallel if independent.
 - **`npm`/`npx`** — use `--prefix <path>` or run from the correct `path` parameter instead of `cd frontend &&`
 
+These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` errors): `gh`, `git push`/`fetch`/`pull`, `vercel`, `npm install`, `make dev-bg`/`make stop`, and anything reading `/tmp/bsi-*.log`. `.claude/skills/` is write-protected for shell commands; edit skills with the Edit tool.
+
 ## Git workflow
 
 - **`main` is production** — merging to main triggers a Vercel production deploy to live users. Treat every merge as a production release. Never push, force-push, or merge to main without passing CI and user approval.
-- **Issue-first**: every code change starts from a GitHub issue
+- **Issue-first**: every code change starts from a GitHub issue. File issues with the `create-issue` skill (it adds the issue to the GitHub Project and sets Area/Priority/Type/Status).
 - **Branch from issue**: branch name is `<issue-number>-<short-title>`, e.g. `18-library-sync-wipes-cache`. No `feat/` prefix.
 - **Session bootstrap**: at the start of any session, check `git branch --show-current`. If the branch name starts with `<digits>-` (e.g. `152-collection-open-crash`), that prefix is the GitHub issue number for the work in this worktree. Fetch the issue body via `gh issue view <num> --repo toofanian/bummer` before doing anything else, and treat it as the source of truth for what to build/fix. This applies even if the user's first message is terse or seems unrelated — confirm scope against the issue first.
-- **Agent view sessions**: a session dispatched from `claude agents` starts in an auto-created worktree under `.claude/worktrees/` on a branch named `worktree-<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` branch.
+- **Auto-named worktree branches**: sessions started from terminal agent view (`claude agents`) get a `worktree-<name>` branch; sessions started from the desktop app get `claude/<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` or `claude/*` branch.
 - **Draft PR immediately**: push branch and open a draft PR linking the issue before writing code. This gives visibility and a place for discussion.
 - **Auto-commit** when all tests pass — no need to ask permission
-- **One commit per task** — each session commits its own work when done. Deleting a session in agent view deletes its worktree, so uncommitted work there is lost.
+- **One commit per task** — each session commits its own work when done. Deleting a session (agent view) or archiving it (desktop app) can delete its worktree, so uncommitted work there is lost.
 - **Never commit directly to `main`** — `main` is branch-protected. All changes go through a PR, no matter how small.
-- Commit message format: concise imperative summary + bullet points for details + `Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>`
-- **Local preview before PR**: after tests pass, run `make dev-bg` (pass `MAIN_REPO=<path-to-main-repo>` if in a worktree) to start dev servers in the background, then tell the user to open `http://localhost:5173` and review. Do not push or open a PR until the user confirms the local preview looks good. Run `make stop` to clean up after. If ports 5173/8000 are already in use (another agent's preview is running), do NOT kill them — just tell the user another preview is active and wait for them to finish that review first.
+- Commit message format: concise imperative summary + bullet points for details + a `Co-Authored-By:` line naming the Claude model that wrote it
+- **Local preview before PR**: after tests pass, run `make dev-bg` (pass `MAIN_REPO=<path-to-main-repo>` if in a worktree) to start dev servers in the background. In the desktop app, first open `http://localhost:5173` in the built-in browser pane and check the screen and console errors yourself; then tell the user to review. Do not push or open a PR until the user confirms the local preview looks good. Run `make stop` to clean up after. If ports 5173/8000 are already in use (another agent's preview is running), do NOT kill them — just tell the user another preview is active and wait for them to finish that review first.
+- **Merging PRs** — follow the `merge-pr` skill: after the user approves, wait for required checks, then `gh pr merge --squash --repo toofanian/bummer`. Never `--auto` or `--admin`. Do not ask the user to merge manually.
+- Never commit `.env` files or secrets
 
 ## Local dev setup
 
@@ -134,10 +140,7 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - **Black screen** at localhost:5173 → missing or broken `frontend/.env` (no Supabase URL → app can't initialize)
 - **`vite: command not found`** in frontend log → `npm --prefix frontend install` was skipped
 - **Backend 8000 up but frontend 5173 missing** → check `/tmp/bsi-frontend.log` for errors
-
-- **Merging PRs** — never use `--auto` or `--admin` flags. When the user approves a merge, poll CI checks (`gh pr checks`) until they pass, then run `gh pr merge --squash --repo toofanian/bummer`. Do not ask the user to merge manually.
-- Compatible with worktrees — agents can work in isolated worktrees on their branch
-- Never commit `.env` files or secrets
+- **CORS errors / 401 "Spotify session expired" on every API call** → usually a failed Spotify token refresh, not CORS. Check `/tmp/bsi-backend.log`. Local `backend/.env` has no `TOKEN_ENCRYPTION_KEY` (Vercel sensitive var, can't be pulled), so once the access token expires the encrypted refresh token from the shared DB can't be decrypted: the backend logs `Cannot decrypt music_tokens.refresh_token` and returns a 500, which the browser reports as a CORS error. The row is left alone. Workaround: open the prod app so prod refreshes the access token; local dev then works for about an hour. Do NOT rotate the key — it would invalidate every user's stored token in the shared DB.
 
 ## Key APIs
 
@@ -158,9 +161,10 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 
 ## Collaboration style
 
-Parallel work runs through **agent view** (`claude agents`). A session's role depends on where it is running:
+Parallel work runs through separate sessions: **agent view** (`claude agents`) in the terminal, or the session sidebar in the Claude desktop app (where the PM session starts workers as new sessions, each in its own worktree). A session's role depends on where it is running:
 
 - **PM session** — on `main` in the main checkout. This is the space for talking things through, triaging, filing and updating GitHub issues, checking prod (Vercel, Supabase), polling CI, and merging approved PRs. It does not edit code; code changes go to a worker session for the relevant issue.
-- **Worker session** — on an issue branch or a `worktree-*` branch, in its own worktree. One per GitHub issue. It does its task directly: do not hand the task off to background subagents by default, the session is already the worker. Use subagents only when the task itself splits into independent pieces or the user asks for them.
+  - Exception: the PM session may make small docs/config changes itself (`CLAUDE.md`, `.gitignore`, `.claude/skills/`, `.env.example`), still via issue → branch → PR. Anything under `backend/`, `frontend/`, `api/` or `supabase/` goes to a worker session.
+- **Worker session** — on an issue branch or a `worktree-*` / `claude/*` branch, in its own worktree. One per GitHub issue. It does its task directly: do not hand the task off to background subagents by default, the session is already the worker. Use subagents only when the task itself splits into independent pieces or the user asks for them.
 - If a worker is asked for something that belongs to a different issue, say so and suggest a separate session rather than widening this one
-- Keep responses brief. When blocked on the user (preview review, merge approval), say exactly what is needed so it reads clearly from the agent view peek panel
+- Keep responses brief. When blocked on the user (preview review, merge approval), say exactly what is needed so it reads clearly from the agent view peek panel or the desktop app's sidebar

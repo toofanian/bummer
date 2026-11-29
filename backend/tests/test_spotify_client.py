@@ -177,25 +177,30 @@ def test_refresh_failure_logs_spotify_error_body(caplog):
 )
 def test_refresh_other_errors_keep_row_and_raise(status_code, body, caplog):
     """Only invalid_grant means the token is dead; anything else must not wipe it."""
-    import requests
+    from fastapi import HTTPException
 
-    from spotify_client import get_spotify_for_user
+    from spotify_client import SpotifyReauthRequired, get_spotify_for_user
 
     db, _ = make_db_with_token(expired=True)
     response = _spotify_error_response(status_code, body)
     with (
         caplog.at_level("ERROR", logger="spotify_client"),
         patch("spotify_client.requests.post", return_value=response),
-        pytest.raises(requests.HTTPError),
+        pytest.raises(HTTPException) as exc_info,
     ):
         get_spotify_for_user("user-123", db)
 
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Spotify session expired. Reconnect Spotify."
+    assert not isinstance(exc_info.value, SpotifyReauthRequired)
     db.table.return_value.delete.assert_not_called()
+    db.table.return_value.update.assert_not_called()
     assert body["error"] in caplog.text
 
 
 def test_refresh_non_json_error_body_keeps_row_and_raises():
     import requests
+    from fastapi import HTTPException
 
     from spotify_client import get_spotify_for_user
 
@@ -205,11 +210,32 @@ def test_refresh_non_json_error_body_keeps_row_and_raises():
     response._content = b"<html>Bad Request</html>"
     with (
         patch("spotify_client.requests.post", return_value=response),
-        pytest.raises(requests.HTTPError),
+        pytest.raises(HTTPException) as exc_info,
     ):
         get_spotify_for_user("user-123", db)
 
+    assert exc_info.value.status_code == 401
     db.table.return_value.delete.assert_not_called()
+
+
+def test_fresh_access_token_does_not_need_decryptable_refresh_token():
+    """The refresh token is only decrypted when a refresh is due, so a missing
+    key (e.g. local dev) still works while the access token is fresh."""
+    from cryptography.fernet import Fernet
+
+    from spotify_client import get_spotify_for_user
+
+    db, token_row = make_db_with_token(expired=False)
+    token_row["refresh_token"] = (
+        Fernet(Fernet.generate_key()).encrypt(b"real-refresh-token").decode()
+    )
+    with (
+        patch.dict("os.environ", {"TOKEN_ENCRYPTION_KEY": ""}),
+        patch("spotify_client.spotipy.Spotify") as mock_spotify,
+    ):
+        get_spotify_for_user("user-123", db)
+
+    mock_spotify.assert_called_once_with(auth="test-access-token")
 
 
 def test_undecryptable_token_raises_and_keeps_row(caplog):
@@ -260,3 +286,20 @@ def test_reauth_required_returned_as_401_with_code():
     assert response.status_code == 401
     assert response.json()["code"] == "spotify_reauth_required"
     assert isinstance(response.json()["detail"], str)
+
+
+def test_refresh_request_exception_raises_401():
+    """Network failure during refresh should surface as 401, not a 500."""
+    import requests
+    from fastapi import HTTPException
+
+    from spotify_client import get_spotify_for_user
+
+    db, _ = make_db_with_token(expired=True)
+    with patch(
+        "spotify_client.requests.post",
+        side_effect=requests.ConnectionError("connection refused"),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            get_spotify_for_user("user-123", db)
+    assert exc_info.value.status_code == 401

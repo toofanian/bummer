@@ -107,3 +107,12 @@ class TestDecryptToken:
         with patch.dict("os.environ", {}, clear=True):
             result = decrypt_token("AQDlegacyPlaintextRefreshToken")
         assert result == "AQDlegacyPlaintextRefreshToken"
+
+
+def test_no_warning_for_plaintext_and_no_key(caplog):
+    from crypto import decrypt_token
+
+    with patch.dict("os.environ", {}, clear=True):
+        with caplog.at_level("WARNING", logger="crypto"):
+            decrypt_token("plain-refresh-token")
+    assert caplog.text == ""

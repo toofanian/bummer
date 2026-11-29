@@ -69,11 +69,8 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
         )
     token_data = result.data[0]
 
-    # Decrypt refresh token from DB
-    token_data["refresh_token"] = _decrypt_refresh_token(
-        user_id, token_data["refresh_token"]
-    )
-
+    # The refresh token is only decrypted when a refresh is due (below), so a
+    # fresh access token keeps working even if the key is unavailable.
     expires_at = datetime.fromisoformat(token_data["expires_at"])
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
@@ -100,6 +97,15 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
                     user_id, token_data, db, stored_refresh_token
                 )
     return spotipy.Spotify(auth=token_data["access_token"])
+
+
+def _session_expired() -> HTTPException:
+    # A refresh failure that is not invalid_grant keeps the row. Surface it as
+    # 401 so the frontend can prompt a reconnect; an uncaught HTTPError becomes
+    # a 500 without CORS headers.
+    return HTTPException(
+        status_code=401, detail="Spotify session expired. Reconnect Spotify."
+    )
 
 
 def _spotify_error_code(response: requests.Response) -> str | None:
@@ -139,16 +145,20 @@ def _discard_dead_token(user_id: str, db: Client, stored_refresh_token: str) -> 
 def _refresh_token(
     user_id: str, token_data: dict, db: Client, stored_refresh_token: str
 ) -> dict:
-    response = requests.post(
-        "https://accounts.spotify.com/api/token",
-        data={
-            "grant_type": "refresh_token",
-            "refresh_token": token_data["refresh_token"],
-            "client_id": token_data["client_id"],
-        },
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        timeout=10,
-    )
+    try:
+        response = requests.post(
+            "https://accounts.spotify.com/api/token",
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": token_data["refresh_token"],
+                "client_id": token_data["client_id"],
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        logger.warning("Spotify token refresh failed for user %s: %s", user_id, exc)
+        raise _session_expired() from exc
     if not response.ok:
         logger.error(
             "Spotify token refresh failed for user %s: %s %s",
@@ -163,7 +173,7 @@ def _refresh_token(
             and _spotify_error_code(response) == "invalid_grant"
         ):
             return _discard_dead_token(user_id, db, stored_refresh_token)
-    response.raise_for_status()
+        raise _session_expired()
     new_tokens = response.json()
     updated = {
         "access_token": new_tokens["access_token"],

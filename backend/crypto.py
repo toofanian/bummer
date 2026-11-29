@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 # Every Fernet token starts with version byte 0x80 followed by the high bytes
 # of a 64-bit timestamp, which base64-encodes to this prefix.
-_FERNET_PREFIX = "gAAAAA"
+FERNET_PREFIX = "gAAAAA"
 
 
 class TokenDecryptError(Exception):
@@ -37,7 +37,7 @@ def decrypt_token(token: str) -> str:
     Fernet ciphertext that cannot be decrypted raises TokenDecryptError — it is
     never returned to the caller.
     """
-    if not token or not token.startswith(_FERNET_PREFIX):
+    if not token or not token.startswith(FERNET_PREFIX):
         return token
     try:
         cipher = get_cipher()
