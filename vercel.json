@@ -3,6 +3,7 @@
   "buildCommand": "cd frontend && npm install && npm run build",
   "outputDirectory": "frontend/dist",
   "framework": null,
+  "github": { "silent": true },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     {
