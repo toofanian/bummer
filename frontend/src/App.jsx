@@ -485,6 +485,9 @@ export default function App() {
         } else if (err === 'restricted_device') {
           setPlaybackMessage({ code: 'RESTRICTED', text: 'This device restricts API playback. Start playing in Spotify first, then control it here.' })
           setTimeout(() => setPlaybackMessage(null), 6000)
+        } else {
+          setPlaybackMessage({ code: 'PLAY_FAILED', text: "Couldn't start playback. Try again." })
+          setTimeout(() => setPlaybackMessage(null), 4000)
         }
       }
       if (!err) {

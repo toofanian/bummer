@@ -683,4 +683,49 @@ describe('fetchQueue', () => {
 
     expect(returned).toEqual({ currently_playing: null, queue: [] })
   })
+
+  describe('play failures other than 409 (#138 stale device)', () => {
+    function stubPlayFailure(status) {
+      fetchMock = vi.fn().mockImplementation((url) => {
+        if (url.includes('/playback/state')) {
+          return Promise.resolve({ ok: true, json: async () => IDLE_STATE })
+        }
+        return Promise.resolve({ ok: false, status, json: async () => ({ detail: 'Spotify API error' }) })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+    }
+
+    const stateCalls = () => fetchMock.mock.calls.filter(([url]) => url.includes('/playback/state')).length
+
+    it.each([500, 502])('play() returns "play_failed" on %i and does not mark playing', async (status) => {
+      vi.useFakeTimers()
+      stubPlayFailure(status)
+      const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+      await act(async () => {})
+      const before = stateCalls()
+
+      let returnValue
+      await act(async () => {
+        returnValue = await result.current.play('spotify:album:abc123')
+      })
+      expect(returnValue).toBe('play_failed')
+      expect(result.current.state.is_playing).toBe(false)
+
+      // No forced state refetch that would blank Now Playing
+      await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+      expect(stateCalls()).toBe(before)
+    })
+
+    it('playTrack() returns "play_failed" on 502 and does not mark playing', async () => {
+      stubPlayFailure(502)
+      const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+
+      let returnValue
+      await act(async () => {
+        returnValue = await result.current.playTrack('spotify:track:t1')
+      })
+      expect(returnValue).toBe('play_failed')
+      expect(result.current.state.is_playing).toBe(false)
+    })
+  })
 })

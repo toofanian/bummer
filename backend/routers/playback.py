@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from spotify_client import get_user_spotify
+from spotify_client import get_user_spotify, is_spotify_rate_limit
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 
@@ -27,6 +27,22 @@ class TransferRequest(BaseModel):
 
 def _is_no_active_device(exc: spotipy.exceptions.SpotifyException) -> bool:
     return exc.http_status == 404 and "No active device" in str(exc)
+
+
+def _is_stale_device(exc: spotipy.exceptions.SpotifyException) -> bool:
+    """A player command that failed because the target device is gone.
+
+    After ~30 min idle, Spotify drops the device session but still reports it
+    in the last playback state. Starting playback then fails with a 404 whose
+    wording varies ("Device not found", ...) or a 5xx "Player command failed",
+    which spotipy retries and re-raises as a 429 "Max Retries" with no
+    rate-limit markers. All of these mean "pick a device again" (#138).
+    """
+    if exc.http_status == 404:
+        return True
+    if exc.http_status in (500, 502, 503):
+        return True
+    return exc.http_status == 429 and not is_spotify_rate_limit(exc)
 
 
 def _is_restricted_device(exc: spotipy.exceptions.SpotifyException) -> bool:
@@ -91,7 +107,7 @@ def play_playback(body: PlayRequest, sp: spotipy.Spotify = Depends(get_user_spot
     except spotipy.exceptions.SpotifyException as e:
         if _is_restricted_device(e):
             raise HTTPException(status_code=409, detail="restricted_device")
-        if _is_no_active_device(e):
+        if _is_stale_device(e):
             raise HTTPException(status_code=409, detail="no_device")
         raise
     return Response(status_code=204)

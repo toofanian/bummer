@@ -70,6 +70,11 @@ export function usePlayback(session = null) {
       return 'no_device'
     }
 
+    // Any other failure (5xx, 503 rate limit, ...) is not a play. Don't mark
+    // playing or force a state refetch: that blanked Now Playing and let the
+    // caller log a play that never happened (#138).
+    if (!res.ok) return 'play_failed'
+
     setState(prev => ({ ...prev, is_playing: true }))
     // Refresh state after Spotify processes the context switch
     setTimeout(async () => {
@@ -102,6 +107,11 @@ export function usePlayback(session = null) {
       }, 1000)
       return 'no_device'
     }
+
+    // Any other failure (5xx, 503 rate limit, ...) is not a play. Don't mark
+    // playing or force a state refetch: that blanked Now Playing and let the
+    // caller log a play that never happened (#138).
+    if (!res.ok) return 'play_failed'
 
     setState(prev => ({ ...prev, is_playing: true }))
     // Refresh state after Spotify processes the context switch
