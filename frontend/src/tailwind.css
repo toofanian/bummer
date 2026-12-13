@@ -81,16 +81,15 @@
 
   input { -webkit-user-select: text; user-select: text; }
 
-  /* Only inner panes scroll; the page itself must never rubber-band on iOS
-     (it drags the header, tab bar and playback bar along with it). */
-  html, body { overscroll-behavior: none; }
-
-  /* overflow-x: clip stays on #root, not html/body: on <html> it propagates
-     to the viewport and made iOS standalone size the page short (#201). */
+  /* Overscroll and horizontal-clip containment live on #root ONLY. Do not
+     add overscroll-behavior (or overflow-x) to html/body: on iOS home-screen
+     (standalone) apps it sizes the page shorter than the screen, leaving a
+     gap under the bottom tab bar (#201). */
   #root {
     height: 100dvh;
     display: flex;
     flex-direction: column;
+    overscroll-behavior: none;
     overflow-x: clip;
   }
 
