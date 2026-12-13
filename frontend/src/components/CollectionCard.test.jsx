@@ -63,4 +63,12 @@ describe('CollectionCard', () => {
     expect(name.className).not.toContain('truncate')
     expect(name).toHaveAttribute('title', long.name)
   })
+
+  it('cover images load lazily and decode off the main thread', () => {
+    render(<CollectionCard collection={{ id: 'c', name: 'C' }} albums={ALBUMS} onOpen={() => {}} />)
+    for (const img of screen.getAllByRole('img')) {
+      expect(img).toHaveAttribute('loading', 'lazy')
+      expect(img).toHaveAttribute('decoding', 'async')
+    }
+  })
 })

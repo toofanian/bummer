@@ -24,12 +24,12 @@ export default function FolderCard({ folder, onOpen }) {
               <Folder className="size-1/3" strokeWidth={1.25} aria-hidden="true" />
             </div>
           ) : covers.length === 1 ? (
-            <img src={covers[0]} alt="" className="w-full h-full object-cover" />
+            <img loading="lazy" decoding="async" src={covers[0]} alt="" className="w-full h-full object-cover" />
           ) : (
             <div className="grid grid-cols-2 grid-rows-2 w-full h-full">
               {Array.from({ length: 4 }).map((_, i) =>
                 covers[i] ? (
-                  <img key={i} src={covers[i]} alt="" className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" key={i} src={covers[i]} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <div key={i} className="bg-surface-2" aria-hidden="true" />
                 ),

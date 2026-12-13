@@ -23,7 +23,7 @@ export default function CollectionCard({ collection, albums, onOpen }) {
           />
         ) : showCover ? (
           coverAlbum.image_url ? (
-            <img
+            <img loading="lazy" decoding="async"
               src={coverAlbum.image_url}
               alt={coverAlbum.name}
               className="w-full h-full object-cover"
@@ -49,7 +49,7 @@ export default function CollectionCard({ collection, albums, onOpen }) {
                 )
               }
               return album.image_url ? (
-                <img
+                <img loading="lazy" decoding="async"
                   key={album.service_id}
                   src={album.image_url}
                   alt={album.name}

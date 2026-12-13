@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import AlbumPromptBar from './AlbumPromptBar'
 import BrowserHeader from './BrowserHeader'
 import CollectionGrid from './CollectionGrid'
@@ -16,7 +16,7 @@ export default function CollectionsPane({
   onDelete,
   onRename,
   onReorder,
-  onFetchAlbums,
+  albumsByCollection = {},
   albumCollectionMap,
   collectionsForPicker,
   session,
@@ -33,35 +33,6 @@ export default function CollectionsPane({
   collectionTagsMap,
   flat = false,
 }) {
-  const [artMap, setArtMap] = useState({})
-
-  // Eagerly load album art per collection (collection + folder mosaics).
-  useEffect(() => {
-    if (!onFetchAlbums || !collections.length) return
-    collections.forEach(col => {
-      if (artMap[col.id]) return
-      setArtMap(prev => ({ ...prev, [col.id]: { albums: [], loading: true } }))
-      onFetchAlbums(col.id).then(albums => {
-        setArtMap(prev => ({ ...prev, [col.id]: { albums: albums || [], loading: false } }))
-      })
-    })
-  }, [collections])  // eslint-disable-line react-hooks/exhaustive-deps
-
-  const albumsByCollection = useMemo(() => {
-    const out = {}
-    Object.entries(artMap).forEach(([colId, entry]) => {
-      out[colId] = entry?.albums || []
-    })
-    return out
-  }, [artMap])
-
-  // Refresh art for one collection after bulk-adding albums from the strip.
-  async function refreshCollectionArt(collectionId) {
-    if (!onFetchAlbums) return
-    const albums = await onFetchAlbums(collectionId)
-    setArtMap(prev => ({ ...prev, [collectionId]: { albums: albums || [], loading: false } }))
-  }
-
   const currentFolderId = flat ? null : (selectedTagId ?? null)
   const path = useMemo(() => getFolderPath(tags || [], currentFolderId), [tags, currentFolderId])
 
@@ -135,7 +106,6 @@ export default function CollectionsPane({
           session={session}
           onBulkAdd={async (collectionId, albumIds) => {
             if (onBulkAdd) await onBulkAdd(collectionId, albumIds)
-            await refreshCollectionArt(collectionId)
           }}
           onCreate={(name) => onCreateCollection?.(name, null)}
         />

@@ -2034,6 +2034,109 @@ describe('App — collection folder membership', () => {
   })
 })
 
+describe('App — collection mosaics cache', () => {
+  const INDEX = {
+    collections: {
+      c1: { album_ids: ['a1', 'a2'], covers: [
+        { service_id: 'a1', name: 'Cover One', image_url: 'http://img/a1.jpg' },
+        { service_id: 'a2', name: 'Cover Two', image_url: 'http://img/a2.jpg' },
+      ] },
+    },
+  }
+
+  function setup({ indexFails = false } = {}) {
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
+      }
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums') && !url.includes('/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
+      }
+      if (url.endsWith('/collections/album-index')) {
+        if (indexFails) return Promise.reject(new Error('index failed'))
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(INDEX) })
+      }
+      if (url.includes('/albums/bulk') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ album_count: 3 }) })
+      }
+      if (url.includes('/collections') && url.includes('/albums')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
+      }
+      if (url.endsWith('/tags')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
+      }
+      if (url.includes('/collections')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 2 }]) })
+      }
+      if (url.includes('/home')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({
+          ...HOME_OK,
+          recently_added: [{ service_id: 'new1', name: 'Fresh Album', image_url: 'http://img/new1.jpg' }],
+          recently_played: [],
+        }) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+  }
+
+  const perCollectionAlbumGets = () =>
+    global.fetch.mock.calls.filter(([url, o]) => /\/collections\/[^/]+\/albums$/.test(url) && (!o?.method || o.method === 'GET'))
+  const indexCalls = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/collections/album-index'))
+
+  it('loads every collection\'s covers in one request, not one per collection', async () => {
+    seedLocalStorageCache()
+    setup()
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    expect(await screen.findByAltText('Cover One')).toHaveAttribute('src', 'http://img/a1.jpg')
+    expect(indexCalls()).toHaveLength(1)
+    expect(perCollectionAlbumGets()).toHaveLength(0)
+    clearLocalStorageCache()
+  })
+
+  it('switching away and back to Collections shows mosaics instantly with no new requests', async () => {
+    seedLocalStorageCache()
+    setup()
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await screen.findByAltText('Cover One')
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /collections/i }))
+    // present synchronously on return — no loading round-trip
+    expect(screen.getByAltText('Cover One')).toBeInTheDocument()
+    expect(indexCalls()).toHaveLength(1)
+    expect(perCollectionAlbumGets()).toHaveLength(0)
+    clearLocalStorageCache()
+  })
+
+  it('still loads when the album index request fails', async () => {
+    seedLocalStorageCache()
+    setup({ indexFails: true })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    expect(await screen.findByText('Mix')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('refreshes covers in the background after collection membership changes', async () => {
+    seedLocalStorageCache()
+    setup()
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await screen.findByAltText('Cover One')
+    await userEvent.click(await screen.findByRole('button', { name: /select fresh album/i }))
+    await userEvent.click(screen.getByRole('button', { name: /add to collection/i }))
+    await userEvent.click(within(screen.getByRole('listbox', { name: 'Collection picker' })).getByText('Mix'))
+    await waitFor(() => expect(indexCalls().length).toBe(2), { timeout: 3000 })
+    expect(perCollectionAlbumGets()).toHaveLength(0)
+    clearLocalStorageCache()
+  })
+})
+
 describe('App — tag manager routing', () => {
   it('"Manage folders" in the + menu opens the TagManagerPage view', async () => {
     seedLocalStorageCache()

@@ -35,7 +35,6 @@ function props(overrides = {}) {
     onDelete: vi.fn(),
     onRename: vi.fn(),
     onReorder: vi.fn(),
-    onFetchAlbums: vi.fn().mockResolvedValue([]),
     albumCollectionMap: {},
     collectionsForPicker: COLLECTIONS,
     session: { access_token: 't' },
@@ -157,10 +156,11 @@ describe.each([
     expect(screen.getByText('Grunge')).toBeInTheDocument()
   })
 
-  it('fetches album art for each collection (powers mosaics)', async () => {
-    const p = props()
-    render(<CollectionsPane {...p} />)
-    await waitFor(() => expect(p.onFetchAlbums).toHaveBeenCalledTimes(3))
+  it('renders mosaics from the app-level albumsByCollection cache without fetching', () => {
+    render(<CollectionsPane {...props({
+      albumsByCollection: { 'c-untagged': [{ service_id: 'x1', name: 'Cached Cover', image_url: 'http://img/x1.jpg' }] },
+    })} />)
+    expect(screen.getByAltText('Cached Cover')).toHaveAttribute('src', 'http://img/x1.jpg')
   })
 })
 

@@ -128,6 +128,62 @@ def list_collections(
     return rows
 
 
+_ALBUM_INDEX_PAGE = 1000
+_ALBUM_INDEX_COVERS = 4
+
+
+@router.get("/collections/album-index")
+def collection_album_index(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's album ids (in position order) plus its first covers.
+
+    One request replaces a GET /collections/{id}/albums per collection, each of
+    which re-read the whole library cache. Feeds the frontend's
+    album -> collections membership map and the collection/folder mosaics.
+    """
+    user_id = user["user_id"]
+    owned = db.table("collections").select("id").eq("user_id", user_id).execute()
+    index = {row["id"]: {"album_ids": [], "covers": []} for row in owned.data}
+
+    start = 0
+    while True:
+        page = (
+            db.table("collection_albums")
+            .select("collection_id, service_id, position")
+            .order("collection_id")
+            .order("position")
+            .range(start, start + _ALBUM_INDEX_PAGE - 1)
+            .execute()
+        )
+        for row in page.data:
+            entry = index.get(row["collection_id"])
+            if entry is not None:
+                entry["album_ids"].append(row["service_id"])
+        if len(page.data) < _ALBUM_INDEX_PAGE:
+            break
+        start += _ALBUM_INDEX_PAGE
+
+    cached = library_module.get_album_cache(db, user_id=user_id)
+    by_id = {a["service_id"]: a for a in cached}
+    for entry in index.values():
+        for sid in entry["album_ids"]:
+            album = by_id.get(sid)
+            if album is None:
+                continue
+            entry["covers"].append(
+                {
+                    "service_id": sid,
+                    "name": album.get("name"),
+                    "image_url": album.get("image_url"),
+                }
+            )
+            if len(entry["covers"]) == _ALBUM_INDEX_COVERS:
+                break
+    return {"collections": index}
+
+
 @router.post("/collections", status_code=201)
 def create_collection(
     body: CollectionBody,

@@ -42,6 +42,12 @@ import supabase from './supabaseClient'
 import { useCollectionsViewMode } from './hooks/useCollectionsViewMode'
 const CACHE_KEY = 'bsi_albums_cache'
 
+function coversFromIndex(index) {
+  const out = {}
+  Object.entries(index).forEach(([colId, entry]) => { out[colId] = entry.covers ?? [] })
+  return out
+}
+
 export default function App() {
   const [view, setView] = useState('home') // 'home' | 'library' | 'collections' | collection object
   const [albums, setAlbums] = useState([])
@@ -51,6 +57,13 @@ export default function App() {
   const [tags, setTags] = useState([])
   // Currently-selected tag id in the sidebar (null = "All").
   const [selectedTagId, setSelectedTagId] = useState(null)
+  // Mosaic cache: { [collectionId]: [{ service_id, name, image_url }] } —
+  // first covers per collection, kept at app level across tab switches.
+  const [collectionCovers, setCollectionCovers] = useState({})
+  // Set when albumCollectionMap is replaced by a fresh index (initial load),
+  // so the membership-change effect below doesn't refetch what we just got.
+  const skipCoverRefresh = useRef(false)
+  const coversLoaded = useRef(false)
   // Map of collectionId -> tagId[] used to filter the collections grid by tag.
   // KNOWN SHORTCUT: populated via direct supabase query rather than a backend
   // endpoint (see comment in loadData) to avoid an N+1 fetch and a new route.
@@ -213,26 +226,24 @@ export default function App() {
         const collectionsRaw = await apiFetch('/collections', {}, sessionRef.current).then(r => r.json())
         const collectionsData = Array.isArray(collectionsRaw) ? collectionsRaw : []
         setCollections(collectionsData)
-        // Eagerly fetch all collection memberships so albumCollectionMap is
-        // populated on first render rather than lazily as the user navigates.
-        // Individual collection album fetches are non-fatal — a failure yields
-        // an empty albums list for that collection rather than crashing the app.
-        const results = await Promise.all(
-          collectionsData.map(col =>
-            apiFetch(`/collections/${col.id}/albums`, {}, sessionRef.current)
-              .then(r => r.json())
-              .catch(() => ({ albums: [] }))  // silent fallback
-          )
-        )
-        const map = {}
-        results.forEach((data, i) => {
-          const colId = collectionsData[i].id
-          ;(data.albums ?? []).forEach(album => {
-            if (!map[album.service_id]) map[album.service_id] = []
-            map[album.service_id].push(colId)
+        // One request for every collection's album ids + first covers. Builds
+        // albumCollectionMap and the app-level mosaic cache, so the Collections
+        // tab renders covers instantly on every visit (no per-collection
+        // fetches). Non-fatal: on failure, mosaics show placeholders.
+        const index = await fetchCollectionAlbumIndex()
+        if (index) {
+          const map = {}
+          Object.entries(index).forEach(([colId, entry]) => {
+            ;(entry.album_ids ?? []).forEach(sid => {
+              if (!map[sid]) map[sid] = []
+              map[sid].push(colId)
+            })
           })
-        })
-        setAlbumCollectionMap(map)
+          coversLoaded.current = true
+          skipCoverRefresh.current = true
+          setAlbumCollectionMap(map)
+          setCollectionCovers(coversFromIndex(index))
+        }
         setCollectionsLoading(false)
       } catch {
         // Collections fetch failed — keep any existing state
@@ -420,14 +431,31 @@ export default function App() {
     }
   }
 
-  async function handleFetchCollectionAlbums(collectionId) {
-    const res = await apiFetch(`/collections/${collectionId}/albums`, {}, sessionRef.current)
-    const data = await res.json()
-    // Update albumCollectionMap with this collection's membership
-    if (data.albums) {
-      addAlbumsToCollection(collectionId, data.albums.map(a => a.service_id))
+  // Membership changed (bulk add, add/remove album, delete…): refresh the
+  // mosaic covers in the background with one request, debounced.
+  useEffect(() => {
+    if (!coversLoaded.current) return
+    if (skipCoverRefresh.current) {
+      skipCoverRefresh.current = false
+      return
     }
-    return data.albums
+    const t = setTimeout(async () => {
+      const index = await fetchCollectionAlbumIndex()
+      if (index) setCollectionCovers(coversFromIndex(index))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [albumCollectionMap])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function fetchCollectionAlbumIndex() {
+    try {
+      const res = await apiFetch('/collections/album-index', {}, sessionRef.current)
+      if (!res.ok) return null
+      const data = await res.json()
+      const index = data?.collections
+      return index && typeof index === 'object' && !Array.isArray(index) ? index : null
+    } catch {
+      return null
+    }
   }
 
   async function handleEnterCollection(collection) {
@@ -1090,7 +1118,7 @@ export default function App() {
                 onEnter={handleEnterCollection}
                 onDelete={handleDeleteCollection}
                 onRename={handleRenameCollection}
-                onFetchAlbums={handleFetchCollectionAlbums}
+                albumsByCollection={collectionCovers}
                 albumCollectionMap={albumCollectionMap}
                 collectionsForPicker={collections}
                 session={session}
@@ -1419,7 +1447,7 @@ export default function App() {
               onEnter={handleEnterCollection}
               onDelete={handleDeleteCollection}
               onRename={handleRenameCollection}
-              onFetchAlbums={handleFetchCollectionAlbums}
+              albumsByCollection={collectionCovers}
               albumCollectionMap={albumCollectionMap}
               collectionsForPicker={collections}
               session={session}
