@@ -10,10 +10,15 @@ const viewportContent = (html) =>
 const bodyRule = (css) => css.match(/\bbody\s*\{[^}]+\}/)?.[0] ?? ''
 
 describe('mobile zoom prevention', () => {
-  it('app.html viewport disables pinch zoom (honoured by Android, ignored by iOS Safari)', () => {
+  // Issue #201: maximum-scale/user-scalable in the viewport made iOS size the
+  // page shorter than the screen (gap under the bottom tab bar). touch-action
+  // below is what stops double-tap zoom; pinch zoom is allowed again.
+  it('app.html viewport does not lock scale (it breaks iOS page height)', () => {
     const content = viewportContent(read('../app.html'))
-    expect(content).toMatch(/maximum-scale=1(\.0)?\b/)
-    expect(content).toMatch(/user-scalable=no/)
+    expect(content).toMatch(/width=device-width/)
+    expect(content).toMatch(/initial-scale=1(\.0)?\b/)
+    expect(content).not.toMatch(/maximum-scale/)
+    expect(content).not.toMatch(/user-scalable/)
     // keep existing safe-area support
     expect(content).toMatch(/viewport-fit=cover/)
   })
