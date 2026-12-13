@@ -35,7 +35,7 @@ import SearchOverlay from './components/SearchOverlay'
 import CollectionPicker from './components/CollectionPicker'
 import SettingsPage from './components/SettingsPage'
 import TabBar from './components/TabBar'
-import { apiFetch, SPOTIFY_REAUTH_EVENT } from './api'
+import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
 const CACHE_KEY = 'bsi_albums_cache'
 
 export default function App() {
@@ -784,6 +784,32 @@ export default function App() {
     return () => window.removeEventListener(SPOTIFY_REAUTH_EVENT, onReauthRequired)
   }, [])
 
+  // Backend says Spotify is rate-limiting us (quota exhausted or burst limit):
+  // show a calm notice until the backoff ends. Polling pauses in api.js.
+  const [spotifyRateLimitedUntil, setSpotifyRateLimitedUntil] = useState(0)
+  useEffect(() => {
+    const onRateLimited = (e) => setSpotifyRateLimitedUntil(e.detail?.until ?? 0)
+    window.addEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
+    return () => window.removeEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
+  }, [])
+  useEffect(() => {
+    if (!spotifyRateLimitedUntil) return
+    const timer = setTimeout(
+      () => setSpotifyRateLimitedUntil(0),
+      Math.max(0, spotifyRateLimitedUntil - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [spotifyRateLimitedUntil])
+  const spotifyRateLimited = spotifyRateLimitedUntil > 0
+  const rateLimitNotice = spotifyRateLimited && (
+    <div
+      role="status"
+      className="px-4 py-2 bg-surface-2 border-b border-border text-sm text-text-dim text-center"
+    >
+      Spotify is rate-limiting us. Try again in a few minutes.
+    </div>
+  )
+
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
     if (hasSession && onboardingCheckState === 'ready') loadData()
@@ -821,7 +847,9 @@ export default function App() {
 
   if (error) return (
     <div className="p-8">
-      <p className="text-[#f88]">Error: {error}</p>
+      {spotifyRateLimited
+        ? <p className="text-text-dim">Spotify is rate-limiting us. Try again in a few minutes.</p>
+        : <p className="text-[#f88]">Error: {error}</p>}
       <button
         onClick={loadData}
         disabled={albumsLoading}
@@ -837,6 +865,7 @@ export default function App() {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
       <div className="app flex flex-col h-dvh">
+        {rateLimitNotice}
         <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 py-2 gap-3" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
           <h1 className="flex-1 text-base">Bummer</h1>
           <button
@@ -1119,6 +1148,7 @@ export default function App() {
   // Desktop layout
   return (
     <div className="app flex flex-col h-dvh">
+      {rateLimitNotice}
       <header className="h-14 bg-surface border-b border-border flex items-center px-5 gap-6">
         <h1>Bummer</h1>
         <nav className="flex gap-1">

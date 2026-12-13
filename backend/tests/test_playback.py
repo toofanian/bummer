@@ -761,3 +761,78 @@ def test_handled_restricted_device_still_returns_409():
     assert response.json()["detail"] == "restricted_device"
 
     clear_overrides()
+
+
+# --- Spotify 429 QUOTA_EXCEEDED / rate limit handling (#176) ---
+
+
+def _make_spotify_429(reason=None, retry_after=None):
+    """A real HTTP 429 from Spotify, as spotipy raises it (headers attached)."""
+    headers = {"Retry-After": retry_after} if retry_after else {}
+    return spotipy.exceptions.SpotifyException(
+        http_status=429,
+        code=-1,
+        msg="https://api.spotify.com/v1/me/player:\n Too many requests",
+        reason=reason,
+        headers=headers,
+    )
+
+
+def test_quota_exceeded_returns_503_with_code():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(reason="QUOTA_EXCEEDED")
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "spotify_quota_exceeded"
+    assert response.json()["retry_after"] is None
+    assert "Too many requests" not in response.text
+
+    clear_overrides()
+
+
+def test_quota_exceeded_is_logged(caplog):
+    sp = make_sp()
+    sp.pause_playback.side_effect = _make_spotify_429(reason="QUOTA_EXCEEDED")
+    override_spotify(sp)
+
+    with caplog.at_level("WARNING"):
+        client.put("/playback/pause")
+
+    assert any(
+        "QUOTA_EXCEEDED" in r.getMessage() and "/playback/pause" in r.getMessage()
+        for r in caplog.records
+    )
+
+    clear_overrides()
+
+
+def test_other_http_429_returns_503_rate_limited_with_retry_after():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(retry_after="7")
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "spotify_rate_limited"
+    assert response.headers["Retry-After"] == "7"
+    assert response.json()["retry_after"] == 7
+
+    clear_overrides()
+
+
+def test_quota_exceeded_forwards_retry_after():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(
+        reason="QUOTA_EXCEEDED", retry_after="3600"
+    )
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.headers["Retry-After"] == "3600"
+
+    clear_overrides()

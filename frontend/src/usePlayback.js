@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { apiFetch } from './api'
+import { apiFetch, isSpotifyRateLimited } from './api'
 
 const POLL_INTERVAL_MS = 3000
 
@@ -28,6 +28,9 @@ export function usePlayback(session = null) {
     let mounted = true
 
     async function poll() {
+      // Spotify quota/rate limit: skip polls until the backoff ends rather
+      // than adding to the request count every few seconds.
+      if (isSpotifyRateLimited()) return
       try {
         const res = await apiFetch('/playback/state', {}, sessionRef.current)
         if (res.ok && mounted) {
