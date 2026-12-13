@@ -12,4 +12,9 @@ describe('base styles', () => {
     expect(rule).not.toBeNull()
     expect(rule[0]).toMatch(/overscroll-behavior:\s*none/)
   })
+
+  it('clips horizontal overflow on html and body so the page never pans sideways', () => {
+    const rule = css.match(/html,\s*body\s*\{[^}]*\}/)
+    expect(rule[0]).toMatch(/overflow-x:\s*clip/)
+  })
 })

@@ -405,7 +405,7 @@ export default function AlbumTable({
 
   if (isMobile) {
     const cardList = (
-      <div className="album-card-list flex flex-col flex-1 overflow-y-auto overscroll-y-contain">
+      <div className="album-card-list flex flex-col flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {displayItems.map(album => renderMobileCard(album))}
         {!reorderable && lazyHasMore && <div ref={lazySentinelRef} data-testid="load-more-sentinel" className="h-1" />}
       </div>

@@ -199,6 +199,9 @@ describe('App layout', () => {
     expect(scrollers.length).toBe(1)
     // … and it must not hand its overscroll to its ancestors.
     expect(scrollers[0].className).toContain('overscroll-y-contain')
+    // overflow-y:auto silently makes overflow-x auto too, so a too-wide child
+    // would let the pane rubber-band sideways on iOS.
+    expect(scrollers[0].className).toContain('overflow-x-hidden')
   })
 
   it('mobile home view scrollers contain overscroll', async () => {
@@ -209,6 +212,7 @@ describe('App layout', () => {
     const contentArea = screen.getByTestId('mobile-content-area')
     contentArea.querySelectorAll('.overflow-y-auto').forEach(el => {
       expect(el.className).toContain('overscroll-y-contain')
+      expect(el.className).toContain('overflow-x-hidden')
     })
   })
 })

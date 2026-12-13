@@ -68,7 +68,7 @@
 
   /* Only inner panes scroll; the page itself must never rubber-band on iOS
      (it drags the header, tab bar and playback bar along with it). */
-  html, body { overscroll-behavior: none; }
+  html, body { overscroll-behavior: none; overflow-x: clip; }
 
   body {
     background: var(--color-bg);

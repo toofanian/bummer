@@ -256,13 +256,13 @@ export default function DigestView({ onPlay, session }) {
           <div className="flex-1 px-4 py-2 text-sm font-bold tracking-wider uppercase text-text text-center flex items-center justify-center" style={{ height: 40 }}>Monthly Stats</div>
         </div>
         <div className="flex flex-1 min-h-0">
-          <div className="flex-1 overflow-y-auto overscroll-y-contain pb-20 prompt-row-scroll">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
             <ChangesSection onPlay={onPlay} session={session} />
           </div>
-          <div className="flex-1 overflow-y-auto overscroll-y-contain pb-20 prompt-row-scroll">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
             <HistorySection onPlay={onPlay} session={session} />
           </div>
-          <div className="flex-1 overflow-y-auto overscroll-y-contain pb-20 prompt-row-scroll">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
             <StatsSection onPlay={onPlay} session={session} />
           </div>
         </div>
@@ -281,7 +281,7 @@ export default function DigestView({ onPlay, session }) {
         activeTab={activeTab}
         onTabChange={setActiveTab}
       />
-      <div className="flex-1 overflow-y-auto overscroll-y-contain">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {activeTab === 'changes' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Library Changes</div>

@@ -4,7 +4,7 @@ export default function AlbumPromptRow({ label, albums, albumCollectionMap, sele
   return (
     <div>
       {!hasAlbums ? null : (
-      <div className="flex gap-2 px-3 py-1 overflow-x-auto prompt-row-scroll" style={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}>
+      <div className="flex gap-2 px-3 py-1 overflow-x-auto overflow-y-hidden overscroll-x-contain prompt-row-scroll" style={{ scrollBehavior: 'smooth', WebkitOverflowScrolling: 'touch' }}>
         {albums.map(album => {
           const collectionIds = albumCollectionMap[album.service_id] || []
           const count = collectionIds.length
