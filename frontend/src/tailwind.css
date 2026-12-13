@@ -79,6 +79,8 @@
     -webkit-font-smoothing: antialiased;
     -webkit-user-select: none;
     user-select: none;
+    /* Disable double-tap zoom on mobile (#101) */
+    touch-action: manipulation;
   }
 
   input { -webkit-user-select: text; user-select: text; }

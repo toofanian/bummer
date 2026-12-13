@@ -41,6 +41,8 @@
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
     line-height: 1.6;
+    /* Disable double-tap zoom on mobile (#101) */
+    touch-action: manipulation;
   }
 }
 
