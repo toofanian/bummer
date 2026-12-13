@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import TagPickerInput from './TagPickerInput'
+import { Folder } from 'lucide-react'
+import FolderPicker from './FolderPicker'
+import { getFolderPath } from '../lib/folderContents'
 
 export default function CollectionDetailHeader({
   name,
@@ -15,6 +17,7 @@ export default function CollectionDetailHeader({
 }) {
   const [editName, setEditName] = useState(name || '')
   const [desc, setDesc] = useState(description || '')
+  const [pickerOpen, setPickerOpen] = useState(false)
   const showTagPicker =
     Array.isArray(allTags) && typeof onTagsChange === 'function'
 
@@ -58,15 +61,36 @@ export default function CollectionDetailHeader({
         </div>
         <span className="text-sm text-text-dim flex-shrink-0">{albumCount} albums</span>
       </div>
-      {showTagPicker && (
-        <div className="mt-2" data-testid="collection-tag-picker">
-          <TagPickerInput
-            allTags={allTags}
-            selectedTagIds={selectedTagIds ?? []}
-            onChange={onTagsChange}
-            onCreate={onCreateTag}
-          />
-        </div>
+      {showTagPicker && (() => {
+        const paths = (selectedTagIds ?? [])
+          .map(id => getFolderPath(allTags, id))
+          .filter(path => path.length > 0)
+          .map(path => path.map(t => t.name).join(' › '))
+        return (
+          <div className="mt-1.5 flex items-center gap-2 min-w-0" data-testid="collection-tag-picker">
+            <Folder className="size-3.5 text-text-dim flex-shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-0 truncate text-xs text-text-dim">
+              {paths.length > 0 ? <>In: <span className="text-text">{paths.join(', ')}</span></> : 'Not in a folder'}
+            </span>
+            <button
+              type="button"
+              aria-label="Add to folder"
+              className="flex-shrink-0 bg-transparent border border-border rounded-full px-3 py-1 text-xs text-text cursor-pointer hover:bg-surface-2 min-h-[32px]"
+              onClick={() => setPickerOpen(true)}
+            >
+              Folders
+            </button>
+          </div>
+        )
+      })()}
+      {pickerOpen && (
+        <FolderPicker
+          tags={allTags}
+          selectedIds={selectedTagIds ?? []}
+          onChange={onTagsChange}
+          onCreateFolder={onCreateTag}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
     </div>
   )

@@ -65,12 +65,12 @@ describe('CollectionList', () => {
     expect(img).toHaveAttribute('width', '28')
   })
 
-  it('shows overflow menu with Rename, Delete, Manage tags actions', async () => {
+  it('shows overflow menu with Rename, Delete, Folders actions', async () => {
     renderList()
     await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
     expect(screen.getByRole('button', { name: /^rename$/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /manage tags/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^folders$/i })).toBeInTheDocument()
   })
 
   it('clicking the menu button does not fire onOpen', async () => {
@@ -135,11 +135,11 @@ describe('CollectionList', () => {
     expect(onDelete).not.toHaveBeenCalled()
   })
 
-  it('Manage tags overflow action fires onManageTags with collection', async () => {
+  it('Folders overflow action fires onManageTags with collection', async () => {
     const onManageTags = vi.fn()
     renderList({ onManageTags })
     await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /manage tags/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^folders$/i }))
     expect(onManageTags).toHaveBeenCalledWith(COLLECTIONS[0])
   })
 

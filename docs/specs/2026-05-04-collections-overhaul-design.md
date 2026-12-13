@@ -253,3 +253,10 @@ Stays visible on the **root view only**, pinned at the bottom, but slimmer: one 
 ### Kept from earlier fixes
 
 Single vertical scroller per view with `overscroll-y-contain` + `overflow-x-hidden`; contained horizontal strips; page-level `overscroll-behavior: none`.
+
+### Collection page: folder membership (revision, 2026-12-13)
+
+- User-facing copy says **folder(s)**, never "tag(s)" (collection page, tag manager page titled "Folders", list-row menu). DB/API names unchanged.
+- The always-visible inline tag input is removed. The collection header shows a compact line `In: Rock › 90s, Favorites` (or "Not in a folder") and a **Folders** button.
+- The button opens `FolderPicker` (replaces `TagPickerInput`), modeled on iOS Photos "Add to Album": bottom sheet on phones, centred modal on Mac. Search field (matches across all levels, shows each folder's path); drill-down folder list (row tap toggles membership with a checkmark; chevron opens subfolders; "N inside" hint when a subfolder holds the collection); "New folder" creates in the current level and adds the collection; search with no match offers "Create folder". Done / Esc / backdrop close. Rows ≥ 44px; list scroll contains overscroll.
+- Membership changes are optimistic in App (`handleSetCollectionTags`) and roll back if the PUT fails.

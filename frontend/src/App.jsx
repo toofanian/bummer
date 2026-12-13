@@ -736,21 +736,25 @@ export default function App() {
     await refreshTags()
   }
 
-  // Used by TagPickerInput on a collection: PUT the new full tag id list,
-  // then update collectionTagsMap so the sidebar filter reflects the change
-  // immediately without a full re-fetch.
+  // Folder membership for a collection (a folder is a tag). Applied
+  // optimistically so the folder picker feels instant; rolled back if the
+  // PUT fails.
   async function handleSetCollectionTags(collectionId, nextIds) {
-    await apiFetch(`/collections/${collectionId}/tags`, {
-      method: 'PUT',
-      body: JSON.stringify({ tag_ids: nextIds }),
-    }, sessionRef.current)
-    setCollectionTagsMap(prev => ({ ...prev, [collectionId]: nextIds }))
-  }
-
-  // Picker's onCreate: create a root-level tag, refresh, and return the created
-  // tag so the picker can append its id to selectedTagIds.
-  async function handleCreateTagFromPicker(name) {
-    return handleCreateTag({ name, parent_tag_id: null })
+    let previous
+    setCollectionTagsMap(prev => {
+      previous = prev[collectionId]
+      return { ...prev, [collectionId]: nextIds }
+    })
+    const rollback = () => setCollectionTagsMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
+    try {
+      const res = await apiFetch(`/collections/${collectionId}/tags`, {
+        method: 'PUT',
+        body: JSON.stringify({ tag_ids: nextIds }),
+      }, sessionRef.current)
+      if (!res.ok) rollback()
+    } catch {
+      rollback()
+    }
   }
 
   // Collections browser "+" menu: new collection lands in the current folder
@@ -1150,7 +1154,7 @@ export default function App() {
                 allTags={tags}
                 selectedTagIds={collectionTagsMap[view.id] ?? []}
                 onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
-                onCreateTag={handleCreateTagFromPicker}
+                onCreateTag={handleCreateFolder}
               />
               <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 <AlbumTable
@@ -1479,7 +1483,7 @@ export default function App() {
               allTags={tags}
               selectedTagIds={collectionTagsMap[view.id] ?? []}
               onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
-              onCreateTag={handleCreateTagFromPicker}
+              onCreateTag={handleCreateFolder}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable

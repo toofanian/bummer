@@ -37,10 +37,10 @@ describe('TagManagerPage', () => {
 
   it('renders header with title, back button, and new tag button', () => {
     const { props } = renderManager()
-    expect(screen.getByRole('heading', { name: /tag manager/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
     const back = screen.getByRole('button', { name: /back/i })
     expect(back).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /new tag/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /new folder/i })).toBeInTheDocument()
   })
 
   it('back button calls onClose', async () => {
@@ -52,7 +52,7 @@ describe('TagManagerPage', () => {
 
   it('renders empty state when no tags', () => {
     renderManager({ tags: [] })
-    expect(screen.getByText(/no tags yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/no folders yet/i)).toBeInTheDocument()
   })
 
   it('rename calls onRename(tagId, newName)', async () => {
@@ -90,10 +90,10 @@ describe('TagManagerPage', () => {
     const { props } = renderManager()
 
     const genreRow = screen.getByTestId('tag-row-genre')
-    const addChildBtn = within(genreRow).getByRole('button', { name: /add child/i })
+    const addChildBtn = within(genreRow).getByRole('button', { name: /add subfolder/i })
     await user.click(addChildBtn)
 
-    const input = screen.getByPlaceholderText(/new child tag/i)
+    const input = screen.getByPlaceholderText(/new subfolder/i)
     await user.type(input, 'Jazz')
     await user.keyboard('{Enter}')
 
@@ -104,8 +104,8 @@ describe('TagManagerPage', () => {
     const user = userEvent.setup()
     const { props } = renderManager()
 
-    await user.click(screen.getByRole('button', { name: /new tag/i }))
-    const input = screen.getByPlaceholderText(/new tag/i)
+    await user.click(screen.getByRole('button', { name: /new folder/i }))
+    const input = screen.getByPlaceholderText(/new folder/i)
     await user.type(input, 'Decade')
     await user.keyboard('{Enter}')
 
@@ -131,5 +131,10 @@ describe('TagManagerPage', () => {
 
     handler.handleMove('rock', { parent_tag_id: 'mood', position: 0 })
     expect(props.onMove).toHaveBeenCalledWith('rock', { parent_tag_id: 'mood', position: 0 })
+  })
+
+  it('uses "folder" wording, not "tag", in user-facing copy', () => {
+    renderManager()
+    expect(document.body.textContent).not.toMatch(/\btags?\b/i)
   })
 })

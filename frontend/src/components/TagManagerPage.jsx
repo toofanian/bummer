@@ -89,9 +89,9 @@ function TagRow({
           <button
             className="bg-transparent border border-border text-text-dim text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
             onClick={() => startAddChild(node)}
-            aria-label="Add child"
+            aria-label="Add subfolder"
           >
-            + Add child
+            + Add subfolder
           </button>
           {isConfirming ? (
             <>
@@ -130,7 +130,7 @@ function TagRow({
             className="text-sm text-text bg-transparent border-b border-accent outline-none w-full"
             value={addChildName}
             onChange={(e) => setAddChildName(e.target.value)}
-            placeholder="New child tag name"
+            placeholder="New subfolder name"
             onKeyDown={(e) => {
               if (e.key === 'Enter') submitAddChild(node)
               if (e.key === 'Escape') cancelAddChild()
@@ -318,7 +318,7 @@ export default function TagManagerPage({
           >
             ← Back
           </button>
-          <h1 className="text-base font-medium text-text">Tag Manager</h1>
+          <h1 className="text-base font-medium text-text">Folders</h1>
         </div>
         <button
           className="bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
@@ -327,7 +327,7 @@ export default function TagManagerPage({
             setRootCreateName('')
           }}
         >
-          + New Tag
+          + New Folder
         </button>
       </div>
       {showRootCreate && (
@@ -336,7 +336,7 @@ export default function TagManagerPage({
             className="text-sm text-text bg-transparent border-b border-accent outline-none w-full"
             value={rootCreateName}
             onChange={(e) => setRootCreateName(e.target.value)}
-            placeholder="New tag name"
+            placeholder="New folder name"
             onKeyDown={(e) => {
               if (e.key === 'Enter') submitRootCreate()
               if (e.key === 'Escape') {
@@ -355,7 +355,7 @@ export default function TagManagerPage({
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {tags.length === 0 ? (
           <p className="p-4 text-sm text-text-dim italic">
-            No tags yet — create one to organize collections.
+            No folders yet — create one to organize collections.
           </p>
         ) : (
           <TagBranch

@@ -140,7 +140,7 @@ function CollectionRow({
                 onManageTags?.(col)
               }}
             >
-              Manage tags
+              Folders
             </button>
             <button
               className="bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"

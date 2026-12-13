@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach } from 'vitest'
 
@@ -1901,6 +1901,69 @@ describe('App — collections browser "+" menu', () => {
   })
 })
 
+describe('App — collection folder membership', () => {
+  function setup(putResult) {
+    let resolvePut
+    const putPromise = new Promise(r => { resolvePut = r })
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
+      }
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums') && !url.includes('/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
+      }
+      if (url.endsWith('/tags') && !url.includes('/collections')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'rock', name: 'Rock', parent_tag_id: null, position: 0 }]) })
+      }
+      if (url.endsWith('/collections/c1/tags') && options?.method === 'PUT') {
+        return putPromise.then(() => putResult)
+      }
+      if (url.includes('/collections') && url.includes('/albums')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
+      }
+      if (url.includes('/collections')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 0 }]) })
+      }
+      if (url.includes('/home')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+    return () => resolvePut()
+  }
+
+  async function openPickerAndAddRock() {
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByText('Mix'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to folder' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to Folder' })).getByRole('button', { name: 'Rock' }))
+  }
+
+  it('adds the collection to a folder immediately, before the server answers', async () => {
+    seedLocalStorageCache()
+    const resolvePut = setup({ ok: true, json: () => Promise.resolve({}) })
+    await openPickerAndAddRock()
+    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
+    resolvePut()
+    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock'))
+    clearLocalStorageCache()
+  })
+
+  it('rolls back when the server rejects the change', async () => {
+    seedLocalStorageCache()
+    const resolvePut = setup({ ok: false, json: () => Promise.resolve({}) })
+    await openPickerAndAddRock()
+    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
+    resolvePut()
+    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('Not in a folder'))
+    clearLocalStorageCache()
+  })
+})
+
 describe('App — tag manager routing', () => {
   it('"Manage folders" in the + menu opens the TagManagerPage view', async () => {
     seedLocalStorageCache()
@@ -1909,7 +1972,7 @@ describe('App — tag manager routing', () => {
     await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
-    expect(await screen.findByRole('heading', { name: /tag manager/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
     clearLocalStorageCache()
   })
 })
