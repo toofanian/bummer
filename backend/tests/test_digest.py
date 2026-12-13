@@ -445,13 +445,17 @@ def test_stats_returns_artist_image_urls():
     ]
 
     sp = mock_spotify()
-    sp.artist.return_value = {
-        "id": "artA",
-        "name": "Artist A",
-        "images": [
-            {"url": "https://artist-img/artA-large.jpg", "height": 640},
-            {"url": "https://artist-img/artA-small.jpg", "height": 64},
-        ],
+    sp.artists.return_value = {
+        "artists": [
+            {
+                "id": "artA",
+                "name": "Artist A",
+                "images": [
+                    {"url": "https://artist-img/artA-large.jpg", "height": 640},
+                    {"url": "https://artist-img/artA-small.jpg", "height": 64},
+                ],
+            }
+        ]
     }
 
     db = MagicMock()
@@ -477,8 +481,8 @@ def test_stats_returns_artist_image_urls():
         assert (
             data["top_artists"][0]["image_url"] == "https://artist-img/artA-small.jpg"
         )
-        sp.artist.assert_called_once_with("artA")
-        sp.artists.assert_not_called()
+        sp.artists.assert_called_once_with(["artA"])
+        sp.artist.assert_not_called()
     finally:
         clear_overrides()
 
@@ -574,12 +578,16 @@ def test_stats_resolves_artist_images_via_search_when_no_id():
             ]
         }
     }
-    sp.artist.return_value = {
-        "id": "artA",
-        "name": "Artist A",
-        "images": [
-            {"url": "https://artist-img/artA.jpg", "height": 64},
-        ],
+    sp.artists.return_value = {
+        "artists": [
+            {
+                "id": "artA",
+                "name": "Artist A",
+                "images": [
+                    {"url": "https://artist-img/artA.jpg", "height": 64},
+                ],
+            }
+        ]
     }
 
     db = MagicMock()
@@ -604,7 +612,7 @@ def test_stats_resolves_artist_images_via_search_when_no_id():
         data = res.json()
         assert data["top_artists"][0]["image_url"] == "https://artist-img/artA.jpg"
         sp.search.assert_called_once()
-        sp.artist.assert_called_once_with("artA")
+        sp.artists.assert_called_once_with(["artA"])
     finally:
         clear_overrides()
 
@@ -621,10 +629,14 @@ def test_stats_uses_cached_artist_images_before_spotify():
     }
 
     sp = mock_spotify()
-    sp.artist.return_value = {
-        "id": "artB",
-        "name": "Artist B",
-        "images": [{"url": "https://artist-img/artB.jpg", "height": 64}],
+    sp.artists.return_value = {
+        "artists": [
+            {
+                "id": "artB",
+                "name": "Artist B",
+                "images": [{"url": "https://artist-img/artB.jpg", "height": 64}],
+            }
+        ]
     }
 
     db = MagicMock()
@@ -651,7 +663,7 @@ def test_stats_uses_cached_artist_images_before_spotify():
             "Artist A": "https://artist-img/artA-cached.jpg",
             "Artist B": "https://artist-img/artB.jpg",
         }
-        sp.artist.assert_called_once_with("artB")
+        sp.artists.assert_called_once_with(["artB"])
     finally:
         clear_overrides()
 
@@ -663,14 +675,34 @@ def _spotify_error(status):
     return spotipy.SpotifyException(status, -1, "boom")
 
 
-def test_resolve_artist_images_fetches_each_artist_once():
+def _batch_artists(ids):
+    return {
+        "artists": [
+            {"id": i, "images": [{"url": f"https://img/{i}.jpg", "height": 64}]}
+            for i in ids
+        ]
+    }
+
+
+def test_resolve_artist_images_batches_up_to_50_ids_per_request():
     from routers.digest import _resolve_artist_images
 
     sp = MagicMock()
-    sp.artist.side_effect = lambda artist_id: {
-        "id": artist_id,
-        "images": [{"url": f"https://img/{artist_id}.jpg", "height": 64}],
-    }
+    sp.artists.side_effect = _batch_artists
+    pairs = [(f"Artist {i}", f"art{i}") for i in range(120)]
+
+    result = _resolve_artist_images(pairs, sp)
+
+    assert result == {f"Artist {i}": f"https://img/art{i}.jpg" for i in range(120)}
+    assert [len(c.args[0]) for c in sp.artists.call_args_list] == [50, 50, 20]
+    sp.artist.assert_not_called()
+
+
+def test_resolve_artist_images_requests_each_artist_once():
+    from routers.digest import _resolve_artist_images
+
+    sp = MagicMock()
+    sp.artists.side_effect = _batch_artists
 
     result = _resolve_artist_images(
         [("Artist A", "artA"), ("Artist B", "artB"), ("Artist A", "artA")], sp
@@ -680,15 +712,50 @@ def test_resolve_artist_images_fetches_each_artist_once():
         "Artist A": "https://img/artA.jpg",
         "Artist B": "https://img/artB.jpg",
     }
-    assert sorted(c.args[0] for c in sp.artist.call_args_list) == ["artA", "artB"]
-    sp.artists.assert_not_called()
+    sp.artists.assert_called_once_with(["artA", "artB"])
 
 
-def test_resolve_artist_images_logs_failure_with_artist_id_and_status(caplog):
+def test_resolve_artist_images_picks_smallest_image_and_none_without_images():
     from routers.digest import _resolve_artist_images
 
     sp = MagicMock()
-    sp.artist.side_effect = _spotify_error(403)
+    sp.artists.return_value = {
+        "artists": [
+            {
+                "id": "artA",
+                "images": [
+                    {"url": "https://img/big.jpg", "height": 640},
+                    {"url": "https://img/small.jpg", "height": 64},
+                ],
+            },
+            {"id": "artB", "images": []},
+        ]
+    }
+
+    result = _resolve_artist_images([("Artist A", "artA"), ("Artist B", "artB")], sp)
+
+    assert result == {"Artist A": "https://img/small.jpg", "Artist B": None}
+
+
+def test_resolve_artist_images_unknown_artist_is_none_and_others_resolve():
+    """The batch endpoint returns null for an ID it doesn't know."""
+    from routers.digest import _resolve_artist_images
+
+    sp = MagicMock()
+    sp.artists.return_value = {
+        "artists": [None, {"id": "ok", "images": [{"url": "https://img/ok.jpg"}]}]
+    }
+
+    result = _resolve_artist_images([("Gone", "gone"), ("Okay", "ok")], sp)
+
+    assert result == {"Gone": None, "Okay": "https://img/ok.jpg"}
+
+
+def test_resolve_artist_images_logs_failure_with_artist_ids_and_status(caplog):
+    from routers.digest import _resolve_artist_images
+
+    sp = MagicMock()
+    sp.artists.side_effect = _spotify_error(403)
 
     with caplog.at_level(logging.WARNING, logger="routers.digest"):
         result = _resolve_artist_images([("Artist A", "artA")], sp)
@@ -698,11 +765,11 @@ def test_resolve_artist_images_logs_failure_with_artist_id_and_status(caplog):
     assert "403" in caplog.text
 
 
-def test_resolve_artist_images_logs_network_failure_with_artist_id(caplog):
+def test_resolve_artist_images_logs_network_failure_with_artist_ids(caplog):
     from routers.digest import _resolve_artist_images
 
     sp = MagicMock()
-    sp.artist.side_effect = requests.ConnectionError("down")
+    sp.artists.side_effect = requests.ConnectionError("down")
 
     with caplog.at_level(logging.WARNING, logger="routers.digest"):
         result = _resolve_artist_images([("Artist A", "artA")], sp)
@@ -711,44 +778,40 @@ def test_resolve_artist_images_logs_network_failure_with_artist_id(caplog):
     assert "artA" in caplog.text
 
 
-def test_resolve_artist_images_unknown_artist_is_none_and_others_resolve(caplog):
-    """A 404 is specific to one artist: record None and keep going."""
+def test_resolve_artist_images_stops_requesting_after_failure():
+    """A 429/403 is not about one batch; don't repeat it for every batch."""
     from routers.digest import _resolve_artist_images
 
-    def artist(artist_id):
-        if artist_id == "gone":
-            raise _spotify_error(404)
-        return {"id": artist_id, "images": [{"url": "https://img/ok.jpg"}]}
-
     sp = MagicMock()
-    sp.artist.side_effect = artist
+    sp.artists.side_effect = _spotify_error(429)
 
-    with caplog.at_level(logging.WARNING, logger="routers.digest"):
-        result = _resolve_artist_images([("Gone", "gone"), ("Okay", "ok")], sp)
-
-    assert result == {"Gone": None, "Okay": "https://img/ok.jpg"}
-    assert "gone" in caplog.text
-    assert "404" in caplog.text
-
-
-def test_resolve_artist_images_stops_requesting_after_non_404_failure():
-    """A 429/403 is not about one artist; don't repeat it for every artist."""
-    from routers.digest import _ARTIST_FETCH_WORKERS, _resolve_artist_images
-
-    sp = MagicMock()
-    sp.artist.side_effect = _spotify_error(429)
-
-    result = _resolve_artist_images([(f"Artist {i}", f"art{i}") for i in range(40)], sp)
+    result = _resolve_artist_images(
+        [(f"Artist {i}", f"art{i}") for i in range(120)], sp
+    )
 
     assert result == {}
-    assert sp.artist.call_count <= _ARTIST_FETCH_WORKERS
+    assert sp.artists.call_count == 1
+
+
+def test_resolve_artist_images_keeps_earlier_batches_after_failure():
+    from routers.digest import _resolve_artist_images
+
+    sp = MagicMock()
+    sp.artists.side_effect = [
+        _batch_artists([f"art{i}" for i in range(50)]),
+        _spotify_error(429),
+    ]
+
+    result = _resolve_artist_images([(f"Artist {i}", f"art{i}") for i in range(60)], sp)
+
+    assert result == {f"Artist {i}": f"https://img/art{i}.jpg" for i in range(50)}
 
 
 def test_resolve_artist_images_does_not_swallow_unexpected_errors():
     from routers.digest import _resolve_artist_images
 
     sp = MagicMock()
-    sp.artist.side_effect = ValueError("bug")
+    sp.artists.side_effect = ValueError("bug")
 
     with pytest.raises(ValueError):
         _resolve_artist_images([("Artist A", "artA")], sp)
@@ -766,39 +829,98 @@ def test_resolve_artist_images_logs_search_failure_with_artist_name(caplog):
     assert result == {}
     assert "Artist A" in caplog.text
     assert "500" in caplog.text
-    sp.artist.assert_not_called()
+    sp.artists.assert_not_called()
 
 
-def test_resolve_artist_images_returns_partial_result_after_deadline(
-    monkeypatch, caplog
-):
-    """A lookup stuck in spotipy's Retry-After sleep must not hang the request."""
-    import threading
-    import time
-
-    import routers.digest as digest
-
-    monkeypatch.setattr(digest, "_ARTIST_FETCH_DEADLINE_S", 0.2)
-    release = threading.Event()
-
-    def artist(artist_id):
-        if artist_id == "slow":
-            release.wait(5)
-        return {"id": artist_id, "images": [{"url": f"https://img/{artist_id}.jpg"}]}
+def test_resolve_artist_images_no_request_when_nothing_to_fetch():
+    from routers.digest import _resolve_artist_images
 
     sp = MagicMock()
-    sp.artist.side_effect = artist
 
-    start = time.monotonic()
-    try:
-        with caplog.at_level(logging.WARNING, logger="routers.digest"):
-            result = digest._resolve_artist_images(
-                [("Slow", "slow"), ("Fast", "fast")], sp
-            )
-        elapsed = time.monotonic() - start
-    finally:
-        release.set()
+    assert _resolve_artist_images([], sp) == {}
+    sp.artists.assert_not_called()
 
-    assert elapsed < 2
-    assert result == {"Fast": "https://img/fast.jpg"}
-    assert "deadline" in caplog.text
+
+# --- _resolve_album_metadata ---
+
+
+def _batch_albums(ids):
+    return {
+        "albums": [
+            {
+                "id": i,
+                "name": f"Album {i}",
+                "artists": [{"name": f"Artist {i}", "id": f"art-{i}"}],
+                "images": [
+                    {"url": f"https://img/{i}-small.jpg", "height": 64},
+                    {"url": f"https://img/{i}-big.jpg", "height": 640},
+                ],
+            }
+            for i in ids
+        ]
+    }
+
+
+def _null_album(aid):
+    return {"service_id": aid, "name": None, "artists": None, "image_url": None}
+
+
+def test_resolve_album_metadata_batches_uncached_albums_20_per_request():
+    from routers.digest import _resolve_album_metadata
+
+    sp = MagicMock()
+    sp.albums.side_effect = _batch_albums
+    ids = ["a1"] + [f"x{i}" for i in range(45)]
+
+    result = _resolve_album_metadata(ids, ALBUM_CACHE, sp)
+
+    assert [len(c.args[0]) for c in sp.albums.call_args_list] == [20, 20, 5]
+    assert "a1" not in [i for c in sp.albums.call_args_list for i in c.args[0]]
+    sp.album.assert_not_called()
+    assert [m["service_id"] for m in result] == ids
+    assert result[0]["name"] == "Album One"
+    assert result[1] == {
+        "service_id": "x0",
+        "name": "Album x0",
+        "artists": [{"name": "Artist x0", "id": "art-x0"}],
+        "image_url": "https://img/x0-big.jpg",
+    }
+
+
+def test_resolve_album_metadata_no_request_when_all_cached():
+    from routers.digest import _resolve_album_metadata
+
+    sp = MagicMock()
+
+    result = _resolve_album_metadata(["a1", "a2"], ALBUM_CACHE, sp)
+
+    assert [m["name"] for m in result] == ["Album One", "Album Two"]
+    sp.albums.assert_not_called()
+
+
+def test_resolve_album_metadata_unknown_album_gets_null_metadata():
+    from routers.digest import _resolve_album_metadata
+
+    sp = MagicMock()
+    sp.albums.return_value = {"albums": [None, _batch_albums(["ok"])["albums"][0]]}
+
+    result = _resolve_album_metadata(["gone", "ok"], [], sp)
+
+    assert result[0] == _null_album("gone")
+    assert result[1]["name"] == "Album ok"
+
+
+def test_resolve_album_metadata_failure_gives_null_metadata_and_stops(caplog):
+    from routers.digest import _resolve_album_metadata
+
+    sp = MagicMock()
+    sp.albums.side_effect = _spotify_error(429)
+    ids = [f"x{i}" for i in range(45)]
+
+    with caplog.at_level(logging.WARNING, logger="routers.digest"):
+        result = _resolve_album_metadata(ids, [], sp)
+
+    assert result == [_null_album(i) for i in ids]
+    assert sp.albums.call_count == 1
+    assert "429" in caplog.text
+    assert "x0" in caplog.text

@@ -1,7 +1,5 @@
 import logging
-import threading
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timedelta
 
 import requests
@@ -17,14 +15,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/digest", tags=["digest"])
 
-# Concurrent GET /artists/{id} requests per image resolution.
-_ARTIST_FETCH_WORKERS = 5
-# Wall-clock budget for all lookups in one call. spotipy sleeps out Spotify's
-# Retry-After on a 429 with no cap, so without this a rate-limited lookup can
-# hold the request open until the function times out.
-_ARTIST_FETCH_DEADLINE_S = 20
+# Max IDs per batch request (Spotify's limits for GET /albums and GET /artists).
+_ALBUM_BATCH_SIZE = 20
+_ARTIST_BATCH_SIZE = 50
 _SPOTIFY_ERRORS = (spotipy.SpotifyException, requests.RequestException)
-_UNRESOLVED = object()
+
+
+def _chunks(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i : i + size]
 
 
 def _flatten_album_artists(album_meta: dict) -> dict:
@@ -35,11 +34,54 @@ def _flatten_album_artists(album_meta: dict) -> dict:
     return album_meta
 
 
+def _album_from_spotify(aid: str, album: dict | None) -> dict:
+    if not album:
+        return {"service_id": aid, "name": None, "artists": None, "image_url": None}
+    images = album.get("images") or []
+    largest = max(images, key=lambda i: i.get("height") or 0, default=None)
+    return {
+        "service_id": aid,
+        "name": album["name"],
+        "artists": [
+            {"name": a["name"], "id": a["id"]} for a in album.get("artists", [])
+        ],
+        "image_url": largest["url"] if largest else None,
+    }
+
+
+def _fetch_albums(album_ids: list[str], sp: spotipy.Spotify) -> dict[str, dict]:
+    """Fetch albums via batch GET /albums. Returns album ID -> Spotify album.
+
+    Albums Spotify doesn't know map to None. After a failed request no more are
+    sent (a rate limit or auth error hits every batch alike); albums not fetched
+    are left out.
+    """
+    fetched = {}
+    for chunk in _chunks(album_ids, _ALBUM_BATCH_SIZE):
+        try:
+            response = sp.albums(chunk)
+        except _SPOTIFY_ERRORS as exc:
+            logger.warning(
+                "Spotify album lookup failed: album_ids=%s status=%s error=%s",
+                ",".join(chunk),
+                getattr(exc, "http_status", None),
+                exc,
+            )
+            break
+        fetched.update(zip(chunk, response.get("albums") or []))
+    return fetched
+
+
 def _resolve_album_metadata(
     album_ids: list[str], album_cache: list[dict], sp: spotipy.Spotify
 ):
-    """Resolve metadata for album IDs. Uses cache first, then Spotify API fallback."""
+    """Resolve metadata for album IDs. Uses cache first, then Spotify API fallback.
+
+    Albums that can't be resolved get None for name, artists and image_url.
+    """
     lookup = {a["service_id"]: a for a in album_cache}
+    missing = list(dict.fromkeys(aid for aid in album_ids if aid not in lookup))
+    fetched = _fetch_albums(missing, sp) if missing else {}
     resolved = []
     for aid in album_ids:
         if aid in lookup:
@@ -53,30 +95,7 @@ def _resolve_album_metadata(
                 }
             )
         else:
-            try:
-                album = sp.album(aid)
-                images = album.get("images", [])
-                largest = max(images, key=lambda i: i.get("height", 0), default=None)
-                resolved.append(
-                    {
-                        "service_id": aid,
-                        "name": album["name"],
-                        "artists": [
-                            {"name": a["name"], "id": a["id"]}
-                            for a in album.get("artists", [])
-                        ],
-                        "image_url": largest["url"] if largest else None,
-                    }
-                )
-            except Exception:
-                resolved.append(
-                    {
-                        "service_id": aid,
-                        "name": None,
-                        "artists": None,
-                        "image_url": None,
-                    }
-                )
+            resolved.append(_album_from_spotify(aid, fetched.get(aid)))
     return resolved
 
 
@@ -84,10 +103,9 @@ def _resolve_artist_images(
     artist_names_and_ids: list[tuple[str, str | None]],
     sp: spotipy.Spotify,
 ) -> dict[str, str | None]:
-    """Resolve artist profile images from Spotify, one GET /artists/{id} each.
+    """Resolve artist profile images from Spotify via batch GET /artists.
 
-    Spotify removed the batch GET /artists endpoint (February 2026), so callers
-    should only pass artists they have no cached image for.
+    Callers should only pass artists they have no cached image for.
 
     Returns dict mapping artist name -> smallest image URL, or None when Spotify
     has no image (or no such artist). Artists whose lookup failed are logged and
@@ -120,56 +138,31 @@ def _resolve_artist_images(
         else:
             result[name] = None
 
-    # Any failure other than a 404 (rate limit, auth, removed endpoint, network)
-    # will hit every artist alike, so stop sending requests once one is seen.
-    stop = threading.Event()
-
-    def fetch(artist_id: str):
-        if stop.is_set():
-            return _UNRESOLVED
+    artist_ids = list(name_by_id)
+    resolved = 0
+    for chunk in _chunks(artist_ids, _ARTIST_BATCH_SIZE):
         try:
-            artist = sp.artist(artist_id)
+            response = sp.artists(chunk)
         except _SPOTIFY_ERRORS as exc:
-            status = getattr(exc, "http_status", None)
+            # A rate limit, auth error or network failure will hit every batch
+            # alike, so stop sending requests once one is seen.
             logger.warning(
-                "Spotify artist lookup failed: artist_id=%s status=%s error=%s",
-                artist_id,
-                status,
+                "Spotify artist lookup failed: artist_ids=%s status=%s error=%s",
+                ",".join(chunk),
+                getattr(exc, "http_status", None),
                 exc,
             )
-            if status == 404:
-                return None
-            stop.set()
-            return _UNRESOLVED
-        images = artist.get("images") or []
-        smallest = min(images, key=lambda img: img.get("height") or 0, default=None)
-        return smallest["url"] if smallest else None
-
-    pool = ThreadPoolExecutor(max_workers=_ARTIST_FETCH_WORKERS)
-    futures = {pool.submit(fetch, artist_id): artist_id for artist_id in name_by_id}
-    done, not_done = wait(futures, timeout=_ARTIST_FETCH_DEADLINE_S)
-    if not_done:
-        stop.set()
-        logger.warning(
-            "Spotify artist lookups hit %ss deadline with %d still pending",
-            _ARTIST_FETCH_DEADLINE_S,
-            len(not_done),
-        )
-    # Don't wait on lookups still stuck in spotipy; they finish on their own.
-    pool.shutdown(wait=False, cancel_futures=True)
-
-    unresolved = len(not_done)
-    for future in done:
-        outcome = future.result()
-        if outcome is _UNRESOLVED:
-            unresolved += 1
-        else:
-            result[name_by_id[futures[future]]] = outcome
-    if unresolved:
+            break
+        for artist_id, artist in zip(chunk, response.get("artists") or []):
+            images = (artist or {}).get("images") or []
+            smallest = min(images, key=lambda img: img.get("height") or 0, default=None)
+            result[name_by_id[artist_id]] = smallest["url"] if smallest else None
+            resolved += 1
+    if resolved < len(artist_ids):
         logger.warning(
             "Spotify artist images unresolved for %d of %d artists",
-            unresolved,
-            len(futures),
+            len(artist_ids) - resolved,
+            len(artist_ids),
         )
     return result
 
