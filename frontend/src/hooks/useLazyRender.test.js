@@ -1,4 +1,5 @@
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, render, screen, act } from '@testing-library/react'
+import { createElement } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useLazyRender } from './useLazyRender'
 
@@ -103,6 +104,35 @@ describe('useLazyRender', () => {
     })
 
     expect(result.current.visible).toHaveLength(20)
+  })
+
+  it('keeps the next batch when intersection fires before mount effects run', () => {
+    // A browser may deliver the first IntersectionObserver callback before
+    // React runs the component's passive effects (and on a slow machine
+    // that is likely). Model it by reporting intersection as soon as the
+    // sentinel is observed, during the commit that mounts it.
+    global.IntersectionObserver = vi.fn(function (callback) {
+      return {
+        observe: () => callback([{ isIntersecting: true }]),
+        disconnect: vi.fn(),
+        unobserve: vi.fn(),
+      }
+    })
+    const items = Array.from({ length: 25 }, (_, i) => ({ id: i }))
+    function List() {
+      const { visible, hasMore, sentinelRef } = useLazyRender(items, 20)
+      return createElement(
+        'div',
+        null,
+        visible.map(item => createElement('span', { key: item.id, 'data-testid': `item-${item.id}` })),
+        hasMore && createElement('div', { ref: sentinelRef, 'data-testid': 'sentinel' }),
+      )
+    }
+
+    render(createElement(List))
+
+    expect(screen.getByTestId('item-24')).toBeInTheDocument()
+    expect(screen.queryByTestId('sentinel')).not.toBeInTheDocument()
   })
 
   it('returns empty visible for empty items', () => {
