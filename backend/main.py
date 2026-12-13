@@ -21,7 +21,7 @@ from routers import (
     metadata,
     playback,
 )
-from spotify_client import SpotifyReauthRequired
+from spotify_client import SpotifyReauthRequired, is_spotify_rate_limit
 
 load_dotenv()
 
@@ -52,12 +52,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.exception_handler(SpotifyException)
 async def spotify_exception_handler(request, exc):
-    # spotipy also raises http_status=429 (no reason, no headers) when it runs
-    # out of retries on 5xx responses. A real Spotify 429 carries a reason or
-    # a Retry-After header.
-    if exc.http_status == 429 and (
-        exc.reason == "QUOTA_EXCEEDED" or "Retry-After" in (exc.headers or {})
-    ):
+    if is_spotify_rate_limit(exc):
         return _spotify_rate_limited_response(request, exc)
     return JSONResponse(status_code=502, content={"detail": "Spotify API error"})
 
