@@ -179,9 +179,9 @@ describe('HomePage', () => {
       intersectionCallback([{ isIntersecting: true }])
     })
 
-    await waitFor(() => {
-      expect(screen.getByTestId('album-item-lg44')).toBeInTheDocument()
-    })
+    // act() flushes the update synchronously, so no polling: if the batch is
+    // not rendered now, something reset it (see #199).
+    expect(screen.getByTestId('album-item-lg44')).toBeInTheDocument()
     expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
 
