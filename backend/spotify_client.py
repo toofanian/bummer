@@ -13,6 +13,19 @@ from db import get_service_db
 
 logger = logging.getLogger(__name__)
 
+
+def is_spotify_rate_limit(exc: spotipy.exceptions.SpotifyException) -> bool:
+    """A real Spotify 429 (quota or burst limit).
+
+    spotipy also raises http_status=429 (no reason, no headers) when it runs
+    out of retries on 5xx responses. A real Spotify 429 carries a reason or
+    a Retry-After header.
+    """
+    return exc.http_status == 429 and (
+        exc.reason == "QUOTA_EXCEEDED" or "Retry-After" in (exc.headers or {})
+    )
+
+
 SCOPES = [
     "user-library-read",
     "user-read-playback-state",
