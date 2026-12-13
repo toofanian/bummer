@@ -1975,3 +1975,56 @@ describe('App — collection open with object-shaped artists [#152]', () => {
     clearLocalStorageCache()
   })
 })
+
+describe('App — Spotify rate limit', () => {
+  function quotaFetch() {
+    return vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ detail: 'rate-limited', code: 'spotify_quota_exceeded', retry_after: 60 }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } },
+          ),
+        )
+      }
+      if (url.includes('/library/albums')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
+      }
+      if (url.includes('/collections')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      }
+      if (url.includes('/home')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+  }
+
+  afterEach(async () => {
+    clearLocalStorageCache()
+    const { resetSpotifyRateLimit } = await import('./api')
+    resetSpotifyRateLimit()
+  })
+
+  it('shows a calm rate-limit notice over a warm library', async () => {
+    seedLocalStorageCache()
+    global.fetch = quotaFetch()
+
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(/spotify is rate-limiting us/i),
+    )
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+  })
+
+  it('shows the calm notice instead of a raw error on cold start', async () => {
+    clearLocalStorageCache()
+    global.fetch = quotaFetch()
+
+    render(<App />)
+    await waitFor(() =>
+      expect(screen.getAllByText(/spotify is rate-limiting us/i).length).toBeGreaterThan(0),
+    )
+    expect(screen.queryByText(/library sync failed/i)).not.toBeInTheDocument()
+  })
+})
