@@ -17,7 +17,7 @@ export default function CollectionGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3 md:gap-2 p-3">
+    <div className="grid grid-cols-2 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3 md:gap-2 p-3">
       {folders.map(folder => (
         <FolderCard key={`folder-${folder.id}`} folder={folder} onOpen={onOpenFolder} />
       ))}

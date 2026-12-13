@@ -91,4 +91,9 @@ describe('BrowserHeader', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(props.onManageFolders).toHaveBeenCalled()
   })
+
+  it('title is not forced to uppercase by the global h1 style', () => {
+    renderHeader()
+    expect(screen.getByRole('heading', { name: 'Collections' }).className).toContain('normal-case')
+  })
 })

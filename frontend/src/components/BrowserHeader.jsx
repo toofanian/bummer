@@ -89,7 +89,7 @@ export default function BrowserHeader({
               <Fragment key={seg.id}>
                 <ChevronRight className="size-3.5 text-text-dim flex-shrink-0" aria-hidden="true" />
                 {isLast ? (
-                  <h1 aria-current="page" className="text-base font-semibold text-text truncate min-w-0">
+                  <h1 aria-current="page" className="text-base font-semibold normal-case tracking-normal text-text truncate min-w-0">
                     {seg.name}
                   </h1>
                 ) : (
@@ -106,7 +106,7 @@ export default function BrowserHeader({
           })}
         </nav>
       ) : (
-        <h1 className="flex-1 min-w-0 text-base font-semibold text-text pl-1">Collections</h1>
+        <h1 className="flex-1 min-w-0 text-base font-semibold normal-case tracking-normal text-text pl-1">Collections</h1>
       )}
 
       <ViewToggle value={viewMode} onChange={onViewModeChange} />

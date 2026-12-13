@@ -239,7 +239,7 @@ Compact single line on all widths:
 - `FolderCard` (grid): square mosaic of up to 4 covers from collections inside the folder (direct collections first, then descendants), folder glyph when empty, folder badge + stacked-card edge so it reads as a container; name (2 lines) + item count (direct child folders + direct collections).
 - `CollectionCard` unchanged (mosaic / pinned cover, 2-line name).
 - List view: `FolderRow` rows first, then `CollectionList` rows (rename / delete / drag reorder unchanged).
-- Grid columns: 2 on phones (<640px), 3 at `sm`, 5 / 6 / 8 at `md` / `lg` / `xl`.
+- Grid columns: 2 on phones (below `md`, 768px — note this app sets `--breakpoint-sm` to 390px, so no `sm:` column step), 5 / 6 / 8 at `md` / `lg` / `xl`.
 
 ### Removed
 

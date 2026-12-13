@@ -55,6 +55,9 @@ describe('CollectionGrid', () => {
     const classes = grid.className.split(/\s+/)
     expect(classes).toContain('grid-cols-2')
     expect(classes).not.toContain('grid-cols-3')
+    // --breakpoint-sm is 390px in this app, so any sm: column step would hit
+    // most iPhones (390–430px). Phones stay at 2 columns until md (768px).
+    expect(classes.filter(c => c.startsWith('sm:grid-cols-'))).toEqual([])
     expect(classes).toContain('md:grid-cols-5')
     expect(classes).toContain('xl:grid-cols-8')
   })
