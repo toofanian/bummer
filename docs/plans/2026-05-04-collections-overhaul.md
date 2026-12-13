@@ -957,6 +957,31 @@ gh pr edit --body "Closes #125 — Collections overhaul: hierarchical tags, side
 
 ---
 
+## Phase 8 — Revision 2026-12-13: unified browser (see spec "Revision — 2026-12-13")
+
+### Task 17: `getFolderContents` / `getFolderPath` helpers
+- Files: `frontend/src/lib/folderContents.js` (+ test)
+- Root = root folders + untagged collections; folder = direct child folders + directly-tagged collections; folder mosaic covers from subtree; item counts; breadcrumb path.
+
+### Task 18: `FolderCard` + `FolderRow`
+- Files: `frontend/src/components/FolderCard.jsx`, `FolderRow.jsx` (+ tests)
+
+### Task 19: `BrowserHeader` (breadcrumb, back, view toggle, `+` menu)
+- Files: `frontend/src/components/BrowserHeader.jsx` (+ test)
+- Menu: New collection / New folder (inline name input, created in current folder) / Manage folders.
+
+### Task 20: Slim `AlbumPromptBar`
+- One strip, Added | Played toggle, 44px covers; selection + picker unchanged.
+
+### Task 21: Rebuild `CollectionsPane` as the unified browser; wire App
+- Remove `TagTreeSidebar` + `TagDrillPage` (and tests). Same component on phone and Mac; single scroller; strip on root only.
+- App: `handleCreateCollection` returns the created collection; new collection in a folder gets that folder via `PUT /collections/{id}/tags`; desktop search → flat results; `useCollectionsViewMode` default `grid`.
+
+### Task 22: Verify + PR
+- Full vitest + build, push, update PR body, report to PM with decisions to confirm.
+
+---
+
 ## Self-Review Checklist (run before handoff)
 
 - [x] Spec coverage: all sections of `docs/specs/2026-05-04-collections-overhaul-design.md` mapped to a task

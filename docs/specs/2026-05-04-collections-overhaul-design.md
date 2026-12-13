@@ -206,3 +206,50 @@ Theme tokens stay aligned to current Tailwind config (text-dim, etc.). No global
 - Folder hierarchy as a separate concept (issue #92) — superseded by tag tree.
 - Bulk add bar persistence across pages (issue #122) — separate bug, separate PR.
 - App.jsx cleanup beyond the collection-membership reducer.
+
+---
+
+## Revision — 2026-12-13: unified folder/collection browser
+
+User feedback on the PR #154 preview: folders (tags) and collections "feel separate", and the layout "uses screen real estate poorly". This revision supersedes the **New layout**, **New components** (TagTreeSidebar / TagDrillPage rows) and **Filtering by tag** sections above. Data model and backend endpoints are unchanged — a "folder" in the UI is a `tags` row; "in a folder" means a `collection_tags` row.
+
+### Navigation model (same on phone and Mac)
+
+- One browser shows **folders and collections together** in a single grid or list, like iOS Photos albums / Files.
+- **Root** = root folders + collections that have no (existing) folder.
+- **Inside a folder** = its direct child folders + collections tagged with *that* folder (direct membership only — no longer descendants). A collection with several folders appears in each.
+- Ordering: folders first (by tag `position`), then collections (existing collection order).
+- Tap a folder → drill in (`selectedTagId` in App state, so returning from a collection lands back in the same folder). Tap a collection → existing collection detail.
+- While the desktop search box has a query, the browser shows a **flat list of matching collections** (no folders), so matches inside folders are not hidden.
+
+### Header (replaces the separate tag sidebar / headings)
+
+Compact single line on all widths:
+
+```
+[‹]  Collections › Rock › 90s                 [≡|▦]  [+]
+```
+
+- Breadcrumb: every segment tappable; the back chevron (shown below root, mobile and desktop) goes to the parent folder.
+- Grid/list toggle (persisted, `useCollectionsViewMode`; default now **grid**).
+- `+` menu: **New collection** (created in the current folder), **New folder** (created in the current folder), **Manage folders** (opens the existing tag manager page for rename / delete / reorder).
+
+### Tiles and rows
+
+- `FolderCard` (grid): square mosaic of up to 4 covers from collections inside the folder (direct collections first, then descendants), folder glyph when empty, folder badge + stacked-card edge so it reads as a container; name (2 lines) + item count (direct child folders + direct collections).
+- `CollectionCard` unchanged (mosaic / pinned cover, 2-line name).
+- List view: `FolderRow` rows first, then `CollectionList` rows (rename / delete / drag reorder unchanged).
+- Grid columns: 2 on phones (<640px), 3 at `sm`, 5 / 6 / 8 at `md` / `lg` / `xl`.
+
+### Removed
+
+- Desktop `TagTreeSidebar` — Mac uses the same full-width browser + breadcrumb.
+- Mobile `TagDrillPage` — replaced by the shared browser.
+
+### Recently Added / Recently Played
+
+Stays visible on the **root view only**, pinned at the bottom, but slimmer: one strip with an **Added | Played** toggle (default Added) and smaller (44px) covers. Selection + "Add to Collection" picker flow unchanged.
+
+### Kept from earlier fixes
+
+Single vertical scroller per view with `overscroll-y-contain` + `overflow-x-hidden`; contained horizontal strips; page-level `overscroll-behavior: none`.
