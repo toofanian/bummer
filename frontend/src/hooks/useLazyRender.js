@@ -1,12 +1,20 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback } from 'react'
 
 export function useLazyRender(items, batchSize = 30) {
   const [visibleCount, setVisibleCount] = useState(batchSize)
+  const [prevInputs, setPrevInputs] = useState({ items, batchSize })
   const observerRef = useRef(null)
 
-  useEffect(() => {
+  // Reset to the first batch when the list changes. Done during render, not
+  // in a useEffect: an effect also runs after the first commit, and if the
+  // IntersectionObserver reports the sentinel before that effect runs (the
+  // effect is scheduled asynchronously, so slow devices hit this), the reset
+  // throws away the batch the observer just loaded. The observer does not
+  // fire again while the sentinel stays visible, so the list gets stuck.
+  if (prevInputs.items !== items || prevInputs.batchSize !== batchSize) {
+    setPrevInputs({ items, batchSize })
     setVisibleCount(batchSize)
-  }, [items, batchSize])
+  }
 
   const handleIntersect = useCallback((entries) => {
     if (entries[0].isIntersecting) {
