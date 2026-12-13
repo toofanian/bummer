@@ -67,7 +67,10 @@ export default function CollectionCard({ collection, albums, onOpen }) {
         )}
       </div>
       <div className="px-2 py-2">
-        <div className="text-sm font-medium text-text group-hover:text-text-hover truncate">
+        <div
+          className="text-sm font-medium leading-snug text-text group-hover:text-text-hover line-clamp-2 break-words"
+          title={collection.name}
+        >
           {collection.name}
         </div>
       </div>

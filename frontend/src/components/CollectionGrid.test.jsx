@@ -48,4 +48,14 @@ describe('CollectionGrid', () => {
     expect(cards).toHaveLength(1)
     expect(screen.queryAllByRole('img')).toHaveLength(0)
   })
+
+  it('uses two wide columns at phone widths and keeps desktop density', () => {
+    const { container } = render(<CollectionGrid collections={COLLECTIONS} albumsByCollection={ALBUMS_BY_COLLECTION} onOpen={() => {}} />)
+    const grid = container.firstChild
+    const classes = grid.className.split(/\s+/)
+    expect(classes).toContain('grid-cols-2')
+    expect(classes).not.toContain('grid-cols-3')
+    expect(classes).toContain('md:grid-cols-5')
+    expect(classes).toContain('xl:grid-cols-8')
+  })
 })

@@ -54,4 +54,13 @@ describe('CollectionCard', () => {
     render(<CollectionCard collection={COLLECTION} albums={ALBUMS} onOpen={() => {}} />)
     expect(screen.getByText('My Collection')).toBeInTheDocument()
   })
+
+  it('lets long names wrap to two lines instead of truncating to one', () => {
+    const long = { id: 'c-long', name: 'A very long collection name that will not fit on one line' }
+    render(<CollectionCard collection={long} albums={[]} onOpen={() => {}} />)
+    const name = screen.getByText(long.name)
+    expect(name.className).toContain('line-clamp-2')
+    expect(name.className).not.toContain('truncate')
+    expect(name).toHaveAttribute('title', long.name)
+  })
 })
