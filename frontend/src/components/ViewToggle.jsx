@@ -9,6 +9,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
  *
  * @param {{ value: 'list' | 'grid', onChange: (next: 'list' | 'grid') => void }} props
  */
+// App-token colours (the shadcn muted/foreground tokens don't follow the app's
+// prefers-color-scheme dark theme). Pressed = inverted pill: in dark mode a
+// light pill with a dark icon, in light mode a dark pill with a light icon.
+const ITEM_CLASS =
+  'bg-transparent border-none text-text-dim hover:bg-surface-2 hover:text-text ' +
+  'aria-pressed:bg-text aria-pressed:text-bg aria-pressed:hover:bg-text aria-pressed:hover:text-bg'
+
 export function ViewToggle({ value, onChange }) {
   const handleValueChange = (groupValue) => {
     // Base UI ToggleGroup (multiple=false) emits an array; with one item
@@ -24,11 +31,12 @@ export function ViewToggle({ value, onChange }) {
       value={[value]}
       onValueChange={handleValueChange}
       aria-label="Collections view mode"
+      className="border border-border rounded-lg overflow-hidden flex-shrink-0"
     >
-      <ToggleGroupItem value="list" aria-label="List view">
+      <ToggleGroupItem value="list" aria-label="List view" className={ITEM_CLASS}>
         <List className="size-4" />
       </ToggleGroupItem>
-      <ToggleGroupItem value="grid" aria-label="Grid view">
+      <ToggleGroupItem value="grid" aria-label="Grid view" className={ITEM_CLASS}>
         <LayoutGrid className="size-4" />
       </ToggleGroupItem>
     </ToggleGroup>

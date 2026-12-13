@@ -47,4 +47,19 @@ describe('ViewToggle', () => {
     // different selection. Document this behavior here.
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('styles the pressed item with app theme tokens (inverted pill), not shadcn bg-muted', () => {
+    // shadcn's --muted is only defined for light mode here (no .dark class;
+    // the app themes via prefers-color-scheme), so in dark mode the active
+    // pill was near-white with a near-white icon.
+    render(<ViewToggle value="grid" onChange={() => {}} />)
+    for (const name of [/grid view/i, /list view/i]) {
+      const cls = screen.getByRole('button', { name }).className.split(/\s+/)
+      expect(cls).toContain('aria-pressed:bg-text')
+      expect(cls).toContain('aria-pressed:text-bg')
+      expect(cls).toContain('text-text-dim')
+      expect(cls).not.toContain('aria-pressed:bg-muted')
+      expect(cls).not.toContain('hover:bg-muted')
+    }
+  })
 })
