@@ -1008,7 +1008,7 @@ export default function App() {
 
         <div data-testid="mobile-content-area" className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
           {view === 'home' && (
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto overscroll-y-contain">
               <HomePage onPlay={handlePlay} session={session} />
             </div>
           )}
@@ -1023,7 +1023,7 @@ export default function App() {
                 activeTab={librarySubView}
                 onTabChange={setLibrarySubView}
               />
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overscroll-y-contain">
                 {albumsLoading && albums.length === 0 ? (
                   <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                     <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
@@ -1066,7 +1066,7 @@ export default function App() {
           )}
 
           {view === 'collections' && (
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 flex flex-col overflow-hidden">
               {collectionsLoading && collections.length === 0 ? (
                 <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                   <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
@@ -1146,7 +1146,7 @@ export default function App() {
                 onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
                 onCreateTag={handleCreateTagFromPicker}
               />
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overscroll-y-contain">
                 <AlbumTable
                   albums={collectionAlbums}
                   loading={false}

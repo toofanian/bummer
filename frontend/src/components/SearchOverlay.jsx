@@ -156,7 +156,7 @@ export default function SearchOverlay({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain">
         {!query && (
           <div className="flex items-center justify-center h-32 text-text-dim text-sm">
             {emptyHint}

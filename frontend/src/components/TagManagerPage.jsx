@@ -352,7 +352,7 @@ export default function TagManagerPage({
           />
         </div>
       )}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain">
         {tags.length === 0 ? (
           <p className="p-4 text-sm text-text-dim italic">
             No tags yet — create one to organize collections.

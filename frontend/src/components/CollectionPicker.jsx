@@ -130,7 +130,7 @@ export default function CollectionPicker({
           autoFocus
         />
 
-        <div ref={listRef} className="overflow-y-auto max-h-[300px]" style={isMobile ? { maxHeight: 'calc(70vh - 44px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' } : undefined}>
+        <div ref={listRef} className="overflow-y-auto overscroll-y-contain max-h-[300px]" style={isMobile ? { maxHeight: 'calc(70vh - 44px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' } : undefined}>
           {filtered.map((c, i) => {
             const checked = isChecked(c.id)
             const highlighted = i === highlightIndex

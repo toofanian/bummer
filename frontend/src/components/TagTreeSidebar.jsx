@@ -55,7 +55,7 @@ export function TagTreeSidebar({ tags, selectedTagId, onSelect, onOpenManager })
   const tree = buildTagTree(tags);
   return (
     <aside className="w-56 border-r border-border h-full flex flex-col">
-      <div className="p-2 flex-1 overflow-y-auto">
+      <div className="p-2 flex-1 overflow-y-auto overscroll-y-contain">
         <div
           className={`px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated text-sm ${
             selectedTagId === null

@@ -107,7 +107,7 @@ export default function TagDrillPage({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain">
         {childTags.length > 0 && (
           <div className="border-b border-border">
             {childTags.map((node) => (
