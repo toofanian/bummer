@@ -125,7 +125,7 @@ export default function FullScreenNowPlaying({
       </div>
 
       {/* Scrollable content */}
-      <div className="flex-1 overflow-y-auto flex flex-col items-center px-6">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6">
         {/* Album art */}
         {albumImageUrl ? (
           <img

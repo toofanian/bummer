@@ -20,6 +20,7 @@ from routers import (
     library,
     metadata,
     playback,
+    tags,
 )
 from spotify_client import SpotifyReauthRequired, is_spotify_rate_limit
 
@@ -119,6 +120,7 @@ app.include_router(metadata.router)
 app.include_router(playback.router)
 app.include_router(digest.router)
 app.include_router(export.router)
+app.include_router(tags.router)
 
 
 @app.get("/health")

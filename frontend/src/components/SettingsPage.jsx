@@ -72,7 +72,7 @@ export default function SettingsPage({ onLogout, session }) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
       <div className="max-w-lg mx-auto px-4 py-6 flex flex-col gap-6">
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Install App</h2>

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi } from 'vitest'
 import CollectionDetailHeader from './CollectionDetailHeader'
@@ -141,6 +141,71 @@ describe('CollectionDetailHeader', () => {
     await userEvent.clear(input)
     await userEvent.tab()
     expect(onRename).not.toHaveBeenCalled()
+  })
+
+  const FOLDER_TAGS = [
+    { id: 'rock', name: 'Rock', parent_tag_id: null, position: 0 },
+    { id: '90s', name: '90s', parent_tag_id: 'rock', position: 0 },
+    { id: 'fav', name: 'Favorites', parent_tag_id: null, position: 1 },
+  ]
+  const renderWithFolders = (overrides = {}) => {
+    const props = {
+      name: 'Late Night',
+      description: null,
+      albumCount: 5,
+      onBack: () => {},
+      onDescriptionChange: () => {},
+      allTags: FOLDER_TAGS,
+      selectedTagIds: ['90s', 'fav'],
+      onTagsChange: vi.fn(),
+      onCreateTag: vi.fn().mockResolvedValue(null),
+      ...overrides,
+    }
+    render(<CollectionDetailHeader {...props} />)
+    return props
+  }
+
+  it('shows the folders the collection is in as a compact path line', () => {
+    renderWithFolders()
+    const line = screen.getByTestId('collection-tag-picker')
+    expect(line.textContent).toContain('In:')
+    expect(line.textContent).toContain('Rock › 90s')
+    expect(line.textContent).toContain('Favorites')
+  })
+
+  it('says when the collection is not in any folder', () => {
+    renderWithFolders({ selectedTagIds: [] })
+    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('Not in a folder')
+  })
+
+  it('has no always-visible inline tag input', () => {
+    renderWithFolders()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/add a tag/i)).not.toBeInTheDocument()
+  })
+
+  it('Folders button opens the folder picker; toggling calls onTagsChange; Done closes', async () => {
+    const p = renderWithFolders()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add to folder' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add to Folder' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Favorites (in folder)' }))
+    expect(p.onTagsChange).toHaveBeenCalledWith(['90s'])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not render the tag picker when tag props are absent', () => {
+    render(
+      <CollectionDetailHeader
+        name="Late Night"
+        description={null}
+        albumCount={5}
+        onBack={() => {}}
+        onDescriptionChange={() => {}}
+      />
+    )
+    expect(screen.queryByTestId('collection-tag-picker')).not.toBeInTheDocument()
   })
 
   it('submits name on Enter key', async () => {

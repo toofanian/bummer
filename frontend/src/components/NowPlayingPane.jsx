@@ -88,7 +88,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
   const currentTrackName = track?.name ?? null
 
   const paneClasses = [
-    'fixed top-0 right-0 w-[320px] bg-surface border-l border-border flex flex-col z-[150] overflow-y-auto transition-transform duration-[250ms] ease',
+    'fixed top-0 right-0 w-[320px] bg-surface border-l border-border flex flex-col z-[150] overflow-y-auto overflow-x-hidden overscroll-y-contain transition-transform duration-[250ms] ease',
     open ? 'translate-x-0' : 'translate-x-[320px]',
   ].join(' ')
 
@@ -130,7 +130,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
 
       {/* Track list */}
       {track && (
-        <div className="flex-1 overflow-y-auto py-2">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain py-2">
           {albumServiceId === null ? (
             <div className="p-4 text-sm text-text-dim italic">Track list unavailable</div>
           ) : tracksLoading ? (

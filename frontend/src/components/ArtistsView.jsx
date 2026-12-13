@@ -116,7 +116,7 @@ export default function ArtistsView({
           <h2 className="text-base font-semibold">{selectedArtist}</h2>
           <span className="text-sm text-text-dim">{artistAlbums.length} {artistAlbums.length === 1 ? 'album' : 'albums'}</span>
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
           <AlbumTable
             albums={artistAlbums}
             loading={false}

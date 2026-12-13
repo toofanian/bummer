@@ -1,7 +1,8 @@
 from typing import Literal
+from uuid import UUID
 
 import spotipy
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 import routers.library as library_module
@@ -41,6 +42,10 @@ class BulkAddBody(BaseModel):
 
 class CoverBody(BaseModel):
     cover_album_id: str | None
+
+
+class CollectionTagsSet(BaseModel):
+    tag_ids: list[UUID]
 
 
 # --- Bulk ---
@@ -121,6 +126,62 @@ def list_collections(
         row["album_count"] = album_count
         rows.append(row)
     return rows
+
+
+_ALBUM_INDEX_PAGE = 1000
+_ALBUM_INDEX_COVERS = 4
+
+
+@router.get("/collections/album-index")
+def collection_album_index(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's album ids (in position order) plus its first covers.
+
+    One request replaces a GET /collections/{id}/albums per collection, each of
+    which re-read the whole library cache. Feeds the frontend's
+    album -> collections membership map and the collection/folder mosaics.
+    """
+    user_id = user["user_id"]
+    owned = db.table("collections").select("id").eq("user_id", user_id).execute()
+    index = {row["id"]: {"album_ids": [], "covers": []} for row in owned.data}
+
+    start = 0
+    while True:
+        page = (
+            db.table("collection_albums")
+            .select("collection_id, service_id, position")
+            .order("collection_id")
+            .order("position")
+            .range(start, start + _ALBUM_INDEX_PAGE - 1)
+            .execute()
+        )
+        for row in page.data:
+            entry = index.get(row["collection_id"])
+            if entry is not None:
+                entry["album_ids"].append(row["service_id"])
+        if len(page.data) < _ALBUM_INDEX_PAGE:
+            break
+        start += _ALBUM_INDEX_PAGE
+
+    cached = library_module.get_album_cache(db, user_id=user_id)
+    by_id = {a["service_id"]: a for a in cached}
+    for entry in index.values():
+        for sid in entry["album_ids"]:
+            album = by_id.get(sid)
+            if album is None:
+                continue
+            entry["covers"].append(
+                {
+                    "service_id": sid,
+                    "name": album.get("name"),
+                    "image_url": album.get("image_url"),
+                }
+            )
+            if len(entry["covers"]) == _ALBUM_INDEX_COVERS:
+                break
+    return {"collections": index}
 
 
 @router.post("/collections", status_code=201)
@@ -358,4 +419,89 @@ def get_collection_albums(
     cached_albums = library_module.get_album_cache(db, user_id=user_id)
     album_map = {a["service_id"]: a for a in cached_albums if a["service_id"] in ids}
     albums = [album_map[sid] for sid in ordered_ids if sid in album_map]
-    return {"albums": albums}
+    return {"albums": library_module._flatten_artists_for_response(albums)}
+
+
+# --- Collection <-> Tag associations ---
+
+
+@router.get("/collections/{collection_id}/tags")
+def list_collection_tags(
+    collection_id: str,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    user_id = user["user_id"]
+    coll = (
+        db.table("collections")
+        .select("id")
+        .eq("id", collection_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not coll.data:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    res = (
+        db.table("collection_tags")
+        .select("tag_id, tags(id, name, parent_tag_id, position)")
+        .eq("collection_id", collection_id)
+        .execute()
+    )
+    return [row["tags"] for row in res.data if row.get("tags")]
+
+
+@router.put("/collections/{collection_id}/tags")
+def set_collection_tags(
+    collection_id: str,
+    body: CollectionTagsSet,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    user_id = user["user_id"]
+    coll = (
+        db.table("collections")
+        .select("id")
+        .eq("id", collection_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not coll.data:
+        raise HTTPException(status_code=404, detail="Collection not found")
+    if body.tag_ids:
+        owned = (
+            db.table("tags")
+            .select("id")
+            .in_("id", [str(t) for t in body.tag_ids])
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if len(owned.data) != len(body.tag_ids):
+            raise HTTPException(status_code=400, detail="One or more tag_ids invalid")
+    db.table("collection_tags").delete().eq("collection_id", collection_id).execute()
+    if body.tag_ids:
+        rows = [
+            {"collection_id": collection_id, "tag_id": str(t)} for t in body.tag_ids
+        ]
+        db.table("collection_tags").insert(rows).execute()
+    return {"ok": True}
+
+
+@router.get("/tags/{tag_id}/collections")
+def list_collections_for_tag(
+    tag_id: str,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    user_id = user["user_id"]
+    tag = (
+        db.table("tags").select("id").eq("id", tag_id).eq("user_id", user_id).execute()
+    )
+    if not tag.data:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    res = (
+        db.table("collection_tags")
+        .select("collection_id")
+        .eq("tag_id", tag_id)
+        .execute()
+    )
+    return [{"collection_id": row["collection_id"]} for row in res.data]

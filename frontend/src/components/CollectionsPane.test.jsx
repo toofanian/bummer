@@ -1,9 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import CollectionsPane from './CollectionsPane'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { apiFetch } from '../api'
 
-// Mock apiFetch so AlbumPromptBar's home-data fetch doesn't fail
 vi.mock('../api', () => ({
   apiFetch: vi.fn(() => Promise.resolve({
     json: () => Promise.resolve({ recently_added: [], recently_played: [] }),
@@ -14,537 +14,181 @@ vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn().mockReturnValue(false),
 }))
 
-const TWO_DAYS_AGO = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
-const FIVE_DAYS_AGO = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString()
+const TAGS = [
+  { id: 'rock', name: 'Rock', parent_tag_id: null, position: 1 },
+  { id: 'jazz', name: 'Jazz', parent_tag_id: null, position: 0 },
+  { id: '90s', name: '90s', parent_tag_id: 'rock', position: 0 },
+]
 
 const COLLECTIONS = [
-  { id: 'col-1', name: 'Road trip', album_count: 5, updated_at: TWO_DAYS_AGO },
-  { id: 'col-2', name: '90s classics', album_count: 12, updated_at: FIVE_DAYS_AGO },
+  { id: 'c-untagged', name: 'Road trip', album_count: 5 },
+  { id: 'c-rock', name: 'Rock classics', album_count: 12 },
+  { id: 'c-90s', name: 'Grunge', album_count: 3 },
 ]
 
-const ALBUMS = [
-  { service_id: 'alb-1', name: 'In Rainbows', artists: ['Radiohead'], image_url: 'http://img/1.jpg' },
-  { service_id: 'alb-2', name: 'OK Computer', artists: ['Radiohead'], image_url: null },
-]
+const MAP = { 'c-rock': ['rock'], 'c-90s': ['90s'] }
 
-describe('CollectionsPane', () => {
-  it('renders all collection names', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.getByText('Road trip')).toBeInTheDocument()
-    expect(screen.getByText('90s classics')).toBeInTheDocument()
+function props(overrides = {}) {
+  return {
+    collections: COLLECTIONS,
+    onEnter: vi.fn(),
+    onDelete: vi.fn(),
+    onRename: vi.fn(),
+    onReorder: vi.fn(),
+    albumCollectionMap: {},
+    collectionsForPicker: COLLECTIONS,
+    session: { access_token: 't' },
+    onBulkAdd: vi.fn(),
+    onCreateCollection: vi.fn(),
+    onCreateFolder: vi.fn(),
+    tags: TAGS,
+    selectedTagId: null,
+    onSelectTag: vi.fn(),
+    viewMode: 'grid',
+    onViewModeChange: vi.fn(),
+    onManageTags: vi.fn(),
+    onOpenTagManager: vi.fn(),
+    collectionTagsMap: MAP,
+    ...overrides,
+  }
+}
+
+function tileNames() {
+  return [...document.querySelectorAll('[data-testid="folder-card"], [data-testid="collection-card"]')]
+    .map(el => el.textContent)
+}
+
+describe.each([
+  ['desktop', false],
+  ['mobile', true],
+])('CollectionsPane unified browser (%s)', (_label, mobile) => {
+  beforeEach(() => useIsMobile.mockReturnValue(mobile))
+  afterEach(() => useIsMobile.mockReturnValue(false))
+
+  it('root shows root folders first, then collections without a folder', () => {
+    render(<CollectionsPane {...props()} />)
+    const names = tileNames()
+    expect(names).toHaveLength(3)
+    expect(names[0]).toContain('Jazz')
+    expect(names[1]).toContain('Rock')
+    expect(names[2]).toContain('Road trip')
+    expect(screen.queryByText('Rock classics')).not.toBeInTheDocument()
   })
 
-  it('shows empty state when no collections', () => {
-    render(
-      <CollectionsPane
-        collections={[]}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.getByText(/no collections/i)).toBeInTheDocument()
+  it('tapping a folder drills into it', async () => {
+    const p = props()
+    render(<CollectionsPane {...p} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open folder Rock' }))
+    expect(p.onSelectTag).toHaveBeenCalledWith('rock')
   })
 
-  it('calls onEnter with collection when collection row is clicked', async () => {
-    const onEnter = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={onEnter}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
+  it('inside a folder shows child folders + directly tagged collections and a breadcrumb', () => {
+    render(<CollectionsPane {...props({ selectedTagId: 'rock' })} />)
+    const names = tileNames()
+    expect(names).toHaveLength(2)
+    expect(names[0]).toContain('90s')
+    expect(names[1]).toContain('Rock classics')
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toMatch(/Collections.*Rock/)
+  })
+
+  it('tapping a collection opens it', async () => {
+    const p = props()
+    render(<CollectionsPane {...p} />)
     await userEvent.click(screen.getByText('Road trip'))
-    expect(onEnter).toHaveBeenCalledWith(COLLECTIONS[0])
+    expect(p.onEnter).toHaveBeenCalledWith(COLLECTIONS[0])
   })
 
-  it('calls onDelete with collection id when Delete is confirmed (three-click flow)', async () => {
-    const onDelete = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={onDelete}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /confirm delete/i }))
-    expect(onDelete).toHaveBeenCalledWith('col-1')
+  it('list view shows folder rows before collection rows', () => {
+    render(<CollectionsPane {...props({ viewMode: 'list', selectedTagId: 'rock' })} />)
+    const rows = [...document.querySelectorAll('[data-testid="folder-list-row"], [data-testid="collection-list-row"]')]
+    expect(rows.map(r => r.dataset.testid)).toEqual(['folder-list-row', 'collection-list-row'])
   })
 
-  it('does not call onEnter when the menu button is clicked', async () => {
-    const onEnter = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={onEnter}
-        onDelete={() => {}}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    expect(onEnter).not.toHaveBeenCalled()
+  it('has no separate tag sidebar', () => {
+    render(<CollectionsPane {...props()} />)
+    expect(screen.queryByText('All')).not.toBeInTheDocument()
+    expect(screen.queryByText('Manage tags')).not.toBeInTheDocument()
   })
 
-  it('does not render expand arrow buttons', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.queryByRole('button', { name: /expand/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /collapse/i })).not.toBeInTheDocument()
+  it('has exactly one contained vertical scroller', () => {
+    const { container } = render(<CollectionsPane {...props()} />)
+    const scrollers = container.querySelectorAll('.overflow-y-auto')
+    expect(scrollers).toHaveLength(1)
+    expect(scrollers[0].className).toContain('overscroll-y-contain')
+    expect(scrollers[0].className).toContain('overflow-x-hidden')
   })
 
-  it('does not show inline album list by default', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.queryByText('In Rainbows')).not.toBeInTheDocument()
+  it('+ New collection creates it in the current folder', async () => {
+    const p = props({ selectedTagId: 'rock' })
+    render(<CollectionsPane {...p} />)
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
+    await userEvent.type(screen.getByPlaceholderText('Collection name…'), 'Live{Enter}')
+    expect(p.onCreateCollection).toHaveBeenCalledWith('Live', 'rock')
   })
 
-  it('fetches albums for each collection on mount and shows art thumbnails', async () => {
-    const onFetchAlbums = vi.fn().mockResolvedValue(ALBUMS)
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={onFetchAlbums}
-      />
-    )
-    await waitFor(() => {
-      expect(onFetchAlbums).toHaveBeenCalledWith('col-1')
-      expect(onFetchAlbums).toHaveBeenCalledWith('col-2')
-    })
+  it('+ New folder creates it in the current folder', async () => {
+    const p = props()
+    render(<CollectionsPane {...p} />)
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
+    await userEvent.type(screen.getByPlaceholderText('Folder name…'), 'Ambient{Enter}')
+    expect(p.onCreateFolder).toHaveBeenCalledWith('Ambient', null)
   })
 
-  it('shows album art thumbnails in each collection row once loaded', async () => {
-    const onFetchAlbums = vi.fn().mockResolvedValue(ALBUMS)
-    render(
-      <CollectionsPane
-        collections={[COLLECTIONS[0]]}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={onFetchAlbums}
-      />
-    )
-    await waitFor(() => {
-      const img = screen.getByAltText('In Rainbows')
-      expect(img).toBeInTheDocument()
-      expect(img).toHaveAttribute('src', 'http://img/1.jpg')
-    })
+  it('Manage folders opens the tag manager', async () => {
+    const p = props()
+    render(<CollectionsPane {...p} />)
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
+    expect(p.onOpenTagManager).toHaveBeenCalled()
   })
 
-  it('renders AlbumArtStrip with 40px thumbnails for each collection', async () => {
-    const albums = [
-      { service_id: 'alb-1', name: 'In Rainbows', image_url: 'http://img/1.jpg' },
-    ]
-    const onFetchAlbums = vi.fn().mockResolvedValue(albums)
-    render(
-      <CollectionsPane
-        collections={[COLLECTIONS[0]]}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={onFetchAlbums}
-      />
-    )
-    await waitFor(() => {
-      const img = screen.getByAltText('In Rainbows')
-      expect(img).toBeInTheDocument()
-      expect(img).toHaveAttribute('width', '62')
-    })
+  it('shows an empty message inside an empty folder', () => {
+    render(<CollectionsPane {...props({ selectedTagId: 'jazz' })} />)
+    expect(screen.getByText('This folder is empty')).toBeInTheDocument()
   })
 
-  it('shows album count badge', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.getByText('5 albums')).toBeInTheDocument()
-    expect(screen.getByText('12 albums')).toBeInTheDocument()
+  it('flat mode (search) lists every matching collection without folders', () => {
+    render(<CollectionsPane {...props({ flat: true })} />)
+    expect(screen.queryByRole('button', { name: /open folder/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Rock classics')).toBeInTheDocument()
+    expect(screen.getByText('Grunge')).toBeInTheDocument()
   })
 
-  it('shows description as subtitle on collection card', () => {
-    const cols = [{ id: '1', name: 'Late Night', album_count: 5, description: 'low energy, headphone albums' }]
-    render(<CollectionsPane collections={cols} onEnter={() => {}} onDelete={() => {}} onCreate={() => {}} onFetchAlbums={vi.fn().mockResolvedValue([])} />)
-    expect(screen.getByText('low energy, headphone albums')).toBeInTheDocument()
-  })
-
-  it('does not show description when null', () => {
-    const cols = [{ id: '1', name: 'Late Night', album_count: 5, description: null }]
-    render(<CollectionsPane collections={cols} onEnter={() => {}} onDelete={() => {}} onCreate={() => {}} onFetchAlbums={vi.fn().mockResolvedValue([])} />)
-    expect(screen.queryByText('low energy')).not.toBeInTheDocument()
-  })
-
-  it('does not render a create input or Create button', () => {
-    render(
-      <CollectionsPane
-        collections={[]}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onCreate={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.queryByPlaceholderText(/new collection/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /create/i })).not.toBeInTheDocument()
-  })
-
-  it('art strip container has fixed height to prevent layout shift', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    const firstRow = screen.getByText('Road trip').closest('[data-testid="collection-row"]')
-    // The inner layout container (desktop: flex row, mobile: strip wrapper) has a fixed height
-    const fixedHeightEl = firstRow.querySelector('[style*="height: 62px"], [style*="height:62px"]')
-    expect(fixedHeightEl).toBeInTheDocument()
-  })
-
-  it('always renders album art strip area even before albums load', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    // Strip container should exist immediately (not conditionally rendered)
-    const firstRow = screen.getByText('Road trip').closest('[data-testid="collection-row"]')
-    const fixedHeightEl = firstRow.querySelector('[style*="height: 62px"], [style*="height:62px"]')
-    expect(fixedHeightEl).toBeInTheDocument()
-  })
-
-  it('collections list container allows vertical scrolling', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    const firstRow = screen.getByText('Road trip').closest('[data-testid="collection-row"]')
-    const listContainer = firstRow.parentElement
-    expect(listContainer.className).toContain('overflow-y-auto')
-    expect(listContainer.className).not.toContain('overflow-hidden')
-  })
-
-  it('does not use a multi-column grid layout', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    const gridEl = document.querySelector('.grid')
-    expect(gridEl).not.toBeInTheDocument()
-  })
-
-  // --- Three-dot menu ---
-
-  it('shows a three-dot menu button on each collection row', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    const menuBtns = screen.getAllByRole('button', { name: /more options/i })
-    expect(menuBtns).toHaveLength(2)
-  })
-
-  it('opens menu with Rename and Delete options on click', async () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    expect(screen.getByRole('button', { name: /^rename$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument()
-  })
-
-  it('enters inline rename mode when Rename is clicked from menu', async () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^rename$/i }))
-    expect(screen.getByDisplayValue('Road trip')).toBeInTheDocument()
-  })
-
-  it('calls onRename with new name on Enter', async () => {
-    const onRename = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={onRename}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^rename$/i }))
-    const input = screen.getByDisplayValue('Road trip')
-    await userEvent.clear(input)
-    await userEvent.type(input, 'Summer vibes{Enter}')
-    expect(onRename).toHaveBeenCalledWith('col-1', 'Summer vibes')
-  })
-
-  it('cancels rename on Escape without calling onRename', async () => {
-    const onRename = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={onRename}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^rename$/i }))
-    await userEvent.keyboard('{Escape}')
-    expect(onRename).not.toHaveBeenCalled()
-    expect(screen.getByText('Road trip')).toBeInTheDocument()
-  })
-
-  it('does not call onRename if name is unchanged', async () => {
-    const onRename = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={onRename}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^rename$/i }))
-    await userEvent.keyboard('{Enter}')
-    expect(onRename).not.toHaveBeenCalled()
-  })
-
-  it('does not call onRename if name is empty', async () => {
-    const onRename = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={onRename}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^rename$/i }))
-    const input = screen.getByDisplayValue('Road trip')
-    await userEvent.clear(input)
-    await userEvent.keyboard('{Enter}')
-    expect(onRename).not.toHaveBeenCalled()
-  })
-
-  // --- Delete confirmation ---
-
-  it('delete button shows confirmation via menu', async () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
-    expect(screen.getByRole('button', { name: /confirm delete/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument()
-  })
-
-  it('confirm delete calls onDelete', async () => {
-    const onDelete = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={onDelete}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
-    const confirmBtn = screen.getByRole('button', { name: /confirm delete/i })
-    await userEvent.click(confirmBtn)
-    expect(onDelete).toHaveBeenCalledWith('col-1')
-  })
-
-  it('cancel delete does not call onDelete', async () => {
-    const onDelete = vi.fn()
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={onDelete}
-        onRename={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
-    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }))
-    const cancelBtn = screen.getByRole('button', { name: /cancel/i })
-    await userEvent.click(cancelBtn)
-    expect(onDelete).not.toHaveBeenCalled()
-  })
-
-  // --- Drag reorder ---
-
-  it('renders drag handles when onReorder prop is provided', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-        onReorder={() => {}}
-      />
-    )
-    const handles = screen.getAllByRole('button', { name: /drag to reorder/i })
-    expect(handles).toHaveLength(2)
-  })
-
-  it('does not render drag handles when onReorder is not provided', () => {
-    render(
-      <CollectionsPane
-        collections={COLLECTIONS}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-      />
-    )
-    expect(screen.queryByRole('button', { name: /drag to reorder/i })).not.toBeInTheDocument()
-  })
-
-  it('renders AlbumPromptBar when prompt bar props are provided', async () => {
-    const { apiFetch } = await import('../api')
-    apiFetch.mockResolvedValue({
-      json: () => Promise.resolve({
-        recently_added: [{ service_id: 'ra1', name: 'New Album', image_url: 'https://example.com/new.jpg' }],
-        recently_played: [],
-      }),
-    })
-    render(
-      <CollectionsPane
-        collections={[]}
-        onEnter={() => {}}
-        onDelete={() => {}}
-        onCreate={() => {}}
-        onFetchAlbums={() => Promise.resolve([])}
-        albumCollectionMap={{}}
-        collectionsForPicker={[]}
-        session={{ access_token: 'test' }}
-        onBulkAdd={() => {}}
-        onCreateCollection={() => {}}
-      />
-    )
-    await waitFor(() => {
-      expect(screen.getByTestId('album-prompt-bar')).toBeInTheDocument()
-    })
+  it('renders mosaics from the app-level albumsByCollection cache without fetching', () => {
+    render(<CollectionsPane {...props({
+      albumsByCollection: { 'c-untagged': [{ service_id: 'x1', name: 'Cached Cover', image_url: 'http://img/x1.jpg' }] },
+    })} />)
+    expect(screen.getByAltText('Cached Cover')).toHaveAttribute('src', 'http://img/x1.jpg')
   })
 })
 
-describe('CollectionsPane inline create (mobile)', () => {
+describe('CollectionsPane recent-albums strip', () => {
   beforeEach(() => {
-    useIsMobile.mockReturnValue(true)
-  })
-  afterEach(() => {
-    useIsMobile.mockReturnValue(false)
-  })
-
-  const baseProps = {
-    collections: [],
-    onEnter: vi.fn(),
-    onDelete: vi.fn(),
-    onCreate: vi.fn(),
-    onRename: vi.fn(),
-    onFetchAlbums: vi.fn(),
-    albumCollectionMap: {},
-    collectionsForPicker: [],
-    session: { access_token: 'test' },
-    onBulkAdd: vi.fn(),
-    onCreateCollection: vi.fn(),
-    onReorder: null,
-    showCreate: false,
-    onShowCreateChange: vi.fn(),
-    createName: '',
-    onCreateNameChange: vi.fn(),
-    onCreateSubmit: vi.fn(),
-  }
-
-  it('renders create collection button when showCreate is false', () => {
-    render(<CollectionsPane {...baseProps} />)
-    expect(screen.getByLabelText('Create collection')).toBeInTheDocument()
+    apiFetch.mockImplementation(() => Promise.resolve({
+      json: () => Promise.resolve({
+        recently_added: [{ service_id: 'ra1', name: 'New Album', image_url: 'http://img/n.jpg' }],
+        recently_played: [],
+      }),
+    }))
   })
 
-  it('renders name input when showCreate is true', () => {
-    render(<CollectionsPane {...baseProps} showCreate={true} />)
-    expect(screen.getByPlaceholderText(/collection name/i)).toBeInTheDocument()
+  it('is shown on the root view', async () => {
+    render(<CollectionsPane {...props()} />)
+    expect(await screen.findByTestId('album-prompt-bar')).toBeInTheDocument()
   })
 
-  it('calls onShowCreateChange when create button clicked', async () => {
-    const onShowCreateChange = vi.fn()
-    render(<CollectionsPane {...baseProps} onShowCreateChange={onShowCreateChange} />)
-    await userEvent.click(screen.getByLabelText('Create collection'))
-    expect(onShowCreateChange).toHaveBeenCalledWith(true)
+  it('is not shown inside a folder', async () => {
+    render(<CollectionsPane {...props({ selectedTagId: 'rock' })} />)
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.queryByTestId('album-prompt-bar')).not.toBeInTheDocument()
+  })
+
+  it('sits outside the scroller so it stays visible', async () => {
+    const { container } = render(<CollectionsPane {...props()} />)
+    const bar = await screen.findByTestId('album-prompt-bar')
+    expect(within(container.querySelector('.overflow-y-auto')).queryByTestId('album-prompt-bar')).toBeNull()
+    expect(bar).toBeInTheDocument()
   })
 })
