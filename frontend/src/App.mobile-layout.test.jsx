@@ -185,4 +185,34 @@ describe('App layout', () => {
     // so content area should reserve the full 106px (50px tab bar + 56px mini bar)
     expect(contentArea.style.paddingBottom).toContain('106px')
   })
+
+  it('mobile collections view has a single vertical scroller that contains overscroll', async () => {
+    mockMatchMedia(true) // mobile
+    render(<App />)
+    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
+    await userEvent.click(collectionsTab)
+    await waitFor(() => screen.getByRole('heading', { name: 'Collections' }))
+    const contentArea = screen.getByTestId('mobile-content-area')
+    // Nested scrollers chain iOS rubber-band overscroll up to the page, so
+    // only one element in the content area may scroll vertically …
+    const scrollers = contentArea.querySelectorAll('.overflow-y-auto')
+    expect(scrollers.length).toBe(1)
+    // … and it must not hand its overscroll to its ancestors.
+    expect(scrollers[0].className).toContain('overscroll-y-contain')
+    // overflow-y:auto silently makes overflow-x auto too, so a too-wide child
+    // would let the pane rubber-band sideways on iOS.
+    expect(scrollers[0].className).toContain('overflow-x-hidden')
+  })
+
+  it('mobile home view scrollers contain overscroll', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    // Every vertical scroller in the mobile content area contains overscroll.
+    const contentArea = screen.getByTestId('mobile-content-area')
+    contentArea.querySelectorAll('.overflow-y-auto').forEach(el => {
+      expect(el.className).toContain('overscroll-y-contain')
+      expect(el.className).toContain('overflow-x-hidden')
+    })
+  })
 })

@@ -145,7 +145,9 @@ def test_refresh_invalid_grant_uses_row_refreshed_by_another_instance():
         with patch("spotify_client.spotipy.Spotify") as mock_spotify:
             get_spotify_for_user("user-123", db)
 
-    mock_spotify.assert_called_once_with(auth="fresh-access-token")
+    mock_spotify.assert_called_once_with(
+        auth="fresh-access-token", status_forcelist=(500, 502, 503, 504)
+    )
 
 
 def test_refresh_failure_logs_spotify_error_body(caplog):
@@ -235,7 +237,9 @@ def test_fresh_access_token_does_not_need_decryptable_refresh_token():
     ):
         get_spotify_for_user("user-123", db)
 
-    mock_spotify.assert_called_once_with(auth="test-access-token")
+    mock_spotify.assert_called_once_with(
+        auth="test-access-token", status_forcelist=(500, 502, 503, 504)
+    )
 
 
 def test_undecryptable_token_raises_and_keeps_row(caplog):
@@ -303,3 +307,14 @@ def test_refresh_request_exception_raises_401():
         with pytest.raises(HTTPException) as exc_info:
             get_spotify_for_user("user-123", db)
     assert exc_info.value.status_code == 401
+
+
+def test_spotify_client_does_not_retry_429():
+    """A quota 429 won't clear in seconds; spotipy must not sleep out
+    Retry-After before the error reaches our handler (#176)."""
+    from spotify_client import get_spotify_for_user
+
+    db, _ = make_db_with_token()
+    sp = get_spotify_for_user("user-123", db)
+    assert 429 not in sp.status_forcelist
+    assert 500 in sp.status_forcelist

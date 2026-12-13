@@ -2,15 +2,14 @@ import { useState, useEffect } from 'react'
 import AlbumPromptRow from './AlbumPromptRow'
 import CollectionPicker from './CollectionPicker'
 import { apiFetch } from '../api'
-import { useIsMobile } from '../hooks/useIsMobile'
 
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
-  const isMobile = useIsMobile()
   const [recentlyAdded, setRecentlyAdded] = useState([])
   const [recentlyPlayed, setRecentlyPlayed] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [source, setSource] = useState('added') // 'added' | 'played'
 
   useEffect(() => {
     apiFetch('/home', {}, session)
@@ -43,11 +42,18 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
   }
 
   if (!loaded) return null
+  if (recentlyAdded.length === 0 && recentlyPlayed.length === 0) return null
+
+  const albums = source === 'added' ? recentlyAdded : recentlyPlayed
+  const toggleClass = (active) =>
+    `bg-transparent border-none rounded px-2 py-0.5 text-xs cursor-pointer ${
+      active ? 'text-text font-semibold bg-surface-2' : 'text-text-dim hover:text-text'
+    }`
 
   return (
-    <div data-testid="album-prompt-bar" className="relative border-t border-border bg-surface">
+    <div data-testid="album-prompt-bar" className="relative border-t border-border bg-surface flex items-center flex-shrink-0">
       {selectedIds.size > 0 && (
-        <div className="absolute left-1/2 -translate-x-1/2 -top-14 z-10">
+        <div className="absolute left-1/2 -translate-x-1/2 -top-12 z-10">
           <button
             className="px-4 py-1.5 text-sm font-medium bg-text text-bg rounded-full shadow-lg"
             aria-label="Add to Collection"
@@ -58,20 +64,22 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
         </div>
       )}
 
-      {!isMobile && (
+      <div className="flex flex-col gap-0.5 pl-2 flex-shrink-0" role="group" aria-label="Recent albums">
+        <button type="button" aria-pressed={source === 'added'} className={toggleClass(source === 'added')} onClick={() => setSource('added')}>
+          Added
+        </button>
+        <button type="button" aria-pressed={source === 'played'} className={toggleClass(source === 'played')} onClick={() => setSource('played')}>
+          Played
+        </button>
+      </div>
+      <div className="flex-1 min-w-0">
         <AlbumPromptRow
-          albums={recentlyAdded}
+          albums={albums}
           albumCollectionMap={albumCollectionMap}
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
         />
-      )}
-      <AlbumPromptRow
-        albums={recentlyPlayed}
-        albumCollectionMap={albumCollectionMap}
-        selectedIds={selectedIds}
-        onToggleSelect={handleToggleSelect}
-      />
+      </div>
 
       {pickerOpen && (
         <CollectionPicker

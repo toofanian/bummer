@@ -707,9 +707,9 @@ def test_unhandled_spotify_exception_on_play_returns_502():
     """Play endpoint: unhandled SpotifyException returns 502, not 500."""
     sp = make_sp()
     sp.start_playback.side_effect = spotipy.exceptions.SpotifyException(
-        http_status=429,
+        http_status=400,
         code=-1,
-        msg="Rate limited with internal token info",
+        msg="Bad request with internal token info",
     )
     override_spotify(sp)
 
@@ -761,3 +761,150 @@ def test_handled_restricted_device_still_returns_409():
     assert response.json()["detail"] == "restricted_device"
 
     clear_overrides()
+
+
+# --- Spotify 429 QUOTA_EXCEEDED / rate limit handling (#176) ---
+
+
+def _make_spotify_429(reason=None, retry_after=None):
+    """A real HTTP 429 from Spotify, as spotipy raises it (headers attached)."""
+    headers = {"Retry-After": retry_after} if retry_after else {}
+    return spotipy.exceptions.SpotifyException(
+        http_status=429,
+        code=-1,
+        msg="https://api.spotify.com/v1/me/player:\n Too many requests",
+        reason=reason,
+        headers=headers,
+    )
+
+
+def test_quota_exceeded_returns_503_with_code():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(reason="QUOTA_EXCEEDED")
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "spotify_quota_exceeded"
+    assert response.json()["retry_after"] is None
+    assert "Too many requests" not in response.text
+
+    clear_overrides()
+
+
+def test_quota_exceeded_is_logged(caplog):
+    sp = make_sp()
+    sp.pause_playback.side_effect = _make_spotify_429(reason="QUOTA_EXCEEDED")
+    override_spotify(sp)
+
+    with caplog.at_level("WARNING"):
+        client.put("/playback/pause")
+
+    assert any(
+        "QUOTA_EXCEEDED" in r.getMessage() and "/playback/pause" in r.getMessage()
+        for r in caplog.records
+    )
+
+    clear_overrides()
+
+
+def test_other_http_429_returns_503_rate_limited_with_retry_after():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(retry_after="7")
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "spotify_rate_limited"
+    assert response.headers["Retry-After"] == "7"
+    assert response.json()["retry_after"] == 7
+
+    clear_overrides()
+
+
+def test_quota_exceeded_forwards_retry_after():
+    sp = make_sp()
+    sp.current_playback.side_effect = _make_spotify_429(
+        reason="QUOTA_EXCEEDED", retry_after="3600"
+    )
+    override_spotify(sp)
+
+    response = client.get("/playback/state")
+
+    assert response.headers["Retry-After"] == "3600"
+
+    clear_overrides()
+
+
+# --- play: stale device session after idle (#138) ---
+
+
+def _stale_device_errors():
+    """Error shapes Spotify/spotipy produce when the cached device session has
+    expired, other than the exact 404 'No active device' wording."""
+    return [
+        spotipy.exceptions.SpotifyException(
+            http_status=404, code=-1, msg="Device not found"
+        ),
+        spotipy.exceptions.SpotifyException(http_status=404, code=-1, msg="Not found."),
+        spotipy.exceptions.SpotifyException(
+            http_status=502, code=-1, msg="Player command failed"
+        ),
+        spotipy.exceptions.SpotifyException(
+            http_status=500, code=-1, msg="Player command failed"
+        ),
+        # spotipy retries 5xx and then raises a markerless 429 "Max Retries"
+        spotipy.exceptions.SpotifyException(
+            http_status=429,
+            code=-1,
+            msg="/v1/me/player/play:\n Max Retries",
+            reason="too many 502 error responses",
+        ),
+    ]
+
+
+def test_play_stale_device_errors_return_409_no_device():
+    for err in _stale_device_errors():
+        sp = make_sp()
+        sp.start_playback.side_effect = err
+        override_spotify(sp)
+
+        response = client.put(
+            "/playback/play", json={"context_uri": "spotify:album:abc123"}
+        )
+
+        assert response.status_code == 409, str(err)
+        assert response.json()["detail"] == "no_device"
+
+        clear_overrides()
+
+
+def test_play_track_stale_device_returns_409_no_device():
+    sp = make_sp()
+    sp.start_playback.side_effect = _stale_device_errors()[0]
+    override_spotify(sp)
+
+    response = client.put("/playback/play", json={"track_uri": "spotify:track:t1"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "no_device"
+
+    clear_overrides()
+
+
+def test_play_real_rate_limit_still_returns_503():
+    """A real Spotify 429 on play keeps the #176 rate-limit handling."""
+    for err in (
+        _make_spotify_429(reason="QUOTA_EXCEEDED"),
+        _make_spotify_429(retry_after="5"),
+    ):
+        sp = make_sp()
+        sp.start_playback.side_effect = err
+        override_spotify(sp)
+
+        response = client.put("/playback/play", json={})
+
+        assert response.status_code == 503
+        clear_overrides()

@@ -9,11 +9,10 @@ export default function AlbumRow({ title, albums, onPlay }) {
     <section className="mb-6 md:mb-8">
       <h2 className="text-xl font-bold mb-4 text-text">{title}</h2>
       <div
-        className="flex gap-4 overflow-x-auto overflow-y-hidden pb-2 md:grid md:overflow-hidden md:pb-0"
+        className="flex gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2 md:grid md:overflow-hidden md:pb-0"
         style={{
           scrollSnapType: 'x proximity',
           WebkitOverflowScrolling: 'touch',
-          overscrollBehaviorX: 'contain',
           gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
           gridTemplateRows: 'repeat(2, auto)',
           gridAutoRows: 0,

@@ -13,6 +13,19 @@ from db import get_service_db
 
 logger = logging.getLogger(__name__)
 
+
+def is_spotify_rate_limit(exc: spotipy.exceptions.SpotifyException) -> bool:
+    """A real Spotify 429 (quota or burst limit).
+
+    spotipy also raises http_status=429 (no reason, no headers) when it runs
+    out of retries on 5xx responses. A real Spotify 429 carries a reason or
+    a Retry-After header.
+    """
+    return exc.http_status == 429 and (
+        exc.reason == "QUOTA_EXCEEDED" or "Retry-After" in (exc.headers or {})
+    )
+
+
 SCOPES = [
     "user-library-read",
     "user-read-playback-state",
@@ -21,6 +34,12 @@ SCOPES = [
 ]
 
 _TOKEN_COLUMNS = "access_token, refresh_token, client_id, expires_at"
+
+# spotipy retries 429s by default, sleeping out Retry-After with no cap. A
+# QUOTA_EXCEEDED 429 won't clear in seconds, so retrying only adds latency (and
+# can hold a serverless function open until it times out). Let 429s through to
+# the handler in main.py, which answers 503 with a code the frontend backs off on.
+_RETRY_STATUSES = (500, 502, 503, 504)
 
 # Per-user lock for token refresh to prevent concurrent refresh races
 _refresh_locks: dict[str, threading.Lock] = {}
@@ -96,7 +115,9 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
                 token_data = _refresh_token(
                     user_id, token_data, db, stored_refresh_token
                 )
-    return spotipy.Spotify(auth=token_data["access_token"])
+    return spotipy.Spotify(
+        auth=token_data["access_token"], status_forcelist=_RETRY_STATUSES
+    )
 
 
 def _session_expired() -> HTTPException:

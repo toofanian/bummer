@@ -65,7 +65,7 @@ bummer/
 ## Preview deploys
 
 - Every PR gets an automatic Vercel preview deploy
-- `vercel[bot]` comments on each PR with the preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`). When a PR watcher (e.g. desktop Auto-fix) relays that comment, it is not review feedback: pass the preview link to the user and change nothing. Never suggest disabling Vercel PR comments — the deploy check only links to the Vercel inspector, not the preview itself.
+- The preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`) is written into the PR description, between `<!-- preview-link -->` markers, by the `preview-link` workflow (`.github/workflows/preview-link.yml`) on each successful preview deploy. Vercel PR comments are silenced (`"github": {"silent": true}` in `vercel.json`) so PR watchers such as desktop Auto-fix do not wake on them. Edit the PR body around that block, not inside it.
 - Preview deploys share the **prod Supabase DB** (no per-PR branch DB — Supabase branching is Pro-only and we're on the free tier)
 - Preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy
 - The Spotify OAuth callback proxy (`backend/routers/auth_proxy.py`) lets preview deploys complete Spotify OAuth by proxying the callback through the prod backend, since Spotify only allows one redirect URI
@@ -99,7 +99,7 @@ These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` 
 - **Issue-first**: every code change starts from a GitHub issue. File issues with the `create-issue` skill (it adds the issue to the GitHub Project and sets Area/Priority/Type/Status).
 - **Branch from issue**: branch name is `<issue-number>-<short-title>`, e.g. `18-library-sync-wipes-cache`. No `feat/` prefix.
 - **Session bootstrap**: at the start of any session, check `git branch --show-current`. If the branch name starts with `<digits>-` (e.g. `152-collection-open-crash`), that prefix is the GitHub issue number for the work in this worktree. Fetch the issue body via `gh issue view <num> --repo toofanian/bummer` before doing anything else, and treat it as the source of truth for what to build/fix. This applies even if the user's first message is terse or seems unrelated — confirm scope against the issue first.
-- **Auto-named worktree branches**: sessions started from terminal agent view (`claude agents`) get a `worktree-<name>` branch; sessions started from the desktop app get `claude/<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` or `claude/*` branch.
+- **Auto-named worktree branches**: sessions started from terminal agent view (`claude agents`) get a `worktree-<name>` branch; sessions started from the desktop app get `claude/<name>`. Before the first commit, find or create the GitHub issue for the task and rename the branch to the issue convention: `git branch -m <issue-number>-<short-title>`. Never push a `worktree-*` or `claude/*` branch (exception: cloud sessions, see "Cloud sessions" below).
 - **Draft PR immediately**: push branch and open a draft PR linking the issue before writing code. This gives visibility and a place for discussion.
 - **Auto-commit** when all tests pass — no need to ask permission
 - **One commit per task** — each session commits its own work when done. Deleting a session (agent view) or archiving it (desktop app) can delete its worktree, so uncommitted work there is lost.
@@ -127,6 +127,26 @@ Three long-lived branches: `main` (integration), `rc` (release candidate, deploy
 - Durable: `git revert -m 1 <merge-sha>` on a branch off `production`, PR it into `production` (protected). Then fix or revert the bad change on `main` too, or the next `rc` snapshot ships it again.
 
 Roles: worker sessions only ever open PRs into `main` (or `fix/x` → `rc` during a soak). The `rc` snapshot, the `rc` → `production` PR merge and the release tag are PM-session steps, each needing the user's approval (see the `merge-pr` skill).
+
+## Cloud sessions (Claude Code on the web)
+
+Sessions started from claude.ai/code or the Claude app run in a fresh Linux container, not on the Mac. Everything above still applies (issue-first, TDD, ruff, draft PR, no merge without approval) except where this section says otherwise. Local-only rules (`/opt/homebrew` paths, "never `cd`", sandbox notes, `make dev-bg`) do not apply here.
+
+- **Environment**: use the `bummer` cloud environment. Its setup script creates `backend/.venv` (Python 3.12) and runs `npm --prefix frontend ci`, so tests run right away. If either is missing, run those commands by hand. No `.env` files or secrets are in the container.
+- **Branch**: the session can only push to the `claude/<name>` branch it was assigned, so it keeps that name; do not rename to `<issue>-<title>`. Link the issue instead: PR title `#<issue>: <summary>`, PR body starts with `Closes #<issue>`. Session bootstrap: read the issue named in the first message or the open PR for the branch.
+- **GitHub**: only `gh api` (REST) works; `gh pr`, `gh issue` and `gh api graphql` are blocked. Equivalents:
+  - view issue: `gh api repos/toofanian/bummer/issues/<n>`
+  - create issue: `gh api repos/toofanian/bummer/issues -f title=... -f body=...`
+  - create draft PR: `gh api repos/toofanian/bummer/pulls -f title=... -f head=<branch> -f base=main -f body=... -F draft=true`
+  - mark ready: `gh api -X POST repos/toofanian/bummer/pulls/<n>/ccr/ready_for_review`
+  - checks: `gh api repos/toofanian/bummer/commits/<sha>/check-runs --jq '.check_runs[] | [.name,.status,.conclusion]'`
+  - update branch: `gh api -X PUT repos/toofanian/bummer/pulls/<n>/update-branch`
+  - merge (after user approval and green checks): `gh api -X PUT repos/toofanian/bummer/pulls/<n>/merge -f merge_method=squash` (`merge` for `rc` → `production`)
+- **GitHub Project fields** (Area/Priority/Type/Status) need GraphQL, so the `create-issue` skill cannot set them from a cloud session. Create the issue via REST and tell the user the fields are unset.
+- **CI and reviews**: after opening the PR the session subscribes to PR activity and is woken by CI results and comments; no polling.
+- **No local preview**: there is no real-auth local run. Say "local preview skipped (cloud session)" in the PR and rely on the Vercel preview link.
+- **Not installed**: `supabase` and `vercel` CLIs. Write migration files by hand in `supabase/migrations/` (`YYYYMMDDHHMMSS_name.sql`); the user still runs `supabase db push`. Use the Supabase and Vercel MCPs for read-only checks.
+- **Ephemeral container**: commit and push before ending; uncommitted work is lost when the container is reclaimed.
 
 ## Local dev setup
 
@@ -169,7 +189,7 @@ Ports 5173 and 8000 are shared by every worktree, so only one local preview can 
 - Supabase Personal Access Token in .env expires ~2026-03-29 — regenerate at supabase.com/dashboard/account/tokens
 - Spotify redirect URI must use `http://127.0.0.1:8000/auth/callback` — Spotify Dashboard rejects `localhost` as non-secure; 127.0.0.1 is accepted
 - Spotify Web API: library sync, metadata (albums, tracks, artists)
-- **Spotify API changelog** — `https://developer.spotify.com/documentation/web-api/references/changes/<month>-<year>` (e.g. `july-2026`); the month list is in each page's sidebar. **Last reviewed: 2026-11-28, through July 2026.** Bummer is a Development Mode app, so the February 2026 removals apply (no batch `GET /albums`/`/artists`/`/tracks`, no album `label`, `/me/albums` save/remove → `/me/library` with URIs, search `limit` ≤ 10). Whenever a new changelog entry appears: grep the code for every affected endpoint/field, file an issue per real impact (with an "API status (checked <date>)" section linking the changelog), add the same section to any backlog issue it changes, and update the "Last reviewed" line here.
+- **Spotify API changelog** — `https://developer.spotify.com/documentation/web-api/references/changes/<month>-<year>` (e.g. `july-2026`); the month list is in each page's sidebar. Not every month has an entry (missing months return 404). **Last reviewed: 2026-12-13, through December 2026.** Bummer is a **Personal tier** app (Spotify renamed Development Mode to Personal in December 2026). Of the February 2026 removals, these still apply: `/me/albums` save/remove → `/me/library` with URIs, search `limit` ≤ 10, no `GET /artists/{id}/top-tracks`. December 2026 restored batch `GET /albums`/`/artists`/`/tracks`, album `label`, `album_group` and `available_markets`, and added search `best_match`. Cloud sessions reach the changelog through the `bummer` environment's allowlist (`developer.spotify.com`). Whenever a new changelog entry appears: grep the code for every affected endpoint/field, file an issue per real impact (with an "API status (checked <date>)" section linking the changelog), add the same section to any backlog issue it changes, and update the "Last reviewed" line here.
 - Spotify Connect API: remote playback control (requires Premium)
 - Supabase client: custom metadata persistence
 

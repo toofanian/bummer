@@ -13,6 +13,7 @@ function flattenArtists(albums) {
 import AlbumTable from './components/AlbumTable'
 import CollectionsPane from './components/CollectionsPane'
 import CollectionDetailHeader from './components/CollectionDetailHeader'
+import TagManagerPage from './components/TagManagerPage'
 import PlaybackBar from './components/PlaybackBar'
 import NowPlayingPane from './components/NowPlayingPane'
 import DigestView from './components/DigestView'
@@ -28,6 +29,7 @@ import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
+import { useCollectionMembership } from './hooks/useCollectionMembership'
 import SignupScreen from './components/SignupScreen'
 import OnboardingWizard from './components/OnboardingWizard'
 import BulkAddBar from './components/BulkAddBar'
@@ -35,17 +37,47 @@ import SearchOverlay from './components/SearchOverlay'
 import CollectionPicker from './components/CollectionPicker'
 import SettingsPage from './components/SettingsPage'
 import TabBar from './components/TabBar'
-import { apiFetch, SPOTIFY_REAUTH_EVENT } from './api'
+import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
+import supabase from './supabaseClient'
+import { useCollectionsViewMode } from './hooks/useCollectionsViewMode'
 const CACHE_KEY = 'bsi_albums_cache'
+
+function coversFromIndex(index) {
+  const out = {}
+  Object.entries(index).forEach(([colId, entry]) => { out[colId] = entry.covers ?? [] })
+  return out
+}
 
 export default function App() {
   const [view, setView] = useState('home') // 'home' | 'library' | 'collections' | collection object
   const [albums, setAlbums] = useState([])
   const [collections, setCollections] = useState([])
   const [collectionAlbums, setCollectionAlbums] = useState([])
+  // Tag tree for the collections sidebar (Task 12 wire-up).
+  const [tags, setTags] = useState([])
+  // Currently-selected tag id in the sidebar (null = "All").
+  const [selectedTagId, setSelectedTagId] = useState(null)
+  // Mosaic cache: { [collectionId]: [{ service_id, name, image_url }] } —
+  // first covers per collection, kept at app level across tab switches.
+  const [collectionCovers, setCollectionCovers] = useState({})
+  // Set when albumCollectionMap is replaced by a fresh index (initial load),
+  // so the membership-change effect below doesn't refetch what we just got.
+  const skipCoverRefresh = useRef(false)
+  const coversLoaded = useRef(false)
+  // Map of collectionId -> tagId[] used to filter the collections grid by tag.
+  // KNOWN SHORTCUT: populated via direct supabase query rather than a backend
+  // endpoint (see comment in loadData) to avoid an N+1 fetch and a new route.
+  const [collectionTagsMap, setCollectionTagsMap] = useState({})
+  const [viewMode, setViewMode] = useCollectionsViewMode()
   const [listenCounts, setListenCounts] = useState({})
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
-  const [albumCollectionMap, setAlbumCollectionMap] = useState({})
+  const {
+    albumCollectionMap,
+    setAlbumCollectionMap,
+    addAlbumsToCollection,
+    removeAlbumFromCollection,
+    deleteCollection: removeCollectionFromMap,
+  } = useCollectionMembership({})
   const [albumsLoading, setAlbumsLoading] = useState(true)
   const [collectionsLoading, setCollectionsLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -97,8 +129,6 @@ export default function App() {
   const [pickerAlbumIds, setPickerAlbumIds] = useState(null)
   const [targetArtist, setTargetArtist] = useState(null)
   const [artistImages, setArtistImages] = useState({})
-  const [showCollectionCreate, setShowCollectionCreate] = useState(false)
-  const [collectionCreateName, setCollectionCreateName] = useState('')
   // Collection playback: null | { collectionId: string, albumIds: string[], currentIndex: number }
   const [collectionPlayback, setCollectionPlayback] = useState(null)
   const collectionPlaybackRef = useRef(null)
@@ -107,7 +137,7 @@ export default function App() {
   const [playbackOrigin, setPlaybackOrigin] = useState(null)
   const viewRef = useRef(view)
   viewRef.current = view
-  const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings'
+  const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings' && view !== 'tag-manager'
   const artistCount = useMemo(() => {
     const artists = new Set()
     for (const album of albums) {
@@ -157,32 +187,63 @@ export default function App() {
       setAlbumsLoading(true)
     }
 
+    // Fetch tags in parallel with collections (non-fatal: a failure leaves the
+    // sidebar empty rather than breaking the page).
+    const tagsPromise = (async () => {
+      try {
+        const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(r => r.json())
+        setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
+      } catch {
+        // swallow — sidebar will just show "No tags yet"
+      }
+    })()
+
+    // Fetch the full collection<->tag membership map directly via supabase.
+    // KNOWN SHORTCUT: avoids adding a new backend endpoint or N+1 calls to
+    // `/collections/{id}/tags`. The supabase client is already authed and RLS
+    // scopes rows to the current user. Revisit if we add a server-side
+    // `GET /collection-tags` endpoint.
+    const collectionTagsPromise = (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('collection_tags')
+          .select('collection_id, tag_id')
+        if (error) return
+        const map = {}
+        for (const row of data || []) {
+          if (!map[row.collection_id]) map[row.collection_id] = []
+          map[row.collection_id].push(row.tag_id)
+        }
+        setCollectionTagsMap(map)
+      } catch {
+        // non-fatal
+      }
+    })()
+
     // Start collections fetch immediately (parallel with sync)
     const collectionsPromise = (async () => {
       try {
         const collectionsRaw = await apiFetch('/collections', {}, sessionRef.current).then(r => r.json())
         const collectionsData = Array.isArray(collectionsRaw) ? collectionsRaw : []
         setCollections(collectionsData)
-        // Eagerly fetch all collection memberships so albumCollectionMap is
-        // populated on first render rather than lazily as the user navigates.
-        // Individual collection album fetches are non-fatal — a failure yields
-        // an empty albums list for that collection rather than crashing the app.
-        const results = await Promise.all(
-          collectionsData.map(col =>
-            apiFetch(`/collections/${col.id}/albums`, {}, sessionRef.current)
-              .then(r => r.json())
-              .catch(() => ({ albums: [] }))  // silent fallback
-          )
-        )
-        const map = {}
-        results.forEach((data, i) => {
-          const colId = collectionsData[i].id
-          ;(data.albums ?? []).forEach(album => {
-            if (!map[album.service_id]) map[album.service_id] = []
-            map[album.service_id].push(colId)
+        // One request for every collection's album ids + first covers. Builds
+        // albumCollectionMap and the app-level mosaic cache, so the Collections
+        // tab renders covers instantly on every visit (no per-collection
+        // fetches). Non-fatal: on failure, mosaics show placeholders.
+        const index = await fetchCollectionAlbumIndex()
+        if (index) {
+          const map = {}
+          Object.entries(index).forEach(([colId, entry]) => {
+            ;(entry.album_ids ?? []).forEach(sid => {
+              if (!map[sid]) map[sid] = []
+              map[sid].push(colId)
+            })
           })
-        })
-        setAlbumCollectionMap(map)
+          coversLoaded.current = true
+          skipCoverRefresh.current = true
+          setAlbumCollectionMap(map)
+          setCollectionCovers(coversFromIndex(index))
+        }
         setCollectionsLoading(false)
       } catch {
         // Collections fetch failed — keep any existing state
@@ -253,8 +314,8 @@ export default function App() {
       }
       setSyncing(false)
 
-      // Await collections (already started in parallel)
-      await collectionsPromise
+      // Await collections + tags + memberships (already started in parallel)
+      await Promise.all([collectionsPromise, tagsPromise, collectionTagsPromise])
     } catch (err) {
       // If we had cached data, keep it visible and swallow the error — a
       // failed background sync shouldn't wipe a warm UI. On cold start the
@@ -283,12 +344,6 @@ export default function App() {
         .catch(() => { artistImagesFetched.current = false })
     }
   }, [librarySubView, albums.length])
-
-  // Reset create-collection inline form when navigating away
-  useEffect(() => {
-    setShowCollectionCreate(false)
-    setCollectionCreateName('')
-  }, [view])
 
   // Clear album selection when navigating away from library
   useEffect(() => {
@@ -326,9 +381,11 @@ export default function App() {
       const created = await res.json()
       // Replace the temporary entry with the real one from the server
       setCollections(prev => prev.map(c => c.id === tmpId ? created : c))
+      return created
     } catch {
       // Rollback: remove the optimistic entry
       setCollections(prev => prev.filter(c => c.id !== tmpId))
+      return null
     }
   }
 
@@ -360,13 +417,7 @@ export default function App() {
     })
 
     const prevAlbumCollectionMap = albumCollectionMap
-    setAlbumCollectionMap(prev => {
-      const next = {}
-      for (const [albumId, colIds] of Object.entries(prev)) {
-        next[albumId] = colIds.filter(cid => cid !== id)
-      }
-      return next
-    })
+    removeCollectionFromMap(id)
 
     try {
       const res = await apiFetch(`/collections/${id}`, { method: 'DELETE' }, sessionRef.current)
@@ -380,29 +431,40 @@ export default function App() {
     }
   }
 
-  async function handleFetchCollectionAlbums(collectionId) {
-    const res = await apiFetch(`/collections/${collectionId}/albums`, {}, sessionRef.current)
-    const data = await res.json()
-    // Update albumCollectionMap with this collection's membership
-    if (data.albums) {
-      setAlbumCollectionMap(prev => {
-        const next = { ...prev }
-        data.albums.forEach(album => {
-          if (!next[album.service_id]) next[album.service_id] = []
-          if (!next[album.service_id].includes(collectionId)) {
-            next[album.service_id] = [...next[album.service_id], collectionId]
-          }
-        })
-        return next
-      })
+  // Membership changed (bulk add, add/remove album, delete…): refresh the
+  // mosaic covers in the background with one request, debounced.
+  useEffect(() => {
+    if (!coversLoaded.current) return
+    if (skipCoverRefresh.current) {
+      skipCoverRefresh.current = false
+      return
     }
-    return data.albums
+    const t = setTimeout(async () => {
+      const index = await fetchCollectionAlbumIndex()
+      if (index) setCollectionCovers(coversFromIndex(index))
+    }, 400)
+    return () => clearTimeout(t)
+  }, [albumCollectionMap])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function fetchCollectionAlbumIndex() {
+    try {
+      const res = await apiFetch('/collections/album-index', {}, sessionRef.current)
+      if (!res.ok) return null
+      const data = await res.json()
+      const index = data?.collections
+      return index && typeof index === 'object' && !Array.isArray(index) ? index : null
+    } catch {
+      return null
+    }
   }
 
   async function handleEnterCollection(collection) {
     const res = await apiFetch(`/collections/${collection.id}/albums`, {}, sessionRef.current)
     const data = await res.json()
     setCollectionAlbums(flattenArtists(data.albums || []))
+    if (data.albums) {
+      addAlbumsToCollection(collection.id, data.albums.map(a => a.service_id))
+    }
     setView(collection)
   }
 
@@ -451,6 +513,9 @@ export default function App() {
         } else if (err === 'restricted_device') {
           setPlaybackMessage({ code: 'RESTRICTED', text: 'This device restricts API playback. Start playing in Spotify first, then control it here.' })
           setTimeout(() => setPlaybackMessage(null), 6000)
+        } else {
+          setPlaybackMessage({ code: 'PLAY_FAILED', text: "Couldn't start playback. Try again." })
+          setTimeout(() => setPlaybackMessage(null), 4000)
         }
       }
       if (!err) {
@@ -575,19 +640,12 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ service_id: albumId }),
       }, sessionRef.current)
-      setAlbumCollectionMap(prev => {
-        const existing = prev[albumId] || []
-        if (existing.includes(collectionId)) return prev
-        return { ...prev, [albumId]: [...existing, collectionId] }
-      })
+      addAlbumsToCollection(collectionId, [albumId])
     } else {
       await apiFetch(`/collections/${collectionId}/albums/${albumId}`, { method: 'DELETE' }, sessionRef.current)
-      setAlbumCollectionMap(prev => ({
-        ...prev,
-        [albumId]: (prev[albumId] || []).filter(id => id !== collectionId),
-      }))
+      removeAlbumFromCollection(collectionId, albumId)
     }
-  }, [])
+  }, [addAlbumsToCollection, removeAlbumFromCollection])
 
   async function handleReorderCollectionAlbums(albumIds) {
     // Optimistic reorder: rearrange collectionAlbums to match the new order
@@ -637,6 +695,111 @@ export default function App() {
     ))
   }
 
+  // Re-fetch the tag tree from the backend. Used after any tag mutation so the
+   // sidebar / tag manager / picker all reflect the new state.
+  const refreshTags = useCallback(async () => {
+    try {
+      const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(r => r.json())
+      setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
+    } catch {
+      // non-fatal — leave existing tag state
+    }
+  }, [])
+
+  // Re-fetch the collection<->tag membership map. Used after a tag delete (which
+   // cascades into collection_tags) and after a collection's tag-set is edited.
+  const refreshCollectionTagsMap = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('collection_tags')
+        .select('collection_id, tag_id')
+      if (error) return
+      const map = {}
+      for (const row of data || []) {
+        if (!map[row.collection_id]) map[row.collection_id] = []
+        map[row.collection_id].push(row.tag_id)
+      }
+      setCollectionTagsMap(map)
+    } catch {
+      // non-fatal
+    }
+  }, [])
+
+  async function handleCreateTag({ name, parent_tag_id }) {
+    const res = await apiFetch('/tags', {
+      method: 'POST',
+      body: JSON.stringify({ name, parent_tag_id: parent_tag_id ?? null }),
+    }, sessionRef.current)
+    if (!res.ok) return null
+    const created = await res.json()
+    await refreshTags()
+    return created
+  }
+
+  async function handleRenameTag(tagId, name) {
+    await apiFetch(`/tags/${tagId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }, sessionRef.current)
+    await refreshTags()
+  }
+
+  async function handleDeleteTag(tagId) {
+    await apiFetch(`/tags/${tagId}`, { method: 'DELETE' }, sessionRef.current)
+    // Children cascade-delete on the server, which can free collection_tag rows.
+    await Promise.all([refreshTags(), refreshCollectionTagsMap()])
+    if (selectedTagId === tagId) setSelectedTagId(null)
+  }
+
+  async function handleMoveTag(tagId, { parent_tag_id, position }) {
+    await apiFetch(`/tags/${tagId}/move`, {
+      method: 'PUT',
+      body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, position }),
+    }, sessionRef.current)
+    await refreshTags()
+  }
+
+  async function handleReorderTags(parent_tag_id, tagIds) {
+    await apiFetch('/tags/reorder', {
+      method: 'PUT',
+      body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, tag_ids: tagIds }),
+    }, sessionRef.current)
+    await refreshTags()
+  }
+
+  // Folder membership for a collection (a folder is a tag). Applied
+  // optimistically so the folder picker feels instant; rolled back if the
+  // PUT fails.
+  async function handleSetCollectionTags(collectionId, nextIds) {
+    let previous
+    setCollectionTagsMap(prev => {
+      previous = prev[collectionId]
+      return { ...prev, [collectionId]: nextIds }
+    })
+    const rollback = () => setCollectionTagsMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
+    try {
+      const res = await apiFetch(`/collections/${collectionId}/tags`, {
+        method: 'PUT',
+        body: JSON.stringify({ tag_ids: nextIds }),
+      }, sessionRef.current)
+      if (!res.ok) rollback()
+    } catch {
+      rollback()
+    }
+  }
+
+  // Collections browser "+" menu: new collection lands in the current folder
+  // (a folder is a tag, so membership is a collection_tags row).
+  async function handleCreateCollectionInFolder(name, folderId) {
+    const created = await handleCreateCollection(name)
+    if (created && folderId) await handleSetCollectionTags(created.id, [folderId])
+    return created
+  }
+
+  async function handleCreateFolder(name, parentId) {
+    return handleCreateTag({ name, parent_tag_id: parentId ?? null })
+  }
+
   function handleToggleSelect(albumId) {
     setSelectedAlbumIds(prev =>
       prev.includes(albumId) ? prev.filter(id => id !== albumId) : [...prev, albumId]
@@ -661,16 +824,7 @@ export default function App() {
       if (!res.ok) throw new Error('Failed to bulk add albums')
       const data = await res.json()
       // Update albumCollectionMap
-      setAlbumCollectionMap(prev => {
-        const next = { ...prev }
-        ids.forEach(id => {
-          if (!next[id]) next[id] = []
-          if (!next[id].includes(collectionId)) {
-            next[id] = [...next[id], collectionId]
-          }
-        })
-        return next
-      })
+      addAlbumsToCollection(collectionId, ids)
       // Use server-reported count if available, otherwise re-count
       if (data.album_count != null) {
         setCollections(prev => prev.map(c =>
@@ -784,6 +938,32 @@ export default function App() {
     return () => window.removeEventListener(SPOTIFY_REAUTH_EVENT, onReauthRequired)
   }, [])
 
+  // Backend says Spotify is rate-limiting us (quota exhausted or burst limit):
+  // show a calm notice until the backoff ends. Polling pauses in api.js.
+  const [spotifyRateLimitedUntil, setSpotifyRateLimitedUntil] = useState(0)
+  useEffect(() => {
+    const onRateLimited = (e) => setSpotifyRateLimitedUntil(e.detail?.until ?? 0)
+    window.addEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
+    return () => window.removeEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
+  }, [])
+  useEffect(() => {
+    if (!spotifyRateLimitedUntil) return
+    const timer = setTimeout(
+      () => setSpotifyRateLimitedUntil(0),
+      Math.max(0, spotifyRateLimitedUntil - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [spotifyRateLimitedUntil])
+  const spotifyRateLimited = spotifyRateLimitedUntil > 0
+  const rateLimitNotice = spotifyRateLimited && (
+    <div
+      role="status"
+      className="px-4 py-2 bg-surface-2 border-b border-border text-sm text-text-dim text-center"
+    >
+      Spotify is rate-limiting us. Try again in a few minutes.
+    </div>
+  )
+
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
     if (hasSession && onboardingCheckState === 'ready') loadData()
@@ -821,7 +1001,9 @@ export default function App() {
 
   if (error) return (
     <div className="p-8">
-      <p className="text-[#f88]">Error: {error}</p>
+      {spotifyRateLimited
+        ? <p className="text-text-dim">Spotify is rate-limiting us. Try again in a few minutes.</p>
+        : <p className="text-[#f88]">Error: {error}</p>}
       <button
         onClick={loadData}
         disabled={albumsLoading}
@@ -837,6 +1019,7 @@ export default function App() {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
       <div className="app flex flex-col h-dvh">
+        {rateLimitNotice}
         <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 py-2 gap-3" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
           <h1 className="flex-1 text-base">Bummer</h1>
           <button
@@ -866,7 +1049,7 @@ export default function App() {
 
         <div data-testid="mobile-content-area" className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
           {view === 'home' && (
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
               <HomePage onPlay={handlePlay} session={session} />
             </div>
           )}
@@ -881,7 +1064,7 @@ export default function App() {
                 activeTab={librarySubView}
                 onTabChange={setLibrarySubView}
               />
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 {albumsLoading && albums.length === 0 ? (
                   <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                     <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
@@ -924,7 +1107,7 @@ export default function App() {
           )}
 
           {view === 'collections' && (
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 flex flex-col overflow-hidden">
               {collectionsLoading && collections.length === 0 ? (
                 <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                   <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
@@ -935,8 +1118,7 @@ export default function App() {
                 onEnter={handleEnterCollection}
                 onDelete={handleDeleteCollection}
                 onRename={handleRenameCollection}
-                onCreate={handleCreateCollection}
-                onFetchAlbums={handleFetchCollectionAlbums}
+                albumsByCollection={collectionCovers}
                 albumCollectionMap={albumCollectionMap}
                 collectionsForPicker={collections}
                 session={session}
@@ -947,33 +1129,24 @@ export default function App() {
                   }, sessionRef.current)
                   if (!res.ok) throw new Error('Failed to bulk add')
                   const data = await res.json()
-                  setAlbumCollectionMap(prev => {
-                    const next = { ...prev }
-                    albumIds.forEach(id => {
-                      if (!next[id]) next[id] = []
-                      if (!next[id].includes(collectionId)) {
-                        next[id] = [...next[id], collectionId]
-                      }
-                    })
-                    return next
-                  })
+                  addAlbumsToCollection(collectionId, albumIds)
                   if (data.album_count != null) {
                     setCollections(prev => prev.map(c =>
                       c.id === collectionId ? { ...c, album_count: data.album_count } : c
                     ))
                   }
                 }}
-                onCreateCollection={handleCreateCollection}
+                onCreateCollection={handleCreateCollectionInFolder}
+              onCreateFolder={handleCreateFolder}
                 onReorder={handleReorderCollections}
-                showCreate={showCollectionCreate}
-                onShowCreateChange={setShowCollectionCreate}
-                createName={collectionCreateName}
-                onCreateNameChange={setCollectionCreateName}
-                onCreateSubmit={(name) => {
-                  handleCreateCollection(name)
-                  setCollectionCreateName('')
-                  setShowCollectionCreate(false)
-                }}
+                tags={tags}
+                selectedTagId={selectedTagId}
+                onSelectTag={setSelectedTagId}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                onManageTags={handleEnterCollection}
+                onOpenTagManager={() => setView('tag-manager')}
+                collectionTagsMap={collectionTagsMap}
               />
               )}
             </div>
@@ -982,6 +1155,20 @@ export default function App() {
           {view === 'digest' && (
             <div className="flex-1 overflow-hidden">
               <DigestView onPlay={handlePlay} session={session} />
+            </div>
+          )}
+
+          {view === 'tag-manager' && (
+            <div className="flex-1 overflow-hidden">
+              <TagManagerPage
+                tags={tags}
+                onCreate={handleCreateTag}
+                onRename={handleRenameTag}
+                onDelete={handleDeleteTag}
+                onMove={handleMoveTag}
+                onReorder={handleReorderTags}
+                onClose={() => setView('collections')}
+              />
             </div>
           )}
 
@@ -995,8 +1182,12 @@ export default function App() {
                 onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
                 onRename={(newName) => handleRenameCollection(view.id, newName)}
                 onPlay={handlePlayCollection}
+                allTags={tags}
+                selectedTagIds={collectionTagsMap[view.id] ?? []}
+                onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
+                onCreateTag={handleCreateFolder}
               />
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 <AlbumTable
                   albums={collectionAlbums}
                   loading={false}
@@ -1119,6 +1310,7 @@ export default function App() {
   // Desktop layout
   return (
     <div className="app flex flex-col h-dvh">
+      {rateLimitNotice}
       <header className="h-14 bg-surface border-b border-border flex items-center px-5 gap-6">
         <h1>Bummer</h1>
         <nav className="flex gap-1">
@@ -1148,43 +1340,6 @@ export default function App() {
           >
             <span className={collectionsLoading ? 'animate-pulse' : undefined}>Collections</span>
           </button>
-          {view === 'collections' && (
-            showCollectionCreate ? (
-              <input
-                autoFocus
-                className="bg-surface-2 text-text border border-border rounded-full px-3 py-1 text-sm w-48"
-                placeholder="Collection name&#x2026;"
-                value={collectionCreateName}
-                onChange={e => setCollectionCreateName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && collectionCreateName.trim()) {
-                    handleCreateCollection(collectionCreateName.trim())
-                    setCollectionCreateName('')
-                    setShowCollectionCreate(false)
-                  } else if (e.key === 'Escape') {
-                    setCollectionCreateName('')
-                    setShowCollectionCreate(false)
-                  }
-                }}
-                onBlur={() => {
-                  setCollectionCreateName('')
-                  setShowCollectionCreate(false)
-                }}
-              />
-            ) : (
-              <button
-                className="bg-transparent border-none text-text-dim cursor-pointer p-1.5 rounded transition-colors duration-150 hover:text-text"
-                onClick={() => setShowCollectionCreate(true)}
-                aria-label="Create collection"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 8v8" />
-                  <path d="M8 12h8" />
-                </svg>
-              </button>
-            )
-          )}
         </nav>
         {(view === 'library' || view === 'collections' || isInCollection) ? (
           <input
@@ -1272,13 +1427,14 @@ export default function App() {
         )}
 
         {view === 'collections' && (
-          <div className="flex-1 overflow-y-auto pb-20">
+          <div className="flex-1 flex flex-col overflow-hidden pb-20">
             {collectionsLoading && collections.length === 0 ? (
               <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                 <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
               </div>
             ) : (
             <CollectionsPane
+              flat={!!search}
               collections={search ? collections.filter(c => {
                 const q = search.toLowerCase()
                 if (c.name.toLowerCase().includes(q)) return true
@@ -1291,8 +1447,7 @@ export default function App() {
               onEnter={handleEnterCollection}
               onDelete={handleDeleteCollection}
               onRename={handleRenameCollection}
-              onCreate={handleCreateCollection}
-              onFetchAlbums={handleFetchCollectionAlbums}
+              albumsByCollection={collectionCovers}
               albumCollectionMap={albumCollectionMap}
               collectionsForPicker={collections}
               session={session}
@@ -1303,24 +1458,24 @@ export default function App() {
                 }, sessionRef.current)
                 if (!res.ok) throw new Error('Failed to bulk add')
                 const data = await res.json()
-                setAlbumCollectionMap(prev => {
-                  const next = { ...prev }
-                  albumIds.forEach(id => {
-                    if (!next[id]) next[id] = []
-                    if (!next[id].includes(collectionId)) {
-                      next[id] = [...next[id], collectionId]
-                    }
-                  })
-                  return next
-                })
+                addAlbumsToCollection(collectionId, albumIds)
                 if (data.album_count != null) {
                   setCollections(prev => prev.map(c =>
                     c.id === collectionId ? { ...c, album_count: data.album_count } : c
                   ))
                 }
               }}
-              onCreateCollection={handleCreateCollection}
+              onCreateCollection={handleCreateCollectionInFolder}
+              onCreateFolder={handleCreateFolder}
               onReorder={handleReorderCollections}
+              tags={tags}
+              selectedTagId={selectedTagId}
+              onSelectTag={setSelectedTagId}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onManageTags={handleEnterCollection}
+              onOpenTagManager={() => setView('tag-manager')}
+              collectionTagsMap={collectionTagsMap}
             />
             )}
           </div>
@@ -1329,6 +1484,20 @@ export default function App() {
         {view === 'digest' && (
           <div className="flex-1 overflow-y-auto pb-20">
             <DigestView onPlay={handlePlay} session={session} />
+          </div>
+        )}
+
+        {view === 'tag-manager' && (
+          <div className="flex-1 overflow-hidden">
+            <TagManagerPage
+              tags={tags}
+              onCreate={handleCreateTag}
+              onRename={handleRenameTag}
+              onDelete={handleDeleteTag}
+              onMove={handleMoveTag}
+              onReorder={handleReorderTags}
+              onClose={() => setView('collections')}
+            />
           </div>
         )}
 
@@ -1342,6 +1511,10 @@ export default function App() {
               onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
               onRename={(newName) => handleRenameCollection(view.id, newName)}
               onPlay={handlePlayCollection}
+              allTags={tags}
+              selectedTagIds={collectionTagsMap[view.id] ?? []}
+              onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
+              onCreateTag={handleCreateFolder}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable

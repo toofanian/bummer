@@ -154,4 +154,19 @@ describe('AlbumPromptRow', () => {
     expect(scrollContainer.className).toContain('overflow-x-auto')
     expect(scrollContainer.style.scrollBehavior).toBe('smooth')
   })
+
+  it('horizontal strip contains its overscroll and never scrolls vertically', () => {
+    const { container } = render(
+      <AlbumPromptRow
+        albums={ALBUMS}
+        albumCollectionMap={{}}
+        selectedIds={new Set()}
+        onToggleSelect={() => {}}
+      />
+    )
+    const strip = container.querySelector('.overflow-x-auto')
+    // iOS: hitting the end of the strip must not rubber-band the page/parent
+    expect(strip.className).toContain('overscroll-x-contain')
+    expect(strip.className).toContain('overflow-y-hidden')
+  })
 })

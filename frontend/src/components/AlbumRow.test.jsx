@@ -64,4 +64,11 @@ describe('AlbumRow', () => {
     const img = screen.getAllByRole('img')[0]
     expect(img.className).toContain('rounded-md')
   })
+
+  it('horizontal row contains its overscroll and never scrolls vertically', () => {
+    const { container } = render(<AlbumRow title="Today" albums={ALBUMS} onPlay={() => {}} />)
+    const row = container.querySelector('.overflow-x-auto')
+    expect(row.className).toContain('overscroll-x-contain')
+    expect(row.className).toContain('overflow-y-hidden')
+  })
 })
