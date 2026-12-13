@@ -79,16 +79,17 @@
     touch-action: manipulation;
   }
 
-  /* Only inner panes scroll; the page itself must never rubber-band on iOS
-     (it drags the header, tab bar and playback bar along with it). */
-  html, body { overscroll-behavior: none; overflow-x: clip; }
-
   input { -webkit-user-select: text; user-select: text; }
 
+  /* Only inner panes scroll; the page itself must never rubber-band on iOS
+     (it drags the header, tab bar and playback bar along with it). Kept on
+     #root, not html/body: there it made iOS size the page short (#201). */
   #root {
     height: 100dvh;
     display: flex;
     flex-direction: column;
+    overscroll-behavior: none;
+    overflow-x: clip;
   }
 
   button {
