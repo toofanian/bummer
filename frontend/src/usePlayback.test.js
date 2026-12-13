@@ -1,5 +1,6 @@
 import { renderHook, act } from '@testing-library/react'
 import { usePlayback } from './usePlayback'
+import { resetSpotifyRateLimit } from './api'
 
 const PLAYBACK_STATE = {
   is_playing: true,
@@ -28,6 +29,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetSpotifyRateLimit()
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -67,6 +69,33 @@ describe('usePlayback', () => {
 
     await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops polling while Spotify is rate-limiting, then resumes', async () => {
+    vi.useFakeTimers()
+    let rateLimited = true
+    fetchMock = vi.fn().mockImplementation(() => {
+      if (rateLimited) {
+        return Promise.resolve(new Response(
+          JSON.stringify({ code: 'spotify_quota_exceeded', retry_after: 30 }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ))
+      }
+      return Promise.resolve({ ok: true, json: async () => IDLE_STATE })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})  // flush initial poll and its 503
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // No retry loop while backed off
+    await act(async () => { await vi.advanceTimersByTimeAsync(27000) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    rateLimited = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
   })
 
   it('play() calls PUT /playback/play with context_uri', async () => {

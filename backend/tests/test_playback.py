@@ -787,6 +787,7 @@ def test_quota_exceeded_returns_503_with_code():
 
     assert response.status_code == 503
     assert response.json()["code"] == "spotify_quota_exceeded"
+    assert response.json()["retry_after"] is None
     assert "Too many requests" not in response.text
 
     clear_overrides()
@@ -818,6 +819,7 @@ def test_other_http_429_returns_503_rate_limited_with_retry_after():
     assert response.status_code == 503
     assert response.json()["code"] == "spotify_rate_limited"
     assert response.headers["Retry-After"] == "7"
+    assert response.json()["retry_after"] == 7
 
     clear_overrides()
 

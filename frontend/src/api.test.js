@@ -103,3 +103,67 @@ describe('apiFetch spotify re-auth signal', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 })
+
+describe('apiFetch spotify rate-limit signal', () => {
+  function jsonResponse(status, body) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+
+  async function callWith(response) {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const mod = await import('./api')
+    const listener = vi.fn()
+    window.addEventListener(mod.SPOTIFY_RATE_LIMITED_EVENT, listener)
+    await mod.apiFetch('/playback/state')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    window.removeEventListener(mod.SPOTIFY_RATE_LIMITED_EVENT, listener)
+    return { mod, listener }
+  }
+
+  it('dispatches the rate-limit event and backs off on 503 spotify_quota_exceeded', async () => {
+    const before = Date.now()
+    const { mod, listener } = await callWith(
+      jsonResponse(503, { code: 'spotify_quota_exceeded', retry_after: 120 })
+    )
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(mod.isSpotifyRateLimited()).toBe(true)
+    const until = mod.spotifyRateLimitedUntil()
+    expect(until).toBeGreaterThanOrEqual(before + 120_000)
+    expect(listener.mock.calls[0][0].detail.until).toBe(until)
+  })
+
+  it('treats spotify_rate_limited the same way', async () => {
+    const { mod, listener } = await callWith(
+      jsonResponse(503, { code: 'spotify_rate_limited', retry_after: 5 })
+    )
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(mod.isSpotifyRateLimited()).toBe(true)
+  })
+
+  it('backs off for a default minute when Spotify gives no Retry-After', async () => {
+    const before = Date.now()
+    const { mod } = await callWith(
+      jsonResponse(503, { code: 'spotify_quota_exceeded', retry_after: null })
+    )
+    expect(mod.spotifyRateLimitedUntil()).toBeGreaterThanOrEqual(before + 60_000)
+  })
+
+  it('caps a very long Retry-After at ten minutes', async () => {
+    const before = Date.now()
+    const { mod } = await callWith(
+      jsonResponse(503, { code: 'spotify_quota_exceeded', retry_after: 86400 })
+    )
+    expect(mod.spotifyRateLimitedUntil()).toBeLessThanOrEqual(Date.now() + 600_000)
+    expect(mod.spotifyRateLimitedUntil()).toBeGreaterThanOrEqual(before + 600_000)
+  })
+
+  it('ignores a 503 without a rate-limit code', async () => {
+    const { mod, listener } = await callWith(jsonResponse(503, { detail: 'down' }))
+    expect(listener).not.toHaveBeenCalled()
+    expect(mod.isSpotifyRateLimited()).toBe(false)
+  })
+})

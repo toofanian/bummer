@@ -62,6 +62,13 @@ async def spotify_exception_handler(request, exc):
     return JSONResponse(status_code=502, content={"detail": "Spotify API error"})
 
 
+def _seconds(value: str | None) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
+
+
 def _spotify_rate_limited_response(request, exc):
     quota = exc.reason == "QUOTA_EXCEEDED"
     retry_after = (exc.headers or {}).get("Retry-After")
@@ -77,6 +84,9 @@ def _spotify_rate_limited_response(request, exc):
         content={
             "detail": "Spotify is rate-limiting requests. Try again later.",
             "code": "spotify_quota_exceeded" if quota else "spotify_rate_limited",
+            # Also in the body: Retry-After isn't readable cross-origin without
+            # an Access-Control-Expose-Headers entry.
+            "retry_after": _seconds(retry_after),
         },
         headers={"Retry-After": retry_after} if retry_after else None,
     )
