@@ -22,8 +22,11 @@ from routers import (
     playback,
     tags,
 )
+from spotify_client import SpotifyReauthRequired
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 class _SuppressPolling(logging.Filter):
@@ -50,7 +53,52 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.exception_handler(SpotifyException)
 async def spotify_exception_handler(request, exc):
+    # spotipy also raises http_status=429 (no reason, no headers) when it runs
+    # out of retries on 5xx responses. A real Spotify 429 carries a reason or
+    # a Retry-After header.
+    if exc.http_status == 429 and (
+        exc.reason == "QUOTA_EXCEEDED" or "Retry-After" in (exc.headers or {})
+    ):
+        return _spotify_rate_limited_response(request, exc)
     return JSONResponse(status_code=502, content={"detail": "Spotify API error"})
+
+
+def _seconds(value: str | None) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
+
+
+def _spotify_rate_limited_response(request, exc):
+    quota = exc.reason == "QUOTA_EXCEEDED"
+    retry_after = (exc.headers or {}).get("Retry-After")
+    logger.warning(
+        "Spotify 429 reason=%s retry_after=%s on %s %s",
+        exc.reason,
+        retry_after,
+        request.method,
+        request.url.path,
+    )
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Spotify is rate-limiting requests. Try again later.",
+            "code": "spotify_quota_exceeded" if quota else "spotify_rate_limited",
+            # Also in the body: Retry-After isn't readable cross-origin without
+            # an Access-Control-Expose-Headers entry.
+            "retry_after": _seconds(retry_after),
+        },
+        headers={"Retry-After": retry_after} if retry_after else None,
+    )
+
+
+@app.exception_handler(SpotifyReauthRequired)
+async def spotify_reauth_required_handler(request, exc):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code},
+    )
 
 
 origins_raw = os.getenv("ALLOWED_ORIGINS", "")
@@ -82,4 +130,7 @@ app.include_router(tags.router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "sha": os.environ.get("VERCEL_GIT_COMMIT_SHA", "unknown"),
+    }

@@ -11,7 +11,20 @@ client = TestClient(app, follow_redirects=False)
 def test_health():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json()["status"] == "ok"
+    assert "sha" in response.json()
+
+
+def test_health_reports_deployed_sha(monkeypatch):
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "abc123")
+    response = client.get("/health")
+    assert response.json() == {"status": "ok", "sha": "abc123"}
+
+
+def test_health_sha_unknown_outside_vercel(monkeypatch):
+    monkeypatch.delenv("VERCEL_GIT_COMMIT_SHA", raising=False)
+    response = client.get("/health")
+    assert response.json() == {"status": "ok", "sha": "unknown"}
 
 
 # --- redeem-invite tests ---
@@ -324,6 +337,7 @@ def test_refresh_spotify_token_returns_401_when_no_credentials():
 
     assert response.status_code == 401
     assert "No Spotify credentials" in response.json()["detail"]
+    assert response.json()["code"] == "spotify_reauth_required"
     _clear_overrides()
 
 
