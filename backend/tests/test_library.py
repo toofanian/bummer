@@ -746,10 +746,14 @@ def test_sync_complete_filters_suppressed_albums():
 
 def test_artist_images_returns_image_map():
     sp = MagicMock()
-    sp.artist.return_value = {
-        "id": "art1",
-        "name": "Artist One",
-        "images": [{"url": "https://img/art1.jpg", "height": 64}],
+    sp.artists.return_value = {
+        "artists": [
+            {
+                "id": "art1",
+                "name": "Artist One",
+                "images": [{"url": "https://img/art1.jpg", "height": 64}],
+            }
+        ]
     }
     db = MagicMock()
     db.table.return_value.select.return_value.eq.return_value.execute.return_value = (
@@ -775,8 +779,8 @@ def test_artist_images_returns_image_map():
         assert res.status_code == 200
         data = res.json()
         assert data["artist_images"]["Artist One"] == "https://img/art1.jpg"
-        sp.artist.assert_called_once_with("art1")
-        sp.artists.assert_not_called()
+        sp.artists.assert_called_once_with(["art1"])
+        sp.artist.assert_not_called()
     finally:
         clear_overrides()
 
@@ -835,9 +839,10 @@ TWO_ARTIST_ALBUMS = [
 
 def test_artist_images_fetches_only_artists_missing_from_cache():
     sp = MagicMock()
-    sp.artist.return_value = {
-        "id": "art2",
-        "images": [{"url": "https://img/art2.jpg", "height": 64}],
+    sp.artists.return_value = {
+        "artists": [
+            {"id": "art2", "images": [{"url": "https://img/art2.jpg", "height": 64}]}
+        ]
     }
     db = _artist_images_db(TWO_ARTIST_ALBUMS, {"Artist One": "https://img/cached.jpg"})
     override_db(db)
@@ -850,7 +855,7 @@ def test_artist_images_fetches_only_artists_missing_from_cache():
             "Artist Two": "https://img/art2.jpg",
         }
         assert res.json()["artist_images"] == expected
-        sp.artist.assert_called_once_with("art2")
+        sp.artists.assert_called_once_with(["art2"])
         db.table.return_value.update.assert_called_once_with(
             {"artist_images": expected}
         )
@@ -863,7 +868,7 @@ def test_artist_images_does_not_cache_failed_lookups():
     import spotipy
 
     sp = MagicMock()
-    sp.artist.side_effect = spotipy.SpotifyException(403, -1, "forbidden")
+    sp.artists.side_effect = spotipy.SpotifyException(403, -1, "forbidden")
     db = _artist_images_db(TWO_ARTIST_ALBUMS, {})
     override_db(db)
     override_spotify(sp)

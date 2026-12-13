@@ -246,7 +246,7 @@ def get_artist_images(
     """Return artist name -> image_url map for all artists in user's library.
 
     Uses a write-through cache in library_cache.artist_images. Only artists
-    missing from the cache are resolved from Spotify (one request each) and
+    missing from the cache are resolved from Spotify (batch GET /artists) and
     persisted; failed lookups are not cached, so they are retried next request.
     """
     from routers.digest import _resolve_artist_images
