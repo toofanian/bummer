@@ -1790,169 +1790,126 @@ describe('App — BulkAddBar clears on view change', () => {
   })
 })
 
-describe('App — create collection from nav bar', () => {
-  it('shows a create collection button in nav when on collections view', async () => {
-    seedLocalStorageCache()
-    setupSuccessfulFetch()
-
-    render(<App />)
-
-    // Navigate to Collections
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-
-    // The "+" button should be visible
-    expect(screen.getByRole('button', { name: /create collection/i })).toBeInTheDocument()
-
-    clearLocalStorageCache()
-  })
-
-  it('does not show create collection button when not on collections view', async () => {
-    seedLocalStorageCache()
-    setupSuccessfulFetch()
-
-    render(<App />)
-
-    // Default view is home — no create button
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /home/i })).toBeInTheDocument()
-    })
-    expect(screen.queryByRole('button', { name: /create collection/i })).not.toBeInTheDocument()
-
-    clearLocalStorageCache()
-  })
-
-  it('clicking create collection button shows an input', async () => {
-    seedLocalStorageCache()
-    setupSuccessfulFetch()
-
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: /create collection/i }))
-
-    expect(screen.getByPlaceholderText(/collection name/i)).toBeInTheDocument()
-
-    clearLocalStorageCache()
-  })
-
-  it('pressing Enter in create collection input creates collection and hides input', async () => {
-    seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      // POST to /collections creates a collection
-      if (url.includes('/collections') && options?.method === 'POST' && !url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Road trip', album_count: 0 }) })
-      }
-      // GET /collections/:id/albums
-      if (url.includes('/collections') && url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
+function setupBrowserFetch({ tags = [] } = {}) {
+  global.fetch = vi.fn().mockImplementation((url, options) => {
+    if (url.includes('/library/sync-complete') && options?.method === 'POST') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
+    }
+    if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+    }
+    if (url.includes('/library/albums') && !url.includes('/tracks')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
+    }
+    if (url.endsWith('/tags') && !url.includes('/collections')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(tags) })
+    }
+    if (url.includes('/collections') && url.endsWith('/tags') && options?.method === 'PUT') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
+    }
+    if (url.includes('/collections') && options?.method === 'POST' && !url.includes('/albums')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Road trip', album_count: 0 }) })
+    }
+    if (url.includes('/collections') && url.includes('/albums')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
+    }
+    if (url.includes('/collections')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+    }
+    if (url.includes('/home')) {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+  })
+}
 
+const createCollectionCalls = () => global.fetch.mock.calls.filter(
+  ([url, opts]) => url.includes('/collections') && opts?.method === 'POST' && !url.includes('/albums')
+)
+
+describe('App — collections browser "+" menu', () => {
+  it('the desktop nav no longer has its own create-collection button', async () => {
+    seedLocalStorageCache()
+    setupBrowserFetch()
     render(<App />)
-
     await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: /create collection/i }))
-
-    const input = screen.getByPlaceholderText(/collection name/i)
-    await userEvent.type(input, 'Road trip{Enter}')
-
-    // Input should be gone, "+" button should be back
-    await waitFor(() => {
-      expect(screen.queryByPlaceholderText(/collection name/i)).not.toBeInTheDocument()
-    })
-    expect(screen.getByRole('button', { name: /create collection/i })).toBeInTheDocument()
-
-    // Verify the collection creation API was called
-    const createCalls = global.fetch.mock.calls.filter(
-      ([url, opts]) => url.includes('/collections') && opts?.method === 'POST' && !url.includes('/albums')
-    )
-    expect(createCalls.length).toBeGreaterThanOrEqual(1)
-
+    expect(screen.queryByRole('button', { name: /create collection/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
     clearLocalStorageCache()
   })
 
-  it('pressing Escape in create collection input hides it without creating', async () => {
+  it('New collection at root creates it without a folder', async () => {
     seedLocalStorageCache()
-    setupSuccessfulFetch()
-
+    setupBrowserFetch()
     render(<App />)
-
     await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: /create collection/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
+    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
+    await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
+    expect(JSON.parse(createCollectionCalls()[0][1].body)).toEqual({ name: 'Road trip' })
+    const tagPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/tags') && o?.method === 'PUT')
+    expect(tagPuts).toHaveLength(0)
+    clearLocalStorageCache()
+  })
 
-    const input = screen.getByPlaceholderText(/collection name/i)
-    await userEvent.type(input, 'Road trip{Escape}')
+  it('Escape cancels without creating', async () => {
+    seedLocalStorageCache()
+    setupBrowserFetch()
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
+    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Escape}')
+    expect(screen.queryByPlaceholderText(/collection name/i)).not.toBeInTheDocument()
+    expect(createCollectionCalls()).toHaveLength(0)
+    clearLocalStorageCache()
+  })
 
-    // Input should be gone, "+" button should be back
+  it('New collection inside a folder puts it in that folder', async () => {
+    seedLocalStorageCache()
+    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
+    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
     await waitFor(() => {
-      expect(screen.queryByPlaceholderText(/collection name/i)).not.toBeInTheDocument()
+      const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/tags') && o?.method === 'PUT')
+      expect(put).toBeTruthy()
+      expect(JSON.parse(put[1].body)).toEqual({ tag_ids: ['tag-1'] })
     })
-    expect(screen.getByRole('button', { name: /create collection/i })).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
 
-    // No collection creation API call
-    const createCalls = global.fetch.mock.calls.filter(
-      ([url, opts]) => url.includes('/collections') && opts?.method === 'POST' && !url.includes('/albums')
-    )
-    expect(createCalls.length).toBe(0)
-
+  it('New folder inside a folder creates a child tag', async () => {
+    seedLocalStorageCache()
+    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
+    await userEvent.type(screen.getByPlaceholderText(/folder name/i), 'Chill{Enter}')
+    await waitFor(() => {
+      const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/tags') && o?.method === 'POST')
+      expect(post).toBeTruthy()
+      expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: 'tag-1' })
+    })
     clearLocalStorageCache()
   })
 })
 
 describe('App — tag manager routing', () => {
-  it('clicking "Manage tags" in the sidebar opens the TagManagerPage view', async () => {
+  it('"Manage folders" in the + menu opens the TagManagerPage view', async () => {
     seedLocalStorageCache()
-    const TAGS = [
-      { id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 },
-    ]
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.endsWith('/tags')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(TAGS) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-
+    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-
     await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-
-    const manage = await screen.findByRole('button', { name: /manage tags/i })
-    await userEvent.click(manage)
-
-    // TagManagerPage renders a "Tag Manager" heading
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(await screen.findByRole('heading', { name: /tag manager/i })).toBeInTheDocument()
-
     clearLocalStorageCache()
   })
 })

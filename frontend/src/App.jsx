@@ -116,8 +116,6 @@ export default function App() {
   const [pickerAlbumIds, setPickerAlbumIds] = useState(null)
   const [targetArtist, setTargetArtist] = useState(null)
   const [artistImages, setArtistImages] = useState({})
-  const [showCollectionCreate, setShowCollectionCreate] = useState(false)
-  const [collectionCreateName, setCollectionCreateName] = useState('')
   // Collection playback: null | { collectionId: string, albumIds: string[], currentIndex: number }
   const [collectionPlayback, setCollectionPlayback] = useState(null)
   const collectionPlaybackRef = useRef(null)
@@ -336,12 +334,6 @@ export default function App() {
     }
   }, [librarySubView, albums.length])
 
-  // Reset create-collection inline form when navigating away
-  useEffect(() => {
-    setShowCollectionCreate(false)
-    setCollectionCreateName('')
-  }, [view])
-
   // Clear album selection when navigating away from library
   useEffect(() => {
     if (view !== 'library') {
@@ -378,9 +370,11 @@ export default function App() {
       const created = await res.json()
       // Replace the temporary entry with the real one from the server
       setCollections(prev => prev.map(c => c.id === tmpId ? created : c))
+      return created
     } catch {
       // Rollback: remove the optimistic entry
       setCollections(prev => prev.filter(c => c.id !== tmpId))
+      return null
     }
   }
 
@@ -759,6 +753,18 @@ export default function App() {
     return handleCreateTag({ name, parent_tag_id: null })
   }
 
+  // Collections browser "+" menu: new collection lands in the current folder
+  // (a folder is a tag, so membership is a collection_tags row).
+  async function handleCreateCollectionInFolder(name, folderId) {
+    const created = await handleCreateCollection(name)
+    if (created && folderId) await handleSetCollectionTags(created.id, [folderId])
+    return created
+  }
+
+  async function handleCreateFolder(name, parentId) {
+    return handleCreateTag({ name, parent_tag_id: parentId ?? null })
+  }
+
   function handleToggleSelect(albumId) {
     setSelectedAlbumIds(prev =>
       prev.includes(albumId) ? prev.filter(id => id !== albumId) : [...prev, albumId]
@@ -1077,7 +1083,6 @@ export default function App() {
                 onEnter={handleEnterCollection}
                 onDelete={handleDeleteCollection}
                 onRename={handleRenameCollection}
-                onCreate={handleCreateCollection}
                 onFetchAlbums={handleFetchCollectionAlbums}
                 albumCollectionMap={albumCollectionMap}
                 collectionsForPicker={collections}
@@ -1096,7 +1101,8 @@ export default function App() {
                     ))
                   }
                 }}
-                onCreateCollection={handleCreateCollection}
+                onCreateCollection={handleCreateCollectionInFolder}
+              onCreateFolder={handleCreateFolder}
                 onReorder={handleReorderCollections}
                 tags={tags}
                 selectedTagId={selectedTagId}
@@ -1299,43 +1305,6 @@ export default function App() {
           >
             <span className={collectionsLoading ? 'animate-pulse' : undefined}>Collections</span>
           </button>
-          {view === 'collections' && (
-            showCollectionCreate ? (
-              <input
-                autoFocus
-                className="bg-surface-2 text-text border border-border rounded-full px-3 py-1 text-sm w-48"
-                placeholder="Collection name&#x2026;"
-                value={collectionCreateName}
-                onChange={e => setCollectionCreateName(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && collectionCreateName.trim()) {
-                    handleCreateCollection(collectionCreateName.trim())
-                    setCollectionCreateName('')
-                    setShowCollectionCreate(false)
-                  } else if (e.key === 'Escape') {
-                    setCollectionCreateName('')
-                    setShowCollectionCreate(false)
-                  }
-                }}
-                onBlur={() => {
-                  setCollectionCreateName('')
-                  setShowCollectionCreate(false)
-                }}
-              />
-            ) : (
-              <button
-                className="bg-transparent border-none text-text-dim cursor-pointer p-1.5 rounded transition-colors duration-150 hover:text-text"
-                onClick={() => setShowCollectionCreate(true)}
-                aria-label="Create collection"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M12 8v8" />
-                  <path d="M8 12h8" />
-                </svg>
-              </button>
-            )
-          )}
         </nav>
         {(view === 'library' || view === 'collections' || isInCollection) ? (
           <input
@@ -1423,13 +1392,14 @@ export default function App() {
         )}
 
         {view === 'collections' && (
-          <div className="flex-1 overflow-y-auto pb-20">
+          <div className="flex-1 flex flex-col overflow-hidden pb-20">
             {collectionsLoading && collections.length === 0 ? (
               <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                 <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
               </div>
             ) : (
             <CollectionsPane
+              flat={!!search}
               collections={search ? collections.filter(c => {
                 const q = search.toLowerCase()
                 if (c.name.toLowerCase().includes(q)) return true
@@ -1442,7 +1412,6 @@ export default function App() {
               onEnter={handleEnterCollection}
               onDelete={handleDeleteCollection}
               onRename={handleRenameCollection}
-              onCreate={handleCreateCollection}
               onFetchAlbums={handleFetchCollectionAlbums}
               albumCollectionMap={albumCollectionMap}
               collectionsForPicker={collections}
@@ -1461,7 +1430,8 @@ export default function App() {
                   ))
                 }
               }}
-              onCreateCollection={handleCreateCollection}
+              onCreateCollection={handleCreateCollectionInFolder}
+              onCreateFolder={handleCreateFolder}
               onReorder={handleReorderCollections}
               tags={tags}
               selectedTagId={selectedTagId}

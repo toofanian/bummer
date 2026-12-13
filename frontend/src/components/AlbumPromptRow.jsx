@@ -1,4 +1,4 @@
-export default function AlbumPromptRow({ label, albums, albumCollectionMap, selectedIds, onToggleSelect }) {
+export default function AlbumPromptRow({ albums, albumCollectionMap, selectedIds, onToggleSelect, size = 44 }) {
   const hasAlbums = albums && albums.length > 0
 
   return (
@@ -18,7 +18,7 @@ export default function AlbumPromptRow({ label, albums, albumCollectionMap, sele
                   ? 'ring-2 ring-accent shadow-[0_0_8px_rgba(var(--accent-rgb,99,102,241),0.4)]'
                   : ''
               }`}
-              style={{ width: 56, height: 56 }}
+              style={{ width: size, height: size }}
               onClick={() => onToggleSelect(album.service_id)}
               aria-label={`${isSelected ? 'Deselect' : 'Select'} ${album.name}`}
             >
@@ -26,13 +26,13 @@ export default function AlbumPromptRow({ label, albums, albumCollectionMap, sele
                 <img
                   src={album.image_url}
                   alt={album.name}
-                  width={56}
-                  height={56}
+                  width={size}
+                  height={size}
                   className="rounded-md object-cover"
-                  style={{ width: 56, height: 56 }}
+                  style={{ width: size, height: size }}
                 />
               ) : (
-                <div data-testid="album-placeholder" className="rounded-md bg-surface-2" style={{ width: 56, height: 56 }} />
+                <div data-testid="album-placeholder" className="rounded-md bg-surface-2" style={{ width: size, height: size }} />
               )}
 
               {(count > 0 || isSelected) && (

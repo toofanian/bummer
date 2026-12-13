@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 
 const STORAGE_KEY = 'bummer.collectionsView'
-const DEFAULT_VALUE = 'list'
+const DEFAULT_VALUE = 'grid'
 const VALID_VALUES = ['list', 'grid']
 
 function readInitial() {
