@@ -76,6 +76,7 @@ export default function LabelsView({
   onPlayTrack,
   playingId,
   playingTrackName,
+  playbackPaused = false,
   albumCollectionMap,
   selectedIds,
   onToggleSelect,
@@ -147,6 +148,7 @@ export default function LabelsView({
         onPlayTrack={onPlayTrack}
         playingId={playingId}
         playingTrackName={playingTrackName}
+        playbackPaused={playbackPaused}
         albumCollectionMap={albumCollectionMap}
         selectedIds={selectedIds}
         onToggleSelect={onToggleSelect}
