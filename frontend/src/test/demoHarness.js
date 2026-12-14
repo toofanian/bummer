@@ -47,7 +47,8 @@ export function installDemoFetch(backend) {
     if (failure) {
       if (failure.times > 0) failure.times--
       if (failure.status === 'network') throw new TypeError('Failed to fetch')
-      return new Response(JSON.stringify({ detail: failure.detail }), {
+      const payload = typeof failure.detail === 'object' ? failure.detail : { detail: failure.detail }
+      return new Response(JSON.stringify(payload), {
         status: failure.status,
         headers: { 'Content-Type': 'application/json' },
       })
@@ -57,6 +58,7 @@ export function installDemoFetch(backend) {
 
   return {
     calls,
+    // detail: a string for { detail }, or an object used as the whole body.
     // times: how many matching requests fail (default: all of them).
     fail(method, pattern, status = 500, detail = 'Injected failure', { times = -1 } = {}) {
       const re = pattern instanceof RegExp ? pattern : new RegExp(`^${pattern}$`)

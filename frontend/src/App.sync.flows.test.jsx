@@ -1,0 +1,144 @@
+// Library loading and Spotify sync, end to end through the real App and the
+// demo backend: paging, the cache, warm vs cold start failures, re-auth and
+// rate limiting.
+import { render, screen, waitFor, within, act } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
+import { installDemoFetch } from './test/demoHarness'
+import { resetSpotifyRateLimit } from './api'
+
+const demo = vi.hoisted(() => ({ backend: null }))
+
+vi.mock('./supabaseClient', async () => {
+  const { createDemoBackend } = await import('./demo/backend')
+  const { createDemoSupabase } = await import('./demo/install')
+  demo.backend = createDemoBackend({ storage: null })
+  return { default: createDemoSupabase({ backend: demo.backend, reload: () => {} }) }
+})
+
+import App from './App'
+
+const CACHE_KEY = 'bsi_albums_cache'
+let harness
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  localStorage.clear()
+  localStorage.setItem('spotify_client_id', 'demo-client-id')
+  resetSpotifyRateLimit()
+  harness = installDemoFetch(demo.backend)
+})
+
+afterEach(() => {
+  harness.restore()
+  vi.restoreAllMocks()
+  localStorage.clear()
+  resetSpotifyRateLimit()
+})
+
+const state = () => demo.backend.state
+
+async function openLibrary() {
+  const user = userEvent.setup()
+  await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+  return user
+}
+
+const albumsTab = () => screen.findByRole('tab', { name: /^Albums \(\d+\)$/ }, { timeout: 3000 })
+const albumCount = async () => Number((await albumsTab()).textContent.match(/\d+/)[0])
+
+describe('library sync', () => {
+  it('pages through the whole library and commits it in one write', async () => {
+    const total = state().albums.length
+    render(<App />)
+    await waitFor(() => expect(harness.callsTo('POST', '/library/sync-complete')).toHaveLength(1), { timeout: 3000 })
+    const pages = harness.callsTo('POST', '/library/sync').map(c => c.body.offset)
+    expect(pages).toEqual([0, 50, 100].filter(o => o < total))
+    expect(harness.callsTo('POST', '/library/sync-complete')[0].body.albums).toHaveLength(total)
+  })
+
+  it('shows the library and caches it for the next start', async () => {
+    render(<App />)
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(CACHE_KEY))?.albums).toHaveLength(state().albums.length))
+  })
+
+  it('warm start shows the cached library at once, before the server answers', async () => {
+    const cached = state().albums.slice(0, 3)
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 3, cachedAt: new Date().toISOString() }))
+    let release
+    const gate = new Promise(r => { release = r })
+    const inner = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes('/library/albums')) await gate
+      return inner(input, init)
+    }
+    render(<App />)
+    await openLibrary()
+    expect(await albumCount()).toBe(3)
+    await act(async () => { release() })
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
+  })
+
+  it('a failed sync keeps the cached library on screen, with no error', async () => {
+    const cached = state().albums.slice(0, 5)
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 5, cachedAt: new Date().toISOString() }))
+    harness.fail('POST', '/library/sync', 500)
+    harness.fail('GET', '/library/albums', 500, { detail: 'down' })
+    render(<App />)
+    await openLibrary()
+    expect(await albumCount()).toBe(5)
+    await waitFor(() => expect(harness.callsTo('GET', '/library/albums').length).toBeGreaterThan(0))
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+  })
+
+  it('a failed first sync shows the error with a Retry that recovers', async () => {
+    harness.fail('POST', '/library/sync', 500, 'boom', { times: 1 })
+    harness.fail('GET', '/library/albums', 200, { albums: [], total: 0 }, { times: 1 })
+    render(<App />)
+    expect(await screen.findByText('Error: Library sync failed (500)', {}, { timeout: 3000 })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length), { timeout: 3000 })
+  })
+
+  it('collections and folders failing to load does not break the library', async () => {
+    harness.fail('GET', '/collections', 500)
+    harness.fail('GET', '/tags', 'network')
+    harness.fail('GET', '/collections/album-index', 500)
+    render(<App />)
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+  })
+
+  it('shows listen counts from the server', async () => {
+    render(<App />)
+    const user = await openLibrary()
+    await user.type(screen.getByPlaceholderText('Search…'), 'Kōyō')
+    const album = state().albums.find(a => a.name === 'Kōyō')
+    const expected = state().playHistory.filter(p => p.album_id === album.service_id).length
+    const cell = (await screen.findAllByRole('cell', { name: 'Kōyō' }, { timeout: 3000 })).find(c => !c.querySelector('img'))
+    await waitFor(() => expect(within(cell.closest('tr')).getByRole('cell', { name: String(expected) })).toBeInTheDocument())
+  })
+})
+
+describe('Spotify connection problems', () => {
+  it('a dead Spotify token sends the user back to connect Spotify', async () => {
+    localStorage.setItem('spotify_access_token', 'stale')
+    harness.fail('POST', '/library/sync', 401, { code: 'spotify_reauth_required', detail: 'reconnect' })
+    render(<App />)
+    await waitFor(() => expect(localStorage.getItem('spotify_access_token')).toBeNull(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Playback bar' })).not.toBeInTheDocument())
+  })
+
+  it('a Spotify rate limit shows a calm notice instead of an error', async () => {
+    harness.fail('POST', '/library/sync', 503, { code: 'spotify_rate_limited', retry_after: 30, detail: 'slow down' })
+    harness.fail('GET', '/library/albums', 200, { albums: [], total: 0 }, { times: 1 })
+    render(<App />)
+    expect(await screen.findByText(/Spotify is rate-limiting us/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+  })
+})
