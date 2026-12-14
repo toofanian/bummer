@@ -286,3 +286,35 @@ def test_log_play_does_not_load_spotify_credentials():
         assert res.status_code == 204
     finally:
         clear_overrides()
+
+
+def test_home_runs_its_three_queries_concurrently():
+    """Library cache and the two play_history reads are independent; run
+    one after another they cost three round trips (#234)."""
+    import threading
+
+    barrier = threading.Barrier(3, timeout=2)
+
+    def wait_then(data):
+        def execute():
+            barrier.wait()  # raises BrokenBarrierError if the calls are serial
+            return MagicMock(data=data)
+
+        return execute
+
+    db = MagicMock()
+    select = db.table.return_value.select.return_value
+    select.order.return_value.limit.return_value.execute.side_effect = wait_then([])
+    select.gte.return_value.execute.side_effect = wait_then([])
+
+    def cache(db_arg, user_id=None):
+        barrier.wait()
+        return ALBUM_CACHE
+
+    setup_overrides(db=db)
+    try:
+        with patch("routers.home.get_album_cache", side_effect=cache):
+            res = client.get("/home")
+        assert res.status_code == 200
+    finally:
+        clear_overrides()

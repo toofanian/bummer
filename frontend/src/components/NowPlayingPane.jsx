@@ -77,7 +77,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
     }
     promise.then(result => {
       if (!cancelled) {
-        setTracks(result)
+        setTracks(result ?? [])
         setTracksLoading(false)
       }
     })

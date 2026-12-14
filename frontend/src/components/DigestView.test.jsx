@@ -261,3 +261,22 @@ describe('DigestView — lazy rendering', () => {
     expect(screen.getAllByText(/^History Album /).length).toBeLessThan(60)
   })
 })
+
+describe('DigestView failures (#236)', () => {
+  it('shows friendly errors with a retry per section', async () => {
+    let fail = true
+    global.fetch = vi.fn((url) => {
+      if (fail) return Promise.resolve(new Response(JSON.stringify({ code: 'server_error' }), { status: 500 }))
+      if (url.includes('/digest/changelog')) return Promise.resolve({ ok: true, json: () => Promise.resolve(changelogData) })
+      if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(historyData) })
+      if (url.includes('/digest/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve(statsData) })
+      return Promise.resolve({ ok: false })
+    })
+    render(<DigestView onPlay={() => {}} />)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+    fail = false
+    for (const b of screen.getAllByRole('button', { name: 'Try again' })) await userEvent.click(b)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument())
+  })
+})

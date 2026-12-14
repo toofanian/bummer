@@ -5,6 +5,7 @@
 
 import { resolveDemoActive } from './gate'
 import { createDemoBackend } from './backend'
+import { SIMULATIONS, SIMULATE_KEY, SLOW_DELAY_MS, resolveSimulation, simulatedFailure } from './simulate'
 
 export const DEMO_SESSION = Object.freeze({
   access_token: 'demo-access-token',
@@ -53,9 +54,6 @@ const defaultReload = () => window.location.reload()
 
 export function createDemoSupabase({ backend, reload = defaultReload }) {
   const result = data => Promise.resolve({ data, error: null })
-  const tables = {
-    collection_tags: () => backend.collectionTags().map(r => ({ ...r })),
-  }
   return {
     auth: {
       getSession: () => result({ session: DEMO_SESSION }),
@@ -68,9 +66,6 @@ export function createDemoSupabase({ backend, reload = defaultReload }) {
         return { error: null }
       },
     },
-    from: table => ({
-      select: () => result(tables[table] ? tables[table]() : []),
-    }),
   }
 }
 
@@ -83,7 +78,7 @@ function jsonResponse({ status, body }) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120 }) {
+export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, simulate = () => 'none' }) {
   const origin = typeof window !== 'undefined' ? window.location.href : 'http://localhost/'
   const base = new URL(apiBase.replace(/\/+$/, '') + '/', origin)
   return async function demoFetch(input, init = {}) {
@@ -100,9 +95,54 @@ export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120 }) 
     if (typeof rawBody === 'string' && rawBody) {
       try { body = JSON.parse(rawBody) } catch { body = null }
     }
-    if (delayMs) await new Promise(r => setTimeout(r, delayMs))
+    const mode = simulate()
+    const wait = mode === 'slow' ? SLOW_DELAY_MS : delayMs
+    if (wait) await new Promise(r => setTimeout(r, wait))
+    const failure = simulatedFailure(mode, method, path)
+    if (failure === 'network') throw new TypeError('Failed to fetch')
+    if (failure) return jsonResponse(failure)
     return jsonResponse(backend.handle(method, path + url.search, body))
   }
+}
+
+function currentSimulation() {
+  let storage = null
+  try { storage = window.sessionStorage } catch { /* blocked */ }
+  return resolveSimulation({ search: window.location.search, storage })
+}
+
+// Offline mode also makes the browser look offline, so the app's offline
+// banner and reconnect logic run exactly as they would for real.
+function fakeOffline() {
+  try {
+    Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false })
+    window.dispatchEvent(new Event('offline'))
+  } catch { /* navigator locked down: requests still fail */ }
+}
+
+function simulateSelect(current) {
+  const select = document.createElement('select')
+  select.title = 'Preview an error, offline or slow state'
+  select.setAttribute('aria-label', 'Simulate a failure')
+  select.style.cssText = 'font:inherit;font-weight:500;background:transparent;color:inherit;border:1px solid rgba(0,0,0,0.35);border-radius:3px;padding:0 2px;cursor:pointer;'
+  for (const s of SIMULATIONS) {
+    const opt = document.createElement('option')
+    opt.value = s.id
+    opt.textContent = s.id === 'none' ? 'Simulate…' : s.label
+    if (s.id === current) opt.selected = true
+    select.append(opt)
+  }
+  select.addEventListener('change', () => {
+    try {
+      if (select.value === 'none') window.sessionStorage.removeItem(SIMULATE_KEY)
+      else window.sessionStorage.setItem(SIMULATE_KEY, select.value)
+    } catch { /* blocked */ }
+    // Reload without ?simulate= so the stored choice wins.
+    const url = new URL(window.location.href)
+    url.searchParams.delete('simulate')
+    window.location.replace(url.toString())
+  })
+  return select
 }
 
 function addBadge(backend) {
@@ -116,6 +156,7 @@ function addBadge(backend) {
     'box-shadow:0 1px 4px rgba(0,0,0,0.3);'
   const label = document.createElement('span')
   label.textContent = 'DEMO DATA'
+  const mode = currentSimulation()
   const link = (text, title, onClick) => {
     const b = document.createElement('button')
     b.type = 'button'
@@ -131,6 +172,7 @@ function addBadge(backend) {
     link('Real login', 'Use the real Google and Spotify login on this preview', () => {
       window.location.search = '?demo=off'
     }),
+    simulateSelect(mode),
   )
   document.body.appendChild(wrap)
 }
@@ -145,7 +187,10 @@ export function activateDemo() {
     window.localStorage.setItem('spotify_expires_at', String(Date.now() + 365 * 86400000))
   } catch { /* storage blocked: onboarding check still passes via /auth/spotify-status */ }
   const apiBase = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
-  window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window) })
+  const mode = currentSimulation()
+  window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window), simulate: () => mode })
+  if (mode === 'offline') fakeOffline()
   addBadge(backend)
+  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Pick "Simulate…" in the demo badge to turn it off.`)
   console.info('[demo] Demo mode is on: fake account, seeded data, no real login. Add ?demo=off to use the real login.')
 }
