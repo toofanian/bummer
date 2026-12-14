@@ -183,7 +183,7 @@ def test_spotify_401_drops_the_cached_token():
             response = client.get("/playback/state")
     finally:
         app.dependency_overrides.clear()
-    assert response.status_code == 502
+    assert response.status_code == 401
     forget.assert_called_once_with("u1")
 
 
