@@ -152,6 +152,18 @@
 }
 
 @layer utilities {
+  /* Grow a small control's touch area to at least 44x44px (Apple's minimum)
+     without changing how it looks or how it lays out. The invisible
+     ::after overhangs the control by half the shortfall on each side. */
+  .tap-target {
+    position: relative;
+  }
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, calc((100% - 44px) / 2));
+    inset-inline: min(0px, calc((100% - 44px) / 2));
+  }
   .focus-highlight {
     animation: focus-pulse 2s ease-in-out;
   }

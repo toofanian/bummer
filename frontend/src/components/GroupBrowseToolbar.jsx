@@ -3,7 +3,7 @@ import { GROUP_SORTS } from '../lib/libraryGroups'
 
 // Sort labels styled like TabBar and the Added | Played switch: mono caps,
 // dim when idle, accent underline when active.
-const SORT_CLASS = 'px-0 py-0.5 bg-transparent border-0 border-b-2 rounded-none cursor-pointer ' +
+const SORT_CLASS = 'tap-target px-0 py-0.5 bg-transparent border-0 border-b-2 rounded-none cursor-pointer ' +
   'font-mono text-xs font-bold tracking-wider uppercase whitespace-nowrap transition-colors duration-200 hover:bg-transparent'
 const SORT_ACTIVE = 'text-text border-accent'
 const SORT_IDLE = 'text-text-dim border-transparent hover:text-text'
@@ -27,7 +27,7 @@ export default function GroupBrowseToolbar({
       <div
         role="group"
         aria-label={`Sort ${noun}`}
-        className="flex items-center gap-5 min-h-8 overflow-x-auto min-w-0 max-sm:w-full max-sm:justify-between"
+        className="flex items-center gap-5 min-h-8 max-md:min-h-11 overflow-x-auto min-w-0 max-sm:w-full max-sm:justify-between"
       >
         {sorts.map(o => (
           <button
@@ -43,7 +43,7 @@ export default function GroupBrowseToolbar({
         ))}
       </div>
       {onSingletonsChange && (
-        <label className="flex items-center gap-1.5 cursor-pointer min-w-0">
+        <label className="tap-target flex items-center gap-1.5 cursor-pointer min-w-0">
           <input
             type="checkbox"
             checked={singletons}

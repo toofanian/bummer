@@ -50,13 +50,13 @@ function FolderRow({
       className="border-b border-border"
     >
       <div
-        className="flex items-center gap-2 px-2 py-1.5 hover:bg-bg-elevated group"
+        className="flex items-center gap-2 px-2 py-1.5 max-md:min-h-11 hover:bg-bg-elevated group"
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
       >
         {dragHandleProps && (
           <button
             aria-label="Drag to reorder"
-            className="bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none"
+            className="tap-target bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none"
             onClick={(e) => e.stopPropagation()}
             {...dragHandleProps}
           >
@@ -85,9 +85,9 @@ function FolderRow({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1 opacity-50 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 flex-shrink-0 opacity-50 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity">
           <button
-            className="bg-transparent border border-border text-text-dim text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+            className="tap-target bg-transparent border border-border text-text-dim text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated whitespace-nowrap"
             onClick={() => startAddChild(node)}
             aria-label="Add subfolder"
           >
@@ -96,14 +96,14 @@ function FolderRow({
           {isConfirming ? (
             <>
               <button
-                className="bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-2 py-0.5 rounded"
+                className="tap-target bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-2 py-0.5 rounded"
                 aria-label="Confirm delete"
                 onClick={() => onDeleteConfirm(node.id)}
               >
                 Delete
               </button>
               <button
-                className="bg-transparent border border-border text-text-dim cursor-pointer text-xs px-2 py-0.5 rounded"
+                className="tap-target bg-transparent border border-border text-text-dim cursor-pointer text-xs px-2 py-0.5 rounded"
                 aria-label="Cancel"
                 onClick={() => setConfirmingId(null)}
               >
@@ -112,7 +112,7 @@ function FolderRow({
             </>
           ) : (
             <button
-              className="bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+              className="tap-target bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               aria-label="Delete"
               onClick={() => setConfirmingId(node.id)}
             >
@@ -312,7 +312,7 @@ export default function FolderManagerPage({
       <div className="flex items-center justify-between px-3 py-2 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
           <button
-            className="bg-transparent border border-border text-text-dim text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
+            className="tap-target bg-transparent border border-border text-text-dim text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
             onClick={onClose}
             aria-label="Back"
           >
@@ -321,7 +321,7 @@ export default function FolderManagerPage({
           <h1 className="text-base font-medium text-text">Folders</h1>
         </div>
         <button
-          className="bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
+          className="tap-target bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
           onClick={() => {
             setShowRootCreate(true)
             setRootCreateName('')
