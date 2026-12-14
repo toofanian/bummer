@@ -12,7 +12,7 @@ import MobileAlbumCard from './components/MobileAlbumCard'
 import BulkAddBar from './components/BulkAddBar'
 import DevicePicker from './components/DevicePicker'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
-import TagManagerPage from './components/TagManagerPage'
+import FolderManagerPage from './components/FolderManagerPage'
 import CollectionList from './components/CollectionList'
 import BrowserHeader from './components/BrowserHeader'
 import CollectionDetailHeader from './components/CollectionDetailHeader'
@@ -150,10 +150,10 @@ describe('FullScreenNowPlaying', () => {
   })
 })
 
-describe('TagManagerPage', () => {
+describe('FolderManagerPage', () => {
   const tags = [{ id: 't1', name: 'Moods', parent_tag_id: null, position: 0 }]
   const render_ = () => render(
-    <TagManagerPage tags={tags} onCreate={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} onReorder={vi.fn()} onClose={() => {}} />
+    <FolderManagerPage allFolders={tags} onCreate={vi.fn()} onRename={vi.fn()} onDelete={vi.fn()} onMove={vi.fn()} onReorder={vi.fn()} onClose={() => {}} />
   )
 
   it('row actions are fully visible on touch screens (no hover there)', () => {
@@ -181,7 +181,7 @@ describe('CollectionList', () => {
         onRename={() => {}}
         onDelete={() => {}}
         onReorder={() => {}}
-        onManageTags={() => {}}
+        onEditFolders={() => {}}
       />
     )
     const more = screen.getByRole('button', { name: 'More options' })
@@ -224,9 +224,9 @@ describe('CollectionDetailHeader', () => {
         albumCount={3}
         onBack={() => {}}
         onDescriptionChange={() => {}}
-        allTags={[]}
-        selectedTagIds={[]}
-        onTagsChange={() => {}}
+        allFolders={[]}
+        selectedFolderIds={[]}
+        onFoldersChange={() => {}}
       />
     )
     expect(isTouchSized(screen.getByRole('button', { name: /Back/ }))).toBe(true)

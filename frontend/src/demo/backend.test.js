@@ -134,45 +134,55 @@ describe('collections', () => {
 
   it('sets and reads a collection\'s folders', () => {
     const col = call('GET', '/collections').body[0]
-    const [t1, t2] = call('GET', '/tags').body
-    call('PUT', `/collections/${col.id}/tags`, { tag_ids: [t1.id, t2.id] })
-    expect(call('GET', `/collections/${col.id}/tags`).body.map(t => t.id).sort()).toEqual([t1.id, t2.id].sort())
-    expect(call('GET', `/tags/${t1.id}/collections`).body).toContainEqual({ collection_id: col.id })
+    const [t1, t2] = call('GET', '/folders').body
+    call('PUT', `/collections/${col.id}/folders`, { folder_ids: [t1.id, t2.id] })
     expect(backend.collectionTags().some(r => r.collection_id === col.id && r.tag_id === t2.id)).toBe(true)
+  })
+
+  it('serves every collection\'s folder ids from GET /collection-folders', () => {
+    const col = call('GET', '/collections').body[0]
+    const [t1, t2] = call('GET', '/folders').body
+    call('PUT', `/collections/${col.id}/folders`, { folder_ids: [t1.id, t2.id] })
+    const res = call('GET', '/collection-folders')
+    expect(res.status).toBe(200)
+    expect([...res.body[col.id]].sort()).toEqual([t1.id, t2.id].sort())
+    const expected = {}
+    for (const r of backend.collectionTags()) (expected[r.collection_id] ||= []).push(r.tag_id)
+    expect(res.body).toEqual(expected)
   })
 })
 
 describe('tags (folders)', () => {
   it('creates nested folders and rejects duplicate names at one level', () => {
-    const parent = call('POST', '/tags', { name: 'Top' }).body
-    const child = call('POST', '/tags', { name: 'Child', parent_tag_id: parent.id })
+    const parent = call('POST', '/folders', { name: 'Top' }).body
+    const child = call('POST', '/folders', { name: 'Child', parent_tag_id: parent.id })
     expect(child.status).toBe(201)
     expect(child.body.parent_tag_id).toBe(parent.id)
     expect(child.body.position).toBe(0)
-    expect(call('POST', '/tags', { name: 'Child', parent_tag_id: parent.id }).status).toBe(409)
+    expect(call('POST', '/folders', { name: 'Child', parent_tag_id: parent.id }).status).toBe(409)
   })
 
   it('deleting a folder deletes its subfolders and their collection links', () => {
-    const parent = call('POST', '/tags', { name: 'Top' }).body
-    const child = call('POST', '/tags', { name: 'Child', parent_tag_id: parent.id }).body
+    const parent = call('POST', '/folders', { name: 'Top' }).body
+    const child = call('POST', '/folders', { name: 'Child', parent_tag_id: parent.id }).body
     const col = call('GET', '/collections').body[0]
-    call('PUT', `/collections/${col.id}/tags`, { tag_ids: [child.id] })
-    expect(call('DELETE', `/tags/${parent.id}`).status).toBe(204)
-    const ids = call('GET', '/tags').body.map(t => t.id)
+    call('PUT', `/collections/${col.id}/folders`, { folder_ids: [child.id] })
+    expect(call('DELETE', `/folders/${parent.id}`).status).toBe(204)
+    const ids = call('GET', '/folders').body.map(t => t.id)
     expect(ids).not.toContain(parent.id)
     expect(ids).not.toContain(child.id)
     expect(backend.collectionTags().some(r => r.tag_id === child.id)).toBe(false)
-    expect(call('DELETE', `/tags/${parent.id}`).status).toBe(404)
+    expect(call('DELETE', `/folders/${parent.id}`).status).toBe(404)
   })
 
   it('renames, moves and reorders folders', () => {
-    const a = call('POST', '/tags', { name: 'A' }).body
-    const b = call('POST', '/tags', { name: 'B' }).body
-    expect(call('PATCH', `/tags/${a.id}`, { name: 'A2' }).body.name).toBe('A2')
-    expect(call('PUT', `/tags/${b.id}/move`, { parent_tag_id: a.id, position: 0 }).body.parent_tag_id).toBe(a.id)
-    const c = call('POST', '/tags', { name: 'C', parent_tag_id: a.id }).body
-    call('PUT', '/tags/reorder', { parent_tag_id: a.id, tag_ids: [c.id, b.id] })
-    const tags = call('GET', '/tags').body
+    const a = call('POST', '/folders', { name: 'A' }).body
+    const b = call('POST', '/folders', { name: 'B' }).body
+    expect(call('PATCH', `/folders/${a.id}`, { name: 'A2' }).body.name).toBe('A2')
+    expect(call('PUT', `/folders/${b.id}/move`, { parent_tag_id: a.id, position: 0 }).body.parent_tag_id).toBe(a.id)
+    const c = call('POST', '/folders', { name: 'C', parent_tag_id: a.id }).body
+    call('PUT', '/folders/reorder', { parent_tag_id: a.id, folder_ids: [c.id, b.id] })
+    const tags = call('GET', '/folders').body
     expect(tags.find(t => t.id === c.id).position).toBe(0)
     expect(tags.find(t => t.id === b.id).position).toBe(1)
   })

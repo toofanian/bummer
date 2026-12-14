@@ -44,8 +44,8 @@ class CoverBody(BaseModel):
     cover_album_id: ServiceId | None
 
 
-class CollectionTagsSet(BaseModel):
-    tag_ids: list[UUID] = Field(..., max_length=MAX_LIST)
+class CollectionFoldersSet(BaseModel):
+    folder_ids: list[UUID] = Field(..., max_length=MAX_LIST)
 
 
 class LabelAliasBody(BaseModel):
@@ -437,12 +437,50 @@ def get_collection_albums(
     )
 
 
-# --- Collection <-> Tag associations ---
+# --- Collection <-> folder membership (rows in the collection_tags table) ---
+
+_COLLECTION_FOLDERS_PAGE = 1000
 
 
-@router.get("/collections/{collection_id}/tags")
-def list_collection_tags(
+@router.get("/collection-folders")
+def collection_folders_map(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's folder ids for the current user: {collection_id: [folder_id]}.
+
+    Collections in no folder are left out. One request feeds the frontend's
+    folder membership map (#196).
+    """
+    owned = (
+        db.table("collections").select("id").eq("user_id", user["user_id"]).execute()
+    )
+    owned_ids = {row["id"] for row in owned.data}
+
+    result: dict[str, list[str]] = {}
+    start = 0
+    while True:
+        page = (
+            db.table("collection_tags")
+            .select("collection_id, tag_id")
+            .order("collection_id")
+            .order("tag_id")
+            .range(start, start + _COLLECTION_FOLDERS_PAGE - 1)
+            .execute()
+        )
+        for row in page.data:
+            if row["collection_id"] in owned_ids:
+                result.setdefault(row["collection_id"], []).append(row["tag_id"])
+        if len(page.data) < _COLLECTION_FOLDERS_PAGE:
+            break
+        start += _COLLECTION_FOLDERS_PAGE
+    return result
+
+
+@router.put("/collections/{collection_id}/folders")
+def set_collection_folders(
     collection_id: UUID,
+    body: CollectionFoldersSet,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -456,77 +494,28 @@ def list_collection_tags(
     )
     if not coll.data:
         raise HTTPException(status_code=404, detail="Collection not found")
-    res = (
-        db.table("collection_tags")
-        .select("tag_id, tags(id, name, parent_tag_id, position)")
-        .eq("collection_id", str(collection_id))
-        .execute()
-    )
-    return [row["tags"] for row in res.data if row.get("tags")]
-
-
-@router.put("/collections/{collection_id}/tags")
-def set_collection_tags(
-    collection_id: UUID,
-    body: CollectionTagsSet,
-    db=Depends(get_authed_db),
-    user: dict = Depends(get_current_user),
-):
-    user_id = user["user_id"]
-    coll = (
-        db.table("collections")
-        .select("id")
-        .eq("id", str(collection_id))
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not coll.data:
-        raise HTTPException(status_code=404, detail="Collection not found")
-    if body.tag_ids:
+    if body.folder_ids:
         owned = (
             db.table("tags")
             .select("id")
-            .in_("id", [str(t) for t in body.tag_ids])
+            .in_("id", [str(t) for t in body.folder_ids])
             .eq("user_id", user_id)
             .execute()
         )
-        if len(owned.data) != len(body.tag_ids):
-            raise HTTPException(status_code=400, detail="One or more tag_ids invalid")
+        if len(owned.data) != len(body.folder_ids):
+            raise HTTPException(
+                status_code=400, detail="One or more folder_ids invalid"
+            )
     db.table("collection_tags").delete().eq(
         "collection_id", str(collection_id)
     ).execute()
-    if body.tag_ids:
+    if body.folder_ids:
         rows = [
             {"collection_id": str(collection_id), "tag_id": str(t)}
-            for t in body.tag_ids
+            for t in body.folder_ids
         ]
         db.table("collection_tags").insert(rows).execute()
     return {"ok": True}
-
-
-@router.get("/tags/{tag_id}/collections")
-def list_collections_for_tag(
-    tag_id: UUID,
-    db=Depends(get_authed_db),
-    user: dict = Depends(get_current_user),
-):
-    user_id = user["user_id"]
-    tag = (
-        db.table("tags")
-        .select("id")
-        .eq("id", str(tag_id))
-        .eq("user_id", user_id)
-        .execute()
-    )
-    if not tag.data:
-        raise HTTPException(status_code=404, detail="Tag not found")
-    res = (
-        db.table("collection_tags")
-        .select("collection_id")
-        .eq("tag_id", str(tag_id))
-        .execute()
-    )
-    return [{"collection_id": row["collection_id"]} for row in res.data]
 
 
 # --- Label aliases (manual rename/merge of record-label groups, #210) ---

@@ -7,9 +7,9 @@ import FolderRow from './FolderRow'
 import { getFolderContents, getFolderPath } from '../lib/folderContents'
 
 // Unified folder/collection browser (same on phone and Mac).
-// Folders are tags; a collection is in a folder when collection_tags links them.
+// A collection is in a folder when collectionFoldersMap lists that folder for it.
 // Root = root folders + collections with no folder. Inside a folder = its child
-// folders + collections tagged with it. `flat` (search) lists collections only.
+// folders + collections filed in it. `flat` (search) lists collections only.
 export default function CollectionsPane({
   collections,
   onEnter,
@@ -23,31 +23,31 @@ export default function CollectionsPane({
   onBulkAdd,
   onCreateCollection,
   onCreateFolder,
-  tags,
-  selectedTagId,
-  onSelectTag,
+  allFolders,
+  selectedFolderId,
+  onSelectFolder,
   viewMode,
   onViewModeChange,
-  onManageTags,
-  onOpenTagManager,
-  collectionTagsMap,
+  onEditFolders,
+  onOpenFolderManager,
+  collectionFoldersMap,
   flat = false,
 }) {
-  const currentFolderId = flat ? null : (selectedTagId ?? null)
-  const path = useMemo(() => getFolderPath(tags || [], currentFolderId), [tags, currentFolderId])
+  const currentFolderId = flat ? null : (selectedFolderId ?? null)
+  const path = useMemo(() => getFolderPath(allFolders || [], currentFolderId), [allFolders, currentFolderId])
 
   const { folders, collections: levelCollections } = useMemo(() => {
     if (flat) return { folders: [], collections }
     return getFolderContents({
-      tags: tags || [],
+      allFolders: allFolders || [],
       collections,
-      collectionTagsMap: collectionTagsMap || {},
+      collectionFoldersMap: collectionFoldersMap || {},
       albumsByCollection,
       folderId: currentFolderId,
     })
-  }, [flat, tags, collections, collectionTagsMap, albumsByCollection, currentFolderId])
+  }, [flat, allFolders, collections, collectionFoldersMap, albumsByCollection, currentFolderId])
 
-  const navigate = (id) => onSelectTag?.(id ?? null)
+  const navigate = (id) => onSelectFolder?.(id ?? null)
   const isRoot = currentFolderId == null
   const emptyMessage = isRoot ? 'No collections yet' : 'This folder is empty'
   const effectiveViewMode = viewMode === 'list' ? 'list' : 'grid'
@@ -61,7 +61,7 @@ export default function CollectionsPane({
         onViewModeChange={onViewModeChange || (() => {})}
         onCreateCollection={(name) => onCreateCollection?.(name, currentFolderId)}
         onCreateFolder={(name) => onCreateFolder?.(name, currentFolderId)}
-        onManageFolders={onOpenTagManager}
+        onManageFolders={onOpenFolderManager}
       >
         <div
           className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-16"
@@ -91,7 +91,7 @@ export default function CollectionsPane({
                   onRename={onRename}
                   onDelete={onDelete}
                   onReorder={onReorder}
-                  onManageTags={onManageTags || onEnter}
+                  onEditFolders={onEditFolders || onEnter}
                 />
               )}
             </div>
