@@ -3,6 +3,22 @@ import AlbumPromptRow from './AlbumPromptRow'
 import CollectionPicker from './CollectionPicker'
 import { apiFetch } from '../api'
 
+const SOURCES = [
+  { value: 'added', label: 'Added' },
+  { value: 'played', label: 'Played' },
+]
+const SOURCE_ARIA = {
+  added: 'Showing recently added, tap to show recently played',
+  played: 'Showing recently played, tap to show recently added',
+}
+
+// One button showing both labels; a tap anywhere flips to the other source.
+// Styled like TabBar's labels: mono caps, dim when idle, accent underline when
+// active. App tokens follow the prefers-color-scheme theme (#154).
+const LABEL_CLASS = 'py-0.5 border-b-2 transition-colors duration-200'
+const LABEL_ACTIVE = 'text-text border-accent'
+const LABEL_IDLE = 'text-text-dim border-transparent'
+
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
   const [recentlyPlayed, setRecentlyPlayed] = useState([])
@@ -45,11 +61,6 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
   if (recentlyAdded.length === 0 && recentlyPlayed.length === 0) return null
 
   const albums = source === 'added' ? recentlyAdded : recentlyPlayed
-  const toggleClass = (active) =>
-    `bg-transparent border-none rounded px-2 py-0.5 text-xs cursor-pointer ${
-      active ? 'text-text font-semibold bg-surface-2' : 'text-text-dim hover:text-text'
-    }`
-
   return (
     <div data-testid="album-prompt-bar" className="relative border-t border-border bg-surface flex items-center flex-shrink-0">
       {selectedIds.size > 0 && (
@@ -64,12 +75,22 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
         </div>
       )}
 
-      <div className="flex flex-col gap-0.5 pl-2 flex-shrink-0" role="group" aria-label="Recent albums">
-        <button type="button" aria-pressed={source === 'added'} className={toggleClass(source === 'added')} onClick={() => setSource('added')}>
-          Added
-        </button>
-        <button type="button" aria-pressed={source === 'played'} className={toggleClass(source === 'played')} onClick={() => setSource('played')}>
-          Played
+      <div className="pl-2 flex-shrink-0">
+        <button
+          type="button"
+          aria-label={SOURCE_ARIA[source]}
+          onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
+          className="min-h-11 inline-flex items-center gap-3 px-2 bg-transparent border-none rounded-none font-mono text-xs font-bold tracking-wider uppercase cursor-pointer hover:bg-transparent"
+        >
+          {SOURCES.map(({ value, label }) => (
+            <span
+              key={value}
+              data-active={source === value}
+              className={`${LABEL_CLASS} ${source === value ? LABEL_ACTIVE : LABEL_IDLE}`}
+            >
+              {label}
+            </span>
+          ))}
         </button>
       </div>
       <div className="flex-1 min-w-0">
