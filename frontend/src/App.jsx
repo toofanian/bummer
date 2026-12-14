@@ -18,6 +18,7 @@ import PlaybackBar from './components/PlaybackBar'
 import NowPlayingPane from './components/NowPlayingPane'
 import DigestView from './components/DigestView'
 import { filterAlbums } from './filterAlbums'
+import { syncLibrary } from './librarySync'
 import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
@@ -270,16 +271,16 @@ export default function App() {
       }
     })()
 
+    // Fire-and-forget: listen counts don't depend on the album list.
+    apiFetch('/library/listen-counts', {}, sessionRef.current)
+      .then(r => r.json())
+      .then(data => setListenCounts(data.counts || {}))
+      .catch(() => {})
+
     try {
       // 2. Fetch current Supabase cache state (fast, bounded)
       const cacheResp = await apiFetch('/library/albums', {}, sessionRef.current).then(r => r.json())
       const serverAlbums = cacheResp.albums ?? []
-
-      // Fire-and-forget: fetch listen counts in parallel (non-blocking)
-      apiFetch('/library/listen-counts', {}, sessionRef.current)
-        .then(r => r.json())
-        .then(data => setListenCounts(data.counts || {}))
-        .catch(() => {})
 
       if (serverAlbums.length > 0) {
         setAlbums(flattenArtists(serverAlbums))
@@ -293,34 +294,14 @@ export default function App() {
         } catch { /* storage full or unavailable */ }
       }
 
-      // 3. Drive the sync loop.
-      // Accumulate pages in memory, don't update display mid-loop.
+      // 3. Sync with Spotify. Skipped after one request when the library is
+      // unchanged since the last full sync on this device (#232).
       setSyncing(true)
-      let accumulated = []
-      let offset = 0
-      let progress = null
-      do {
-        const res = await apiFetch('/library/sync', {
-          method: 'POST',
-          body: JSON.stringify({ offset }),
-        }, sessionRef.current)
-        // An error body has no `done` flag — without this the loop never ends.
-        if (!res.ok) throw new Error(`Library sync failed (${res.status})`)
-        const resp = await res.json()
-        accumulated = accumulated.concat(resp.albums)
-        progress = resp
-        offset = progress.next_offset
-      } while (!progress.done)
-
-      // 4. Atomic commit — single write with all accumulated albums
-      await apiFetch('/library/sync-complete', {
-        method: 'POST',
-        body: JSON.stringify({ albums: accumulated }),
-      }, sessionRef.current)
-
-      // Re-fetch authoritative album list (server may have deduped)
-      const freshResp = await apiFetch('/library/albums', {}, sessionRef.current).then(r => r.json())
-      const freshAlbums = flattenArtists(freshResp.albums || accumulated)
+      const { albums: syncedAlbums } = await syncLibrary(
+        (path, options) => apiFetch(path, options, sessionRef.current),
+        { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
+      )
+      const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
       if (freshAlbums.length > 0) {
         setAlbums(freshAlbums)
         try {
