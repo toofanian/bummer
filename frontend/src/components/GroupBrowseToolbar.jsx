@@ -8,10 +8,12 @@ const SORT_CLASS = 'px-0 py-0.5 bg-transparent border-0 border-b-2 rounded-none 
 const SORT_ACTIVE = 'text-text border-accent'
 const SORT_IDLE = 'text-text-dim border-transparent hover:text-text'
 
-// Toolbar for the grouped Library views (Labels, Artists): sort labels, and
-// when their handlers are given, the single-album toggle and list/grid toggle.
+// Toolbar for the grouped Library views (Labels, Artists): sort labels (`sorts`,
+// all of GROUP_SORTS by default), and when their handlers are given, the
+// single-album toggle and list/grid toggle.
 export default function GroupBrowseToolbar({
   noun,
+  sorts = GROUP_SORTS,
   sort,
   onSortChange,
   singletons,
@@ -27,7 +29,7 @@ export default function GroupBrowseToolbar({
         aria-label={`Sort ${noun}`}
         className="flex items-center gap-5 min-h-8 overflow-x-auto min-w-0 max-sm:w-full max-sm:justify-between"
       >
-        {GROUP_SORTS.map(o => (
+        {sorts.map(o => (
           <button
             key={o.value}
             type="button"
