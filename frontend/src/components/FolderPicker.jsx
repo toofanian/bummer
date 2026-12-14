@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Folder, FolderPlus } from 'lucide-react'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { buildTagTree, findNode } from '../lib/tagTree'
+import { buildFolderTree, findNode } from '../lib/folderTree'
 import { getFolderPath } from '../lib/folderContents'
 
 // "Add to Folder" picker for a collection, modeled on iOS Photos "Add to
 // Album": bottom sheet on phones, centred modal on Mac. Tapping a folder
 // toggles membership immediately (the caller applies it optimistically);
 // the chevron drills into subfolders; search spans every level.
-export default function FolderPicker({ tags, selectedIds, onChange, onCreateFolder, onClose }) {
+export default function FolderPicker({ allFolders, selectedIds, onChange, onCreateFolder, onClose }) {
   const isMobile = useIsMobile()
   const [levelId, setLevelId] = useState(null)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState('')
 
-  const tree = useMemo(() => buildTagTree(tags || []), [tags])
+  const tree = useMemo(() => buildFolderTree(allFolders || []), [allFolders])
   const selected = useMemo(() => new Set(selectedIds || []), [selectedIds])
   const levelNode = levelId ? findNode(tree, levelId) : null
   const trimmed = query.trim()
@@ -31,15 +31,15 @@ export default function FolderPicker({ tags, selectedIds, onChange, onCreateFold
   const rows = useMemo(() => {
     if (trimmed) {
       const q = trimmed.toLowerCase()
-      return (tags || [])
+      return (allFolders || [])
         .filter(t => t.name.toLowerCase().includes(q))
         .map(t => ({
           node: findNode(tree, t.id) || { ...t, children: [] },
-          path: getFolderPath(tags, t.id).slice(0, -1).map(p => p.name).join(' › '),
+          path: getFolderPath(allFolders, t.id).slice(0, -1).map(p => p.name).join(' › '),
         }))
     }
     return (levelNode ? levelNode.children : tree).map(node => ({ node, path: '' }))
-  }, [trimmed, tags, tree, levelNode])
+  }, [trimmed, allFolders, tree, levelNode])
 
   // How many folders strictly below `node` hold the collection.
   function countInside(node) {
@@ -61,7 +61,7 @@ export default function FolderPicker({ tags, selectedIds, onChange, onCreateFold
     if (created?.id) onChange?.([...(selectedIds || []), created.id])
   }
 
-  const exactMatch = trimmed && (tags || []).some(t => t.name.toLowerCase() === trimmed.toLowerCase())
+  const exactMatch = trimmed && (allFolders || []).some(t => t.name.toLowerCase() === trimmed.toLowerCase())
   const rowBase =
     'w-full flex items-center gap-3 px-4 min-h-[44px] py-2 bg-transparent border-0 rounded-none text-left text-sm text-text cursor-pointer hover:bg-surface-2'
 

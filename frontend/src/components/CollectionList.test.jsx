@@ -26,7 +26,7 @@ function renderList(overrides = {}) {
     onRename: noop,
     onDelete: noop,
     onReorder: noop,
-    onManageTags: noop,
+    onEditFolders: noop,
     ...overrides,
   }
   return render(<CollectionList {...props} />)
@@ -136,12 +136,12 @@ describe('CollectionList', () => {
     expect(onDelete).not.toHaveBeenCalled()
   })
 
-  it('Folders overflow action fires onManageTags with collection', async () => {
-    const onManageTags = vi.fn()
-    renderList({ onManageTags })
+  it('Folders overflow action fires onEditFolders with collection', async () => {
+    const onEditFolders = vi.fn()
+    renderList({ onEditFolders })
     await userEvent.click(screen.getAllByRole('button', { name: /more options/i })[0])
     await userEvent.click(screen.getByRole('button', { name: /^folders$/i }))
-    expect(onManageTags).toHaveBeenCalledWith(COLLECTIONS[0])
+    expect(onEditFolders).toHaveBeenCalledWith(COLLECTIONS[0])
   })
 
   it('renders drag handles when onReorder is provided', () => {

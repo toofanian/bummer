@@ -41,14 +41,14 @@ function props(overrides = {}) {
     onBulkAdd: vi.fn(),
     onCreateCollection: vi.fn(),
     onCreateFolder: vi.fn(),
-    tags: TAGS,
-    selectedTagId: null,
-    onSelectTag: vi.fn(),
+    allFolders: TAGS,
+    selectedFolderId: null,
+    onSelectFolder: vi.fn(),
     viewMode: 'grid',
     onViewModeChange: vi.fn(),
-    onManageTags: vi.fn(),
-    onOpenTagManager: vi.fn(),
-    collectionTagsMap: MAP,
+    onEditFolders: vi.fn(),
+    onOpenFolderManager: vi.fn(),
+    collectionFoldersMap: MAP,
     ...overrides,
   }
 }
@@ -79,11 +79,11 @@ describe.each([
     const p = props()
     render(<CollectionsPane {...p} />)
     await userEvent.click(screen.getByRole('button', { name: 'Open folder Rock' }))
-    expect(p.onSelectTag).toHaveBeenCalledWith('rock')
+    expect(p.onSelectFolder).toHaveBeenCalledWith('rock')
   })
 
   it('inside a folder shows child folders + directly tagged collections and a breadcrumb', () => {
-    render(<CollectionsPane {...props({ selectedTagId: 'rock' })} />)
+    render(<CollectionsPane {...props({ selectedFolderId: 'rock' })} />)
     const names = tileNames()
     expect(names).toHaveLength(2)
     expect(names[0]).toContain('90s')
@@ -99,7 +99,7 @@ describe.each([
   })
 
   it('list view shows folder rows before collection rows', () => {
-    render(<CollectionsPane {...props({ viewMode: 'list', selectedTagId: 'rock' })} />)
+    render(<CollectionsPane {...props({ viewMode: 'list', selectedFolderId: 'rock' })} />)
     const rows = [...document.querySelectorAll('[data-testid="folder-list-row"], [data-testid="collection-list-row"]')]
     expect(rows.map(r => r.dataset.testid)).toEqual(['folder-list-row', 'collection-list-row'])
   })
@@ -119,7 +119,7 @@ describe.each([
   })
 
   it('+ New collection creates it in the current folder', async () => {
-    const p = props({ selectedTagId: 'rock' })
+    const p = props({ selectedFolderId: 'rock' })
     render(<CollectionsPane {...p} />)
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
@@ -141,11 +141,11 @@ describe.each([
     render(<CollectionsPane {...p} />)
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
-    expect(p.onOpenTagManager).toHaveBeenCalled()
+    expect(p.onOpenFolderManager).toHaveBeenCalled()
   })
 
   it('shows an empty message inside an empty folder', () => {
-    render(<CollectionsPane {...props({ selectedTagId: 'jazz' })} />)
+    render(<CollectionsPane {...props({ selectedFolderId: 'jazz' })} />)
     expect(screen.getByText('This folder is empty')).toBeInTheDocument()
   })
 
@@ -180,7 +180,7 @@ describe('CollectionsPane recent-albums strip', () => {
   })
 
   it('is not shown inside a folder', async () => {
-    render(<CollectionsPane {...props({ selectedTagId: 'rock' })} />)
+    render(<CollectionsPane {...props({ selectedFolderId: 'rock' })} />)
     await new Promise(r => setTimeout(r, 0))
     expect(screen.queryByTestId('album-prompt-bar')).not.toBeInTheDocument()
   })

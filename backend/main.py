@@ -18,12 +18,12 @@ from routers import (
     auth_proxy,
     digest,
     export,
+    folders,
     home,
     library,
     metadata,
     onboarding,
     playback,
-    tags,
 )
 from spotify_client import (
     SpotifyReauthRequired,
@@ -205,7 +205,7 @@ app.include_router(metadata.router)
 app.include_router(playback.router)
 app.include_router(digest.router)
 app.include_router(export.router)
-app.include_router(tags.router)
+app.include_router(folders.router)
 app.include_router(onboarding.router)
 
 

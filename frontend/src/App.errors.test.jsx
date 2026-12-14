@@ -48,7 +48,7 @@ function mockBackend(overrides = []) {
     if (url.includes('/collections/album-index')) return json(200, { collections: {} })
     if (url.endsWith('/collections') && method === 'GET') return json(200, [])
     if (url.includes('/playback/state')) return json(200, PLAYING)
-    if (url.includes('/tags')) return json(200, [])
+    if (url.includes('/folders')) return json(200, [])
     return json(200, {})
   })
 }

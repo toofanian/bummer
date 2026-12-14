@@ -61,15 +61,6 @@ describe('createDemoSupabase', () => {
     expect(typeof subscription.unsubscribe).toBe('function')
   })
 
-  it('reads collection_tags from the fake backend', async () => {
-    const backend = createDemoBackend({ storage: memoryStorage() })
-    const sb = createDemoSupabase({ backend })
-    const { data, error } = await sb.from('collection_tags').select('collection_id, tag_id')
-    expect(error).toBeNull()
-    expect(data).toEqual(backend.collectionTags())
-    expect(data.length).toBeGreaterThan(10)
-  })
-
   it('sign out resets the demo data and reloads', async () => {
     const backend = createDemoBackend({ storage: memoryStorage() })
     const reload = vi.fn()

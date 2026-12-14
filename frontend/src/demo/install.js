@@ -63,9 +63,6 @@ const defaultReload = () => window.location.reload()
 
 export function createDemoSupabase({ backend, reload = defaultReload }) {
   const result = data => Promise.resolve({ data, error: null })
-  const tables = {
-    collection_tags: () => backend.collectionTags().map(r => ({ ...r })),
-  }
   return {
     auth: {
       getSession: () => result({ session: DEMO_SESSION }),
@@ -78,9 +75,6 @@ export function createDemoSupabase({ backend, reload = defaultReload }) {
         return { error: null }
       },
     },
-    from: table => ({
-      select: () => result(tables[table] ? tables[table]() : []),
-    }),
   }
 }
 

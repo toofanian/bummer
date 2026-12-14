@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createSeed } from './seed'
-import { buildTagTree } from '../lib/tagTree'
+import { buildFolderTree } from '../lib/folderTree'
 import { normalizeLabel, splitLabels, isSelfReleased } from '../lib/labels'
 
 const NOW = new Date('2026-12-14T12:00:00Z')
@@ -78,7 +78,7 @@ describe('createSeed', () => {
   })
 
   it('nests folders at least six levels deep and includes empty folders', () => {
-    const tree = buildTagTree(seed.tags)
+    const tree = buildFolderTree(seed.tags)
     expect(depth(tree)).toBeGreaterThanOrEqual(6)
     const used = new Set(seed.collectionTags.map(r => r.tag_id))
     const parents = new Set(seed.tags.map(t => t.parent_tag_id).filter(Boolean))

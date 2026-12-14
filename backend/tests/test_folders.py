@@ -1,4 +1,4 @@
-"""Tests for /tags CRUD endpoints (Task 2 of collections overhaul)."""
+"""Tests for /folders CRUD endpoints (folders live in the `tags` table)."""
 
 from unittest.mock import MagicMock
 
@@ -30,17 +30,17 @@ def clear_overrides():
     app.dependency_overrides.clear()
 
 
-# --- list_tags ---
+# --- list_folders ---
 
 
-def test_list_tags_empty_returns_empty_array():
+def test_list_folders_empty_returns_empty_array():
     db = make_db()
     db.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(
         data=[]
     )
     override_db(db)
 
-    response = client.get("/tags")
+    response = client.get("/folders")
 
     assert response.status_code == 200
     assert response.json() == []
@@ -48,7 +48,7 @@ def test_list_tags_empty_returns_empty_array():
     clear_overrides()
 
 
-def test_list_tags_returns_user_tags():
+def test_list_folders_returns_user_tags():
     rows = [
         {
             "id": "tag-1",
@@ -64,7 +64,7 @@ def test_list_tags_returns_user_tags():
     )
     override_db(db)
 
-    response = client.get("/tags")
+    response = client.get("/folders")
 
     assert response.status_code == 200
     assert response.json() == rows
@@ -76,10 +76,10 @@ def test_list_tags_returns_user_tags():
     clear_overrides()
 
 
-# --- create_tag ---
+# --- create_folder ---
 
 
-def test_create_root_tag_assigns_position_zero():
+def test_create_root_folder_assigns_position_zero():
     db = make_db()
     # No existing siblings
     db.table.return_value.select.return_value.eq.return_value.is_.return_value.execute.return_value = MagicMock(
@@ -97,7 +97,7 @@ def test_create_root_tag_assigns_position_zero():
     )
     override_db(db)
 
-    response = client.post("/tags", json={"name": "Mood"})
+    response = client.post("/folders", json={"name": "Mood"})
 
     assert response.status_code == 201
     data = response.json()
@@ -112,7 +112,7 @@ def test_create_root_tag_assigns_position_zero():
     clear_overrides()
 
 
-def test_create_sibling_tag_assigns_next_position():
+def test_create_sibling_folder_assigns_next_position():
     db = make_db()
     # Existing root siblings at positions 0, 1
     db.table.return_value.select.return_value.eq.return_value.is_.return_value.execute.return_value = MagicMock(
@@ -131,7 +131,7 @@ def test_create_sibling_tag_assigns_next_position():
     )
     override_db(db)
 
-    response = client.post("/tags", json={"name": "Energy"})
+    response = client.post("/folders", json={"name": "Energy"})
 
     assert response.status_code == 201
     insert_call = db.table.return_value.insert.call_args[0][0]
@@ -140,7 +140,7 @@ def test_create_sibling_tag_assigns_next_position():
     clear_overrides()
 
 
-def test_create_child_tag_with_parent_id():
+def test_create_child_folder_with_parent_id():
     db = make_db()
     # No existing siblings under this parent
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
@@ -160,7 +160,9 @@ def test_create_child_tag_with_parent_id():
     )
     override_db(db)
 
-    response = client.post("/tags", json={"name": "Chill", "parent_tag_id": parent_id})
+    response = client.post(
+        "/folders", json={"name": "Chill", "parent_tag_id": parent_id}
+    )
 
     assert response.status_code == 201
     insert_call = db.table.return_value.insert.call_args[0][0]
@@ -179,17 +181,17 @@ def test_create_duplicate_sibling_name_returns_409():
     )
     override_db(db)
 
-    response = client.post("/tags", json={"name": "Mood"})
+    response = client.post("/folders", json={"name": "Mood"})
 
     assert response.status_code == 409
 
     clear_overrides()
 
 
-# --- rename_tag ---
+# --- rename_folder ---
 
 
-def test_rename_tag():
+def test_rename_folder():
     db = make_db()
     db.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[
@@ -204,8 +206,8 @@ def test_rename_tag():
     )
     override_db(db)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
-    response = client.patch(f"/tags/{tag_id}", json={"name": "New Name"})
+    folder_id = "11111111-1111-1111-1111-111111111111"
+    response = client.patch(f"/folders/{folder_id}", json={"name": "New Name"})
 
     assert response.status_code == 200
     assert response.json()["name"] == "New Name"
@@ -213,25 +215,25 @@ def test_rename_tag():
     clear_overrides()
 
 
-def test_rename_tag_not_found_returns_404():
+def test_rename_folder_not_found_returns_404():
     db = make_db()
     db.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[]
     )
     override_db(db)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
-    response = client.patch(f"/tags/{tag_id}", json={"name": "x"})
+    folder_id = "11111111-1111-1111-1111-111111111111"
+    response = client.patch(f"/folders/{folder_id}", json={"name": "x"})
 
     assert response.status_code == 404
 
     clear_overrides()
 
 
-# --- delete_tag ---
+# --- delete_folder ---
 
 
-def test_delete_tag_cascades_to_children():
+def test_delete_folder_cascades_to_children():
     """DB cascade is enforced by the FK ON DELETE CASCADE; endpoint just deletes the row."""
     db = make_db()
     db.table.return_value.delete.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
@@ -239,33 +241,33 @@ def test_delete_tag_cascades_to_children():
     )
     override_db(db)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
-    response = client.delete(f"/tags/{tag_id}")
+    folder_id = "11111111-1111-1111-1111-111111111111"
+    response = client.delete(f"/folders/{folder_id}")
 
     assert response.status_code == 204
 
     clear_overrides()
 
 
-def test_delete_tag_not_found_returns_404():
+def test_delete_folder_not_found_returns_404():
     db = make_db()
     db.table.return_value.delete.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[]
     )
     override_db(db)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
-    response = client.delete(f"/tags/{tag_id}")
+    folder_id = "11111111-1111-1111-1111-111111111111"
+    response = client.delete(f"/folders/{folder_id}")
 
     assert response.status_code == 404
 
     clear_overrides()
 
 
-# --- move_tag ---
+# --- move_folder ---
 
 
-def test_move_tag_changes_parent_and_position():
+def test_move_folder_changes_parent_and_position():
     db = make_db()
     new_parent = "22222222-2222-2222-2222-222222222222"
     db.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
@@ -281,9 +283,9 @@ def test_move_tag_changes_parent_and_position():
     )
     override_db(db)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
+    folder_id = "11111111-1111-1111-1111-111111111111"
     response = client.put(
-        f"/tags/{tag_id}/move",
+        f"/folders/{folder_id}/move",
         json={"parent_tag_id": new_parent, "position": 3},
     )
 
@@ -306,10 +308,10 @@ def test_reorder_siblings():
     override_db(db)
 
     response = client.put(
-        "/tags/reorder",
+        "/folders/reorder",
         json={
             "parent_tag_id": None,
-            "tag_ids": [
+            "folder_ids": [
                 "11111111-1111-1111-1111-111111111111",
                 "22222222-2222-2222-2222-222222222222",
                 "33333333-3333-3333-3333-333333333333",
@@ -328,8 +330,8 @@ def test_reorder_siblings():
 # --- ownership / user isolation ---
 
 
-def test_user_cannot_see_other_users_tags():
-    """list_tags must filter by current user's id, so a request as OTHER_USER
+def test_user_cannot_see_other_users_folders():
+    """list_folders must filter by current user's id, so a request as OTHER_USER
     queries with OTHER_USER_ID."""
     db = make_db()
     db.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(
@@ -337,7 +339,7 @@ def test_user_cannot_see_other_users_tags():
     )
     override_db(db, user=OTHER_USER)
 
-    response = client.get("/tags")
+    response = client.get("/folders")
 
     assert response.status_code == 200
     db.table.return_value.select.return_value.eq.assert_called_with(
@@ -347,7 +349,7 @@ def test_user_cannot_see_other_users_tags():
     clear_overrides()
 
 
-def test_rename_tag_scopes_by_user_id():
+def test_rename_folder_scopes_by_user_id():
     db = make_db()
     db.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[
@@ -362,8 +364,8 @@ def test_rename_tag_scopes_by_user_id():
     )
     override_db(db, user=OTHER_USER)
 
-    tag_id = "11111111-1111-1111-1111-111111111111"
-    client.patch(f"/tags/{tag_id}", json={"name": "x"})
+    folder_id = "11111111-1111-1111-1111-111111111111"
+    client.patch(f"/folders/{folder_id}", json={"name": "x"})
 
     all_calls_str = str(db.mock_calls)
     assert OTHER_USER_ID in all_calls_str
