@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { appIdentityPlugin } from './appIdentity.js'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
@@ -20,7 +21,7 @@ function rewriteRootToApp() {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), rewriteRootToApp()],
+  plugins: [react(), tailwindcss(), rewriteRootToApp(), appIdentityPlugin()],
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),
