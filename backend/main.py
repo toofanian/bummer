@@ -18,11 +18,11 @@ from routers import (
     auth_proxy,
     digest,
     export,
-    folders,
     home,
     library,
     metadata,
     playback,
+    tags,
 )
 from spotify_client import (
     SpotifyReauthRequired,
@@ -48,7 +48,7 @@ logging.getLogger("uvicorn.access").addFilter(_SuppressPolling())
 limiter = Limiter(key_func=get_remote_address)
 
 # Interactive docs and the OpenAPI schema map every route; serve them only in
-# local development, never on a Vercel deploy (preview, beta or production).
+# local development, never on a Vercel deploy (preview, rc or production).
 _docs_enabled = os.getenv("ENVIRONMENT") == "development" and not os.getenv(
     "VERCEL_ENV"
 )
@@ -204,7 +204,7 @@ app.include_router(metadata.router)
 app.include_router(playback.router)
 app.include_router(digest.router)
 app.include_router(export.router)
-app.include_router(folders.router)
+app.include_router(tags.router)
 
 
 @app.get("/health")

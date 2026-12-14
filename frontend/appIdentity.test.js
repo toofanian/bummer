@@ -16,12 +16,8 @@ describe('resolveAppEnv', () => {
     expect(resolveAppEnv({ VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'production' })).toBe('production')
   })
 
-  it('is beta for the beta branch deploy', () => {
-    expect(resolveAppEnv({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'beta' })).toBe('beta')
-  })
-
-  it('no longer treats the old rc branch as its own environment', () => {
-    expect(resolveAppEnv({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'rc' })).toBe('preview')
+  it('is beta for the rc branch deploy (the beta stage)', () => {
+    expect(resolveAppEnv({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'rc' })).toBe('beta')
   })
 
   it('is preview for any other branch deploy', () => {
