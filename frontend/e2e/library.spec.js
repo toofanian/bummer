@@ -87,9 +87,11 @@ test('Artists and Labels tabs list the library', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('tab', { name: /^Artists \(\d+\)$/ }).click()
   await expect(page.getByRole('tab', { name: /^Artists/, selected: true })).toBeVisible()
-  await expect(page.getByText('Kwame Asante Big Band').first()).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Sort artists' })).toBeVisible()
+  await expect(page.getByText('Agnes Thorne', { exact: true }).first()).toBeVisible()
 
   await page.getByRole('tab', { name: /^Labels \(\d+\)$/ }).click()
   await expect(page.getByRole('tab', { name: /^Labels/, selected: true })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Sort labels' }).or(page.getByRole('group', { name: 'Sort labels' })).or(page.getByLabel('Sort labels'))).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Sort labels' })).toBeVisible()
+  await expect(page.getByTestId('label-row-SUBFRAME (UK)')).toBeVisible()
 })

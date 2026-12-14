@@ -1,9 +1,9 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react'
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { DndContext, DragOverlay, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import { useVirtualRows } from '../hooks/useVirtualRows'
 import { useStoredState } from '../hooks/useStoredState'
 import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
 import NowPlayingBadge from './NowPlayingBadge'
@@ -240,8 +240,9 @@ function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackN
 }
 
 function SortableAlbumRow({ album, ...rest }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: album.service_id })
-  const style = { transform: CSS.Transform.toString(transform), transition }
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: album.service_id })
+  // The row stays as a placeholder; DragOverlay draws the one under the pointer.
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
   return (
     <DesktopAlbumRow
       album={album}
@@ -254,8 +255,8 @@ function SortableAlbumRow({ album, ...rest }) {
 }
 
 function SortableMobileCard({ album, ...rest }) {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: album.service_id })
-  const style = { transform: CSS.Transform.toString(transform), transition }
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: album.service_id })
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
   return (
     <MobileAlbumCard
       album={album}
@@ -265,6 +266,41 @@ function SortableMobileCard({ album, ...rest }) {
       {...rest}
     />
   )
+}
+
+// What follows the pointer while an album is dragged in a collection. The row
+// itself can scroll out of the rendered window mid-drag, so it can't be that.
+function DragPreview({ album }) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-1.5 bg-surface border border-accent rounded shadow-lg cursor-grabbing max-w-md">
+      {album.image_url
+        ? <img {...albumArtProps(album.image_url, 40)} alt="" width={40} height={40} className="w-10 h-10 rounded-sm object-cover flex-shrink-0" />
+        : <div className="w-10 h-10 rounded-sm bg-surface-2 flex-shrink-0" />}
+      <div className="min-w-0">
+        <div className="text-sm font-semibold text-text truncate">{album.name}</div>
+        <div className="text-xs text-text-dim truncate">{album.artists.join(', ')}</div>
+      </div>
+    </div>
+  )
+}
+
+// Height guesses for rows not rendered yet; rendered rows are measured.
+const DESKTOP_ROW = 53
+const DESKTOP_TRACK = 33
+const MOBILE_CARD = 65
+const MOBILE_TRACK = 45
+
+function estimateAlbumHeight(entry, isMobile) {
+  const base = isMobile ? MOBILE_CARD : DESKTOP_ROW
+  if (!entry) return base
+  if (entry.loading) return base + 41
+  const tracks = entry.tracks?.length ?? 0
+  return isMobile ? base + tracks * MOBILE_TRACK : base + 30 + tracks * DESKTOP_TRACK
+}
+
+// Absolutely placed at its real offset, so it is off screen and out of the flow.
+function pinnedStyle(row, scrollMargin) {
+  return { position: 'absolute', top: row.start - scrollMargin, left: 0, right: 0, opacity: 0, pointerEvents: 'none' }
 }
 
 export default function AlbumTable({
@@ -286,6 +322,10 @@ export default function AlbumTable({
   listenCounts,
   focusRequest = null,
   onFocusRequestHandled,
+  // Remember the scroll position under this key across unmounts.
+  scrollKey = null,
+  // Scroll back to the top when this changes (e.g. the search text).
+  filterKey = '',
 }) {
   // Sort choice is remembered across loads (#7).
   const [sortKey, setSortKey] = useStoredState('album_sort_key', isSortKey, 'added_at')
@@ -341,14 +381,33 @@ export default function AlbumTable({
     setPendingFocusId(focusRequest?.id ?? null)
   }
   const [highlight, setHighlight] = useState(null)
-  // The last album scrolled to stays rendered, even when the list is
-  // replaced later (sync, listen counts), so it doesn't vanish from view.
-  const [revealedId, setRevealedId] = useState(null)
   const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
-  const revealIndex = Math.max(focusIndex, revealedId ? sortableIds.indexOf(revealedId) : -1)
 
-  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, revealIndex + 1, `${sortKey}:${sortDir}`)
-  const displayItems = reorderable ? sorted : lazyVisible
+  // Rows kept mounted while scrolled away: the focused row (so keyboard focus
+  // survives scrolling) and the row being dragged.
+  const [focusedId, setFocusedId] = useState(null)
+  const [activeDragId, setActiveDragId] = useState(null)
+  const pinned = useMemo(() => {
+    const ids = [focusedId, activeDragId].filter(Boolean)
+    return ids.map(id => sortableIds.indexOf(id)).filter(i => i >= 0)
+  }, [focusedId, activeDragId, sortableIds])
+
+  const estimateSize = useCallback(
+    i => estimateAlbumHeight(expandedRef.current[sorted[i]?.service_id], isMobile),
+    [sorted, isMobile],
+  )
+  const getItemKey = useCallback(i => sorted[i]?.service_id ?? i, [sorted])
+  const {
+    listRef, ready, items: virtualItems, rows, paddingTop, paddingBottom, scrollMargin, measureRow, scrollToIndex,
+  } = useVirtualRows({
+    count: sorted.length,
+    estimateSize,
+    getItemKey,
+    restoreKey: scrollKey,
+    resetKey: reorderable ? null : `${sortKey}:${sortDir}:${filterKey}`,
+    pinned,
+  })
+  const windowKey = rows.length ? `${rows[0].index}-${rows[rows.length - 1].index}` : ''
 
   const navigateRow = useCallback((currentId, direction) => {
     const navList = buildNavList(sorted, expandedRef.current)
@@ -356,9 +415,30 @@ export default function AlbumTable({
     if (idx === -1) return
     const nextIdx = direction === 'down' ? idx + 1 : idx - 1
     if (nextIdx < 0 || nextIdx >= navList.length) return
-    document.getElementById(navList[nextIdx].id)?.focus()
-  }, [sorted])
+    const targetId = navList[nextIdx].id
+    const el = document.getElementById(targetId)
+    if (el) {
+      el.focus()
+      return
+    }
+    // Not rendered: bring its album into the window, then focus it.
+    let i = nextIdx
+    while (i > 0 && navList[i].type !== 'album') i--
+    const albumIdx = sorted.findIndex(a => `row-album-${a.service_id}` === navList[i].id)
+    if (albumIdx < 0) return
+    scrollToIndex(albumIdx, { align: 'center' })
+    let tries = 0
+    const attempt = () => {
+      const target = document.getElementById(targetId)
+      if (target) target.focus()
+      else if (++tries < 20) requestAnimationFrame(attempt)
+    }
+    requestAnimationFrame(attempt)
+  }, [sorted, scrollToIndex])
 
+  // Scroll to the requested album (it may not be rendered yet), then focus
+  // and highlight it once it is.
+  const scrolledForRef = useRef(null)
   useEffect(() => {
     if (!pendingFocusId) return
     if (focusIndex === -1) {
@@ -370,14 +450,20 @@ export default function AlbumTable({
       return
     }
     const el = document.getElementById(`row-album-${pendingFocusId}`)
-    if (!el) return
+    if (!el) {
+      if (ready && scrolledForRef.current !== pendingFocusId) {
+        scrolledForRef.current = pendingFocusId
+        scrollToIndex(focusIndex, { align: 'center' })
+      }
+      return
+    }
+    scrolledForRef.current = null
     el.scrollIntoView({ block: 'center' })
     el.focus?.({ preventScroll: true })
     setHighlight({ id: pendingFocusId })
-    setRevealedId(pendingFocusId)
     setPendingFocusId(null)
     onFocusRequestHandled?.()
-  }, [pendingFocusId, focusIndex, sortableIds, displayItems, loading, onFocusRequestHandled])
+  }, [pendingFocusId, focusIndex, sortableIds, windowKey, ready, loading, onFocusRequestHandled, scrollToIndex])
 
   useEffect(() => {
     if (!highlight) return
@@ -388,13 +474,25 @@ export default function AlbumTable({
   if (loading) return <p>Loading...</p>
   if (!albums.length) return <p>No albums found.</p>
 
+  const handleDragStart = (event) => setActiveDragId(event.active.id)
+  const handleDragCancel = () => setActiveDragId(null)
   function handleDragEnd(event) {
+    setActiveDragId(null)
     const { active, over } = event
     if (!over || active.id === over.id) return
     const oldIndex = sortableIds.indexOf(active.id)
     const newIndex = sortableIds.indexOf(over.id)
     const newOrder = arrayMove(sortableIds, oldIndex, newIndex)
     onReorder?.(newOrder)
+  }
+
+  // Keyboard focus: keep the focused row mounted while it is scrolled away.
+  function handleFocus(e) {
+    const holder = e.target.closest?.('[data-album-id]')
+    if (holder) setFocusedId(holder.getAttribute('data-album-id'))
+  }
+  function handleBlur(e) {
+    if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null)
   }
 
   function renderMobileCard(album) {
@@ -419,9 +517,9 @@ export default function AlbumTable({
     }
 
     if (reorderable) {
-      return <SortableMobileCard key={album.service_id} {...commonProps} />
+      return <SortableMobileCard {...commonProps} />
     }
-    return <MobileAlbumCard key={album.service_id} {...commonProps} />
+    return <MobileAlbumCard {...commonProps} />
   }
 
   function renderDesktopRow(album) {
@@ -448,33 +546,70 @@ export default function AlbumTable({
     }
 
     if (reorderable) {
-      return <SortableAlbumRow key={album.service_id} {...commonProps} />
+      return <SortableAlbumRow {...commonProps} />
     }
-    return <DesktopAlbumRow key={album.service_id} {...commonProps} />
+    return <DesktopAlbumRow {...commonProps} />
   }
 
-  if (isMobile) {
-    const cardList = (
-      <div className="album-card-list flex flex-col flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        {displayItems.map(album => renderMobileCard(album))}
-        {!reorderable && lazyHasMore && <div ref={lazySentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-      </div>
+  const activeAlbum = activeDragId ? sorted.find(a => a.service_id === activeDragId) : null
+  function withDnd(content) {
+    if (!reorderable) return content
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragCancel={handleDragCancel}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
+          {content}
+        </SortableContext>
+        <DragOverlay>{activeAlbum ? <DragPreview album={activeAlbum} /> : null}</DragOverlay>
+      </DndContext>
     )
-
-    if (reorderable) {
-      return (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-            {cardList}
-          </SortableContext>
-        </DndContext>
-      )
-    }
-    return cardList
   }
 
-  const tableContent = (
-    <table className="w-full border-collapse" style={{ tableLayout: 'fixed' }}>
+  // Only the albums near the viewport are rendered (#248); padding stands in
+  // for the rest. Each album, with its expanded tracks, is one measured block.
+  if (isMobile) {
+    return withDnd(
+      <div
+        ref={listRef}
+        className="album-card-list relative flex flex-col"
+        style={{ paddingTop, paddingBottom }}
+      >
+        {virtualItems.map(row => {
+          const album = sorted[row.index]
+          return row.pinned ? (
+            <div key={row.key} data-album-id={album.service_id} style={pinnedStyle(row, scrollMargin)}>
+              {renderMobileCard(album)}
+            </div>
+          ) : (
+            <div key={row.key} data-index={row.index} data-album-id={album.service_id} ref={measureRow}>
+              {renderMobileCard(album)}
+            </div>
+          )
+        })}
+      </div>,
+    )
+  }
+
+  const columnCount = reorderable ? 9 : 8
+  const spacer = (height, ref) => (
+    <tbody ref={ref} aria-hidden="true">
+      <tr><td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} /></tr>
+    </tbody>
+  )
+
+  return withDnd(
+    <table
+      className="w-full border-collapse relative"
+      style={{ tableLayout: 'fixed' }}
+      aria-rowcount={sorted.length + 1}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+    >
       <thead>
         <tr>
           {reorderable && <th className="sticky top-0 z-[2] bg-bg border-b border-border" style={{ width: 36 }}></th>}
@@ -496,24 +631,20 @@ export default function AlbumTable({
           >Collections</th>
         </tr>
       </thead>
-      <tbody>
-        {displayItems.map(album => renderDesktopRow(album))}
-        {!reorderable && lazyHasMore && (
-          <tr><td ref={lazySentinelRef} data-testid="load-more-sentinel" colSpan={reorderable ? 9 : 8} className="h-1" /></tr>
-        )}
-      </tbody>
-    </table>
+      {spacer(paddingTop, listRef)}
+      {virtualItems.map(row => {
+        const album = sorted[row.index]
+        return row.pinned ? (
+          <tbody key={row.key} data-album-id={album.service_id} style={pinnedStyle(row, scrollMargin)}>
+            {renderDesktopRow(album)}
+          </tbody>
+        ) : (
+          <tbody key={row.key} data-index={row.index} data-album-id={album.service_id} ref={measureRow}>
+            {renderDesktopRow(album)}
+          </tbody>
+        )
+      })}
+      {spacer(paddingBottom)}
+    </table>,
   )
-
-  if (reorderable) {
-    return (
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-          {tableContent}
-        </SortableContext>
-      </DndContext>
-    )
-  }
-
-  return tableContent
 }

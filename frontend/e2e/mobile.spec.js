@@ -13,7 +13,7 @@ test('the bottom tab bar switches between every view', async ({ page }) => {
   await openApp(page)
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
   await tab(page, 'Library')
-  await expect(page.getByRole('tab', { name: /^Albums \(\d+\)$/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Albums/, selected: true })).toBeVisible()
   await tab(page, 'Collections')
   await expect(page.getByRole('button', { name: 'Open folder Moods' })).toBeVisible()
   await tab(page, 'Digest')

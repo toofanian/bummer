@@ -15,15 +15,17 @@ test('labels are listed with the biggest first, and the sort is remembered', asy
   const names = await labelNames(page)
   expect(names[0]).toBe('SUBFRAME (UK)')
 
-  const sort = page.getByRole('combobox', { name: 'Sort labels' })
-  await sort.selectOption({ label: 'A–Z' })
+  const sort = page.getByRole('group', { name: 'Sort labels' })
+  await expect(sort.getByRole('button', { name: 'Albums' })).toHaveAttribute('aria-pressed', 'true')
+  await sort.getByRole('button', { name: 'A–Z' }).click()
+  await expect(sort.getByRole('button', { name: 'A–Z' })).toHaveAttribute('aria-pressed', 'true')
   const az = (await labelNames(page)).filter(n => !n.startsWith('('))
   expect(az.slice(0, 5)).toEqual([...az.slice(0, 5)].sort((a, b) => a.localeCompare(b)))
 
   await page.reload()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await page.getByRole('tab', { name: /^Labels/ }).click()
-  await expect(page.getByRole('combobox', { name: 'Sort labels' })).toHaveValue(await sort.inputValue().catch(() => 'az'))
+  await expect(page.getByRole('group', { name: 'Sort labels' }).getByRole('button', { name: 'A–Z' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('single-album labels are grouped, or listed one by one', async ({ page }) => {
