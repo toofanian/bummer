@@ -680,13 +680,14 @@ describe('AlbumTable mobile card list', () => {
     expect(card.querySelector('.now-playing-indicator')).toBeNull()
   })
 
-  it('the chevron opens album details without playing', () => {
+  it('the trailing details button opens album details without playing', () => {
     const onPlay = vi.fn()
     const onShowDetails = vi.fn()
     const onFetchTracks = vi.fn().mockResolvedValue([])
     render(<AlbumTable albums={ALBUMS} loading={false} onPlay={onPlay} onShowDetails={onShowDetails} onFetchTracks={onFetchTracks} />)
     const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
-    expect(btn.querySelector('.expand-chevron').textContent).toBe('▸')
+    // Same ⓘ symbol as desktop rows and tiles; a ▸ read as a play button
+    expect(btn.textContent).toBe('ⓘ')
     fireEvent.click(btn)
     expect(onShowDetails).toHaveBeenCalledWith('id1')
     expect(onPlay).not.toHaveBeenCalled()

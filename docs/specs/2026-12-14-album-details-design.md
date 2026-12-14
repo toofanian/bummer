@@ -31,7 +31,7 @@ Make album metadata visible. Today the release date only shows as the "Year" col
 
 One consistent way in everywhere an album appears. Tapping the album itself still plays it (or, in the Added/Played strip, still selects it).
 
-- **Mobile album card** (`MobileAlbumCard`): the chevron at the right edge is the details trigger (44px hit target). It replaces the old inline expand (resolved 2026-12-14; see Open questions).
+- **Mobile album card** (`MobileAlbumCard`): the chevron slot at the right edge is the details trigger, shown as ⓘ (44px hit target). A ▸ read as a play button. It replaces the old inline expand (resolved 2026-12-14; see Open questions).
 - **Desktop list row** (`AlbumTable`): a trailing ⓘ in the Collections cell, always visible.
 - **Tiles** (Home page Played / Added / Related / Lost, Collections Added/Played strip): a small always-visible ⓘ in the top-right corner of the art, plus long-press on touch and right-click on desktop.
 

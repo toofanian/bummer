@@ -65,11 +65,9 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isPlaying, onPlay
         {onShowDetails && (
           <button
             aria-label={`Album details: ${album.name}`}
-            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-lg flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded active:bg-selected"
+            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-xl leading-none flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded active:bg-selected"
             onClick={e => { e.stopPropagation(); onShowDetails(album.service_id) }}
-          >
-            <span className="expand-chevron">▸</span>
-          </button>
+          >ⓘ</button>
         )}
       </div>
     </div>
