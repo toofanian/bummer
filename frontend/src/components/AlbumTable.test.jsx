@@ -33,6 +33,9 @@ const COLLECTIONS = [
   { id: 'col-2', name: '90s classics' },
 ]
 
+// Sort choice persists in localStorage (#7); keep tests independent.
+beforeEach(() => localStorage.clear())
+
 describe('AlbumTable', () => {
   it('renders column headers', () => {
     render(<AlbumTable albums={ALBUMS} />)
@@ -1099,5 +1102,62 @@ describe('AlbumTable — focus album request (#218)', () => {
     render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'missing' }} />)
     expect(scrollSpy).not.toHaveBeenCalled()
     expect(document.querySelectorAll('.album-row')).toHaveLength(30)
+  })
+})
+
+describe('AlbumTable — remembered sort (#7)', () => {
+  it('saves the sort choice to localStorage', async () => {
+    render(<AlbumTable albums={ALBUMS} />)
+
+    const header = screen.getByRole('columnheader', { name: /album/i })
+    await userEvent.click(header)
+    expect(localStorage.getItem('album_sort_key')).toBe('name')
+    expect(localStorage.getItem('album_sort_dir')).toBe('asc')
+
+    await userEvent.click(header)
+    expect(localStorage.getItem('album_sort_dir')).toBe('desc')
+  })
+
+  it('restores the saved sort on mount', () => {
+    localStorage.setItem('album_sort_key', 'name')
+    localStorage.setItem('album_sort_dir', 'desc')
+    render(<AlbumTable albums={ALBUMS} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Room On Fire')
+    expect(rows[1]).toHaveTextContent('Love Deluxe')
+    expect(screen.getByRole('columnheader', { name: /album ↓/i })).toBeInTheDocument()
+  })
+
+  it('keeps the sort after unmount and remount', async () => {
+    const { unmount } = render(<AlbumTable albums={ALBUMS} />)
+    await userEvent.click(screen.getByRole('columnheader', { name: /year/i }))
+    unmount()
+
+    render(<AlbumTable albums={ALBUMS} />)
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Love Deluxe') // 1992 before 2003
+    expect(screen.getByRole('columnheader', { name: /year ↑/i })).toBeInTheDocument()
+  })
+
+  it('falls back to Date Added, newest first, when the stored values are invalid', () => {
+    localStorage.setItem('album_sort_key', 'tier')
+    localStorage.setItem('album_sort_dir', 'sideways')
+    render(<AlbumTable albums={ALBUMS} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Love Deluxe') // added 2021
+    expect(rows[1]).toHaveTextContent('Room On Fire') // added 2020
+    expect(screen.getByRole('columnheader', { name: /date added ↓/i })).toBeInTheDocument()
+  })
+
+  it('ignores the saved sort in reorderable mode', () => {
+    localStorage.setItem('album_sort_key', 'name')
+    localStorage.setItem('album_sort_dir', 'desc')
+    render(<AlbumTable albums={ALBUMS} reorderable onReorder={() => {}} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Love Deluxe')
+    expect(rows[1]).toHaveTextContent('Room On Fire')
   })
 })

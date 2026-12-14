@@ -4,6 +4,7 @@ import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } 
 import { CSS } from '@dnd-kit/utilities'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useLazyRender } from '../hooks/useLazyRender'
+import { useStoredState } from '../hooks/useStoredState'
 import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
 
 const EMPTY_ARRAY = []
@@ -26,6 +27,9 @@ function formatDateAdded(isoStr) {
     month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   })
 }
+
+const isSortKey = v => COLUMNS.some(col => col.key === v)
+const isSortDir = v => v === 'asc' || v === 'desc'
 
 function sortAlbums(albums, key, direction, listenCounts) {
   return [...albums].sort((a, b) => {
@@ -288,8 +292,9 @@ export default function AlbumTable({
   focusRequest = null,
   onFocusRequestHandled,
 }) {
-  const [sortKey, setSortKey] = useState('added_at')
-  const [sortDir, setSortDir] = useState('desc')
+  // Sort choice is remembered across loads (#7).
+  const [sortKey, setSortKey] = useStoredState('album_sort_key', isSortKey, 'added_at')
+  const [sortDir, setSortDir] = useStoredState('album_sort_dir', isSortDir, 'desc')
   const [expanded, setExpanded] = useState({})
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
@@ -303,7 +308,7 @@ export default function AlbumTable({
   function handleHeaderClick(key) {
     if (reorderable) return // no sorting in reorderable mode
     if (key === sortKey) {
-      setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+      setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
     } else {
       setSortKey(key)
       setSortDir(key === 'listens' ? 'desc' : 'asc')
