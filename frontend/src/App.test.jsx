@@ -204,6 +204,19 @@ describe('App — onboarding auth gate', () => {
   })
 })
 
+describe('App — Spotify sign-in error from the preview proxy (#239)', () => {
+  it('shows the wizard with the error instead of the library', async () => {
+    window.history.replaceState({}, '', '/?spotify_error=access_denied')
+    localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: '0123456789abcdef0123456789abcdef', updatedAt: Date.now() }))
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    render(<App />)
+    expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/you cancelled/i)
+    localStorage.removeItem('bummer_onboarding')
+    window.history.replaceState({}, '', '/')
+  })
+})
+
 describe('App — Spotify re-auth', () => {
   afterEach(() => {
     localStorage.removeItem('spotify_access_token')
@@ -229,11 +242,9 @@ describe('App — Spotify re-auth', () => {
     })
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('heading', { name: /connect spotify/i })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/client id/i)).toHaveValue('test-client-id')
+    // One-tap reconnect with the Client ID the user already set up (#239).
+    expect(await screen.findByRole('button', { name: /^reconnect spotify$/i })).toBeInTheDocument()
+    expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument()
     expect(localStorage.getItem('spotify_access_token')).toBeNull()
   })
 
