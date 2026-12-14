@@ -110,10 +110,10 @@ export default function CollectionPicker({
       />
       <div
         data-testid="picker-container"
-        className={`relative z-[501] bg-surface border border-border rounded-lg shadow-xl overflow-hidden ${
+        className={`z-[501] bg-surface border border-border rounded-lg shadow-xl overflow-hidden ${
           isMobile
-            ? 'fixed left-0 right-0 bottom-0 rounded-b-none max-h-[70vh]'
-            : 'w-[320px] max-h-[400px]'
+            ? 'fixed left-0 right-0 bottom-0 rounded-b-none border-b-0 max-h-[70vh]'
+            : 'relative w-[320px] max-h-[400px]'
         }`}
         role="listbox"
         aria-label="Collection picker"

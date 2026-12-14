@@ -7,7 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import { useStoredState } from '../hooks/useStoredState'
 import { groupByArtist } from '../lib/artists'
-import { GROUP_SORTS, sortGroups, eraOf, formatEra } from '../lib/libraryGroups'
+import { ARTIST_SORTS, sortGroups, eraOf, formatEra } from '../lib/libraryGroups'
 
 const EMPTY = {}
 const SORT_KEY = 'bummer.artistsSort'
@@ -52,7 +52,7 @@ export default function ArtistsView({
   onOpenCollection,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
-  const [sort, setSort] = useStoredState(SORT_KEY, v => GROUP_SORTS.some(s => s.value === v), 'az')
+  const [sort, setSort] = useStoredState(SORT_KEY, v => ARTIST_SORTS.some(s => s.value === v), 'az')
   const isMobile = useIsMobile()
 
   // Navigate to target artist when provided externally (e.g. clicking artist in AlbumTable)
@@ -99,6 +99,7 @@ export default function ArtistsView({
   const toolbar = (
     <GroupBrowseToolbar
       noun="artists"
+      sorts={ARTIST_SORTS}
       sort={sort}
       onSortChange={setSort}
     />
@@ -144,7 +145,7 @@ export default function ArtistsView({
                     </div>
                   </div>
                 </div>
-                <AlbumArtStrip albums={group.albums} size={62} />
+                <div data-testid="row-art-strip" className="px-4 pb-2"><AlbumArtStrip albums={group.albums} size={62} /></div>
               </>
             ) : (
               <div className="flex items-stretch">

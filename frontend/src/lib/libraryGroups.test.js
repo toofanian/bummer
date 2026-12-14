@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sortGroups, GROUP_SORTS } from './libraryGroups'
+import { sortGroups, GROUP_SORTS, ARTIST_SORTS } from './libraryGroups'
 
 const g = (name, kind, albums) => ({ key: name, name, kind, albums })
 const al = (id, year, added) => ({ service_id: id, name: id, release_date: year, added_at: added })
@@ -11,8 +11,9 @@ describe('sortGroups', () => {
     g('Alpha', 'artist', [al('a1', '2000', '2024-01-01'), al('a2', '2001', '2024-02-01')]),
   ]
 
-  it('offers the same sorts for every section', () => {
+  it('offers every sort to Labels and all but Era to Artists', () => {
     expect(GROUP_SORTS.map(s => s.value)).toEqual(['albums', 'plays', 'recent', 'az', 'era'])
+    expect(ARTIST_SORTS.map(s => s.value)).toEqual(['albums', 'plays', 'recent', 'az'])
   })
 
   it.each([

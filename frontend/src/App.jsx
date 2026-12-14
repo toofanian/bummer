@@ -1225,12 +1225,12 @@ export default function App() {
     return (
       <div className="app flex flex-col h-dvh">
         {rateLimitNotice}
-        <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 py-2 gap-3" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))]">
           <h1 className="flex-1 text-base">Bummer</h1>
           <button
             onClick={() => setSearchOpen(true)}
             aria-label="Search"
-            className="bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 text-text-dim hover:text-text"
+            className="w-11 h-11 -my-1.5 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 text-text-dim hover:text-text"
             title="Search"
             style={{ visibility: (view === 'library' || view === 'collections') ? 'visible' : 'hidden' }}
           >
@@ -1242,7 +1242,7 @@ export default function App() {
           <button
             onClick={() => setView('settings')}
             aria-label="Settings"
-            className={`bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
+            className={`w-11 h-11 -my-1.5 -mr-2 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
             title="Settings"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
