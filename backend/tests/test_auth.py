@@ -367,3 +367,28 @@ def test_delete_account_rate_limited():
     assert 429 in statuses, f"expected rate limit, got {statuses}"
     _auth_limiter.reset()
     _clear_overrides()
+
+
+def test_delete_account_covers_every_table_with_user_id():
+    """Every public table with a user_id column is wiped on account deletion.
+
+    library_changes and deduped_albums reference auth.users without ON DELETE
+    CASCADE, so missing them made deleting the auth user fail (#238).
+    """
+    import re
+    from pathlib import Path
+
+    from routers.auth import _USER_DATA_TABLES
+
+    migrations = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
+    tables = set()
+    for f in migrations.glob("*.sql"):
+        sql = f.read_text()
+        for name, body in re.findall(
+            r"CREATE TABLE public\.(\w+) \((.*?)\n\);", sql, flags=re.S
+        ):
+            if re.search(r"^\s*user_id\s", body, flags=re.M):
+                tables.add(name)
+    assert {"library_changes", "deduped_albums", "tags"} <= tables
+    missing = tables - set(_USER_DATA_TABLES)
+    assert not missing, f"delete_account does not wipe {sorted(missing)}"

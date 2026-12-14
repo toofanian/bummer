@@ -153,6 +153,10 @@ _USER_DATA_TABLES = (
     "library_changes",
     "library_snapshots",
     "play_history",
+    "deduped_albums",
+    "label_aliases",
+    # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
+    "tags",
 )
 
 
