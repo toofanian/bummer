@@ -13,6 +13,7 @@ from auth_middleware import get_current_user
 from crypto import encrypt_token
 from db import get_service_db
 from spotify_client import SpotifyReauthRequired, get_spotify_for_user
+from validation import OAuthToken, SpotifyClientId
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -23,14 +24,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class RedeemInviteRequest(BaseModel):
-    invite_code: str
+    invite_code: str = Field(..., max_length=64)
 
 
 class StoreSpotifyTokenRequest(BaseModel):
-    access_token: str
-    refresh_token: str
+    access_token: OAuthToken
+    refresh_token: OAuthToken
     expires_in: int = Field(..., gt=0, le=7200)
-    client_id: str
+    client_id: SpotifyClientId
 
 
 # --- Public endpoints ---
@@ -152,6 +153,10 @@ _USER_DATA_TABLES = (
     "library_changes",
     "library_snapshots",
     "play_history",
+    "deduped_albums",
+    "label_aliases",
+    # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
+    "tags",
 )
 
 
