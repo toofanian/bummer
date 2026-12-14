@@ -33,7 +33,14 @@ export async function openLibrary(page) {
 export async function openCollections(page) {
   await openApp(page)
   await page.getByRole('button', { name: 'Collections', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Collections', level: 1 })).toBeVisible()
+  await expectCollectionsRoot(page)
+}
+
+// The root of the Collections tab has no title bar: the floating controls show
+// and there is no breadcrumb (that only appears inside a folder).
+export async function expectCollectionsRoot(page) {
+  await expect(page.getByTestId('collections-floating-controls')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
 }
 
 export function playbackBar(page) {

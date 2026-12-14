@@ -32,7 +32,10 @@ test('single-album labels are grouped, or listed one by one', async ({ page }) =
   await openLabels(page)
   const grouped = await labelNames(page)
   expect(grouped).toContain('Singletons')
-  await page.getByRole('checkbox', { name: 'Show single-album labels' }).uncheck()
+  // The label's enlarged tap area sits over the box, so click the label as a finger would.
+  const toggle = page.getByRole('checkbox', { name: 'Show single-album labels' })
+  await page.locator('label', { has: toggle }).click()
+  await expect(toggle).not.toBeChecked()
   await expect.poll(async () => (await labelNames(page)).length).toBeGreaterThan(grouped.length)
   expect(await labelNames(page)).not.toContain('Singletons')
 })

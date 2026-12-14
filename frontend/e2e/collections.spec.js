@@ -1,4 +1,4 @@
-import { test, expect, openCollections, openLibrary, albumRow, albumRows, waitForSaved } from './fixtures'
+import { test, expect, openCollections, openLibrary, albumRow, albumRows, waitForSaved, expectCollectionsRoot } from './fixtures'
 
 async function newCollection(page, name) {
   await page.getByRole('button', { name: 'New', exact: true }).click()
@@ -68,7 +68,7 @@ test('open a collection, see its albums, and go back', async ({ page }) => {
   await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
 
   await page.getByRole('button', { name: '← Back' }).click()
-  await expect(page.getByRole('heading', { name: 'Collections', level: 1 })).toBeVisible()
+  await expectCollectionsRoot(page)
 })
 
 test('an empty collection says so', async ({ page }) => {
@@ -168,7 +168,7 @@ test('browse into nested folders and back out with the breadcrumb', async ({ pag
   await expect(crumbs.getByRole('button', { name: 'Genres' })).toBeVisible()
 
   await crumbs.getByRole('button', { name: 'Collections' }).click()
-  await expect(page.getByRole('heading', { name: 'Collections', level: 1 })).toBeVisible()
+  await expectCollectionsRoot(page)
 })
 
 test('an empty folder says so', async ({ page }) => {
@@ -176,7 +176,7 @@ test('an empty folder says so', async ({ page }) => {
   await page.getByRole('button', { name: 'Open folder Empty folder' }).click()
   await expect(page.getByText('This folder is empty')).toBeVisible()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Collections', level: 1 })).toBeVisible()
+  await expectCollectionsRoot(page)
 })
 
 test('create a folder and file a collection in it', async ({ page }) => {

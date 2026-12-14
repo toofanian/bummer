@@ -1,4 +1,4 @@
-import { test, expect, openApp } from './fixtures'
+import { test, expect, openApp, expectCollectionsRoot } from './fixtures'
 
 test('opens straight into the demo account with no login', async ({ page }) => {
   await openApp(page)
@@ -23,7 +23,7 @@ test('top navigation switches views', async ({ page }) => {
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByRole('tab', { name: /^Albums/ })).toBeVisible()
   await page.getByRole('button', { name: 'Collections', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Collections', level: 1 })).toBeVisible()
+  await expectCollectionsRoot(page)
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page.getByText('Recently Added', { exact: true })).toBeVisible()
 })
