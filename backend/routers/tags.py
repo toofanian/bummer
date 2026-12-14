@@ -26,7 +26,7 @@ class TagMove(BaseModel):
 
 class TagReorder(BaseModel):
     parent_tag_id: UUID | None = None
-    tag_ids: list[UUID]
+    tag_ids: list[UUID] = Field(..., max_length=1000)
 
 
 @router.get("/tags")
