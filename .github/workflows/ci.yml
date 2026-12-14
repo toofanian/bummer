@@ -70,3 +70,19 @@ jobs:
 
       # Throwaway Postgres on the runner; never the shared Supabase DB.
       - run: supabase/tests/run_rls_tests.sh
+
+  function-bundle:
+    name: Vercel function bundle (size + imports)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+
+      # Rebuilds api/index.py's function like @vercel/python, fails if it
+      # grows past the budget or no longer imports with runtime deps only.
+      - run: python scripts/check_function_bundle.py --max-mb 40

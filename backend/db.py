@@ -4,9 +4,11 @@ Every query goes through PostgREST. The clients here share one pooled HTTP
 client per process, so a warm instance reuses its TLS connection to Supabase
 instead of opening a new one (and building new SSL contexts) on every request.
 
-Only ``postgrest`` is imported here. The full ``supabase`` package (auth,
-storage, realtime, functions) is imported lazily by ``get_service_admin``,
-the one place that needs it, to keep it off the cold-start path.
+Only ``postgrest`` is imported here. Supabase Auth's admin client
+(``supabase_auth``) is imported lazily by ``get_auth_admin``, the one place
+that needs it, to keep it off the cold-start path. The full ``supabase``
+package (storage, realtime, functions) is not a runtime dependency at all: it
+would only add weight to the Vercel function bundle (#259).
 """
 
 import os
@@ -25,7 +27,7 @@ _TIMEOUT_SECONDS = 120
 _lock = threading.RLock()
 _http_client: httpx.Client | None = None
 _service_client: SyncPostgrestClient | None = None
-_service_admin = None
+_auth_admin = None
 
 
 def _shared_http_client() -> httpx.Client:
@@ -95,15 +97,20 @@ def get_user_db(user_jwt: str) -> SyncPostgrestClient:
     return _postgrest(anon_key, user_jwt)
 
 
-def get_service_admin():
-    """Full supabase-py client with the service role key, for Auth admin calls
-    (e.g. deleting a user). Imported and built on first use only."""
-    global _service_admin
-    if _service_admin is None:
-        from supabase import create_client
+def get_auth_admin():
+    """Supabase Auth admin API client with the service role key (e.g. for
+    deleting a user). Imported and built on first use only."""
+    global _auth_admin
+    if _auth_admin is None:
+        from supabase_auth import SyncGoTrueAdminAPI
 
-        _service_admin = create_client(_supabase_url(), _service_key())
-    return _service_admin
+        key = _service_key()
+        # Same URL and headers supabase-py's create_client gives its auth client.
+        _auth_admin = SyncGoTrueAdminAPI(
+            url=f"{_supabase_url()}/auth/v1",
+            headers={"apiKey": key, "Authorization": f"Bearer {key}"},
+        )
+    return _auth_admin
 
 
 _executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="db")
@@ -118,11 +125,11 @@ def run_concurrently(*calls):
 
 def reset_clients() -> None:
     """Drop cached clients (tests, or after env changes)."""
-    global _http_client, _service_client, _service_admin
+    global _http_client, _service_client, _auth_admin
     with _lock:
         _http_client = None
         _service_client = None
-        _service_admin = None
+        _auth_admin = None
 
 
 # Keep get_db as an alias so existing code continues to work during migration

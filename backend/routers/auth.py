@@ -11,7 +11,7 @@ from slowapi.util import get_remote_address
 
 from auth_middleware import get_current_user
 from crypto import encrypt_token
-from db import get_service_admin, get_service_db
+from db import get_auth_admin, get_service_db
 from spotify_client import (
     SpotifyReauthRequired,
     forget_spotify_token,
@@ -188,6 +188,6 @@ def delete_account(
     db.table("profiles").delete().eq("id", user_id).execute()
 
     # Finally remove the Supabase auth user record itself
-    get_service_admin().auth.admin.delete_user(user_id)
+    get_auth_admin().delete_user(user_id)
 
     return {"status": "ok"}

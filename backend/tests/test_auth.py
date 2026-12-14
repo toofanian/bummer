@@ -160,7 +160,7 @@ def test_delete_account_removes_user_data():
 
     with (
         patch("routers.auth.get_service_db", return_value=mock_db),
-        patch("routers.auth.get_service_admin", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
     ):
         response = client.delete("/auth/account")
 
@@ -194,7 +194,7 @@ def test_delete_account_only_deletes_own_user_rows():
 
     with (
         patch("routers.auth.get_service_db", return_value=mock_db),
-        patch("routers.auth.get_service_admin", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
     ):
         response = client.delete("/auth/account")
 
@@ -367,7 +367,7 @@ def test_delete_account_rate_limited():
 
     with (
         patch("routers.auth.get_service_db", return_value=mock_db),
-        patch("routers.auth.get_service_admin", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
     ):
         responses = [client.delete("/auth/account") for _ in range(5)]
 

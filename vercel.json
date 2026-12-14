@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh",
   "buildCommand": "cd frontend && npm install && VITE_DEMO_MODE=true npm run build",
   "outputDirectory": "frontend/dist",
   "framework": null,
@@ -42,7 +43,7 @@
     "api/index.py": {
       "runtime": "@vercel/python@4.3.0",
       "maxDuration": 60,
-      "excludeFiles": "{frontend/**,.claude/**,.github/**,.mcp.json,backend/.venv/**,backend/tests/**,backend/scripts/**,backend/requirements.txt,backend/pyproject.toml}"
+      "excludeFiles": "{node_modules/**,frontend/**,.claude/**,.github/**,.vscode/**,.vercel/**,.mcp.json,**/__pycache__/**,bin/**,**/*.pyi,wrapt-stubs/**,scripts/**,backend/.venv/**,backend/tests/**,backend/scripts/**,backend/requirements.txt,backend/pyproject.toml,backend/.env.example,api/requirements.txt,vercel.json,.vercelignore,.gitignore,.worktreeinclude,Makefile,vitest.config.js}"
     }
   }
 }

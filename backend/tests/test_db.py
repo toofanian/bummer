@@ -1,8 +1,9 @@
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
+import httpx
 import pytest
 
 import db as db_module
@@ -75,27 +76,59 @@ def test_user_clients_keep_their_own_jwt():
     assert _request_headers(b)[0]["authorization"] == "Bearer jwt-b"
 
 
-def test_user_db_does_not_build_a_supabase_client():
-    with (
-        patch.dict("os.environ", ENV),
-        patch("supabase.create_client") as create_client,
-    ):
-        db_module.get_user_db("jwt")
-        db_module.get_service_db()
-    create_client.assert_not_called()
+def test_auth_admin_talks_to_the_auth_api_with_the_service_key():
+    """Deleting a user needs only Supabase Auth's admin API, not the whole
+    supabase-py package (storage, realtime, functions), which would bloat the
+    Vercel function bundle (#259)."""
+    from supabase_auth import SyncGoTrueAdminAPI
+
+    with patch.dict("os.environ", ENV):
+        admin = db_module.get_auth_admin()
+    assert isinstance(admin, SyncGoTrueAdminAPI)
+    assert admin._url == "https://example.supabase.co/auth/v1"
+    assert admin._headers["apiKey"] == "service-key-123"
+    assert admin._headers["Authorization"] == "Bearer service-key-123"
 
 
-def test_service_admin_is_the_full_supabase_client_built_lazily():
-    fake = MagicMock()
-    with (
-        patch.dict("os.environ", ENV),
-        patch("supabase.create_client", return_value=fake) as create_client,
-    ):
-        assert db_module.get_service_admin() is fake
-        assert db_module.get_service_admin() is fake
-    create_client.assert_called_once_with(
-        "https://example.supabase.co", "service-key-123"
+def test_auth_admin_is_built_once():
+    with patch.dict("os.environ", ENV):
+        assert db_module.get_auth_admin() is db_module.get_auth_admin()
+
+
+def test_auth_admin_delete_user_sends_admin_delete():
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        return httpx.Response(200, json={})
+
+    user_id = "8d0fbb4b-7c0e-4d1c-9a4e-2a1b8a7f0c11"
+    with patch.dict("os.environ", ENV):
+        admin = db_module.get_auth_admin()
+    admin._http_client = httpx.Client(transport=httpx.MockTransport(handler))
+    admin.delete_user(user_id)
+
+    assert len(sent) == 1
+    assert sent[0].method == "DELETE"
+    assert str(sent[0].url) == (
+        f"https://example.supabase.co/auth/v1/admin/users/{user_id}"
     )
+    assert sent[0].headers["authorization"] == "Bearer service-key-123"
+    assert sent[0].headers["apikey"] == "service-key-123"
+
+
+def test_runtime_does_not_need_the_supabase_meta_package():
+    """api/requirements.txt is what Vercel installs into the function."""
+    reqs = (
+        Path(__file__).resolve().parents[2] / "api" / "requirements.txt"
+    ).read_text()
+    names = {
+        line.split("==")[0].split("[")[0].strip().lower()
+        for line in reqs.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    assert "supabase" not in names
+    assert {"postgrest", "supabase-auth"} <= names
 
 
 def test_request_path_does_not_import_the_supabase_package():
