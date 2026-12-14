@@ -24,6 +24,7 @@ SAVED_ALBUM = {
         ],
         "release_date": "2020-05-01",
         "total_tracks": 10,
+        "label": "Dummy Records",
         "images": [
             {"url": "https://example.com/large.jpg", "height": 640, "width": 640},
             {"url": "https://example.com/small.jpg", "height": 64, "width": 64},
@@ -542,6 +543,40 @@ def test_normalize_album_stores_artist_objects():
         {"name": "Artist One", "id": "art1"},
         {"name": "Artist Two", "id": "art2"},
     ]
+
+
+def test_normalize_album_captures_label():
+    """_normalize_album stores the album's record label (restored Dec 2026)."""
+    from routers.library import _normalize_album
+
+    result = _normalize_album(SAVED_ALBUM)
+    assert result["label"] == "Dummy Records"
+
+
+def test_normalize_album_label_none_when_missing():
+    """Albums without a label (or an empty one) normalize to label=None."""
+    from routers.library import _normalize_album
+
+    missing = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"]}}
+    del missing["album"]["label"]
+    assert _normalize_album(missing)["label"] is None
+
+    empty = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"], "label": ""}}
+    assert _normalize_album(empty)["label"] is None
+
+
+def test_sync_returns_label_on_albums():
+    """POST /library/sync includes label on each returned album."""
+    db = mock_db_empty()
+    override_db(db)
+    sp = make_spotify_mock([{"items": [SAVED_ALBUM], "total": 1, "next": None}])
+    override_spotify(sp)
+
+    response = client.post("/library/sync", json={"offset": 0})
+
+    assert response.status_code == 200
+    assert response.json()["albums"][0]["label"] == "Dummy Records"
+    clear_overrides()
 
 
 def test_sync_handles_empty_library():

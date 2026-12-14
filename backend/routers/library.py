@@ -90,6 +90,7 @@ def _normalize_album(item: dict) -> dict:
         "total_tracks": album.get("total_tracks"),
         "image_url": largest_image["url"] if largest_image else None,
         "added_at": item.get("added_at"),
+        "label": album.get("label") or None,
     }
 
 
