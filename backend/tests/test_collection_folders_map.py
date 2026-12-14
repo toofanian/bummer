@@ -1,4 +1,4 @@
-"""GET /collection-tags: the whole collection -> tag ids map for the current
+"""GET /collection-folders: the whole collection -> folder ids map for the current
 user in one request (#196). Replaces the frontend's direct Supabase read of
 the collection_tags table."""
 
@@ -65,7 +65,7 @@ def teardown_function():
     app.dependency_overrides.clear()
 
 
-def test_returns_tag_ids_grouped_by_collection():
+def test_returns_folder_ids_grouped_by_collection():
     _setup(
         {
             "collections": [
@@ -80,7 +80,7 @@ def test_returns_tag_ids_grouped_by_collection():
         }
     )
 
-    res = client.get("/collection-tags")
+    res = client.get("/collection-folders")
 
     assert res.status_code == 200
     body = res.json()
@@ -88,14 +88,14 @@ def test_returns_tag_ids_grouped_by_collection():
     assert body["c2"] == ["t1"]
 
 
-def test_leaves_out_collections_without_tags():
+def test_leaves_out_collections_in_no_folder():
     _setup(
         {
             "collections": [{"id": "c1", "user_id": "user-1"}],
             "collection_tags": [],
         }
     )
-    assert client.get("/collection-tags").json() == {}
+    assert client.get("/collection-folders").json() == {}
 
 
 def test_ignores_rows_for_other_users_collections():
@@ -111,7 +111,7 @@ def test_ignores_rows_for_other_users_collections():
             ],
         }
     )
-    assert client.get("/collection-tags").json() == {"mine": ["t1"]}
+    assert client.get("/collection-folders").json() == {"mine": ["t1"]}
 
 
 def test_pages_through_more_than_one_page_of_rows():
@@ -122,6 +122,6 @@ def test_pages_through_more_than_one_page_of_rows():
             "collection_tags": rows,
         }
     )
-    body = client.get("/collection-tags").json()
+    body = client.get("/collection-folders").json()
     assert len(body["c1"]) == 2500
     assert len(db.ranges) >= 3

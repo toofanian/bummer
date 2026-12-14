@@ -65,9 +65,7 @@ def test_bulk_add_to_someone_elses_collection_is_404(db):
         ("put", "/collections/not-a-uuid/albums/reorder", {"album_ids": ["a"]}),
         ("delete", "/collections/not-a-uuid/albums/abc", None),
         ("get", "/collections/not-a-uuid/albums", None),
-        ("get", "/collections/not-a-uuid/tags", None),
-        ("put", "/collections/not-a-uuid/tags", {"tag_ids": []}),
-        ("get", "/tags/not-a-uuid/collections", None),
+        ("put", "/collections/not-a-uuid/folders", {"folder_ids": []}),
     ],
 )
 def test_malformed_ids_are_422_not_500(db, method, path, body):
@@ -94,15 +92,15 @@ def test_album_id_in_path_is_validated(db):
 # --- list and string sizes --------------------------------------------------
 
 
-def test_collection_tag_list_is_capped(db):
+def test_collection_folder_list_is_capped(db):
     ids = ["0b7c8c39-6f0c-4b7e-9d43-0c2f3f1d8a11"] * 501
-    r = client.put(f"/collections/{COLL}/tags", json={"tag_ids": ids})
+    r = client.put(f"/collections/{COLL}/folders", json={"folder_ids": ids})
     assert r.status_code == 422
 
 
-def test_tag_reorder_list_is_capped(db):
+def test_folder_reorder_list_is_capped(db):
     ids = ["0b7c8c39-6f0c-4b7e-9d43-0c2f3f1d8a11"] * 1001
-    r = client.put("/tags/reorder", json={"parent_tag_id": None, "tag_ids": ids})
+    r = client.put("/folders/reorder", json={"parent_tag_id": None, "folder_ids": ids})
     assert r.status_code == 422
 
 

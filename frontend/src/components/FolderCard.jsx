@@ -2,7 +2,7 @@ import { Folder } from 'lucide-react'
 import CoverMosaic, { EMPTY_CELL_BG } from './CoverMosaic'
 import { itemCountLabel } from '../lib/folderContents'
 
-// Grid tile for a folder (a tag). Looks like a CollectionCard with a stacked
+// Grid tile for a folder. Looks like a CollectionCard with a stacked
 // back edge and a folder badge so it reads as a container.
 export default function FolderCard({ folder, onOpen }) {
   const covers = (folder.covers || []).slice(0, 4)
