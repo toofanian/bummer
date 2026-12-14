@@ -2187,6 +2187,28 @@ describe('App — collection folder membership', () => {
     clearLocalStorageCache()
   })
 
+  it('loads folder membership from GET /collection-tags', async () => {
+    seedLocalStorageCache()
+    const base = global.fetch
+    setup({ ok: true, json: () => Promise.resolve({}) })
+    const inner = global.fetch
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.endsWith('/collection-tags')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ c1: ['rock'] }) })
+      }
+      return inner(url, options)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    // Mix is filed under Rock, so it shows inside that folder, not at the root.
+    await userEvent.click(await screen.findByRole('button', { name: 'Open folder Rock' }))
+    await userEvent.click(await screen.findByText('Mix'))
+    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock'))
+    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/collection-tags'))).toBe(true)
+    global.fetch = base
+    clearLocalStorageCache()
+  })
+
   it('rolls back when the server rejects the change', async () => {
     seedLocalStorageCache()
     const resolvePut = setup({ ok: false, json: () => Promise.resolve({}) })

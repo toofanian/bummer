@@ -140,6 +140,18 @@ describe('collections', () => {
     expect(call('GET', `/tags/${t1.id}/collections`).body).toContainEqual({ collection_id: col.id })
     expect(backend.collectionTags().some(r => r.collection_id === col.id && r.tag_id === t2.id)).toBe(true)
   })
+
+  it('serves every collection\'s folder ids from GET /collection-tags', () => {
+    const col = call('GET', '/collections').body[0]
+    const [t1, t2] = call('GET', '/tags').body
+    call('PUT', `/collections/${col.id}/tags`, { tag_ids: [t1.id, t2.id] })
+    const res = call('GET', '/collection-tags')
+    expect(res.status).toBe(200)
+    expect([...res.body[col.id]].sort()).toEqual([t1.id, t2.id].sort())
+    const expected = {}
+    for (const r of backend.collectionTags()) (expected[r.collection_id] ||= []).push(r.tag_id)
+    expect(res.body).toEqual(expected)
+  })
 })
 
 describe('tags (folders)', () => {

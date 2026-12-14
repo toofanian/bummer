@@ -419,6 +419,11 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/collections/:id/albums', ({ id }) => ok({
       albums: (state.collectionAlbums[id] || []).map(albumById).filter(Boolean).map(flatArtists),
     })],
+    ['GET', '/collection-tags', () => {
+      const map = {}
+      for (const r of state.collectionTags) (map[r.collection_id] ||= []).push(r.tag_id)
+      return ok(map)
+    }],
     ['GET', '/collections/:id/tags', ({ id }) => {
       if (!collectionById(id)) return error(404, 'Collection not found')
       return ok(state.collectionTags

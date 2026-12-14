@@ -436,6 +436,43 @@ def get_collection_albums(
 
 # --- Collection <-> Tag associations ---
 
+_COLLECTION_TAGS_PAGE = 1000
+
+
+@router.get("/collection-tags")
+def collection_tags_map(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's tag ids for the current user: {collection_id: [tag_id]}.
+
+    Collections with no tags are left out. One request feeds the frontend's
+    folder membership map (#196).
+    """
+    owned = (
+        db.table("collections").select("id").eq("user_id", user["user_id"]).execute()
+    )
+    owned_ids = {row["id"] for row in owned.data}
+
+    result: dict[str, list[str]] = {}
+    start = 0
+    while True:
+        page = (
+            db.table("collection_tags")
+            .select("collection_id, tag_id")
+            .order("collection_id")
+            .order("tag_id")
+            .range(start, start + _COLLECTION_TAGS_PAGE - 1)
+            .execute()
+        )
+        for row in page.data:
+            if row["collection_id"] in owned_ids:
+                result.setdefault(row["collection_id"], []).append(row["tag_id"])
+        if len(page.data) < _COLLECTION_TAGS_PAGE:
+            break
+        start += _COLLECTION_TAGS_PAGE
+    return result
+
 
 @router.get("/collections/{collection_id}/tags")
 def list_collection_tags(

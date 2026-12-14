@@ -40,9 +40,15 @@ import CollectionPicker from './components/CollectionPicker'
 import SettingsPage from './components/SettingsPage'
 import TabBar from './components/TabBar'
 import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
-import supabase from './supabaseClient'
 import { useCollectionsViewMode } from './hooks/useCollectionsViewMode'
 const CACHE_KEY = 'bsi_albums_cache'
+
+async function loadCollectionTagsMap(session) {
+  const res = await apiFetch('/collection-tags', {}, session)
+  if (!res.ok) throw new Error('collection-tags failed')
+  const data = await res.json()
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+}
 
 function coversFromIndex(index) {
   const out = {}
@@ -66,9 +72,7 @@ export default function App() {
   // so the membership-change effect below doesn't refetch what we just got.
   const skipCoverRefresh = useRef(false)
   const coversLoaded = useRef(false)
-  // Map of collectionId -> tagId[] used to filter the collections grid by tag.
-  // KNOWN SHORTCUT: populated via direct supabase query rather than a backend
-  // endpoint (see comment in loadData) to avoid an N+1 fetch and a new route.
+  // Map of collectionId -> tagId[] (folder membership), from GET /collection-tags.
   const [collectionTagsMap, setCollectionTagsMap] = useState({})
   const [viewMode, setViewMode] = useCollectionsViewMode()
   const [listenCounts, setListenCounts] = useState({})
@@ -217,27 +221,10 @@ export default function App() {
       })
       .catch(() => {})
 
-    // Fetch the full collection<->tag membership map directly via supabase.
-    // KNOWN SHORTCUT: avoids adding a new backend endpoint or N+1 calls to
-    // `/collections/{id}/tags`. The supabase client is already authed and RLS
-    // scopes rows to the current user. Revisit if we add a server-side
-    // `GET /collection-tags` endpoint.
-    const collectionTagsPromise = (async () => {
-      try {
-        const { data, error } = await supabase
-          .from('collection_tags')
-          .select('collection_id, tag_id')
-        if (error) return
-        const map = {}
-        for (const row of data || []) {
-          if (!map[row.collection_id]) map[row.collection_id] = []
-          map[row.collection_id].push(row.tag_id)
-        }
-        setCollectionTagsMap(map)
-      } catch {
-        // non-fatal
-      }
-    })()
+    // Collection<->tag (folder) membership map: { collection_id: [tag_id] }.
+    const collectionTagsPromise = loadCollectionTagsMap(sessionRef.current)
+      .then(setCollectionTagsMap)
+      .catch(() => {}) // non-fatal
 
     // Start collections fetch immediately (parallel with sync)
     const collectionsPromise = (async () => {
@@ -730,16 +717,7 @@ export default function App() {
    // cascades into collection_tags) and after a collection's tag-set is edited.
   const refreshCollectionTagsMap = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('collection_tags')
-        .select('collection_id, tag_id')
-      if (error) return
-      const map = {}
-      for (const row of data || []) {
-        if (!map[row.collection_id]) map[row.collection_id] = []
-        map[row.collection_id].push(row.tag_id)
-      }
-      setCollectionTagsMap(map)
+      setCollectionTagsMap(await loadCollectionTagsMap(sessionRef.current))
     } catch {
       // non-fatal
     }
