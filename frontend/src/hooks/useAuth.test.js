@@ -49,4 +49,39 @@ describe('useAuth', () => {
     expect(supabase.auth.getSession).toHaveBeenCalled()
     expect(supabase.auth.onAuthStateChange).toHaveBeenCalled()
   })
+
+  it('clears cached library and music-service credentials on logout (#238)', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
+    supabase.auth.signOut.mockResolvedValue({})
+    const userData = {
+      bsi_albums_cache: '{"albums":[]}',
+      apple_music_user_token: 'amt',
+      music_service_type: 'apple_music',
+      spotify_access_token: 'sat',
+      spotify_expires_at: '1',
+      spotify_expires_in: '3600',
+      spotify_client_id: 'cid',
+      spotify_pkce_verifier: 'v',
+    }
+    for (const [k, v] of Object.entries(userData)) localStorage.setItem(k, v)
+    localStorage.setItem('bummer.collectionsView', 'grid')
+    localStorage.setItem('library_view', 'table')
+
+    const { result } = renderHook(() => useAuth())
+    await act(async () => { await result.current.logout() })
+
+    for (const k of Object.keys(userData)) expect(localStorage.getItem(k)).toBeNull()
+    // Display preferences are not personal data and survive logout.
+    expect(localStorage.getItem('bummer.collectionsView')).toBe('grid')
+    expect(localStorage.getItem('library_view')).toBe('table')
+  })
+
+  it('clears user data even if signOut fails', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
+    supabase.auth.signOut.mockRejectedValue(new Error('offline'))
+    localStorage.setItem('bsi_albums_cache', 'x')
+    const { result } = renderHook(() => useAuth())
+    await act(async () => { await result.current.logout().catch(() => {}) })
+    expect(localStorage.getItem('bsi_albums_cache')).toBeNull()
+  })
 })
