@@ -74,8 +74,9 @@ export default function SearchOverlay({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  const playingId = playback?.album_id || null
-  const playingTrackName = playback?.track_name || null
+  const playingId = playback?.track?.album_service_id || null
+  const playingTrackName = playback?.track?.name || null
+  const playbackPaused = !playback?.is_playing
 
   // Albums mode
   const filteredAlbums = useMemo(
@@ -175,6 +176,7 @@ export default function SearchOverlay({
             album={album}
             isExpanded={!!expanded[album.service_id]}
             isPlaying={playingId === album.service_id}
+            playbackPaused={playbackPaused}
             exp={expanded[album.service_id]}
             playingTrackName={playingTrackName}
             onPlay={onPlay}
