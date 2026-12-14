@@ -32,4 +32,17 @@ describe('LibraryViewToggle', () => {
     render(<LibraryViewToggle activeView="artists" onViewChange={() => {}} albumCount={100} artistCount={47} />)
     expect(screen.getByRole('tab', { name: /artists/i })).toHaveTextContent('Artists (47)')
   })
+
+  it('renders a Labels tab with label count', () => {
+    render(<LibraryViewToggle activeView="albums" onViewChange={() => {}} albumCount={100} labelCount={12} />)
+    expect(screen.getByRole('tab', { name: /labels/i })).toHaveTextContent('Labels (12)')
+  })
+
+  it('marks Labels selected and calls onViewChange with labels', async () => {
+    const onChange = vi.fn()
+    render(<LibraryViewToggle activeView="labels" onViewChange={onChange} albumCount={10} />)
+    expect(screen.getByRole('tab', { name: /labels/i })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
+    expect(onChange).toHaveBeenCalledWith('labels')
+  })
 })
