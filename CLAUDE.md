@@ -147,6 +147,7 @@ Sessions started from claude.ai/code or the Claude app run in a fresh Linux cont
 - **CI and reviews**: after opening the PR the session subscribes to PR activity and is woken by CI results and comments; no polling.
 - **No local preview**: there is no real-auth local run. Say "local preview skipped (cloud session)" in the PR and rely on the Vercel preview link.
 - **Not installed**: `supabase` and `vercel` CLIs. Write migration files by hand in `supabase/migrations/` (`YYYYMMDDHHMMSS_name.sql`); the user still runs `supabase db push`. Use the Supabase and Vercel MCPs for read-only checks.
+- **npm in the container**: the bundled npm 10.9 can crash on `npm install`/`npm update` with `Cannot read properties of null (reading 'edgesOut')`. Run `npx -y npm@11 install ...` from `frontend/` instead; `npm ci` afterwards works with either version.
 - **Ephemeral container**: commit and push before ending; uncommitted work is lost when the container is reclaimed.
 
 ## Local dev setup

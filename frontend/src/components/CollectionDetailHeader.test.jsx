@@ -120,7 +120,7 @@ describe('CollectionDetailHeader', () => {
         onRename={onRename}
       />
     )
-    const input = screen.getByDisplayValue('Late Night')
+    screen.getByDisplayValue('Late Night')
     await userEvent.tab()
     expect(onRename).not.toHaveBeenCalled()
   })

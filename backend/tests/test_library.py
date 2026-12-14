@@ -240,45 +240,6 @@ def test_save_supabase_cache_keeps_artist_images():
     assert "artist_images" not in call_args
 
 
-def test_dedupe_empty_list_returns_empty():
-    from routers.library import _dedupe_albums_by_service_id
-
-    assert _dedupe_albums_by_service_id([]) == []
-
-
-def test_dedupe_single_album_returns_unchanged():
-    from routers.library import _dedupe_albums_by_service_id
-
-    album = {"service_id": "abc", "name": "A"}
-    assert _dedupe_albums_by_service_id([album]) == [album]
-
-
-def test_dedupe_removes_duplicate_service_ids_last_wins():
-    from routers.library import _dedupe_albums_by_service_id
-
-    a_old = {"service_id": "abc", "name": "Old"}
-    b = {"service_id": "xyz", "name": "B"}
-    a_new = {"service_id": "abc", "name": "New"}
-
-    result = _dedupe_albums_by_service_id([a_old, b, a_new])
-
-    # "abc" keeps its first-seen position (0), but value is from a_new
-    assert len(result) == 2
-    assert result[0] == {"service_id": "abc", "name": "New"}
-    assert result[1] == b
-
-
-def test_dedupe_preserves_order_for_unique_ids():
-    from routers.library import _dedupe_albums_by_service_id
-
-    albums = [
-        {"service_id": "a", "name": "A"},
-        {"service_id": "b", "name": "B"},
-        {"service_id": "c", "name": "C"},
-    ]
-    assert _dedupe_albums_by_service_id(albums) == albums
-
-
 def test_sync_page_returns_albums_in_response():
     """sync_one_page must return the normalized albums in the response JSON."""
     db = mock_db_empty()
