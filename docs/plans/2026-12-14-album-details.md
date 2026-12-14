@@ -44,10 +44,12 @@ Strict red/green TDD for every step. No migration.
    - Pass `onShowDetails` to every `AlbumTable` / `ArtistsView` / `LabelsView` / `SearchOverlay` in both mobile and desktop layouts.
    - Test in `App.test.jsx`: ⓘ in library opens the sheet and fetches `/stats`.
 
-## Deferred
+## Full-scope follow-up (same PR)
 
-- Grid / Home tile entry points (long-press, hover ⓘ): spec marks these lower priority; follow-up issue.
-- Replacing the mobile card's inline expand: decide after use (spec open question).
+9. **Mobile card: chevron → details.** `MobileAlbumCard` drops `isExpanded` / `exp` / `onExpand` / `onPlayTrack` and the inline track list; the chevron (44px) calls `onShowDetails`. `AlbumTable` mobile path and `SearchOverlay` drop their expand state. Desktop rows keep inline expand; their ⓘ is always visible.
+10. **Tile gestures.** `hooks/useAlbumDetailsGesture` (long-press 500ms with 10px move tolerance, right-click, suppresses the click after a long-press) and `AlbumInfoButton` (corner ⓘ, `md` / `sm` sizes, stops pointerdown so it doesn't start a long-press).
+11. **Tiles.** `HomePage` tiles and `AlbumPromptRow` (Collections Added/Played strip, threaded through `AlbumPromptBar` and `CollectionsPane`).
+12. **Fallback album.** `onShowDetails(albumId, album?)`: App prefers the library copy and falls back to the passed album (Home tiles). The sheet accepts artists as strings or `{name, id}`.
 
 ## Rollout
 

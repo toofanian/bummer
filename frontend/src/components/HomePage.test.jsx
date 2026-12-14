@@ -235,3 +235,32 @@ describe('HomePage', () => {
     expect(scrollContainers[0].classList.contains('prompt-row-scroll')).toBe(true)
   })
 })
+
+describe('HomePage — album details entry points', () => {
+  it('corner ⓘ opens details with the album, without playing', async () => {
+    const onPlay = vi.fn()
+    const onShowDetails = vi.fn()
+    render(<HomePage onPlay={onPlay} onShowDetails={onShowDetails} />)
+    const btns = await screen.findAllByRole('button', { name: 'Album details: Today Album' })
+    await userEvent.click(btns[0])
+    expect(onShowDetails).toHaveBeenCalledWith('a1', expect.objectContaining({ name: 'Today Album' }))
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('right-click on a tile opens details', async () => {
+    const onShowDetails = vi.fn()
+    render(<HomePage onPlay={vi.fn()} onShowDetails={onShowDetails} />)
+    const tiles = await screen.findAllByTestId('album-item-a4')
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    tiles[0].dispatchEvent(evt)
+    expect(onShowDetails).toHaveBeenCalledWith('a4', expect.objectContaining({ name: 'Try This' }))
+  })
+
+  it('tapping the art still plays', async () => {
+    const onPlay = vi.fn()
+    render(<HomePage onPlay={onPlay} onShowDetails={vi.fn()} />)
+    const tiles = await screen.findAllByTestId('album-item-a1')
+    await userEvent.click(tiles[0].querySelector('img'))
+    expect(onPlay).toHaveBeenCalledWith('a1')
+  })
+})

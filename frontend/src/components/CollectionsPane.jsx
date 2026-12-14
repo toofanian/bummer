@@ -32,6 +32,7 @@ export default function CollectionsPane({
   onOpenTagManager,
   collectionTagsMap,
   flat = false,
+  onShowDetails,
 }) {
   const currentFolderId = flat ? null : (selectedTagId ?? null)
   const path = useMemo(() => getFolderPath(tags || [], currentFolderId), [tags, currentFolderId])
@@ -108,6 +109,7 @@ export default function CollectionsPane({
             if (onBulkAdd) await onBulkAdd(collectionId, albumIds)
           }}
           onCreate={(name) => onCreateCollection?.(name, null)}
+          onShowDetails={onShowDetails}
         />
       )}
     </div>

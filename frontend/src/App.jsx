@@ -481,9 +481,15 @@ export default function App() {
   // Album details sheet (#208). Library-cache fields render at once; tracks
   // and play stats load when the sheet opens.
   const [detailsAlbumId, setDetailsAlbumId] = useState(null)
+  // Album object from the caller, used when the album is not in the library
+  // cache (e.g. a Home "Related" tile).
+  const [detailsFallback, setDetailsFallback] = useState(null)
   const [detailsTracks, setDetailsTracks] = useState(null)
   const [detailsStats, setDetailsStats] = useState(null)
-  const handleShowDetails = useCallback((albumId) => setDetailsAlbumId(albumId), [])
+  const handleShowDetails = useCallback((albumId, album = null) => {
+    setDetailsFallback(album)
+    setDetailsAlbumId(albumId)
+  }, [])
 
   useEffect(() => {
     setDetailsTracks(null)
@@ -1041,7 +1047,9 @@ export default function App() {
   )
 
   const detailsAlbum = detailsAlbumId
-    ? albums.find(a => a.service_id === detailsAlbumId) || collectionAlbums.find(a => a.service_id === detailsAlbumId)
+    ? albums.find(a => a.service_id === detailsAlbumId)
+      || collectionAlbums.find(a => a.service_id === detailsAlbumId)
+      || (detailsFallback?.service_id === detailsAlbumId ? detailsFallback : null)
     : null
   let albumDetailsSheet = null
   if (detailsAlbum) {
@@ -1104,7 +1112,7 @@ export default function App() {
         <div data-testid="mobile-content-area" className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
           {view === 'home' && (
             <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} />
+              <HomePage onPlay={handlePlay} session={session} onShowDetails={handleShowDetails} />
             </div>
           )}
 
@@ -1187,6 +1195,7 @@ export default function App() {
                 </div>
               ) : (
               <CollectionsPane
+                onShowDetails={handleShowDetails}
                 collections={collections}
                 onEnter={handleEnterCollection}
                 onDelete={handleDeleteCollection}
@@ -1355,8 +1364,6 @@ export default function App() {
             collections={collections}
             onClose={() => { setSearchOpen(false); setSearch('') }}
             onPlay={handlePlay}
-            onPlayTrack={handlePlayTrack}
-            onFetchTracks={handleFetchTracks}
             onShowDetails={handleShowDetails}
             playback={playback}
             albumCollectionMap={albumCollectionMap}
@@ -1457,7 +1464,7 @@ export default function App() {
       <div className="flex-1 overflow-hidden flex flex-col">
         {view === 'home' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} />
+            <HomePage onPlay={handlePlay} session={session} onShowDetails={handleShowDetails} />
           </div>
         )}
 
@@ -1529,6 +1536,7 @@ export default function App() {
               </div>
             ) : (
             <CollectionsPane
+              onShowDetails={handleShowDetails}
               flat={!!search}
               collections={search ? collections.filter(c => {
                 const q = search.toLowerCase()

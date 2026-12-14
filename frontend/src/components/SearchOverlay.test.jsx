@@ -34,8 +34,6 @@ describe('SearchOverlay', () => {
     albums: ALBUMS,
     onClose: vi.fn(),
     onPlay: vi.fn(),
-    onPlayTrack: vi.fn(),
-    onFetchTracks: vi.fn(),
     playback: {},
   }
 

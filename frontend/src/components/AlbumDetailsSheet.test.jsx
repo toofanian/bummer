@@ -51,6 +51,11 @@ describe('AlbumDetailsSheet', () => {
     expect(screen.getByText('Radiohead')).toBeInTheDocument()
   })
 
+  it('accepts artists as {name, id} objects', () => {
+    renderSheet({ album: { ...ALBUM, artists: [{ name: 'Radiohead', id: 'r1' }] } })
+    expect(screen.getByText('Radiohead')).toBeInTheDocument()
+  })
+
   it('renders About rows when values exist', () => {
     renderSheet()
     expect(screen.getByText('Jun 16, 1997')).toBeInTheDocument()

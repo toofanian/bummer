@@ -91,7 +91,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPla
       ref={sortableRef}
       style={sortableStyle}
       id={`row-album-${album.service_id}`}
-      className={`album-row group border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}`}
+      className={`album-row border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}`}
       tabIndex={0}
       onKeyDown={handleAlbumKeyDown}
       onDoubleClick={() => onPlay && onPlay(album.service_id)}
@@ -148,7 +148,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPla
         {onShowDetails && (
           <button
             aria-label={`Album details: ${album.name}`}
-            className="album-details-btn bg-transparent border-none text-text-dim cursor-pointer p-0 w-[22px] h-[22px] flex items-center justify-center hover:text-text [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+            className="album-details-btn bg-transparent border-none text-text-dim cursor-pointer p-0 w-[22px] h-[22px] flex items-center justify-center hover:text-text"
             onClick={(e) => { e.stopPropagation(); onShowDetails(album.service_id) }}
           >ⓘ</button>
         )}
@@ -362,18 +362,11 @@ export default function AlbumTable({
   }
 
   function renderMobileCard(album) {
-    const isExpanded = !!expanded[album.service_id]
     const isPlaying = playingId === album.service_id
-    const exp = expanded[album.service_id]
     const commonProps = {
       album,
-      isExpanded,
       isPlaying,
-      exp,
-      playingTrackName,
       onPlay,
-      onPlayTrack,
-      onExpand: handleExpand,
       isSelected: selectedIds?.has(album.service_id),
       onToggleSelect,
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,

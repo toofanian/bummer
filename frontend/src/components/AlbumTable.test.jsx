@@ -617,38 +617,6 @@ describe('AlbumTable mobile card list', () => {
     expect(onPlay).toHaveBeenCalledWith('id1')
   })
 
-  it('tapping the expand button does not trigger onPlay', () => {
-    const onPlay = vi.fn()
-    const onFetchTracks = vi.fn().mockResolvedValue([])
-    render(<AlbumTable albums={ALBUMS} loading={false} onPlay={onPlay} onFetchTracks={onFetchTracks} />)
-    const expandBtn = screen.getAllByRole('button', { name: /expand/i })[0]
-    fireEvent.click(expandBtn)
-    expect(onPlay).not.toHaveBeenCalled()
-  })
-
-  it('tapping a track row calls onPlayTrack', async () => {
-    const tracks = [
-      { track_number: 1, name: 'No Ordinary Love', duration: '4:25', service_id: 'tid1', service_id: 'tid1', artists: ['Sade'] },
-    ]
-    const onFetchTracks = vi.fn().mockResolvedValue(tracks)
-    const onPlayTrack = vi.fn()
-    render(
-      <AlbumTable
-        albums={[ALBUMS[0]]}
-        loading={false}
-        onFetchTracks={onFetchTracks}
-        onPlayTrack={onPlayTrack}
-      />
-    )
-    const expandBtn = screen.getByRole('button', { name: /expand/i })
-    fireEvent.click(expandBtn)
-    await screen.findByText('No Ordinary Love')
-
-    const trackRow = document.querySelector('.album-card-track-row')
-    fireEvent.click(trackRow)
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1')
-  })
-
   it('applies now-playing class to the card when playingId matches', () => {
     render(<AlbumTable albums={ALBUMS} loading={false} playingId="id1" />)
     const card = document.querySelector('[data-testid="album-card-id1"]')
@@ -712,11 +680,30 @@ describe('AlbumTable mobile card list', () => {
     expect(card.querySelector('.now-playing-indicator')).toBeNull()
   })
 
-  it('mobile expand button uses ▸ character instead of ›', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} onFetchTracks={() => {}} />)
-    const btn = screen.getAllByRole('button', { name: /expand/i })[0]
-    const chevron = btn.querySelector('.expand-chevron')
-    expect(chevron.textContent).toBe('▸')
+  it('the chevron opens album details without playing', () => {
+    const onPlay = vi.fn()
+    const onShowDetails = vi.fn()
+    const onFetchTracks = vi.fn().mockResolvedValue([])
+    render(<AlbumTable albums={ALBUMS} loading={false} onPlay={onPlay} onShowDetails={onShowDetails} onFetchTracks={onFetchTracks} />)
+    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
+    expect(btn.querySelector('.expand-chevron').textContent).toBe('▸')
+    fireEvent.click(btn)
+    expect(onShowDetails).toHaveBeenCalledWith('id1')
+    expect(onPlay).not.toHaveBeenCalled()
+    // No inline expand on mobile: tracks are not fetched or listed in the card
+    expect(onFetchTracks).not.toHaveBeenCalled()
+    expect(document.querySelector('.album-card-track-row')).toBeNull()
+  })
+
+  it('the details trigger has a 44px hit target', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} onShowDetails={vi.fn()} />)
+    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
+    expect(btn).toHaveClass('min-w-11', 'min-h-11')
+  })
+
+  it('has no expand/collapse button on mobile cards', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} onShowDetails={vi.fn()} onFetchTracks={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: /^(expand|collapse)$/i })).toBeNull()
   })
 
   it('does not show the year on mobile cards', () => {
@@ -1051,7 +1038,13 @@ describe('AlbumTable details button', () => {
     expect(onPlay).not.toHaveBeenCalled()
   })
 
-  it('mobile: ⓘ opens details without playing', async () => {
+  it('desktop: ⓘ is always visible, not hover-only', () => {
+    render(<AlbumTable albums={ALBUMS} onShowDetails={vi.fn()} />)
+    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
+    expect(btn.className).not.toMatch(/opacity-0/)
+  })
+
+  it('mobile: details trigger opens details without playing', async () => {
     useIsMobile.mockReturnValue(true)
     const onShowDetails = vi.fn()
     const onPlay = vi.fn()

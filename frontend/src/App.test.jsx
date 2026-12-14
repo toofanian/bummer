@@ -2356,3 +2356,47 @@ describe('App — album details sheet', () => {
     clearLocalStorageCache()
   })
 })
+
+describe('App — album details from Home tiles', () => {
+  it('Home ⓘ opens the sheet, using the library copy when the album is in the library', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+    const home = {
+      recently_played: [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null }],
+      recently_added: [],
+      recommended: [{ service_id: 'zzz999', name: 'Not In Library', artists: ['Someone'], image_url: null }],
+      rediscover: [],
+    }
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 1, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(home) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Test Album' }))
+    let sheet = await screen.findByRole('dialog')
+    // Label comes from the library cache, not the /home payload
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Album details: Not In Library' }))
+    sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByRole('heading', { name: 'Not In Library' })).toBeInTheDocument()
+
+    clearLocalStorageCache()
+  })
+})

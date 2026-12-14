@@ -17,7 +17,7 @@ export function ArtistLinks({ artists, onArtistClick }) {
   ))
 }
 
-const MobileAlbumCard = memo(function MobileAlbumCard({ album, isExpanded, isPlaying, exp, playingTrackName, onPlay, onPlayTrack, onExpand, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onShowDetails }) {
+const MobileAlbumCard = memo(function MobileAlbumCard({ album, isPlaying, onPlay, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onShowDetails }) {
   return (
     <div ref={sortableRef} style={sortableStyle}>
       <div
@@ -65,44 +65,13 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isExpanded, isPla
         {onShowDetails && (
           <button
             aria-label={`Album details: ${album.name}`}
-            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-base flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded"
+            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-lg flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded active:bg-selected"
             onClick={e => { e.stopPropagation(); onShowDetails(album.service_id) }}
-          >ⓘ</button>
+          >
+            <span className="expand-chevron">▸</span>
+          </button>
         )}
-        <button
-          aria-label={isExpanded ? 'Collapse' : 'Expand'}
-          className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-lg flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded"
-          onClick={e => { e.stopPropagation(); onExpand(album.service_id) }}
-        >
-          <span className={`expand-chevron${isExpanded ? ' expanded' : ''}`}>▸</span>
-        </button>
       </div>
-
-      {isExpanded && (
-        <div className="bg-surface">
-          {exp.loading ? (
-            <div className="album-card-track-row flex items-center gap-2.5 px-4 py-2.5 min-h-11 border-t border-border" style={{ paddingLeft: 72 }}>
-              <span className="text-text-dim text-xs">Loading tracks…</span>
-            </div>
-          ) : (
-            exp.tracks.map(t => {
-              const isActive = playingTrackName && t.name === playingTrackName
-              return (
-                <div
-                  key={t.track_number}
-                  className={`album-card-track-row flex items-center gap-2.5 px-4 py-2.5 min-h-11 cursor-pointer border-t border-border${isActive ? ' now-playing bg-now-playing' : ''}`}
-                  style={{ paddingLeft: 72 }}
-                  onClick={() => onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`)}
-                >
-                  <span className="text-xs text-text-dim w-5 text-right flex-shrink-0">{t.track_number}</span>
-                  <span className={`text-sm text-text flex-1 min-w-0 truncate${isActive ? ' font-semibold' : ''}`}>{t.name}</span>
-                  <span className="text-xs text-text-dim flex-shrink-0">{t.duration}</span>
-                </div>
-              )
-            })
-          )}
-        </div>
-      )}
     </div>
   )
 })

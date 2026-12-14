@@ -56,6 +56,7 @@ export default function AlbumDetailsSheet({
     if (dy > DRAG_CLOSE_PX) onClose()
   }
 
+  const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
   const type = formatAlbumType(album.album_type)
   const trackCount = album.total_tracks ?? tracks?.length
@@ -100,7 +101,7 @@ export default function AlbumDetailsSheet({
               <div className="min-w-0">
                 <DialogPrimitive.Title className="text-lg font-bold leading-tight text-text">{album.name}</DialogPrimitive.Title>
                 <p className="text-sm text-text-dim mt-1">
-                  <ArtistLinks artists={album.artists || []} onArtistClick={onArtistClick} />
+                  <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
                 </p>
               </div>
             </div>

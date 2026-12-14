@@ -29,11 +29,13 @@ Make album metadata visible. Today the release date only shows as the "Year" col
 
 ## Where the ⓘ button appears
 
-- **Mobile album card** (`MobileAlbumCard`): next to the existing expand chevron.
-- **Desktop list row** (`AlbumRow`): trailing icon, visible on row hover and always on touch.
-- **Grid / Home tiles**: long-press (phone) or right-click / hover ⓘ overlay (Mac). Lower priority; ship list and card entry points first if this grows.
+One consistent way in everywhere an album appears. Tapping the album itself still plays it (or, in the Added/Played strip, still selects it).
 
-The existing inline expand on mobile cards (track list) stays as-is in v1. If the sheet makes it redundant, remove it in a follow-up.
+- **Mobile album card** (`MobileAlbumCard`): the chevron at the right edge is the details trigger (44px hit target). It replaces the old inline expand (resolved 2026-12-14; see Open questions).
+- **Desktop list row** (`AlbumTable`): a trailing ⓘ in the Collections cell, always visible.
+- **Tiles** (Home page Played / Added / Related / Lost, Collections Added/Played strip): a small always-visible ⓘ in the top-right corner of the art, plus long-press on touch and right-click on desktop.
+
+Lists covered: Library albums, Artists and Labels album lists, collection detail, and search results (all via `AlbumTable` / `MobileAlbumCard`), plus the Home and Collections strip tiles.
 
 ## Sheet contents
 
@@ -52,7 +54,7 @@ Header: cover art, album name, artists (tappable → artist view, same as today)
 - In: collections and folders this album belongs to, as chips (tap → open that collection)
 
 **Tracks**
-- Same list the mobile expand shows today, with tap-to-play per track.
+- Full track list with tap-to-play per track.
 
 ## Data
 
@@ -95,4 +97,4 @@ Normal flow: PR into `main` → `rc` beta → `production`. No migration. A libr
 
 ## Open questions
 
-- Should the sheet replace the mobile card's inline expand once it ships? (Proposed: decide after using it.)
+- ~~Should the sheet replace the mobile card's inline expand once it ships?~~ **Resolved 2026-12-14: yes.** The mobile card's chevron opens the details sheet; the inline track list on mobile cards is removed. The desktop list keeps its inline expand (chevron on the left, keyboard navigation).

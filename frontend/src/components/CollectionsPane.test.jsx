@@ -192,3 +192,18 @@ describe('CollectionsPane recent-albums strip', () => {
     expect(bar).toBeInTheDocument()
   })
 })
+
+describe('CollectionsPane — album details from the Added/Played strip', () => {
+  it('forwards onShowDetails to the strip', async () => {
+    apiFetch.mockImplementationOnce(() => Promise.resolve({
+      json: () => Promise.resolve({
+        recently_added: [{ service_id: 'ra1', name: 'New Album', image_url: 'https://example.com/n.jpg' }],
+        recently_played: [],
+      }),
+    }))
+    const onShowDetails = vi.fn()
+    render(<CollectionsPane {...props({ onShowDetails })} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: New Album' }))
+    expect(onShowDetails).toHaveBeenCalledWith('ra1', expect.objectContaining({ name: 'New Album' }))
+  })
+})
