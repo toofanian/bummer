@@ -1,34 +1,44 @@
 import { renderHook, act } from '@testing-library/react'
-import { beforeEach, describe, it, expect } from 'vitest'
 import { useStoredState } from './useStoredState'
 
-const isColor = v => ['red', 'blue'].includes(v)
-
-beforeEach(() => localStorage.clear())
+const KEY = 'test.stored'
+const isAB = v => v === 'a' || v === 'b'
 
 describe('useStoredState', () => {
-  it('starts from the fallback when nothing is stored', () => {
-    const { result } = renderHook(() => useStoredState('k', isColor, 'red'))
-    expect(result.current[0]).toBe('red')
+  beforeEach(() => {
+    localStorage.clear()
   })
 
-  it('starts from a valid stored value', () => {
-    localStorage.setItem('k', 'blue')
-    const { result } = renderHook(() => useStoredState('k', isColor, 'red'))
-    expect(result.current[0]).toBe('blue')
+  it('returns the fallback when nothing is stored', () => {
+    const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+    expect(result.current[0]).toBe('a')
   })
 
-  it('ignores a stored value that is no longer valid', () => {
-    localStorage.setItem('k', 'green')
-    const { result } = renderHook(() => useStoredState('k', isColor, 'red'))
-    expect(result.current[0]).toBe('red')
+  it('returns a valid stored value', () => {
+    localStorage.setItem(KEY, 'b')
+    const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+    expect(result.current[0]).toBe('b')
   })
 
-  it('saves every change', () => {
-    const { result } = renderHook(() => useStoredState('k', isColor, 'red'))
-    act(() => result.current[1]('blue'))
-    expect(result.current[0]).toBe('blue')
-    expect(localStorage.getItem('k')).toBe('blue')
+  it('ignores an invalid stored value', () => {
+    localStorage.setItem(KEY, 'zzz')
+    const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+    expect(result.current[0]).toBe('a')
+  })
+
+  it('setter updates state and localStorage', () => {
+    const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+    act(() => result.current[1]('b'))
+    expect(result.current[0]).toBe('b')
+    expect(localStorage.getItem(KEY)).toBe('b')
+  })
+
+  it('setter keeps the same identity across renders', () => {
+    const { result, rerender } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+    const first = result.current[1]
+    act(() => first('b'))
+    rerender()
+    expect(result.current[1]).toBe(first)
   })
 
   it('still works when storage throws', () => {
@@ -36,10 +46,10 @@ describe('useStoredState', () => {
     const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('full') } }
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => broken })
     try {
-      const { result } = renderHook(() => useStoredState('k', isColor, 'red'))
-      expect(result.current[0]).toBe('red')
-      act(() => result.current[1]('blue'))
-      expect(result.current[0]).toBe('blue')
+      const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+      expect(result.current[0]).toBe('a')
+      act(() => result.current[1]('b'))
+      expect(result.current[0]).toBe('b')
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => real })
     }
