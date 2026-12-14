@@ -209,9 +209,11 @@ def _refresh_token(
     return {**token_data, **updated}
 
 
-async def get_user_spotify(
+def get_user_spotify(
     user: dict = Depends(get_current_user),
 ) -> spotipy.Spotify:
+    # A plain def on purpose: the token lookup (and refresh) block, so FastAPI
+    # runs this in its threadpool instead of stalling the event loop (#232).
     db = get_service_db()
     return get_spotify_for_user(user["user_id"], db)
 
