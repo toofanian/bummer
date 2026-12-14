@@ -7,12 +7,13 @@ from pydantic import BaseModel
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, run_concurrently
 from routers.library import get_album_cache
+from validation import ServiceId
 
 router = APIRouter(prefix="/home", tags=["home"])
 
 
 class LogPlayRequest(BaseModel):
-    album_id: str
+    album_id: ServiceId
 
 
 @router.post("/history/log", status_code=204)

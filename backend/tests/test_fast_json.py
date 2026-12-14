@@ -59,7 +59,7 @@ def overrides():
         "/library/listen-counts",
         "/library/artist-images",
         "/collections/album-index",
-        "/collections/c1/albums",
+        "/collections/00000000-0000-4000-8000-000000000001/albums",
     ],
 )
 def test_large_responses_skip_jsonable_encoder(overrides, path):

@@ -1,13 +1,12 @@
-from typing import Any
-
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from auth_middleware import get_authed_db, get_current_user
 from db import Client
 from spotify_client import get_user_spotify
+from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -16,8 +15,15 @@ class SyncRequest(BaseModel):
     offset: int
 
 
+class SyncedAlbum(BaseModel):
+    # The cache keeps every field the client sent; only the id is checked.
+    model_config = ConfigDict(extra="allow")
+
+    service_id: ServiceId
+
+
 class SyncCompleteRequest(BaseModel):
-    albums: list[dict[str, Any]]
+    albums: list[SyncedAlbum] = Field(..., max_length=MAX_LIBRARY_ALBUMS)
 
 
 def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
@@ -151,7 +157,7 @@ def sync_complete(
         .execute()
     )
     suppressed_ids = {r["old_service_id"] for r in suppressed.data}
-    albums = [a for a in body.albums if a["service_id"] not in suppressed_ids]
+    albums = [a.model_dump() for a in body.albums if a.service_id not in suppressed_ids]
 
     # Read current cache to compute diff
     existing = _get_supabase_cache(db, user_id=user_id, columns="albums")
@@ -190,7 +196,9 @@ def _format_duration(ms: int) -> str:
 
 
 @router.get("/albums/{album_id}/tracks")
-def get_album_tracks(album_id: str, sp: spotipy.Spotify = Depends(get_user_spotify)):
+def get_album_tracks(
+    album_id: ServiceIdPath, sp: spotipy.Spotify = Depends(get_user_spotify)
+):
     all_tracks = []
     result = sp.album_tracks(album_id, limit=50)
     while True:

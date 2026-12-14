@@ -1,12 +1,13 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 import routers.library as library_module
 from auth_middleware import get_authed_db, get_current_user
+from validation import MAX_LIST, ServiceId, ServiceIdList, ServiceIdPath
 
 router = APIRouter(tags=["metadata"])
 
@@ -20,7 +21,7 @@ class CollectionBody(BaseModel):
 
 
 class CollectionAlbumBody(BaseModel):
-    service_id: str
+    service_id: ServiceId
 
 
 class DescriptionBody(BaseModel):
@@ -28,23 +29,23 @@ class DescriptionBody(BaseModel):
 
 
 class ReorderBody(BaseModel):
-    album_ids: list[str] = Field(..., max_length=500)
+    album_ids: ServiceIdList
 
 
 class ReorderCollectionsBody(BaseModel):
-    collection_ids: list[str] = Field(..., max_length=500)
+    collection_ids: list[UUID] = Field(..., max_length=MAX_LIST)
 
 
 class BulkAddBody(BaseModel):
-    service_ids: list[str] = Field(..., max_length=500)
+    service_ids: ServiceIdList
 
 
 class CoverBody(BaseModel):
-    cover_album_id: str | None
+    cover_album_id: ServiceId | None
 
 
 class CollectionTagsSet(BaseModel):
-    tag_ids: list[UUID]
+    tag_ids: list[UUID] = Field(..., max_length=MAX_LIST)
 
 
 class LabelAliasBody(BaseModel):
@@ -57,6 +58,19 @@ class LabelAliasBody(BaseModel):
         if not v:
             raise ValueError("canonical must not be empty")
         return v
+
+
+def _require_own_collection(db, collection_id: UUID, user_id: str) -> None:
+    """404 unless the collection belongs to the caller (#238)."""
+    owned = (
+        db.table("collections")
+        .select("id")
+        .eq("id", str(collection_id))
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not owned.data:
+        raise HTTPException(status_code=404, detail="Collection not found")
 
 
 # --- Bulk ---
@@ -73,7 +87,7 @@ def get_all_metadata(db=Depends(get_authed_db)):
 
 @router.put("/metadata/{album_id}/tier")
 def set_tier(
-    album_id: str,
+    album_id: ServiceIdPath,
     body: TierBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -94,7 +108,7 @@ def set_tier(
 
 @router.delete("/metadata/{album_id}/tier")
 def clear_tier(
-    album_id: str,
+    album_id: ServiceIdPath,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -223,7 +237,7 @@ def reorder_collections(
 ):
     user_id = user["user_id"]
     for i, collection_id in enumerate(body.collection_ids):
-        db.table("collections").update({"position": i}).eq("id", collection_id).eq(
+        db.table("collections").update({"position": i}).eq("id", str(collection_id)).eq(
             "user_id", user_id
         ).execute()
     return {"reordered": True}
@@ -231,11 +245,11 @@ def reorder_collections(
 
 @router.delete("/collections/{collection_id}")
 def delete_collection(
-    collection_id: str,
+    collection_id: UUID,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    db.table("collections").delete().eq("id", collection_id).eq(
+    db.table("collections").delete().eq("id", str(collection_id)).eq(
         "user_id", user["user_id"]
     ).execute()
     return {"deleted": True}
@@ -243,7 +257,7 @@ def delete_collection(
 
 @router.patch("/collections/{collection_id}")
 def rename_collection(
-    collection_id: str,
+    collection_id: UUID,
     body: CollectionBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -251,7 +265,7 @@ def rename_collection(
     result = (
         db.table("collections")
         .update({"name": body.name})
-        .eq("id", collection_id)
+        .eq("id", str(collection_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
@@ -260,7 +274,7 @@ def rename_collection(
 
 @router.put("/collections/{collection_id}/description")
 def update_collection_description(
-    collection_id: str,
+    collection_id: UUID,
     body: DescriptionBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -268,7 +282,7 @@ def update_collection_description(
     result = (
         db.table("collections")
         .update({"description": body.description})
-        .eq("id", collection_id)
+        .eq("id", str(collection_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
@@ -277,15 +291,16 @@ def update_collection_description(
 
 @router.post("/collections/{collection_id}/albums", status_code=201)
 def add_album_to_collection(
-    collection_id: str,
+    collection_id: UUID,
     body: CollectionAlbumBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    _require_own_collection(db, collection_id, user["user_id"])
     existing = (
         db.table("collection_albums")
         .select("position")
-        .eq("collection_id", collection_id)
+        .eq("collection_id", str(collection_id))
         .order("position", desc=True)
         .limit(1)
         .execute()
@@ -296,7 +311,7 @@ def add_album_to_collection(
         db.table("collection_albums")
         .insert(
             {
-                "collection_id": collection_id,
+                "collection_id": str(collection_id),
                 "service_id": body.service_id,
                 "position": next_pos,
                 "user_id": user["user_id"],
@@ -309,7 +324,7 @@ def add_album_to_collection(
 
 @router.put("/collections/{collection_id}/cover")
 def set_collection_cover(
-    collection_id: str,
+    collection_id: UUID,
     body: CoverBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -317,7 +332,7 @@ def set_collection_cover(
     result = (
         db.table("collections")
         .update({"cover_album_id": body.cover_album_id})
-        .eq("id", collection_id)
+        .eq("id", str(collection_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
@@ -326,7 +341,7 @@ def set_collection_cover(
 
 @router.put("/collections/{collection_id}/albums/reorder")
 def reorder_collection_albums(
-    collection_id: str,
+    collection_id: UUID,
     body: ReorderBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -334,23 +349,24 @@ def reorder_collection_albums(
     user_id = user["user_id"]
     for i, album_id in enumerate(body.album_ids):
         db.table("collection_albums").update({"position": i}).eq(
-            "collection_id", collection_id
+            "collection_id", str(collection_id)
         ).eq("service_id", album_id).eq("user_id", user_id).execute()
     return {"reordered": True}
 
 
 @router.post("/collections/{collection_id}/albums/bulk", status_code=201)
 def bulk_add_albums_to_collection(
-    collection_id: str,
+    collection_id: UUID,
     body: BulkAddBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    _require_own_collection(db, collection_id, user["user_id"])
     # Get current max position
     existing = (
         db.table("collection_albums")
         .select("position")
-        .eq("collection_id", collection_id)
+        .eq("collection_id", str(collection_id))
         .order("position", desc=True)
         .limit(1)
         .execute()
@@ -360,7 +376,7 @@ def bulk_add_albums_to_collection(
     user_id = user["user_id"]
     rows = [
         {
-            "collection_id": collection_id,
+            "collection_id": str(collection_id),
             "service_id": sid,
             "position": start_pos + i,
             "user_id": user_id,
@@ -374,7 +390,7 @@ def bulk_add_albums_to_collection(
     count = (
         db.table("collection_albums")
         .select("service_id", count="exact")
-        .eq("collection_id", collection_id)
+        .eq("collection_id", str(collection_id))
         .execute()
     )
     return {"added": len(rows), "album_count": count.count}
@@ -382,12 +398,12 @@ def bulk_add_albums_to_collection(
 
 @router.delete("/collections/{collection_id}/albums/{album_id}")
 def remove_album_from_collection(
-    collection_id: str,
-    album_id: str,
+    collection_id: UUID,
+    album_id: ServiceIdPath,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    db.table("collection_albums").delete().eq("collection_id", collection_id).eq(
+    db.table("collection_albums").delete().eq("collection_id", str(collection_id)).eq(
         "service_id", album_id
     ).eq("user_id", user["user_id"]).execute()
     return {"deleted": True}
@@ -395,7 +411,7 @@ def remove_album_from_collection(
 
 @router.get("/collections/{collection_id}/albums")
 def get_collection_albums(
-    collection_id: str,
+    collection_id: UUID,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -403,7 +419,7 @@ def get_collection_albums(
     result = (
         db.table("collection_albums")
         .select("service_id, position")
-        .eq("collection_id", collection_id)
+        .eq("collection_id", str(collection_id))
         .order("position")
         .execute()
     )
@@ -426,7 +442,7 @@ def get_collection_albums(
 
 @router.get("/collections/{collection_id}/tags")
 def list_collection_tags(
-    collection_id: str,
+    collection_id: UUID,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -434,7 +450,7 @@ def list_collection_tags(
     coll = (
         db.table("collections")
         .select("id")
-        .eq("id", collection_id)
+        .eq("id", str(collection_id))
         .eq("user_id", user_id)
         .execute()
     )
@@ -443,7 +459,7 @@ def list_collection_tags(
     res = (
         db.table("collection_tags")
         .select("tag_id, tags(id, name, parent_tag_id, position)")
-        .eq("collection_id", collection_id)
+        .eq("collection_id", str(collection_id))
         .execute()
     )
     return [row["tags"] for row in res.data if row.get("tags")]
@@ -451,7 +467,7 @@ def list_collection_tags(
 
 @router.put("/collections/{collection_id}/tags")
 def set_collection_tags(
-    collection_id: str,
+    collection_id: UUID,
     body: CollectionTagsSet,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -460,7 +476,7 @@ def set_collection_tags(
     coll = (
         db.table("collections")
         .select("id")
-        .eq("id", collection_id)
+        .eq("id", str(collection_id))
         .eq("user_id", user_id)
         .execute()
     )
@@ -476,10 +492,13 @@ def set_collection_tags(
         )
         if len(owned.data) != len(body.tag_ids):
             raise HTTPException(status_code=400, detail="One or more tag_ids invalid")
-    db.table("collection_tags").delete().eq("collection_id", collection_id).execute()
+    db.table("collection_tags").delete().eq(
+        "collection_id", str(collection_id)
+    ).execute()
     if body.tag_ids:
         rows = [
-            {"collection_id": collection_id, "tag_id": str(t)} for t in body.tag_ids
+            {"collection_id": str(collection_id), "tag_id": str(t)}
+            for t in body.tag_ids
         ]
         db.table("collection_tags").insert(rows).execute()
     return {"ok": True}
@@ -487,20 +506,24 @@ def set_collection_tags(
 
 @router.get("/tags/{tag_id}/collections")
 def list_collections_for_tag(
-    tag_id: str,
+    tag_id: UUID,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
     tag = (
-        db.table("tags").select("id").eq("id", tag_id).eq("user_id", user_id).execute()
+        db.table("tags")
+        .select("id")
+        .eq("id", str(tag_id))
+        .eq("user_id", user_id)
+        .execute()
     )
     if not tag.data:
         raise HTTPException(status_code=404, detail="Tag not found")
     res = (
         db.table("collection_tags")
         .select("collection_id")
-        .eq("tag_id", tag_id)
+        .eq("tag_id", str(tag_id))
         .execute()
     )
     return [{"collection_id": row["collection_id"]} for row in res.data]
@@ -525,7 +548,7 @@ def list_label_aliases(
 
 @router.put("/labels/aliases/{raw_key:path}")
 def set_label_alias(
-    raw_key: str,
+    raw_key: Annotated[str, Path(min_length=1, max_length=200)],
     body: LabelAliasBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
@@ -539,7 +562,7 @@ def set_label_alias(
 
 @router.delete("/labels/aliases/{raw_key:path}")
 def delete_label_alias(
-    raw_key: str,
+    raw_key: Annotated[str, Path(min_length=1, max_length=200)],
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):

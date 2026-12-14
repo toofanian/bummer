@@ -15,12 +15,13 @@ from apple_music_token import generate_developer_token
 from auth_middleware import get_current_user
 from db import get_service_db
 from spotify_client import forget_spotify_token
+from validation import OAuthToken
 
 router = APIRouter(prefix="/auth/apple-music", tags=["auth"])
 
 
 class StoreMusicUserTokenRequest(BaseModel):
-    music_user_token: str
+    music_user_token: OAuthToken
 
 
 @router.get("/developer-token")
