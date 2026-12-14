@@ -141,3 +141,28 @@ describe('useLazyRender', () => {
     expect(result.current.hasMore).toBe(false)
   })
 })
+
+describe('useLazyRender — minVisible', () => {
+  it('reveals at least minVisible items', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ id: i }))
+    const { result, rerender } = renderHook(
+      ({ min }) => useLazyRender(items, 30, min),
+      { initialProps: { min: 0 } },
+    )
+    expect(result.current.visible).toHaveLength(30)
+    rerender({ min: 75 })
+    expect(result.current.visible).toHaveLength(75)
+    expect(result.current.hasMore).toBe(true)
+  })
+
+  it('keeps revealed items after minVisible drops back to 0', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ id: i }))
+    const { result, rerender } = renderHook(
+      ({ min }) => useLazyRender(items, 30, min),
+      { initialProps: { min: 75 } },
+    )
+    expect(result.current.visible).toHaveLength(75)
+    rerender({ min: 0 })
+    expect(result.current.visible).toHaveLength(75)
+  })
+})
