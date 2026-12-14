@@ -881,7 +881,7 @@ export default function App() {
     }
   }
 
-  async function handleMakeLabelCollection(name, albumIds) {
+  async function handleMakeCollectionFromAlbums(name, albumIds) {
     const created = await handleCreateCollection(name)
     if (!created) return null
     try {
@@ -889,7 +889,7 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ service_ids: albumIds }),
       }, sessionRef.current)
-      if (!res.ok) throw new Error('Failed to add label albums')
+      if (!res.ok) throw new Error('Failed to add albums to new collection')
       const data = await res.json()
       addAlbumsToCollection(created.id, albumIds)
       setCollections(prev => prev.map(c =>
@@ -1167,6 +1167,9 @@ export default function App() {
                     onClearTargetArtist={() => setTargetArtist(null)}
                     listenCounts={listenCounts}
                     artistImages={artistImages}
+                    aliases={labelAliases}
+                    onMakeCollection={handleMakeCollectionFromAlbums}
+                    onOpenCollection={handleEnterCollection}
                   />
                 ) : (
                   <LabelsView
@@ -1185,7 +1188,7 @@ export default function App() {
                     aliases={labelAliases}
                     onSetAlias={handleSetLabelAlias}
                     onDeleteAlias={handleDeleteLabelAlias}
-                    onMakeCollection={handleMakeLabelCollection}
+                    onMakeCollection={handleMakeCollectionFromAlbums}
                     onOpenCollection={handleEnterCollection}
                   />
                 )}
@@ -1513,6 +1516,9 @@ export default function App() {
                 onClearTargetArtist={() => setTargetArtist(null)}
                 listenCounts={listenCounts}
                 artistImages={artistImages}
+                aliases={labelAliases}
+                onMakeCollection={handleMakeCollectionFromAlbums}
+                onOpenCollection={handleEnterCollection}
               />
             ) : (
               <LabelsView
@@ -1531,7 +1537,7 @@ export default function App() {
                 aliases={labelAliases}
                 onSetAlias={handleSetLabelAlias}
                 onDeleteAlias={handleDeleteLabelAlias}
-                onMakeCollection={handleMakeLabelCollection}
+                onMakeCollection={handleMakeCollectionFromAlbums}
                 onOpenCollection={handleEnterCollection}
               />
             )}

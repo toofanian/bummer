@@ -1,6 +1,10 @@
 import { useState, useMemo } from 'react'
 import AlbumArtStrip from './AlbumArtStrip'
+import CoverMosaic from './CoverMosaic'
+import GroupBrowseToolbar from './GroupBrowseToolbar'
+import GroupGrid from './GroupGrid'
 import LabelPage from './LabelPage'
+import { useStoredState } from '../hooks/useStoredState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useLazyRender } from '../hooks/useLazyRender'
 import {
@@ -11,26 +15,12 @@ import {
   normalizeLabel,
   LABEL_SORTS,
 } from '../lib/labels'
+import { artistNames } from '../lib/libraryGroups'
 
 const EMPTY = {}
 const SORT_KEY = 'bummer.labelsSort'
 const SINGLETONS_KEY = 'bummer.labelsSingletons'
-
-function readStored(key, valid, fallback) {
-  try {
-    const v = localStorage.getItem(key)
-    if (v != null && valid(v)) return v
-  } catch { /* ignore */ }
-  return fallback
-}
-
-function writeStored(key, value) {
-  try { localStorage.setItem(key, value) } catch { /* ignore */ }
-}
-
-function artistNames(album) {
-  return (album.artists ?? []).map(a => (typeof a === 'string' ? a : a.name))
-}
+const VIEW_MODE_KEY = 'bummer.labelsViewMode'
 
 function filterLabelGroups(groups, search) {
   if (!search) return groups
@@ -85,21 +75,12 @@ export default function LabelsView({
   onOpenCollection,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
-  const [sort, setSortState] = useState(() =>
-    readStored(SORT_KEY, v => LABEL_SORTS.some(s => s.value === v), 'albums'))
-  const [singletons, setSingletonsState] = useState(() =>
-    readStored(SINGLETONS_KEY, v => v === 'true' || v === 'false', 'true') === 'true')
+  const [sort, setSort] = useStoredState(SORT_KEY, v => LABEL_SORTS.some(s => s.value === v), 'albums')
+  const [singletonsStored, setSingletonsStored] = useStoredState(
+    SINGLETONS_KEY, v => v === 'true' || v === 'false', 'true')
+  const singletons = singletonsStored === 'true'
+  const [viewMode, setViewMode] = useStoredState(VIEW_MODE_KEY, v => v === 'list' || v === 'grid', 'list')
   const isMobile = useIsMobile()
-
-  function setSort(v) {
-    setSortState(v)
-    writeStored(SORT_KEY, v)
-  }
-
-  function setSingletons(v) {
-    setSingletonsState(v)
-    writeStored(SINGLETONS_KEY, String(v))
-  }
 
   // Ungrouped label list: used to look up a selected label and for the merge picker.
   const labelGroups = useMemo(() => groupByLabel(albums, aliases), [albums, aliases])
@@ -146,27 +127,16 @@ export default function LabelsView({
   }
 
   const toolbar = (
-    <div className="flex items-center gap-3 px-4 py-2 border-b border-border text-xs text-text-dim">
-      <label className="flex items-center gap-1.5">
-        <span className="sr-only">Sort labels</span>
-        <select
-          aria-label="Sort labels"
-          className="bg-surface-2 text-text border border-border rounded px-2 py-1 text-xs"
-          value={sort}
-          onChange={e => setSort(e.target.value)}
-        >
-          {LABEL_SORTS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      </label>
-      <label className="flex items-center gap-1.5 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={singletons}
-          onChange={e => setSingletons(e.target.checked)}
-        />
-        <span>Show single-album labels</span>
-      </label>
-    </div>
+    <GroupBrowseToolbar
+      noun="labels"
+      sort={sort}
+      onSortChange={setSort}
+      singletons={singletons}
+      onSingletonsChange={v => setSingletonsStored(String(v))}
+      singletonsLabel="Show single-album labels"
+      viewMode={viewMode}
+      onViewModeChange={setViewMode}
+    />
   )
 
   if (filteredGroups.length === 0) {
@@ -174,6 +144,29 @@ export default function LabelsView({
       <div className="flex flex-col">
         {toolbar}
         <p className="p-4 text-sm text-text-dim italic">No labels found.</p>
+      </div>
+    )
+  }
+
+  const sentinel = hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />
+
+  if (viewMode === 'grid') {
+    return (
+      <div className="flex flex-col">
+        {toolbar}
+        <GroupGrid
+          groups={lazyGroups}
+          testIdPrefix="label"
+          isSpecial={g => g.kind !== 'label'}
+          renderArt={g => (
+            <div className="w-full h-full rounded-md overflow-hidden">
+              <CoverMosaic covers={g.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
+            </div>
+          )}
+          statLine={statLine}
+          onOpen={g => setSelectedKey(g.key)}
+        />
+        {sentinel}
       </div>
     )
   }
@@ -218,7 +211,7 @@ export default function LabelsView({
           )}
         </div>
       ))}
-      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
+      {sentinel}
     </div>
   )
 }
