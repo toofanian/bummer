@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 describe('apiFetch', () => {
   beforeEach(() => {
@@ -165,5 +165,81 @@ describe('apiFetch spotify rate-limit signal', () => {
     const { mod, listener } = await callWith(jsonResponse(503, { detail: 'down' }))
     expect(listener).not.toHaveBeenCalled()
     expect(mod.isSpotifyRateLimited()).toBe(false)
+  })
+})
+
+describe('apiFetch timeout', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.useFakeTimers()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  function hangingFetch() {
+    return vi.fn((_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    }))
+  }
+
+  it('rejects with a TimeoutError when the server never answers', async () => {
+    vi.stubGlobal('fetch', hangingFetch())
+    const { apiFetch } = await import('./api')
+    const p = apiFetch('/slow', { timeoutMs: 1000 })
+    const assertion = expect(p).rejects.toMatchObject({ name: 'TimeoutError' })
+    await vi.advanceTimersByTimeAsync(1001)
+    await assertion
+  })
+
+  it('has a default timeout', async () => {
+    vi.stubGlobal('fetch', hangingFetch())
+    const { apiFetch } = await import('./api')
+    const p = apiFetch('/slow')
+    const assertion = expect(p).rejects.toMatchObject({ name: 'TimeoutError' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await assertion
+  })
+
+  it('does not send timeoutMs to fetch', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+    const { apiFetch } = await import('./api')
+    await apiFetch('/x', { timeoutMs: 5 })
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty('timeoutMs')
+  })
+
+  it('still honours a caller abort signal', async () => {
+    vi.stubGlobal('fetch', hangingFetch())
+    const { apiFetch } = await import('./api')
+    const ctrl = new AbortController()
+    const p = apiFetch('/x', { signal: ctrl.signal })
+    const assertion = expect(p).rejects.toMatchObject({ name: 'AbortError' })
+    ctrl.abort()
+    await assertion
+  })
+})
+
+describe('apiFetch spotify-unavailable signal', () => {
+  beforeEach(() => vi.resetModules())
+
+  it('fires an event when the backend says Spotify is down', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ code: 'spotify_unavailable' }), { status: 502 })))
+    const { apiFetch, SPOTIFY_UNAVAILABLE_EVENT } = await import('./api')
+    const handler = vi.fn()
+    window.addEventListener(SPOTIFY_UNAVAILABLE_EVENT, handler)
+    await apiFetch('/playback/state')
+    await new Promise(r => setTimeout(r, 0))
+    window.removeEventListener(SPOTIFY_UNAVAILABLE_EVENT, handler)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not fire for other 502s', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('bad gateway', { status: 502 })))
+    const { apiFetch, SPOTIFY_UNAVAILABLE_EVENT } = await import('./api')
+    const handler = vi.fn()
+    window.addEventListener(SPOTIFY_UNAVAILABLE_EVENT, handler)
+    await apiFetch('/x')
+    await new Promise(r => setTimeout(r, 0))
+    window.removeEventListener(SPOTIFY_UNAVAILABLE_EVENT, handler)
+    expect(handler).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,7 @@ import { render, screen, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
+import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 vi.mock('../hooks/useIsMobile', () => ({
@@ -258,5 +259,82 @@ describe('HomePage', () => {
     const scrollContainers = container.querySelectorAll('.overflow-y-auto')
     expect(scrollContainers).toHaveLength(1)
     expect(scrollContainers[0].classList.contains('prompt-row-scroll')).toBe(true)
+  })
+})
+
+describe('HomePage failures (#236)', () => {
+  it('shows an error with retry instead of the "start playing" empty state', async () => {
+    let fail = true
+    global.fetch = vi.fn(() => fail
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+    render(<HomePage onPlay={() => {}} session={{ access_token: 't' }} />)
+    expect(await screen.findByRole('heading', { name: /can.t reach bummer/i })).toBeInTheDocument()
+    expect(screen.queryByText(/start playing albums/i)).not.toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /can.t reach bummer/i })).not.toBeInTheDocument())
+    expect(screen.queryByText(/start playing albums/i)).not.toBeInTheDocument()
+  })
+
+  it('treats an error response as a failure', async () => {
+    global.fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ code: 'server_error' }), { status: 500 })))
+    render(<HomePage onPlay={() => {}} session={{ access_token: 't' }} />)
+    expect(await screen.findByRole('heading', { name: /our end/i })).toBeInTheDocument()
+  })
+})
+
+describe('HomePage cache (#232)', () => {
+  it('shows the last Home data immediately on a revisit, then refreshes it', async () => {
+    const { unmount } = render(<HomePage onPlay={() => {}} />)
+    await screen.findByTestId('album-item-a1')
+    unmount()
+
+    let resolveFetch
+    global.fetch = vi.fn(() => new Promise(r => { resolveFetch = r }))
+    render(<HomePage onPlay={() => {}} />)
+    // No loading state: the previous data is on screen at once
+    expect(screen.queryByText('Loading...')).toBeNull()
+    expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveFetch({ ok: true, json: () => Promise.resolve({
+        ...HOME_DATA,
+        recently_played: [{ service_id: 'a9', name: 'Fresh', artists: ['Z'], image_url: 'https://img/9.jpg' }],
+      }) })
+    })
+    expect(await screen.findByTestId('album-item-a9')).toBeInTheDocument()
+    expect(screen.queryByTestId('album-item-a1')).toBeNull()
+  })
+
+  it('keeps the shuffled Related and Lost picks stable within a session', async () => {
+    const { unmount } = render(<HomePage onPlay={() => {}} />)
+    await screen.findByTestId('album-item-a3')
+    unmount()
+
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({
+      ...HOME_DATA,
+      rediscover: [{ service_id: 'r2', name: 'Reshuffled', artists: ['Q'], image_url: 'https://img/r2.jpg' }],
+      recommended: [{ service_id: 'm2', name: 'Reshuffled 2', artists: ['Q'], image_url: 'https://img/m2.jpg' }],
+    }) }))
+    render(<HomePage onPlay={() => {}} />)
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getByTestId('album-item-a3')).toBeInTheDocument()
+    expect(screen.getByTestId('album-item-a4')).toBeInTheDocument()
+    expect(screen.queryByTestId('album-item-r2')).toBeNull()
+  })
+
+  it('persists Home data per user for the next app open', async () => {
+    const session = { access_token: 't', user: { id: 'u1' } }
+    const { unmount } = render(<HomePage onPlay={() => {}} session={session} />)
+    await screen.findByTestId('album-item-a1')
+    unmount()
+    resetHomeCache({ keepStorage: true })
+
+    global.fetch = vi.fn(() => new Promise(() => {}))
+    render(<HomePage onPlay={() => {}} session={session} />)
+    expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
   })
 })

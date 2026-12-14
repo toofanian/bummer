@@ -1,13 +1,17 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useEffect, useState, useMemo } from 'react'
 import { apiFetch } from '../api'
+import { errorFromResponse } from '../errors'
+import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
 
 function ChangesSection({ onPlay, session }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -16,7 +20,7 @@ function ChangesSection({ onPlay, session }) {
     apiFetch('/digest/changelog', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load changes')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -26,11 +30,11 @@ function ChangesSection({ onPlay, session }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -40,17 +44,15 @@ function ChangesSection({ onPlay, session }) {
   const allEvents = useMemo(() => {
     const flat = []
     for (const day of days) {
-      for (const event of day.events) {
-        flat.push({ ...event, _date: day.date })
-      }
+      day.events.forEach((event, i) => {
+        flat.push({ ...event, _date: day.date, _showDate: i === 0, _key: `${day.date}-${event.album.service_id}-${i}` })
+      })
     }
     return flat
   }, [days])
 
-  const { visible, hasMore, sentinelRef } = useLazyRender(allEvents)
-
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading changes...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
 
   const badgeMap = {
@@ -59,25 +61,26 @@ function ChangesSection({ onPlay, session }) {
     bounced: { symbol: '\u2195', color: 'text-amber-400' },
   }
 
-  let lastDate = null
-
+  // Only the events near the viewport are rendered (#248).
   return (
-    <div>
-      {visible.map((event, i) => {
-        const showDate = event._date !== lastDate
-        lastDate = event._date
+    <VirtualList
+      items={allEvents}
+      getKey={event => event._key}
+      estimateSize={i => (allEvents[i]._showDate ? 72 : 48)}
+      restoreKey="digest-changes"
+      renderItem={event => {
         const badge = badgeMap[event.type] || badgeMap.added
         const dimStyle = event.type === 'removed' ? { opacity: 0.5 } : {}
         return (
-          <div key={`${event.album.service_id}-${i}`}>
-            {showDate && (
+          <div>
+            {event._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{event._date}</div>
             )}
             <div onClick={() => onPlay(event.album.service_id)}
               className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
               style={dimStyle}>
               <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
-              {event.album.image_url && <img src={event.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -86,9 +89,8 @@ function ChangesSection({ onPlay, session }) {
             </div>
           </div>
         )
-      })}
-      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-    </div>
+      }}
+    />
   )
 }
 
@@ -96,6 +98,7 @@ function HistorySection({ onPlay, session }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -104,7 +107,7 @@ function HistorySection({ onPlay, session }) {
     apiFetch('/digest/history', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load history')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -114,11 +117,11 @@ function HistorySection({ onPlay, session }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -128,34 +131,33 @@ function HistorySection({ onPlay, session }) {
   const allPlays = useMemo(() => {
     const flat = []
     for (const day of days) {
-      for (const play of day.plays) {
-        flat.push({ ...play, _date: day.date })
-      }
+      day.plays.forEach((play, i) => {
+        flat.push({ ...play, _date: day.date, _showDate: i === 0, _key: `${day.date}-${play.album.service_id}-${i}` })
+      })
     }
     return flat
   }, [days])
 
-  const { visible: visiblePlays, hasMore: hasMorePlays, sentinelRef: playsSentinelRef } = useLazyRender(allPlays)
-
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading history...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
 
-  let lastPlayDate = null
-
+  // Only the plays near the viewport are rendered (#248).
   return (
-    <div>
-      {visiblePlays.map((play, i) => {
-        const showDate = play._date !== lastPlayDate
-        lastPlayDate = play._date
+    <VirtualList
+      items={allPlays}
+      getKey={play => play._key}
+      estimateSize={i => (allPlays[i]._showDate ? 72 : 48)}
+      restoreKey="digest-history"
+      renderItem={play => {
         return (
-          <div key={`${play.album.service_id}-${i}`}>
-            {showDate && (
+          <div>
+            {play._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{play._date}</div>
             )}
             <div onClick={() => onPlay(play.album.service_id)}
               className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
-              {play.album.image_url && <img src={play.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {play.album.image_url && <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{play.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -164,9 +166,8 @@ function HistorySection({ onPlay, session }) {
             </div>
           </div>
         )
-      })}
-      {hasMorePlays && <div ref={playsSentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-    </div>
+      }}
+    />
   )
 }
 
@@ -174,6 +175,7 @@ function StatsSection({ onPlay, session }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -182,7 +184,7 @@ function StatsSection({ onPlay, session }) {
     apiFetch('/digest/stats', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load stats')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -192,14 +194,14 @@ function StatsSection({ onPlay, session }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading stats...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (!stats) return null
 
   return (
@@ -209,7 +211,7 @@ function StatsSection({ onPlay, session }) {
         <div key={item.album.service_id} onClick={() => onPlay(item.album.service_id)}
           className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
-          {item.album.image_url && <img src={item.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+          {item.album.image_url && <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium text-text truncate">{item.album.name ?? 'Unknown album'}</div>
             <div className="text-xs text-text-dim truncate">{item.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -224,7 +226,9 @@ function StatsSection({ onPlay, session }) {
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.image_url ? (
             <img
-              src={item.image_url}
+              {...albumArtProps(item.image_url, 32)}
+              loading="lazy"
+              decoding="async"
               alt={item.artist}
               className="w-8 h-8 rounded-full object-cover flex-shrink-0"
             />

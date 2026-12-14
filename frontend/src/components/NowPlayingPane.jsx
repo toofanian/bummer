@@ -1,3 +1,4 @@
+import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
 
 function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
@@ -28,7 +29,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
       {/* Center label — album art or plain disc */}
       {albumImageUrl ? (
         <image
-          href={albumImageUrl}
+          href={albumArt(albumImageUrl, 300)}
           x="66" y="66" width="68" height="68"
           clipPath="url(#label-clip)"
           preserveAspectRatio="xMidYMid slice"
@@ -76,7 +77,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
     }
     promise.then(result => {
       if (!cancelled) {
-        setTracks(result)
+        setTracks(result ?? [])
         setTracksLoading(false)
       }
     })
