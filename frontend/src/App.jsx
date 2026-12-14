@@ -1128,9 +1128,9 @@ export default function App() {
             <div className="flex-1 flex flex-col overflow-hidden">
               <TabBar
                 tabs={[
-                  { id: 'albums', label: 'Albums', count: albums.length },
-                  { id: 'artists', label: 'Artists', count: artistCount },
-                  { id: 'labels', label: 'Labels', count: labelCount },
+                  { id: 'albums', label: 'Albums' },
+                  { id: 'artists', label: 'Artists' },
+                  { id: 'labels', label: 'Labels' },
                 ]}
                 activeTab={librarySubView}
                 onTabChange={setLibrarySubView}

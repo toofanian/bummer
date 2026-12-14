@@ -12,9 +12,6 @@ export default function TabBar({ tabs, activeTab, onTabChange }) {
           }`}
         >
           {tab.label}
-          {tab.count != null && (
-            <sup data-testid="tab-count" className="ml-0.5 text-[10px] font-normal tracking-normal text-text-dim">{tab.count}</sup>
-          )}
         </button>
       ))}
     </div>

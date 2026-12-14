@@ -31,19 +31,16 @@ describe('TabBar', () => {
   })
 })
 
-describe('TabBar — counts', () => {
-  it('shows a count as a small badge next to the label, not in parentheses', () => {
+describe('TabBar — labels', () => {
+  it('shows just the label, with no count', () => {
     render(
       <TabBar
-        tabs={[{ id: 'albums', label: 'Albums', count: 126 }, { id: 'x', label: 'X' }]}
+        tabs={[{ id: 'albums', label: 'Albums' }, { id: 'x', label: 'X' }]}
         activeTab="albums"
         onTabChange={() => {}}
       />,
     )
-    const tab = screen.getByRole('tab', { name: /albums/i })
-    expect(tab).toHaveTextContent('Albums126')
-    expect(tab).not.toHaveTextContent('(')
-    expect(tab.querySelector('[data-testid="tab-count"]')).toHaveTextContent('126')
-    expect(tab).toHaveClass('whitespace-nowrap')
+    expect(screen.getByRole('tab', { name: /albums/i }).textContent).toBe('Albums')
+    expect(document.querySelector('[data-testid="tab-count"]')).toBeNull()
   })
 })
