@@ -1,31 +1,14 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
-
-function AlbumTile({ album, onPlay, onOpenAlbum, isPlaying, playbackPaused }) {
-  return (
-    <div
-      data-testid={`album-item-${album.service_id}`}
-      onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
-      className="relative hover:z-10 cursor-pointer select-none [-webkit-touch-callout:none] will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
-    >
-      <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
-        {album.image_url ? (
-          <img src={album.image_url} alt={album.name} draggable={false} className="w-full aspect-square rounded-md object-cover block" />
-        ) : (
-          <div className="w-full aspect-square rounded-md bg-surface-2" />
-        )}
-        {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
-      </div>
-    </div>
-  )
-}
+import { readHomeCache, writeHomeCache } from '../homeCache'
 
 function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
-  const { visible, hasMore, sentinelRef } = useLazyRender(albums)
+  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
 
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
@@ -33,16 +16,26 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
 
   return (
     <div className="grid grid-cols-3 gap-1 p-2">
-      {visible.map(album => (
-        <AlbumTile
+      {visible.map(album => {
+        const isPlaying = playingId != null && album.service_id === playingId
+        return (
+        <div
           key={album.service_id}
-          album={album}
-          onPlay={onPlay}
-          onOpenAlbum={onOpenAlbum}
-          isPlaying={playingId != null && album.service_id === playingId}
-          playbackPaused={playbackPaused}
-        />
-      ))}
+          data-testid={`album-item-${album.service_id}`}
+          onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
+          className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
+        >
+          <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
+            {album.image_url ? (
+              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
+            ) : (
+              <div className="w-full aspect-square rounded-md bg-surface-2" />
+            )}
+            {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
+          </div>
+        </div>
+        )
+      })}
       {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
     </div>
   )
@@ -57,15 +50,23 @@ const TABS = [
 
 export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false }) {
   const isMobile = useIsMobile()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const userId = session?.user?.id ?? null
+  // Last Home data, shown at once while it refreshes in the background (#232).
+  const [data, setData] = useState(() => readHomeCache(userId))
+  const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('played')
 
   useEffect(() => {
+    let cancelled = false
     apiFetch('/home', {}, session)
       .then(r => r.json())
-      .then(d => { setData(d); setLoading(false) })
-      .catch(() => setLoading(false))
+      .then(d => {
+        if (cancelled) return
+        setData(writeHomeCache(userId, d))
+        setLoading(false)
+      })
+      .catch(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [])
 
   if (loading) return <p className="p-6 text-text-dim">Loading...</p>
@@ -96,7 +97,7 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
         </div>
       </div>
     )

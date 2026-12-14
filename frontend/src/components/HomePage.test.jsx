@@ -2,6 +2,7 @@ import { render, screen, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
+import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 vi.mock('../hooks/useIsMobile', () => ({
@@ -276,5 +277,60 @@ describe('HomePage — album page', () => {
     render(<HomePage onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
     await screen.findAllByTestId('album-item-a1')
     expect(screen.queryByText('ⓘ')).toBeNull()
+  })
+})
+
+describe('HomePage cache (#232)', () => {
+  it('shows the last Home data immediately on a revisit, then refreshes it', async () => {
+    const { unmount } = render(<HomePage onPlay={() => {}} />)
+    await screen.findByTestId('album-item-a1')
+    unmount()
+
+    let resolveFetch
+    global.fetch = vi.fn(() => new Promise(r => { resolveFetch = r }))
+    render(<HomePage onPlay={() => {}} />)
+    // No loading state: the previous data is on screen at once
+    expect(screen.queryByText('Loading...')).toBeNull()
+    expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      resolveFetch({ ok: true, json: () => Promise.resolve({
+        ...HOME_DATA,
+        recently_played: [{ service_id: 'a9', name: 'Fresh', artists: ['Z'], image_url: 'https://img/9.jpg' }],
+      }) })
+    })
+    expect(await screen.findByTestId('album-item-a9')).toBeInTheDocument()
+    expect(screen.queryByTestId('album-item-a1')).toBeNull()
+  })
+
+  it('keeps the shuffled Related and Lost picks stable within a session', async () => {
+    const { unmount } = render(<HomePage onPlay={() => {}} />)
+    await screen.findByTestId('album-item-a3')
+    unmount()
+
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({
+      ...HOME_DATA,
+      rediscover: [{ service_id: 'r2', name: 'Reshuffled', artists: ['Q'], image_url: 'https://img/r2.jpg' }],
+      recommended: [{ service_id: 'm2', name: 'Reshuffled 2', artists: ['Q'], image_url: 'https://img/m2.jpg' }],
+    }) }))
+    render(<HomePage onPlay={() => {}} />)
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.getByTestId('album-item-a3')).toBeInTheDocument()
+    expect(screen.getByTestId('album-item-a4')).toBeInTheDocument()
+    expect(screen.queryByTestId('album-item-r2')).toBeNull()
+  })
+
+  it('persists Home data per user for the next app open', async () => {
+    const session = { access_token: 't', user: { id: 'u1' } }
+    const { unmount } = render(<HomePage onPlay={() => {}} session={session} />)
+    await screen.findByTestId('album-item-a1')
+    unmount()
+    resetHomeCache({ keepStorage: true })
+
+    global.fetch = vi.fn(() => new Promise(() => {}))
+    render(<HomePage onPlay={() => {}} session={session} />)
+    expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
   })
 })

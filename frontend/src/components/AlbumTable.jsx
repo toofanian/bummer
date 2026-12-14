@@ -7,6 +7,7 @@ import { useLazyRender } from '../hooks/useLazyRender'
 import { useStoredState } from '../hooks/useStoredState'
 import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
 import NowPlayingBadge from './NowPlayingBadge'
+import { albumArtProps } from '../lib/albumArt'
 
 const EMPTY_ARRAY = []
 
@@ -128,7 +129,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       <td className="px-2 py-1.5 align-middle">
         <div className={`relative w-10 h-10 rounded-sm${isPlaying ? ' now-playing-art' : ''}`}>
           {album.image_url
-            ? <img src={album.image_url} alt={album.name} width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" />
+            ? <img {...albumArtProps(album.image_url, 40)} loading="lazy" decoding="async" alt={album.name} width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" />
             : <img src={null} alt="No cover" width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" style={{ background: '#333' }} />
           }
           {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
@@ -347,7 +348,7 @@ export default function AlbumTable({
   const [highlight, setHighlight] = useState(null)
   const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
 
-  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1)
+  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1, `${sortKey}:${sortDir}`)
   const displayItems = reorderable ? sorted : lazyVisible
 
   const navigateRow = useCallback((currentId, direction) => {

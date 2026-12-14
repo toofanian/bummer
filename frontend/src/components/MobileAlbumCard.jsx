@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import NowPlayingBadge from './NowPlayingBadge'
+import { albumArtProps } from '../lib/albumArt'
 
 export function ArtistLinks({ artists, onArtistClick }) {
   if (!onArtistClick) return artists.join(', ')
@@ -37,7 +38,7 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
         )}
         <div className={`relative flex-shrink-0 w-11 h-11 rounded${isPlaying ? ' now-playing-art' : ''}`}>
           {album.image_url
-            ? <img src={album.image_url} alt={album.name} width={44} height={44} className="w-11 h-11 rounded object-cover flex-shrink-0" />
+            ? <img {...albumArtProps(album.image_url, 44)} loading="lazy" decoding="async" alt={album.name} width={44} height={44} className="w-11 h-11 rounded object-cover flex-shrink-0" />
             : <div className="w-11 h-11 rounded bg-surface-2" />
           }
           {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
