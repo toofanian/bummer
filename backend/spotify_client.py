@@ -26,13 +26,6 @@ def is_spotify_rate_limit(exc: spotipy.exceptions.SpotifyException) -> bool:
     )
 
 
-SCOPES = [
-    "user-library-read",
-    "user-read-playback-state",
-    "user-modify-playback-state",
-    "user-read-currently-playing",
-]
-
 _TOKEN_COLUMNS = "access_token, refresh_token, client_id, expires_at"
 
 # spotipy retries 429s by default, sleeping out Retry-After with no cap. A
