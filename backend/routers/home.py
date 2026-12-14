@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 
 from auth_middleware import get_authed_db, get_current_user
-from db import Client
+from db import Client, run_concurrently
 from routers.library import get_album_cache
 
 router = APIRouter(prefix="/home", tags=["home"])
@@ -49,31 +49,37 @@ def get_home(
     user: dict = Depends(get_current_user),
 ):
     # Cache and play history only: no Spotify token lookup needed (#232).
-    album_cache = get_album_cache(db, user_id=user["user_id"])
+    # The three reads are independent, so they run concurrently (#234).
+    sixty_days_ago = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
+    album_cache, recent_rows, all_history = run_concurrently(
+        lambda: get_album_cache(db, user_id=user["user_id"]),
+        # Recently played: last 60 unique albums by most recent play
+        lambda: (
+            (
+                db.table("play_history")
+                .select("album_id, played_at")
+                .order("played_at", desc=True)
+                .limit(600)
+                .execute()
+            ).data
+        ),
+        # Rediscover: albums not played in 60+ days (or never played)
+        lambda: (
+            (
+                db.table("play_history")
+                .select("album_id, played_at")
+                .gte("played_at", sixty_days_ago)
+                .execute()
+            ).data
+        ),
+    )
     lookup = _build_album_lookup(album_cache)
-
-    # Recently played: last 60 unique albums by most recent play
-    recent_rows = (
-        db.table("play_history")
-        .select("album_id, played_at")
-        .order("played_at", desc=True)
-        .limit(600)
-        .execute()
-    ).data
 
     recent_ids = _dedup_album_ids(recent_rows)[:60]
 
     def resolve(ids):
         return [lookup[aid] for aid in ids if aid in lookup]
 
-    # Rediscover: albums not played in 60+ days (or never played)
-    sixty_days_ago = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
-    all_history = (
-        db.table("play_history")
-        .select("album_id, played_at")
-        .gte("played_at", sixty_days_ago)
-        .execute()
-    ).data
     recently_played_ids = {r["album_id"] for r in all_history}
     rediscover_candidates = [
         a for a in album_cache if a["service_id"] not in recently_played_ids

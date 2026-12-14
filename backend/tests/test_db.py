@@ -115,3 +115,13 @@ def test_request_path_does_not_import_the_supabase_package():
         text=True,
     )
     assert result.returncode == 0, f"imported: {result.stdout} {result.stderr}"
+
+
+def test_run_concurrently_returns_results_in_order_and_propagates_errors():
+    assert db_module.run_concurrently(lambda: 1, lambda: 2) == [1, 2]
+
+    def boom():
+        raise ValueError("x")
+
+    with pytest.raises(ValueError):
+        db_module.run_concurrently(lambda: 1, boom)

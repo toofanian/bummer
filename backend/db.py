@@ -11,6 +11,7 @@ the one place that needs it, to keep it off the cold-start path.
 
 import os
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 from postgrest import SyncPostgrestClient
@@ -103,6 +104,16 @@ def get_service_admin():
 
         _service_admin = create_client(_supabase_url(), _service_key())
     return _service_admin
+
+
+_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="db")
+
+
+def run_concurrently(*calls):
+    """Run independent blocking calls (e.g. queries) at the same time and
+    return their results in order. Exceptions propagate to the caller."""
+    futures = [_executor.submit(call) for call in calls]
+    return [f.result() for f in futures]
 
 
 def reset_clients() -> None:
