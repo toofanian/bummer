@@ -47,7 +47,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
         <button
           data-testid="mini-device-indicator"
           aria-label="Select playback device"
-          className="bg-transparent border-none cursor-pointer p-1 rounded flex items-center justify-center"
+          className="bg-transparent border-none cursor-pointer p-0 w-11 h-11 rounded flex items-center justify-center flex-shrink-0"
           style={{ color: device.type !== 'Computer' ? 'var(--accent)' : 'var(--text-dim)' }}
           onClick={e => {
             e.stopPropagation()
@@ -60,7 +60,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
 
       <button
         aria-label={is_playing ? 'Pause' : 'Play'}
-        className="w-9 h-9 flex items-center justify-center bg-transparent border-none text-text p-0 rounded-full transition-colors duration-150 hover:text-text-dim"
+        className="w-11 h-11 -mr-1 flex items-center justify-center flex-shrink-0 bg-transparent border-none text-text p-0 rounded-full transition-colors duration-150 hover:text-text-dim"
         onClick={e => { e.stopPropagation(); onPlayPause() }}
       >
         {is_playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}

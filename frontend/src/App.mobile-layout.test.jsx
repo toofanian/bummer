@@ -103,6 +103,27 @@ describe('App layout', () => {
     expect(screen.getByLabelText('Settings')).toBeInTheDocument()
   })
 
+  it('mobile header clears the notch with its own padding on top', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    const header = await waitFor(() => document.querySelector('header'))
+    // py-2 alone is overridden by a bare env() padding-top, leaving the title
+    // flush against the status bar; the top padding must add both.
+    expect(header.className).toMatch(/pt-\[calc\(0\.5rem\+env\(safe-area-inset-top,0px\)\)\]/)
+    expect(header.getAttribute('style') ?? '').not.toMatch(/padding-top/)
+  })
+
+  it('mobile header buttons are 44px tap targets', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await waitFor(() => document.querySelector('header'))
+    for (const name of ['Search', 'Settings']) {
+      const btn = screen.getByLabelText(name)
+      expect(btn.className).toMatch(/\bw-11\b/)
+      expect(btn.className).toMatch(/\bh-11\b/)
+    }
+  })
+
   it('shows search button in mobile header on all views', async () => {
     mockMatchMedia(true)
     render(<App />)
@@ -199,7 +220,7 @@ describe('App layout', () => {
     render(<App />)
     const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
     await userEvent.click(collectionsTab)
-    await waitFor(() => screen.getByRole('heading', { name: 'Collections' }))
+    await waitFor(() => screen.getByTestId('collections-floating-controls'))
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …
