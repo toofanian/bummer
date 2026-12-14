@@ -162,6 +162,12 @@ export default function App() {
   const nowPlayingServiceId = nowPlayingAlbum?.service_id ?? playback.track?.album_service_id ?? null
   const nowPlayingImageUrl = nowPlayingAlbum?.image_url ?? playback.track?.image_url ?? null
 
+  // Album that gets the now-playing marker (#220). Shown while playing and
+  // while paused (static badge); hidden once Spotify reports no track.
+  const indicatorAlbumId = (playback.is_playing || playback.track)
+    ? (playingId ?? nowPlayingServiceId)
+    : null
+
   // Restore playingId from Spotify playback state on reload
   useEffect(() => {
     if (playingId === null && nowPlayingServiceId && playback.is_playing) {
@@ -1055,7 +1061,7 @@ export default function App() {
         <div data-testid="mobile-content-area" className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
           {view === 'home' && (
             <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} />
+              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} />
             </div>
           )}
 
@@ -1082,7 +1088,8 @@ export default function App() {
                     onFetchTracks={handleFetchTracks}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1099,7 +1106,8 @@ export default function App() {
                     onFetchTracks={handleFetchTracks}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1116,7 +1124,8 @@ export default function App() {
                     onFetchTracks={handleFetchTracks}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1217,7 +1226,8 @@ export default function App() {
                   onFetchTracks={handleFetchTracks}
                   onPlay={handlePlay}
                   onPlayTrack={handlePlayTrack}
-                  playingId={playback.is_playing ? playingId : null}
+                  playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                   playingTrackName={playback.track?.name ?? null}
                   albumCollectionMap={albumCollectionMap}
                   selectedIds={selectedAlbumIdSet}
@@ -1406,7 +1416,7 @@ export default function App() {
       <div className="flex-1 overflow-hidden flex flex-col">
         {view === 'home' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} />
+            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} />
           </div>
         )}
 
@@ -1423,7 +1433,8 @@ export default function App() {
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1440,7 +1451,8 @@ export default function App() {
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1457,7 +1469,8 @@ export default function App() {
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1566,7 +1579,8 @@ export default function App() {
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 selectedIds={selectedAlbumIdSet}
                 onToggleSelect={handleToggleSelect}

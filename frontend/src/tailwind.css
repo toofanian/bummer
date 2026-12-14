@@ -174,6 +174,43 @@
     height: 14px;
     contain: layout style;
   }
+  /* Now-playing badge over album art (#220) */
+  .now-playing-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 5px;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.6);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15);
+    pointer-events: none;
+    line-height: 0;
+  }
+  .now-playing-badge .now-playing-indicator {
+    height: 10px;
+    gap: 2px;
+  }
+  .now-playing-badge .eq-bar {
+    background: #fff;
+    animation: eq-bounce 0.9s ease-in-out infinite;
+  }
+  .now-playing-badge .eq-bar:nth-child(2) { animation-delay: -0.3s; animation-duration: 0.7s; }
+  .now-playing-badge .eq-bar:nth-child(3) { animation-delay: -0.55s; animation-duration: 1.1s; }
+  .now-playing-badge.is-paused .eq-bar { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .now-playing-badge .eq-bar { animation: none; }
+  }
+  /* Accent ring around the playing album's art */
+  .now-playing-art {
+    box-shadow: 0 0 0 2px var(--color-accent);
+  }
+  /* Left accent bar on the playing desktop row (on the first cell: Safari
+     does not paint box-shadow on <tr>) */
+  .album-row.now-playing > td:first-child {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
   .expand-chevron {
     display: inline-block;
     transition: transform 0.18s ease;

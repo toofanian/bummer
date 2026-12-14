@@ -51,6 +51,21 @@ beforeEach(() => {
 })
 
 describe('HomePage', () => {
+  it('marks the playing album tile with a badge and ring, cover still visible (#220)', async () => {
+    render(<HomePage onPlay={() => {}} playingId="a1" />)
+    const tile = await screen.findByTestId('album-item-a1')
+    expect(tile.querySelector('img')).toHaveAttribute('src', 'https://img/1.jpg')
+    expect(tile.querySelector('.now-playing-art')).not.toBeNull()
+    expect(tile.querySelector('.now-playing-badge')).not.toHaveClass('is-paused')
+    expect(screen.getByTestId('album-item-a2').querySelector('.now-playing-badge')).toBeNull()
+  })
+
+  it('shows a paused badge on the playing tile when playback is paused', async () => {
+    render(<HomePage onPlay={() => {}} playingId="a1" playbackPaused />)
+    const tile = await screen.findByTestId('album-item-a1')
+    expect(tile.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+  })
+
   it('renders all four columns on desktop', async () => {
     useIsMobile.mockReturnValue(false)
     render(<HomePage onPlay={() => {}} />)
