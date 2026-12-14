@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 import spotipy
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
+from urllib3.util.retry import Retry
 
 from auth_middleware import get_current_user
 from crypto import TokenDecryptError, decrypt_token, encrypt_token
@@ -39,6 +40,19 @@ _TOKEN_COLUMNS = "access_token, refresh_token, client_id, expires_at"
 # can hold a serverless function open until it times out). Let 429s through to
 # the handler in main.py, which answers 503 with a code the frontend backs off on.
 _RETRY_STATUSES = (500, 502, 503, 504)
+
+# How long a warm instance reuses a user's access token without re-reading
+# music_tokens. Access tokens stay valid at Spotify for their full hour; the
+# TTL only bounds how long a reconnect or disconnect handled by *another*
+# instance goes unnoticed here (this instance forgets immediately).
+TOKEN_CACHE_TTL = timedelta(minutes=10)
+_REFRESH_MARGIN = timedelta(minutes=5)
+
+# user_id -> (access_token, reuse_until)
+_token_cache: dict[str, tuple[str, datetime]] = {}
+
+_session: requests.Session | None = None
+_session_lock = threading.Lock()
 
 # Per-user lock for token refresh to prevent concurrent refresh races
 _refresh_locks: dict[str, threading.Lock] = {}
@@ -77,7 +91,90 @@ def _decrypt_refresh_token(user_id: str, stored: str) -> str:
         raise
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def forget_spotify_token(user_id: str) -> None:
+    """Drop this instance's cached access token for the user. Call it after
+    any write to their music_tokens row and on a Spotify 401."""
+    _token_cache.pop(user_id, None)
+
+
+def clear_token_cache() -> None:
+    _token_cache.clear()
+
+
+def _remember_token(user_id: str, access_token: str, expires_at: datetime) -> None:
+    reuse_until = min(_now() + TOKEN_CACHE_TTL, expires_at - _REFRESH_MARGIN)
+    if reuse_until > _now():
+        _token_cache[user_id] = (access_token, reuse_until)
+
+
+def _cached_token(user_id: str) -> str | None:
+    entry = _token_cache.get(user_id)
+    if entry is None:
+        return None
+    access_token, reuse_until = entry
+    if _now() >= reuse_until:
+        _token_cache.pop(user_id, None)
+        return None
+    return access_token
+
+
+def _shared_session() -> requests.Session:
+    """One requests.Session per process, so Spotify API calls reuse warm
+    connections instead of a new TLS handshake per request. Mounts the same
+    retry policy spotipy builds for its own per-client sessions."""
+    global _session
+    if _session is None:
+        with _session_lock:
+            if _session is None:
+                session = requests.Session()
+                retry = Retry(
+                    total=spotipy.Spotify.max_retries,
+                    connect=None,
+                    read=False,
+                    allowed_methods=frozenset(["GET", "POST", "PUT", "DELETE"]),
+                    status=spotipy.Spotify.max_retries,
+                    backoff_factor=0.3,
+                    status_forcelist=_RETRY_STATUSES,
+                )
+                adapter = requests.adapters.HTTPAdapter(
+                    max_retries=retry, pool_maxsize=20
+                )
+                session.mount("http://", adapter)
+                session.mount("https://", adapter)
+                _session = session
+    return _session
+
+
+class _PooledSpotify(spotipy.Spotify):
+    # spotipy.Spotify.__del__ closes its session; this one is shared.
+    def __del__(self):
+        pass
+
+
+def _spotify_client(access_token: str) -> spotipy.Spotify:
+    return _PooledSpotify(
+        auth=access_token,
+        requests_session=_shared_session(),
+        status_forcelist=_RETRY_STATUSES,
+    )
+
+
+def _parse_expires_at(value: str) -> datetime:
+    expires_at = datetime.fromisoformat(value)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at
+
+
 def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
+    cached = _cached_token(user_id)
+    if cached is not None:
+        return _spotify_client(cached)
+
     result = (
         db.table("music_tokens").select(_TOKEN_COLUMNS).eq("user_id", user_id).execute()
     )
@@ -89,10 +186,8 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
 
     # The refresh token is only decrypted when a refresh is due (below), so a
     # fresh access token keeps working even if the key is unavailable.
-    expires_at = datetime.fromisoformat(token_data["expires_at"])
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if datetime.now(timezone.utc) > expires_at - timedelta(minutes=5):
+    expires_at = _parse_expires_at(token_data["expires_at"])
+    if _now() > expires_at - _REFRESH_MARGIN:
         lock = _get_refresh_lock(user_id)
         with lock:
             # Re-fetch inside lock — another thread may have already refreshed
@@ -107,16 +202,14 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
             token_data["refresh_token"] = _decrypt_refresh_token(
                 user_id, stored_refresh_token
             )
-            expires_at = datetime.fromisoformat(token_data["expires_at"])
-            if expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) > expires_at - timedelta(minutes=5):
+            expires_at = _parse_expires_at(token_data["expires_at"])
+            if _now() > expires_at - _REFRESH_MARGIN:
                 token_data = _refresh_token(
                     user_id, token_data, db, stored_refresh_token
                 )
-    return spotipy.Spotify(
-        auth=token_data["access_token"], status_forcelist=_RETRY_STATUSES
-    )
+                expires_at = _parse_expires_at(token_data["expires_at"])
+    _remember_token(user_id, token_data["access_token"], expires_at)
+    return _spotify_client(token_data["access_token"])
 
 
 def _session_expired() -> HTTPException:
@@ -150,6 +243,7 @@ def _discard_dead_token(user_id: str, db: Client, stored_refresh_token: str) -> 
         .eq("refresh_token", stored_refresh_token)
         .execute()
     )
+    forget_spotify_token(user_id)
     if not deleted.data:
         current = (
             db.table("music_tokens")
@@ -198,9 +292,9 @@ def _refresh_token(
     updated = {
         "access_token": new_tokens["access_token"],
         "expires_at": (
-            datetime.now(timezone.utc) + timedelta(seconds=new_tokens["expires_in"])
+            _now() + timedelta(seconds=new_tokens["expires_in"])
         ).isoformat(),
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": _now().isoformat(),
     }
     if "refresh_token" in new_tokens:
         updated["refresh_token"] = encrypt_token(new_tokens["refresh_token"])
@@ -209,10 +303,14 @@ def _refresh_token(
 
 
 def get_user_spotify(
+    request: Request,
     user: dict = Depends(get_current_user),
 ) -> spotipy.Spotify:
     # A plain def on purpose: the token lookup (and refresh) block, so FastAPI
     # runs this in its threadpool instead of stalling the event loop (#232).
+    # The exception handler in main.py reads this to forget the cached token
+    # when Spotify answers 401.
+    request.state.spotify_user_id = user["user_id"]
     db = get_service_db()
     return get_spotify_for_user(user["user_id"], db)
 

@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from apple_music_token import generate_developer_token
 from auth_middleware import get_current_user
 from db import get_service_db
+from spotify_client import forget_spotify_token
 
 router = APIRouter(prefix="/auth/apple-music", tags=["auth"])
 
@@ -62,6 +63,7 @@ def store_music_user_token(
             "updated_at": now.isoformat(),
         }
     ).execute()
+    forget_spotify_token(user["user_id"])
 
     # Update profile service type
     db.table("profiles").update({"service_type": "apple_music"}).eq(
@@ -103,6 +105,7 @@ def delete_music_user_token(user: dict = Depends(get_current_user)):
     """Remove Apple Music credentials."""
     db = get_service_db()
     db.table("music_tokens").delete().eq("user_id", user["user_id"]).execute()
+    forget_spotify_token(user["user_id"])
 
     # Reset profile service type
     db.table("profiles").update({"service_type": "spotify"}).eq(
