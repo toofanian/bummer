@@ -40,7 +40,7 @@ export default function CollectionDetailHeader({
   return (
     <div className="px-4 py-2 border-b border-border bg-surface flex-shrink-0">
       <div className="flex items-center gap-3">
-        <button className="text-sm text-text-dim transition-colors duration-150 hover:text-text" onClick={onBack}>← Back</button>
+        <button className="tap-target flex-shrink-0 text-sm text-text-dim transition-colors duration-150 hover:text-text" onClick={onBack}>← Back</button>
         <div className="flex-1 min-w-0">
           <input
             className="text-base font-semibold bg-transparent border-none w-full p-0 outline-none"
@@ -75,7 +75,7 @@ export default function CollectionDetailHeader({
             <button
               type="button"
               aria-label="Add to folder"
-              className="flex-shrink-0 bg-transparent border border-border rounded-full px-3 py-1 text-xs text-text cursor-pointer hover:bg-surface-2 min-h-[32px]"
+              className="tap-target flex-shrink-0 bg-transparent border border-border rounded-full px-3 py-1 text-xs text-text cursor-pointer hover:bg-surface-2 min-h-[32px]"
               onClick={() => setPickerOpen(true)}
             >
               Folders
