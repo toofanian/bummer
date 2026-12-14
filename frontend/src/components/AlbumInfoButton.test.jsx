@@ -26,4 +26,9 @@ describe('AlbumInfoButton', () => {
     fireEvent.pointerDown(screen.getByRole('button'))
     expect(onPointerDown).not.toHaveBeenCalled()
   })
+
+  it('shows a hover tooltip on desktop', () => {
+    render(<AlbumInfoButton album={{ service_id: 'a1', name: 'Kid A' }} onShowDetails={vi.fn()} />)
+    expect(screen.getByRole('button')).toHaveAttribute('title', 'Album details')
+  })
 })

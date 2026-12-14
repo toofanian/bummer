@@ -17,6 +17,7 @@ export default function AlbumInfoButton({ album, onShowDetails, size = 'md', inl
     <button
       type="button"
       aria-label={`Album details: ${album.name}`}
+      title="Album details"
       className={`album-info-btn flex-shrink-0 p-0 flex items-center justify-center rounded-full border-none leading-none cursor-pointer ${placement}`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); onShowDetails(album.service_id, album) }}

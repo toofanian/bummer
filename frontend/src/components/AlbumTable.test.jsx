@@ -1102,6 +1102,11 @@ describe('AlbumTable details button', () => {
     expect(onPlay).not.toHaveBeenCalled()
   })
 
+  it('desktop: ⓘ shows an Album details tooltip on hover', () => {
+    render(<AlbumTable albums={ALBUMS} onShowDetails={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Album details: Love Deluxe' })).toHaveAttribute('title', 'Album details')
+  })
+
   it('desktop: ⓘ is always visible, not hover-only', () => {
     render(<AlbumTable albums={ALBUMS} onShowDetails={vi.fn()} />)
     const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })

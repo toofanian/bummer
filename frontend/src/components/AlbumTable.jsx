@@ -150,6 +150,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         {onShowDetails && (
           <button
             aria-label={`Album details: ${album.name}`}
+            title="Album details"
             className="album-details-btn bg-transparent border-none text-text cursor-pointer p-0 w-7 h-7 text-lg leading-none flex items-center justify-center rounded hover:bg-hover"
             onClick={(e) => { e.stopPropagation(); onShowDetails(album.service_id) }}
           >ⓘ</button>
