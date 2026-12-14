@@ -86,7 +86,7 @@ export default function BrowserHeader({
             <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-0.5 overflow-hidden">
               <button
                 type="button"
-                className="tap-target bg-transparent border-none p-0.5 text-sm text-text-dim hover:text-text cursor-pointer flex-shrink-0"
+                className="tap-target bg-transparent border-none px-0.5 py-0 text-sm leading-5 text-text-dim hover:text-text cursor-pointer flex-shrink-0"
                 onClick={() => onNavigate(null)}
               >
                 Collections
@@ -97,13 +97,13 @@ export default function BrowserHeader({
                   <Fragment key={seg.id}>
                     <ChevronRight className="size-3.5 text-text-dim flex-shrink-0" aria-hidden="true" />
                     {isLast ? (
-                      <h1 aria-current="page" className="text-base font-semibold normal-case tracking-normal text-text truncate min-w-0">
+                      <h1 aria-current="page" className="m-0 px-0.5 text-sm leading-5 font-semibold normal-case tracking-normal text-text truncate min-w-0">
                         {seg.name}
                       </h1>
                     ) : (
                       <button
                         type="button"
-                        className="bg-transparent border-none p-0.5 text-sm text-text-dim hover:text-text cursor-pointer truncate min-w-0 max-w-[30%]"
+                        className="bg-transparent border-none px-0.5 py-0 text-sm leading-5 text-text-dim hover:text-text cursor-pointer truncate min-w-0 max-w-[30%]"
                         onClick={() => onNavigate(seg.id)}
                       >
                         {seg.name}

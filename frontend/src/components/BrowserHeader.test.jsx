@@ -121,6 +121,18 @@ describe('BrowserHeader', () => {
     expect(props.onManageFolders).toHaveBeenCalled()
   })
 
+  it('breadcrumb segments share one font size and line height so they line up', () => {
+    renderHeader({ path: PATH })
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    const crumbs = [...nav.querySelectorAll('button, h1')]
+    expect(crumbs).toHaveLength(3)
+    for (const el of crumbs) {
+      expect(el.className).toMatch(/\btext-sm\b/)
+      expect(el.className).toMatch(/\bleading-5\b/)
+      expect(el.className).not.toMatch(/\btext-base\b/)
+    }
+  })
+
   it('folder title is not forced to uppercase by the global h1 style', () => {
     renderHeader({ path: PATH })
     expect(screen.getByRole('heading', { name: '90s' }).className).toContain('normal-case')
