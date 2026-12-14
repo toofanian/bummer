@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 import requests
 import spotipy
 from fastapi import APIRouter, Depends
-from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
+from db import Client
 from routers.library import _get_supabase_cache, get_album_cache
 from spotify_client import get_user_spotify
 
@@ -248,7 +248,12 @@ def get_stats(
     play_counts = Counter(row["album_id"] for row in rows)
     top_album_ids = [aid for aid, _ in play_counts.most_common(10)]
 
-    cache_row = _get_supabase_cache(db, user_id=user["user_id"]) or {}
+    cache_row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_images"
+        )
+        or {}
+    )
     album_cache = cache_row.get("albums") or []
     all_album_ids = list(play_counts.keys())
     metadata = _resolve_album_metadata(all_album_ids, album_cache, sp)

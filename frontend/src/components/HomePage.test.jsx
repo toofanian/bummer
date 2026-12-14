@@ -262,6 +262,28 @@ describe('HomePage', () => {
   })
 })
 
+describe('HomePage failures (#236)', () => {
+  it('shows an error with retry instead of the "start playing" empty state', async () => {
+    let fail = true
+    global.fetch = vi.fn(() => fail
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+    render(<HomePage onPlay={() => {}} session={{ access_token: 't' }} />)
+    expect(await screen.findByRole('heading', { name: /can.t reach bummer/i })).toBeInTheDocument()
+    expect(screen.queryByText(/start playing albums/i)).not.toBeInTheDocument()
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /can.t reach bummer/i })).not.toBeInTheDocument())
+    expect(screen.queryByText(/start playing albums/i)).not.toBeInTheDocument()
+  })
+
+  it('treats an error response as a failure', async () => {
+    global.fetch = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ code: 'server_error' }), { status: 500 })))
+    render(<HomePage onPlay={() => {}} session={{ access_token: 't' }} />)
+    expect(await screen.findByRole('heading', { name: /our end/i })).toBeInTheDocument()
+  })
+})
+
 describe('HomePage cache (#232)', () => {
   it('shows the last Home data immediately on a revisit, then refreshes it', async () => {
     const { unmount } = render(<HomePage onPlay={() => {}} />)

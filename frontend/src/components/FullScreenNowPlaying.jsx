@@ -96,7 +96,7 @@ export default function FullScreenNowPlaying({
       return () => { cancelled = true }
     }
     promise.then(result => {
-      if (!cancelled) { setTracks(result); setTracksLoading(false) }
+      if (!cancelled) { setTracks(result ?? []); setTracksLoading(false) }
     })
     return () => { cancelled = true }
   }, [albumSpotifyId]) // eslint-disable-line react-hooks/exhaustive-deps
