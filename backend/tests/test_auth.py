@@ -83,7 +83,7 @@ def test_store_spotify_token():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 3600,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
 
@@ -220,7 +220,7 @@ def test_store_spotify_token_rejects_zero_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": 0,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -235,7 +235,7 @@ def test_store_spotify_token_rejects_negative_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": -100,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -250,7 +250,7 @@ def test_store_spotify_token_rejects_excessive_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": 7201,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -269,7 +269,7 @@ def test_store_spotify_token_accepts_valid_expires_in():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 3600,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
     assert response.status_code == 200
@@ -288,7 +288,7 @@ def test_store_spotify_token_accepts_max_expires_in():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 7200,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
     assert response.status_code == 200

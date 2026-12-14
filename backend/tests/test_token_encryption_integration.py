@@ -141,7 +141,7 @@ class TestAuthRouterEncryptsOnStore:
                     "access_token": "sp-access",
                     "refresh_token": "sp-refresh",
                     "expires_in": 3600,
-                    "client_id": "my-client-id",
+                    "client_id": "0123456789abcdef0123456789abcdef",
                 },
             )
 

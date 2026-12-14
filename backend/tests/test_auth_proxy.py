@@ -17,7 +17,7 @@ client = TestClient(app, follow_redirects=False)
 PROXY_SECRET = "a" * 64  # 32-byte hex string for test HMAC
 PROXY_REDIRECT_URI = "https://thedeathofshuffle.com/api/auth/callback-proxy"
 VALID_ORIGIN = "https://bummer-abc123-toofanians-projects.vercel.app"
-TEST_CLIENT_ID = "test-spotify-client-id"
+TEST_CLIENT_ID = "testspotifyclientid0123456789abc"
 TEST_USER_ID = "test-user-uuid-1234"
 TEST_SUPABASE_TOKEN = "fake-supabase-jwt"
 

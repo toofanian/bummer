@@ -194,7 +194,7 @@ def verify_supabase_jwt(token: str) -> str:
 async def preview_login(
     request: Request,
     origin: str = Form(...),
-    client_id: str = Form(...),
+    client_id: str = Form(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9]+$"),
     supabase_token: str = Form(...),
 ):
     """Initiate Spotify OAuth for a preview deploy.
