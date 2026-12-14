@@ -713,6 +713,9 @@ export default function App() {
     setCollections(prev => prev.map(c =>
       c.id === collectionId ? { ...c, description } : c
     ))
+    // Keep the open collection in step, like rename does, so the header
+    // compares the next edit against what was just saved.
+    setView(v => typeof v === 'object' && v.id === collectionId ? { ...v, description } : v)
   }
 
   // Re-fetch the tag tree from the backend. Used after any tag mutation so the
