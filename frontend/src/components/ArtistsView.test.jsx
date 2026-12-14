@@ -27,6 +27,69 @@ const defaultProps = {
   onCreateCollection: vi.fn(),
 }
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
+const rowNames = () =>
+  screen.getAllByTestId(/^artist-row-/).map(el => within(el).getByTestId('artist-name').textContent)
+
+const sortButton = name => within(screen.getByRole('group', { name: /sort artists/i })).getByRole('button', { name })
+
+describe('ArtistsView — sort', () => {
+  it('defaults to A–Z and offers the same sorts as Labels, as tab-style buttons', () => {
+    render(<ArtistsView {...defaultProps} />)
+    const group = screen.getByRole('group', { name: /sort artists/i })
+    expect(within(group).getAllByRole('button').map(b => b.textContent))
+      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z', 'Era'])
+    expect(sortButton('A–Z')).toHaveAttribute('aria-pressed', 'true')
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('sorts by most albums and persists the sort', async () => {
+    render(<ArtistsView {...defaultProps} />)
+    await userEvent.click(sortButton('Albums'))
+    expect(rowNames()).toEqual(['Radiohead', 'John Coltrane', 'Portishead'])
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('bummer.artistsSort')).toBe('albums')
+  })
+
+  it('sorts by most played', async () => {
+    render(<ArtistsView {...defaultProps} listenCounts={{ a4: 7 }} />)
+    await userEvent.click(sortButton('Plays'))
+    expect(rowNames()[0]).toBe('Portishead')
+  })
+
+  it('sorts by oldest era', async () => {
+    render(<ArtistsView {...defaultProps} />)
+    await userEvent.click(sortButton('Era'))
+    expect(rowNames()).toEqual(['John Coltrane', 'Portishead', 'Radiohead'])
+  })
+
+  it('restores a stored sort', () => {
+    localStorage.setItem('bummer.artistsSort', 'recent')
+    render(<ArtistsView {...defaultProps} />)
+    expect(rowNames()).toEqual(['Portishead', 'John Coltrane', 'Radiohead'])
+  })
+
+  it('shows an era span in the stat line', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.getByTestId('artist-row-Radiohead')).toHaveTextContent('2 albums · 1997–2000')
+  })
+
+  it('has no option to group single-album artists', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/single-album/i)).not.toBeInTheDocument()
+  })
+
+  it('is list-only: no grid toggle', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.queryByRole('button', { name: /grid view/i })).not.toBeInTheDocument()
+  })
+})
+
 describe('ArtistsView — artist list', () => {
   it('groups albums by artist and shows sorted artist names', () => {
     render(<ArtistsView {...defaultProps} />)
