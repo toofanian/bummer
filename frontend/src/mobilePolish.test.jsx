@@ -24,7 +24,7 @@ import { useIsMobile } from './hooks/useIsMobile'
 
 vi.mock('./hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
 
-const css = fs.readFileSync(path.resolve(__dirname, 'tailwind.css'), 'utf-8')
+const css = fs.readFileSync(path.resolve(import.meta.dirname, 'tailwind.css'), 'utf-8')
 
 // A control is touch-sized when it is at least 44px itself (w-11/h-11,
 // min-w-11/min-h-11) or carries .tap-target, which grows its hit area to 44px.
