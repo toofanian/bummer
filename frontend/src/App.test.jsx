@@ -44,14 +44,6 @@ function clearLocalStorageCache() {
   localStorage.removeItem('library_view')
 }
 
-// Helper to build a fetch mock that returns given JSON
-function mockFetchSuccess(data) {
-  return vi.fn().mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve(data),
-  })
-}
-
 // Default successful responses for library + collections
 const LIBRARY_OK = { albums: [], total: 0, last_synced: null }
 const COLLECTIONS_OK = []

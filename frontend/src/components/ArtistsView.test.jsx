@@ -204,7 +204,6 @@ describe('ArtistsView — artist profile images', () => {
 })
 
 describe('ArtistsView — lazy rendering', () => {
-  let intersectionCallback = null
   const mockObserverInstance = {
     observe: vi.fn(),
     disconnect: vi.fn(),
@@ -212,9 +211,7 @@ describe('ArtistsView — lazy rendering', () => {
   }
 
   beforeEach(() => {
-    intersectionCallback = null
-    global.IntersectionObserver = vi.fn(function (callback) {
-      intersectionCallback = callback
+    global.IntersectionObserver = vi.fn(function () {
       return mockObserverInstance
     })
   })
