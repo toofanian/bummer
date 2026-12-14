@@ -32,6 +32,7 @@ export default async () => {
       },
     },
     define: {
+      __DEMO_MODE__: 'false',
       __APP_VERSION__: JSON.stringify(
         process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'
       ),

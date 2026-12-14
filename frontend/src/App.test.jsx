@@ -847,11 +847,74 @@ describe('App — localStorage cache + syncing pulse', () => {
     const labelsTab = screen.getByRole('tab', { name: /labels/i })
     expect(labelsTab).toHaveTextContent('Labels (2)')
     await userEvent.click(labelsTab)
-    expect(await screen.findByTestId('label-row-Warp')).toBeInTheDocument()
+    // One-album labels collapse into Singletons by default (#210)
+    expect(await screen.findByTestId('label-row-Singletons')).toBeInTheDocument()
     expect(screen.getByTestId('label-row-Unknown')).toBeInTheDocument()
     expect(localStorage.getItem('library_view')).toBe('labels')
 
     clearLocalStorageCache()
+  })
+
+  it('Labels: applies saved aliases, renames via the API and makes a collection', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    localStorage.setItem('bummer.labelsSingletons', 'false')
+
+    const albumsWithLabels = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albumsWithLabels)
+
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/labels/aliases')) {
+        if (options?.method === 'PUT') return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { warp: 'Warp Records' } }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 1 }) })
+      if (url.includes('/albums/bulk')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ added: 1, album_count: 1 }) })
+      if (url.endsWith('/collections') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Warp Records' }) })
+      }
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
+    await userEvent.click(await screen.findByTestId('label-row-Warp Records'))
+
+    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
+    await waitFor(() => {
+      const bulk = global.fetch.mock.calls.find(([u]) => u.includes('/collections/new-col/albums/bulk'))
+      expect(bulk).toBeTruthy()
+      expect(JSON.parse(bulk[1].body)).toEqual({ service_ids: ['abc123'] })
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
+    const input = screen.getByRole('textbox', { name: /new label name/i })
+    await userEvent.clear(input)
+    await userEvent.type(input, 'WARP{Enter}')
+    await waitFor(() => {
+      const put = global.fetch.mock.calls.find(([u, o]) => u.includes('/labels/aliases/warp') && o?.method === 'PUT')
+      expect(put).toBeTruthy()
+      expect(JSON.parse(put[1].body)).toEqual({ canonical: 'WARP' })
+    })
+    expect(screen.getByRole('heading', { name: 'WARP' })).toBeInTheDocument()
+
+    clearLocalStorageCache()
+    localStorage.removeItem('library_view')
+    localStorage.removeItem('bummer.labelsSingletons')
   })
 
   it('writes library_view to localStorage when the sub-view changes', async () => {

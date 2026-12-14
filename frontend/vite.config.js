@@ -1,7 +1,8 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
+import { demoBuildEnabled } from './src/demo/gate.js'
 
 function rewriteRootToApp() {
   return {
@@ -18,7 +19,7 @@ function rewriteRootToApp() {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), rewriteRootToApp()],
   resolve: {
     alias: {
@@ -26,6 +27,10 @@ export default defineConfig({
     },
   },
   define: {
+    // Demo mode: preview builds with VITE_DEMO_MODE=true only (src/demo/gate.js).
+    __DEMO_MODE__: JSON.stringify(
+      demoBuildEnabled({ ...loadEnv(mode, process.cwd(), ''), ...process.env })
+    ),
     __APP_VERSION__: JSON.stringify(
       process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'
     ),
@@ -49,4 +54,4 @@ export default defineConfig({
     globals: true,
     exclude: ['**/node_modules/**', '**/e2e/**'],
   },
-})
+}))
