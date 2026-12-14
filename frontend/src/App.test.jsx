@@ -1059,6 +1059,44 @@ describe('App — playback state persistence on reload', () => {
     clearLocalStorageCache()
   })
 
+  it('tapping the now-playing bar clears search, then scrolls to and highlights the album (#218)', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+
+    seedLocalStorageCache(PLAYING_ALBUMS)
+    setupFetchWithPlayback(PLAYBACK_STATE_PLAYING)
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.type(screen.getByPlaceholderText('Search…'), 'Other')
+    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeNull())
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+
+    await waitFor(() => {
+      const row = document.getElementById('row-album-album-1')
+      expect(row).toBeTruthy()
+      expect(row).toHaveClass('focus-highlight')
+    })
+    expect(screen.getByPlaceholderText('Search…')).toHaveValue('')
+    expect(scrollSpy.mock.contexts).toContain(document.getElementById('row-album-album-1'))
+
+    // Leaving and re-entering Library must not jump to the album again.
+    const scrollsAfterTap = scrollSpy.mock.calls.length
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
+    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeTruthy())
+    expect(scrollSpy.mock.calls.length).toBe(scrollsAfterTap)
+
+    clearLocalStorageCache()
+  })
+
   it('resolves now-playing album by service_id when two albums share a name', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
