@@ -36,7 +36,7 @@ describe('TagManagerPage', () => {
   })
 
   it('renders header with title, back button, and new tag button', () => {
-    const { props } = renderManager()
+    renderManager()
     expect(screen.getByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
     const back = screen.getByRole('button', { name: /back/i })
     expect(back).toBeInTheDocument()

@@ -13,8 +13,8 @@ backend/.venv *
 __pycache__/
 *.pyc
 
-# Node
-frontend/node_modules/
+# Node (any depth: Vitest drops a .vite cache wherever it runs)
+node_modules/
 frontend/dist/
 
 # Playwright
@@ -34,3 +34,6 @@ supabase/.temp/
 # Personal notes
 docs/notes/
 *.DS_Store
+
+# Brainstorming scratch output
+.superpowers/

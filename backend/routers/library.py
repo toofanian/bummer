@@ -19,23 +19,6 @@ class SyncCompleteRequest(BaseModel):
     albums: list[dict[str, Any]]
 
 
-def _dedupe_albums_by_service_id(albums: list[dict]) -> list[dict]:
-    """Collapse duplicate service_ids, keeping the first-seen position but last-wins value.
-
-    Used by the sync endpoint's merge path. In practice duplicates only occur
-    under retries or two-tab races (where the duplicate payloads are identical),
-    so last-wins is defensive but equivalent to first-wins in the common case.
-    """
-    seen: dict[str, dict] = {}
-    order: list[str] = []
-    for album in albums:
-        sid = album["service_id"]
-        if sid not in seen:
-            order.append(sid)
-        seen[sid] = album
-    return [seen[sid] for sid in order]
-
-
 def _get_supabase_cache(db: Client, user_id: str = None):
     """Return the cached library_cache row from Supabase, or None if absent."""
     cache_key = user_id or "albums"
