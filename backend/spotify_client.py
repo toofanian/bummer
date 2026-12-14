@@ -5,11 +5,10 @@ from datetime import datetime, timedelta, timezone
 import requests
 import spotipy
 from fastapi import Depends, HTTPException
-from supabase import Client
 
 from auth_middleware import get_current_user
 from crypto import TokenDecryptError, decrypt_token, encrypt_token
-from db import get_service_db
+from db import Client, get_service_db
 
 logger = logging.getLogger(__name__)
 

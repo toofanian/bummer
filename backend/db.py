@@ -1,25 +1,119 @@
+"""Supabase database access.
+
+Every query goes through PostgREST. The clients here share one pooled HTTP
+client per process, so a warm instance reuses its TLS connection to Supabase
+instead of opening a new one (and building new SSL contexts) on every request.
+
+Only ``postgrest`` is imported here. The full ``supabase`` package (auth,
+storage, realtime, functions) is imported lazily by ``get_service_admin``,
+the one place that needs it, to keep it off the cold-start path.
+"""
+
 import os
+import threading
 
-from supabase import Client, create_client
+import httpx
+from postgrest import SyncPostgrestClient
 
-_service_client: Client | None = None
+# Type for a database client in route signatures.
+Client = SyncPostgrestClient
+
+# Same default as supabase-py's PostgREST client.
+_TIMEOUT_SECONDS = 120
+
+_lock = threading.RLock()
+_http_client: httpx.Client | None = None
+_service_client: SyncPostgrestClient | None = None
+_service_admin = None
 
 
-def get_service_db() -> Client:
-    """Returns a Supabase client using the service role key (bypasses RLS).
+def _shared_http_client() -> httpx.Client:
+    global _http_client
+    if _http_client is None:
+        with _lock:
+            if _http_client is None:
+                _http_client = httpx.Client(
+                    timeout=_TIMEOUT_SECONDS,
+                    follow_redirects=True,
+                    # HTTP/1.1 keep-alive pool, safe to share across the
+                    # threadpool. retries=1 retries a failed connect only.
+                    transport=httpx.HTTPTransport(
+                        retries=1,
+                        limits=httpx.Limits(
+                            max_connections=50,
+                            max_keepalive_connections=20,
+                            keepalive_expiry=30,
+                        ),
+                    ),
+                )
+    return _http_client
+
+
+def _supabase_url() -> str:
+    url = os.getenv("SUPABASE_URL")
+    if not url:
+        raise RuntimeError("SUPABASE_URL must be set")
+    return url.rstrip("/")
+
+
+def _service_key() -> str:
+    key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set")
+    return key
+
+
+def _postgrest(api_key: str, bearer: str) -> SyncPostgrestClient:
+    # Same headers supabase-py sends: the project key, and the JWT (or the key
+    # itself for the service role) as the bearer token.
+    return SyncPostgrestClient(
+        f"{_supabase_url()}/rest/v1",
+        headers={"apiKey": api_key, "Authorization": f"Bearer {bearer}"},
+        http_client=_shared_http_client(),
+    )
+
+
+def get_service_db() -> SyncPostgrestClient:
+    """Database client with the service role key (bypasses RLS).
     Use only for admin operations: background sync, invite generation, token storage by backend."""
     global _service_client
     if _service_client is None:
-        url = os.getenv("SUPABASE_URL")
-        key = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv(
-            "SUPABASE_SERVICE_ROLE_KEY"
-        )
-        if not url or not key:
-            raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set")
-        _service_client = create_client(url, key)
+        key = _service_key()
+        with _lock:
+            if _service_client is None:
+                _service_client = _postgrest(key, key)
     return _service_client
 
 
+def get_user_db(user_jwt: str) -> SyncPostgrestClient:
+    """Database client acting as the user (RLS applies). Cheap: no new
+    connection, just the user's JWT on the shared pool."""
+    anon_key = os.getenv("SUPABASE_ANON_KEY")
+    if not anon_key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_ANON_KEY must be set")
+    return _postgrest(anon_key, user_jwt)
+
+
+def get_service_admin():
+    """Full supabase-py client with the service role key, for Auth admin calls
+    (e.g. deleting a user). Imported and built on first use only."""
+    global _service_admin
+    if _service_admin is None:
+        from supabase import create_client
+
+        _service_admin = create_client(_supabase_url(), _service_key())
+    return _service_admin
+
+
+def reset_clients() -> None:
+    """Drop cached clients (tests, or after env changes)."""
+    global _http_client, _service_client, _service_admin
+    with _lock:
+        _http_client = None
+        _service_client = None
+        _service_admin = None
+
+
 # Keep get_db as an alias so existing code continues to work during migration
-def get_db() -> Client:
+def get_db() -> SyncPostgrestClient:
     return get_service_db()

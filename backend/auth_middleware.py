@@ -3,7 +3,8 @@ import os
 import jwt as pyjwt
 from fastapi import Depends, Header, HTTPException
 from jwt import PyJWKClient
-from supabase import Client, create_client
+
+from db import Client, get_user_db
 
 # Cache the JWKS client (fetches public keys from Supabase)
 _jwks_client = None
@@ -52,14 +53,12 @@ async def get_current_user(authorization: str | None = Header(default=None)) -> 
 
 
 async def get_authed_db(user: dict = Depends(get_current_user)) -> Client:
-    """Returns a Supabase client authenticated as the requesting user (RLS applies)."""
-    url = os.getenv("SUPABASE_URL")
-    anon_key = os.getenv("SUPABASE_ANON_KEY")
-    if not url or not anon_key:
+    """Returns a database client authenticated as the requesting user (RLS applies).
+
+    Cheap per request: it shares the process-wide connection pool (see db.py)."""
+    if not os.getenv("SUPABASE_URL") or not os.getenv("SUPABASE_ANON_KEY"):
         raise HTTPException(
             status_code=500,
             detail="Server misconfigured: missing Supabase credentials",
         )
-    client = create_client(url, anon_key)
-    client.postgrest.auth(user["token"])
-    return client
+    return get_user_db(user["token"])

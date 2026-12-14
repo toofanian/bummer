@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
-from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
+from db import Client
 from routers.library import get_album_cache
 
 router = APIRouter(prefix="/home", tags=["home"])

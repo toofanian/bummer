@@ -3,9 +3,9 @@ from typing import Any
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
+from db import Client
 from spotify_client import get_user_spotify
 
 router = APIRouter(prefix="/library", tags=["library"])

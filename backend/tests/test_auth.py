@@ -158,7 +158,10 @@ def test_delete_account_removes_user_data():
     # auth.admin.delete_user
     mock_db.auth.admin.delete_user.return_value = MagicMock()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_service_admin", return_value=mock_db),
+    ):
         response = client.delete("/auth/account")
 
     assert response.status_code == 200
@@ -189,7 +192,10 @@ def test_delete_account_only_deletes_own_user_rows():
     mock_db.table.return_value.delete.return_value.eq.return_value.execute.return_value = MagicMock()
     mock_db.auth.admin.delete_user.return_value = MagicMock()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_service_admin", return_value=mock_db),
+    ):
         response = client.delete("/auth/account")
 
     assert response.status_code == 200
@@ -359,7 +365,10 @@ def test_delete_account_rate_limited():
 
     _auth_limiter.reset()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_service_admin", return_value=mock_db),
+    ):
         responses = [client.delete("/auth/account") for _ in range(5)]
 
     statuses = [r.status_code for r in responses]

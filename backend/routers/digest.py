@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 import requests
 import spotipy
 from fastapi import APIRouter, Depends
-from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
+from db import Client
 from routers.library import _get_supabase_cache, get_album_cache
 from spotify_client import get_user_spotify
 
