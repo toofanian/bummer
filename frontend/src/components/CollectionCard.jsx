@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import CoverMosaic, { EMPTY_CELL_BG } from './CoverMosaic'
 
 export default function CollectionCard({ collection, albums, onOpen }) {
@@ -23,7 +24,7 @@ export default function CollectionCard({ collection, albums, onOpen }) {
           />
         ) : coverAlbum ? (
           <img loading="lazy" decoding="async"
-            src={coverAlbum.image_url}
+            {...albumArtProps(coverAlbum.image_url, 300)}
             alt={coverAlbum.name}
             className="w-full h-full object-cover"
           />

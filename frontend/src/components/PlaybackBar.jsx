@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
@@ -204,7 +205,7 @@ export default function PlaybackBar({
         >
           {albumImageUrl ? (
             <img
-              src={albumImageUrl}
+              {...albumArtProps(albumImageUrl, 40)}
               alt="Album art"
               className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
             />
