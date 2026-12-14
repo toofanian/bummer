@@ -42,6 +42,12 @@ describe('CollectionCard', () => {
     expect(placeholder).toBeTruthy()
   })
 
+  it('adapts the mosaic to fewer than 4 albums with no blank cells', () => {
+    const { container } = render(<CollectionCard collection={COLLECTION} albums={ALBUMS.slice(0, 3)} onOpen={() => {}} />)
+    expect(screen.getAllByRole('img')).toHaveLength(3)
+    expect(container.querySelector('[data-testid="cover-mosaic"]')).toHaveAttribute('data-layout', '3')
+  })
+
   it('click calls onOpen with collection object', () => {
     const onOpen = vi.fn()
     render(<CollectionCard collection={COLLECTION} albums={ALBUMS} onOpen={onOpen} />)
