@@ -120,7 +120,7 @@ describe('LabelPage — rename / merge / undo', () => {
   it('renames the label', async () => {
     const h = setup()
     await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
     const input = screen.getByRole('textbox', { name: /new label name/i })
     await userEvent.clear(input)
     await userEvent.type(input, 'EMI{Enter}')
@@ -144,7 +144,7 @@ describe('LabelPage — rename / merge / undo', () => {
     const h = setup({ group, allGroups: groups })
     await userEvent.click(screen.getByRole('button', { name: /label options/i }))
     await userEvent.click(screen.getByRole('menuitem', { name: /undo merge of blue note/i }))
-    expect(h.onUndoAlias).toHaveBeenCalledWith('blue note')
+    expect(h.onUndoAlias).toHaveBeenCalledWith('blue note', expect.objectContaining({ kind: 'merge' }))
   })
 
   it('has no options menu for special groups', () => {

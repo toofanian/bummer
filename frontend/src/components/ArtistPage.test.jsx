@@ -13,7 +13,7 @@ const ALBUMS = [
 ]
 
 function setup(props = {}, { singletons = false } = {}) {
-  const groups = groupByArtist(ALBUMS, { singletons })
+  const groups = groupByArtist(ALBUMS, {}, { singletons })
   const group = props.group ?? groups.find(g => g.name === 'Radiohead')
   const handlers = {
     onBack: vi.fn(),
@@ -96,7 +96,7 @@ describe('ArtistPage — body views', () => {
   })
 
   it('applies label aliases in By label', async () => {
-    setup({ aliases: { xl: 'Parlophone' } })
+    setup({ labelAliases: { xl: 'Parlophone' } })
     await userEvent.click(screen.getByRole('button', { name: 'By label' }))
     expect(headers()).toEqual(['Parlophone'])
   })
@@ -112,7 +112,7 @@ describe('ArtistPage — body views', () => {
 
 describe('ArtistPage — single-album bucket', () => {
   it('lists albums under their artist names and drops the top-label stat', () => {
-    const group = groupByArtist(ALBUMS, { singletons: true }).find(g => g.kind === 'singletons')
+    const group = groupByArtist(ALBUMS, {}, { singletons: true }).find(g => g.kind === 'singletons')
     setup({ group })
     expect(screen.getByRole('heading', { name: 'Single-album artists' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'By artist' })).toBeInTheDocument()
@@ -121,9 +121,72 @@ describe('ArtistPage — single-album bucket', () => {
   })
 
   it('By artist sections the bucket by artist', async () => {
-    const group = groupByArtist(ALBUMS, { singletons: true }).find(g => g.kind === 'singletons')
+    const group = groupByArtist(ALBUMS, {}, { singletons: true }).find(g => g.kind === 'singletons')
     setup({ group })
     await userEvent.click(screen.getByRole('button', { name: 'By artist' }))
     expect(headers()).toEqual(['John Coltrane', 'Portishead'])
+  })
+})
+
+describe('ArtistPage — rename and merge (#228)', () => {
+  it('has a ⋯ menu with Rename and Merge into…', async () => {
+    const onRename = vi.fn()
+    const allGroups = groupByArtist(ALBUMS)
+    setup({ allGroups, onRename })
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    expect(screen.getByRole('menuitem', { name: /merge into/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
+    const input = screen.getByRole('textbox', { name: /new artist name/i })
+    await userEvent.clear(input)
+    await userEvent.type(input, 'On a Friday{Enter}')
+    expect(onRename).toHaveBeenCalledWith(expect.objectContaining({ key: 'radiohead' }), 'On a Friday')
+  })
+
+  it('merge picker lists other artists only', async () => {
+    const onMerge = vi.fn()
+    setup({ allGroups: groupByArtist(ALBUMS), onMerge })
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /merge into/i }))
+    const picker = screen.getByTestId('merge-picker')
+    expect(within(picker).queryByRole('button', { name: 'Radiohead' })).not.toBeInTheDocument()
+    await userEvent.type(within(picker).getByRole('textbox', { name: /search artists/i }), 'port')
+    expect(within(picker).queryByRole('button', { name: 'John Coltrane' })).not.toBeInTheDocument()
+    await userEvent.click(within(picker).getByRole('button', { name: 'Portishead' }))
+    expect(onMerge).toHaveBeenCalledWith(expect.objectContaining({ key: 'radiohead' }), 'Portishead')
+  })
+
+  it('offers undo for merged-in artists', async () => {
+    const onUndoAlias = vi.fn()
+    const aliases = { portishead: 'Radiohead' }
+    const groups = groupByArtist(ALBUMS, aliases)
+    setup({ group: groups.find(g => g.name === 'Radiohead'), allGroups: groups, onUndoAlias })
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /undo merge of portishead/i }))
+    expect(onUndoAlias).toHaveBeenCalledWith('portishead', expect.objectContaining({ kind: 'merge' }))
+  })
+
+  it('words the undo of a rename as a rename', async () => {
+    const groups = groupByArtist(ALBUMS, { radiohead: 'On a Friday' })
+    setup({ group: groups.find(g => g.name === 'On a Friday'), allGroups: groups, onUndoAlias: vi.fn() })
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    expect(screen.getByRole('menuitem', { name: /undo rename \(was radiohead\)/i })).toBeInTheDocument()
+  })
+
+  it('has no menu on the single-album bucket', () => {
+    const group = groupByArtist(ALBUMS, {}, { singletons: true }).find(g => g.kind === 'singletons')
+    setup({ group, allGroups: groupByArtist(ALBUMS) })
+    expect(screen.queryByRole('button', { name: /artist options/i })).not.toBeInTheDocument()
+  })
+
+  it('By artist in the bucket uses artist aliases', async () => {
+    const albums = [
+      { service_id: 's1', name: 'S1', artists: ['Solo Name'], release_date: '2001' },
+      { service_id: 's2', name: 'S2', artists: ['Solo Name & the Band'], release_date: '2002' },
+    ]
+    const group = { key: '__singletons', name: 'Single-album artists', kind: 'singletons', albums, aliasedFrom: [] }
+    setup({ group, artistAliases: { 'solo name & the band': 'Solo Name' } })
+    await userEvent.click(screen.getByRole('button', { name: 'By artist' }))
+    expect(headers()).toEqual(['Solo Name'])
+    expect(screen.getByTestId('artist-stats')).toHaveTextContent('1 artist')
   })
 })

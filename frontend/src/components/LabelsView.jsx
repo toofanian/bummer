@@ -69,6 +69,7 @@ export default function LabelsView({
   onArtistClick,
   listenCounts = EMPTY,
   aliases = EMPTY,
+  artistAliases = EMPTY,
   onSetAlias,
   onDeleteAlias,
   onMakeCollection,
@@ -101,6 +102,7 @@ export default function LabelsView({
         group={selectedGroup}
         allGroups={labelGroups}
         listenCounts={listenCounts}
+        artistAliases={artistAliases}
         onBack={() => setSelectedKey(null)}
         onPlay={onPlay}
         onRename={(group, name) => {
@@ -111,7 +113,11 @@ export default function LabelsView({
           onSetAlias?.(group.key, target)
           setSelectedKey(normalizeLabel(target).key)
         }}
-        onUndoAlias={rawKey => onDeleteAlias?.(rawKey)}
+        onUndoAlias={(rawKey, src) => {
+          onDeleteAlias?.(rawKey)
+          // Undoing a rename removes this group: follow the label back to its old name.
+          if (src?.kind === 'rename') setSelectedKey(rawKey)
+        }}
         onMakeCollection={onMakeCollection}
         onOpenCollection={onOpenCollection}
         onFetchTracks={onFetchTracks}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import GroupPage from './GroupPage'
 import ArtistProfileImage from './ArtistProfileImage'
+import GroupActionsMenu from './GroupActionsMenu'
 import { useStoredState } from '../hooks/useStoredState'
 import { artistStats, groupAlbumsByLabel } from '../lib/artists'
 import { formatEra, groupAlbumsByArtist, groupAlbumsByYear, plural } from '../lib/libraryGroups'
@@ -14,11 +15,16 @@ const VIEWS = [
 
 export default function ArtistPage({
   group,
+  allGroups = [],
   imageUrl = null,
-  aliases = {},
+  labelAliases = {},
+  artistAliases = {},
   listenCounts = {},
   onBack,
   onPlay,
+  onRename,
+  onMerge,
+  onUndoAlias,
   onMakeCollection,
   onOpenCollection,
   ...tableProps
@@ -26,18 +32,18 @@ export default function ArtistPage({
   const [view, setView] = useStoredState(VIEW_KEY, v => VIEWS.some(x => x.value === v), 'timeline')
 
   const isSingletons = group.kind === 'singletons'
-  const stats = useMemo(() => artistStats(group, listenCounts, aliases), [group, listenCounts, aliases])
+  const stats = useMemo(() => artistStats(group, listenCounts, labelAliases), [group, listenCounts, labelAliases])
   const era = formatEra(stats.eraStart, stats.eraEnd)
-  const artistCount = useMemo(() => groupAlbumsByArtist(group.albums).length, [group.albums])
+  const artistCount = useMemo(() => groupAlbumsByArtist(group.albums, artistAliases).length, [group.albums, artistAliases])
 
   const sections = useMemo(() => {
     if (view === 'all') return null
     if (view === 'timeline') {
       return groupAlbumsByYear(group.albums).map(s => ({ title: s.year, albums: s.albums }))
     }
-    const byX = isSingletons ? groupAlbumsByArtist(group.albums) : groupAlbumsByLabel(group.albums, aliases)
+    const byX = isSingletons ? groupAlbumsByArtist(group.albums, artistAliases) : groupAlbumsByLabel(group.albums, labelAliases)
     return byX.map(s => ({ title: s.name, albums: s.albums }))
-  }, [view, group.albums, isSingletons, aliases])
+  }, [view, group.albums, isSingletons, labelAliases, artistAliases])
 
   const views = isSingletons
     ? VIEWS.map(v => (v.value === 'label' ? { ...v, label: 'By artist' } : v))
@@ -48,6 +54,16 @@ export default function ArtistPage({
       name={group.name}
       italic={isSingletons}
       art={isSingletons ? null : <ArtistProfileImage name={group.name} imageUrl={imageUrl} size={40} />}
+      menu={group.kind === 'artist' && (
+        <GroupActionsMenu
+          noun="artist"
+          group={group}
+          allGroups={allGroups}
+          onRename={onRename}
+          onMerge={onMerge}
+          onUndoAlias={onUndoAlias}
+        />
+      )}
       stats={[
         plural(stats.albums, 'album'),
         isSingletons ? plural(artistCount, 'artist') : plural(stats.labels, 'label'),

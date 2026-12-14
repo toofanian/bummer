@@ -259,3 +259,75 @@ describe('ArtistsView — lazy rendering', () => {
     expect(document.querySelector('[data-testid="load-more-sentinel"]')).not.toBeInTheDocument()
   })
 })
+
+describe('ArtistsView — rename and merge (#228)', () => {
+  async function openOptions(rowName) {
+    await userEvent.click(screen.getByTestId(`artist-row-${rowName}`))
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+  }
+
+  it('renames an artist and follows it to the new name', async () => {
+    const onSetArtistAlias = vi.fn()
+    const { rerender } = render(<ArtistsView {...defaultProps} onSetArtistAlias={onSetArtistAlias} />)
+    await openOptions('Radiohead')
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
+    const input = screen.getByRole('textbox', { name: /new artist name/i })
+    await userEvent.clear(input)
+    await userEvent.type(input, 'On a Friday{Enter}')
+    expect(onSetArtistAlias).toHaveBeenCalledWith('radiohead', 'On a Friday')
+    rerender(<ArtistsView {...defaultProps} onSetArtistAlias={onSetArtistAlias} artistAliases={{ radiohead: 'On a Friday' }} />)
+    expect(screen.getByRole('heading', { name: 'On a Friday' })).toBeInTheDocument()
+    expect(screen.getByText('Kid A')).toBeInTheDocument()
+  })
+
+  it('merges an artist into another and follows it', async () => {
+    const onSetArtistAlias = vi.fn()
+    const { rerender } = render(<ArtistsView {...defaultProps} onSetArtistAlias={onSetArtistAlias} />)
+    await openOptions('Portishead')
+    await userEvent.click(screen.getByRole('menuitem', { name: /merge into/i }))
+    await userEvent.click(within(screen.getByTestId('merge-picker')).getByRole('button', { name: 'Radiohead' }))
+    expect(onSetArtistAlias).toHaveBeenCalledWith('portishead', 'Radiohead')
+    rerender(<ArtistsView {...defaultProps} artistAliases={{ portishead: 'Radiohead' }} />)
+    expect(screen.getByRole('heading', { name: 'Radiohead' })).toBeInTheDocument()
+    expect(screen.getByText('Dummy')).toBeInTheDocument()
+  })
+
+  it('undoes a merge via onDeleteArtistAlias', async () => {
+    const onDeleteArtistAlias = vi.fn()
+    render(<ArtistsView {...defaultProps} artistAliases={{ portishead: 'Radiohead' }} onDeleteArtistAlias={onDeleteArtistAlias} />)
+    expect(screen.queryByTestId('artist-row-Portishead')).not.toBeInTheDocument()
+    await openOptions('Radiohead')
+    await userEvent.click(screen.getByRole('menuitem', { name: /undo merge of portishead/i }))
+    expect(onDeleteArtistAlias).toHaveBeenCalledWith('portishead')
+  })
+
+  it('opens the merged artist for a targetArtist that was merged away', () => {
+    render(<ArtistsView {...defaultProps} artistAliases={{ portishead: 'Radiohead' }} targetArtist="Portishead" />)
+    expect(screen.getByRole('heading', { name: 'Radiohead' })).toBeInTheDocument()
+  })
+
+  it('keeps the Spotify photo after a rename', () => {
+    render(<ArtistsView {...defaultProps} artistAliases={{ radiohead: 'On a Friday' }} artistImages={{ Radiohead: 'https://img/rh.jpg' }} />)
+    const row = screen.getByTestId('artist-row-On a Friday')
+    expect(within(row).getByAltText('On a Friday').src).toContain('https://img/rh.jpg')
+  })
+
+  it('groups case and spacing variants of one artist', () => {
+    const albums = [...ALBUMS, { service_id: 'a9', name: 'Amnesiac', artists: [{ name: 'radiohead ' }], release_date: '2001' }]
+    render(<ArtistsView {...defaultProps} albums={albums} />)
+    expect(rowNames()).toEqual(['John Coltrane', 'Portishead', 'Radiohead'])
+  })
+})
+
+describe('ArtistsView — undo rename', () => {
+  it('stays on the artist under its old name', async () => {
+    const onDeleteArtistAlias = vi.fn()
+    const { rerender } = render(<ArtistsView {...defaultProps} artistAliases={{ radiohead: 'On a Friday' }} onDeleteArtistAlias={onDeleteArtistAlias} />)
+    await userEvent.click(screen.getByTestId('artist-row-On a Friday'))
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /undo rename/i }))
+    expect(onDeleteArtistAlias).toHaveBeenCalledWith('radiohead')
+    rerender(<ArtistsView {...defaultProps} artistAliases={{}} onDeleteArtistAlias={onDeleteArtistAlias} />)
+    expect(screen.getByRole('heading', { name: 'Radiohead' })).toBeInTheDocument()
+  })
+})

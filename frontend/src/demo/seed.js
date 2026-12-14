@@ -295,6 +295,20 @@ export function createSeed(now = new Date()) {
   addAlbum({ name: 'Kitchen Table Demos', artists: ['Juniper Wren'], label: 'Kitchen Table Tapes', year: 2016 })
   addAlbum({ name: 'Quarry', artists: ['Basalt'], label: 'Gravel Pit Records', year: 2013 })
 
+  // Messy artist names for artist rename/merge (#228). Case and spacing
+  // variants group on their own; alter egos, side projects and "feat." credits
+  // stay separate until the user merges them. "Arbour" starts merged into
+  // Celeste Arbour (see artistAliases) so Undo merge is visible right away.
+  const undertow = albums.filter(a => a.artists[0].name === 'Velvet Undertow')
+  undertow[1].artists = [artistRef('VELVET UNDERTOW')]
+  undertow[2].artists = [artistRef('velvet  undertow ')]
+  addAlbum({ name: 'Pressure Drop (Remixes)', artists: ['N. Kurt'], label: 'Subframe', year: 2022 })
+  addAlbum({ name: 'Live Systems', artists: ['Nadia Kurt & the Pressure Ensemble'], label: 'Subframe', year: 2023 })
+  addAlbum({ name: 'Live in Reykjavík', artists: ['Solveig Dis'], label: 'Norðurljós', year: 2021 })
+  addAlbum({ name: 'Night Train Duets', artists: ['Kenji Morita feat. Ines Okafor'], label: 'Quiet Signal', year: 2020 })
+  addAlbum({ name: 'Greenhouse Demos', artists: ['Arbour'], label: 'Velvet Static', year: 2016 })
+  addAlbum({ name: 'Vines', artists: ['Arbour'], label: 'Velvet Static', year: 2017 })
+
   // Recently added: the newest few albums, matching the library changes below.
   const recentlyAdded = albums.slice(-8)
   recentlyAdded.forEach((a, i) => { a.added_at = iso(nowMs - (i * 3 + 1) * DAY - 3600000 * (i + 2)) })
@@ -420,6 +434,7 @@ export function createSeed(now = new Date()) {
     libraryChanges,
     artistImages,
     labelAliases: { hinterland: 'Hinterland Sound' },
+    artistAliases: { arbour: 'Celeste Arbour' },
     devices,
     playback,
   }

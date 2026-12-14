@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
 
-// "⋯" menu on the label page: Rename, Merge into…, Undo merge (#210).
-export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, onUndoAlias }) {
+// "⋯" menu on a label (#210) or artist (#228) page: Rename, Merge into…, Undo.
+export default function GroupActionsMenu({ group, allGroups, noun = 'label', onRename, onMerge, onUndoAlias }) {
+  const Noun = noun[0].toUpperCase() + noun.slice(1)
   const [mode, setMode] = useState(null) // null | 'menu' | 'rename' | 'merge'
   const [name, setName] = useState(group.name)
   const [query, setQuery] = useState('')
@@ -9,10 +10,10 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
   const targets = useMemo(() => {
     const q = query.trim().toLowerCase()
     return allGroups
-      .filter(g => g.kind === 'label' && g.key !== group.key)
+      .filter(g => g.kind === group.kind && g.key !== group.key)
       .filter(g => !q || g.name.toLowerCase().includes(q))
       .sort((a, b) => a.name.localeCompare(b.name))
-  }, [allGroups, group.key, query])
+  }, [allGroups, group.key, group.kind, query])
 
   function close() {
     setMode(null)
@@ -31,7 +32,7 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
   return (
     <div className="relative">
       <button
-        aria-label="Label options"
+        aria-label={`${Noun} options`}
         aria-expanded={mode !== null}
         className="w-8 h-8 rounded-full text-text-dim hover:text-text hover:bg-hover bg-transparent border-none cursor-pointer text-lg leading-none"
         onClick={() => (mode ? close() : setMode('menu'))}
@@ -53,9 +54,9 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
                   key={src.rawKey}
                   role="menuitem"
                   className={itemClass}
-                  onClick={() => { onUndoAlias(src.rawKey); close() }}
+                  onClick={() => { onUndoAlias(src.rawKey, src); close() }}
                 >
-                  Undo merge of {src.name}
+                  {src.kind === 'rename' ? `Undo rename (was ${src.name})` : `Undo merge of ${src.name}`}
                 </button>
               ))}
             </div>
@@ -63,7 +64,7 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
           {mode === 'rename' && (
             <form onSubmit={submitRename} className="p-3 flex flex-col gap-2">
               <input
-                aria-label="New label name"
+                aria-label={`New ${noun} name`}
                 autoFocus
                 maxLength={200}
                 className="w-full px-2 py-1.5 text-sm rounded border border-border bg-surface-2 text-text"
@@ -79,16 +80,16 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
           {mode === 'merge' && (
             <div data-testid="merge-picker" className="p-2 flex flex-col gap-1">
               <input
-                aria-label="Search labels"
+                aria-label={`Search ${noun}s`}
                 autoFocus
-                placeholder="Search labels"
+                placeholder={`Search ${noun}s`}
                 className="w-full px-2 py-1.5 text-sm rounded border border-border bg-surface-2 text-text"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
               />
               <div className="max-h-64 overflow-y-auto">
                 {targets.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-text-dim italic">No labels</p>
+                  <p className="px-3 py-2 text-sm text-text-dim italic">No {noun}s</p>
                 ) : targets.map(t => (
                   <button
                     key={t.key}

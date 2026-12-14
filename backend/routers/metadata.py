@@ -48,7 +48,7 @@ class CollectionTagsSet(BaseModel):
     tag_ids: list[UUID]
 
 
-class LabelAliasBody(BaseModel):
+class AliasBody(BaseModel):
     canonical: str = Field(..., max_length=200)
 
     @field_validator("canonical")
@@ -519,7 +519,32 @@ def list_collections_for_tag(
     return [{"collection_id": row["collection_id"]} for row in res.data]
 
 
-# --- Label aliases (manual rename/merge of record-label groups, #210) ---
+# --- Group aliases (manual rename/merge of Library groups) ---
+# Labels (#210) and artists (#228) use the same shape, one table each.
+
+
+def _list_aliases(db, table: str, user_id: str) -> dict:
+    result = (
+        db.table(table).select("raw_key, canonical").eq("user_id", user_id).execute()
+    )
+    return {"aliases": {row["raw_key"]: row["canonical"] for row in result.data}}
+
+
+def _set_alias(db, table: str, user_id: str, raw_key: str, canonical: str) -> dict:
+    db.table(table).upsert(
+        {"user_id": user_id, "raw_key": raw_key, "canonical": canonical},
+        on_conflict="user_id,raw_key",
+    ).execute()
+    return {"raw_key": raw_key, "canonical": canonical}
+
+
+def _delete_alias(db, table: str, user_id: str, raw_key: str) -> dict:
+    result = (
+        db.table(table).delete().eq("user_id", user_id).eq("raw_key", raw_key).execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Alias not found")
+    return {"deleted": True}
 
 
 @router.get("/labels/aliases")
@@ -527,27 +552,17 @@ def list_label_aliases(
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    result = (
-        db.table("label_aliases")
-        .select("raw_key, canonical")
-        .eq("user_id", user["user_id"])
-        .execute()
-    )
-    return {"aliases": {row["raw_key"]: row["canonical"] for row in result.data}}
+    return _list_aliases(db, "label_aliases", user["user_id"])
 
 
 @router.put("/labels/aliases/{raw_key:path}")
 def set_label_alias(
     raw_key: str,
-    body: LabelAliasBody,
+    body: AliasBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    db.table("label_aliases").upsert(
-        {"user_id": user["user_id"], "raw_key": raw_key, "canonical": body.canonical},
-        on_conflict="user_id,raw_key",
-    ).execute()
-    return {"raw_key": raw_key, "canonical": body.canonical}
+    return _set_alias(db, "label_aliases", user["user_id"], raw_key, body.canonical)
 
 
 @router.delete("/labels/aliases/{raw_key:path}")
@@ -556,13 +571,31 @@ def delete_label_alias(
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    result = (
-        db.table("label_aliases")
-        .delete()
-        .eq("user_id", user["user_id"])
-        .eq("raw_key", raw_key)
-        .execute()
-    )
-    if not result.data:
-        raise HTTPException(status_code=404, detail="Alias not found")
-    return {"deleted": True}
+    return _delete_alias(db, "label_aliases", user["user_id"], raw_key)
+
+
+@router.get("/artists/aliases")
+def list_artist_aliases(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _list_aliases(db, "artist_aliases", user["user_id"])
+
+
+@router.put("/artists/aliases/{raw_key:path}")
+def set_artist_alias(
+    raw_key: str,
+    body: AliasBody,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _set_alias(db, "artist_aliases", user["user_id"], raw_key, body.canonical)
+
+
+@router.delete("/artists/aliases/{raw_key:path}")
+def delete_artist_alias(
+    raw_key: str,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _delete_alias(db, "artist_aliases", user["user_id"], raw_key)

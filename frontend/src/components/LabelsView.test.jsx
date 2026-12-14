@@ -122,7 +122,7 @@ describe('LabelsView — label detail', () => {
     const { rerender } = render(<LabelsView {...defaultProps} onSetAlias={onSetAlias} />)
     await userEvent.click(screen.getByTestId('label-row-Parlophone'))
     await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
     const input = screen.getByRole('textbox', { name: /new label name/i })
     await userEvent.clear(input)
     await userEvent.type(input, 'EMI{Enter}')
@@ -169,3 +169,22 @@ describe('LabelsView — grid', () => {
   })
 })
 
+
+describe('LabelsView — undo rename and artist aliases', () => {
+  it('stays on the label under its old name after undoing a rename', async () => {
+    const onDeleteAlias = vi.fn()
+    const { rerender } = render(<LabelsView {...defaultProps} aliases={{ parlophone: 'EMI' }} onDeleteAlias={onDeleteAlias} />)
+    await userEvent.click(screen.getByTestId('label-row-EMI'))
+    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /undo rename \(was parlophone/i }))
+    expect(onDeleteAlias).toHaveBeenCalledWith('parlophone')
+    rerender(<LabelsView {...defaultProps} aliases={{}} onDeleteAlias={onDeleteAlias} />)
+    expect(screen.getByRole('heading', { name: 'Parlophone' })).toBeInTheDocument()
+  })
+
+  it('passes artist aliases to the label page stats', async () => {
+    render(<LabelsView {...defaultProps} artistAliases={{ radiohead: 'On a Friday' }} />)
+    await userEvent.click(screen.getByTestId('label-row-Parlophone'))
+    expect(screen.getByTestId('label-stats')).toHaveTextContent('Top: On a Friday')
+  })
+})

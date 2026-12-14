@@ -191,6 +191,25 @@ describe('label aliases', () => {
   })
 })
 
+describe('artist aliases (#228)', () => {
+  it('starts with a seeded alias and supports set and delete', () => {
+    const start = call('GET', '/artists/aliases').body.aliases
+    expect(start).toEqual({ arbour: 'Celeste Arbour' })
+    const key = 'n. kurt'
+    expect(call('PUT', `/artists/aliases/${encodeURIComponent(key)}`, { canonical: 'Nadia Kurt' }).body)
+      .toEqual({ raw_key: key, canonical: 'Nadia Kurt' })
+    expect(call('GET', '/artists/aliases').body.aliases[key]).toBe('Nadia Kurt')
+    expect(call('PUT', '/artists/aliases/x', {}).status).toBe(422)
+    expect(call('DELETE', `/artists/aliases/${encodeURIComponent(key)}`).body).toEqual({ deleted: true })
+    expect(call('DELETE', `/artists/aliases/${encodeURIComponent(key)}`).status).toBe(404)
+  })
+
+  it('keeps artist and label aliases apart', () => {
+    call('PUT', '/artists/aliases/copperleaf', { canonical: 'X' })
+    expect(call('GET', '/labels/aliases').body.aliases.copperleaf).toBeUndefined()
+  })
+})
+
 describe('home and digest', () => {
   it('returns the four home rows', () => {
     const body = call('GET', '/home').body

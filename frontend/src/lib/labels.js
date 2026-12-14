@@ -7,6 +7,8 @@ import {
   artistNames,
   playsOf,
   eraOf,
+  albumArtistGroups,
+  mostCommon,
 } from './libraryGroups'
 
 export {
@@ -93,13 +95,11 @@ function resolveAlias(key, aliases) {
   return { key: current, canonical }
 }
 
-function mostCommon(counts) {
-  let best = null
-  let bestN = -1
-  for (const [name, n] of Object.entries(counts)) {
-    if (n > bestN) { best = name; bestN = n }
-  }
-  return best
+// Aliased sources of a group. A group made of one aliased source is a rename;
+// otherwise each source was merged in.
+export function aliasedFrom(group, sources) {
+  const kind = group.from.size === 1 && group.rawKeys.size === 1 ? 'rename' : 'merge'
+  return [...group.from].map(rawKey => ({ rawKey, name: mostCommon(sources.get(rawKey)), kind }))
 }
 
 function addAlbum(group, album) {
@@ -137,11 +137,12 @@ export function groupByLabel(albums, aliases = {}, { singletons = false } = {}) 
       const { key, canonical } = resolveAlias(rawKey, aliases)
       let group = groups.get(key)
       if (!group) {
-        group = { key, kind: 'label', albums: [], ids: new Set(), counts: {}, canonical: null, from: new Set() }
+        group = { key, kind: 'label', albums: [], ids: new Set(), counts: {}, canonical: null, from: new Set(), rawKeys: new Set() }
         groups.set(key, group)
       }
       const spelling = collapse(part)
       group.counts[spelling] = (group.counts[spelling] ?? 0) + 1
+      group.rawKeys.add(rawKey)
       if (canonical) {
         group.canonical = canonical
         group.from.add(rawKey)
@@ -158,7 +159,7 @@ export function groupByLabel(albums, aliases = {}, { singletons = false } = {}) 
     name: g.canonical ?? mostCommon(g.counts),
     kind: 'label',
     albums: g.albums,
-    aliasedFrom: [...g.from].map(rawKey => ({ rawKey, name: mostCommon(sources.get(rawKey)) })),
+    aliasedFrom: aliasedFrom(g, sources),
   }))
   labelGroups.sort((a, b) => a.name.localeCompare(b.name))
 
@@ -188,21 +189,24 @@ export const LABEL_SORTS = GROUP_SORTS
 // Sort real label groups; Singletons / Self-released / Unknown stay last in order.
 export const sortLabelGroups = sortGroups
 
-export function labelStats(group, listenCounts = {}) {
+export function labelStats(group, listenCounts = {}, artistAliases = {}) {
   const albums = group.albums ?? []
   const perArtist = new Map()
   for (const a of albums) {
     const plays = (listenCounts ?? {})[a.service_id] || 0
-    for (const name of new Set(artistNames(a))) {
-      const s = perArtist.get(name) ?? { albums: 0, plays: 0 }
+    for (const [key, info] of albumArtistGroups(a, artistAliases)) {
+      const s = perArtist.get(key) ?? { albums: 0, plays: 0, counts: {}, canonical: null }
       s.albums += 1
       s.plays += plays
-      perArtist.set(name, s)
+      s.counts[info.spelling] = (s.counts[info.spelling] ?? 0) + 1
+      if (info.canonical) s.canonical = info.canonical
+      perArtist.set(key, s)
     }
   }
   let topArtist = null
   let best = null
-  for (const [name, s] of perArtist) {
+  for (const s of perArtist.values()) {
+    const name = s.canonical ?? mostCommon(s.counts)
     if (
       !best ||
       s.albums > best.albums ||

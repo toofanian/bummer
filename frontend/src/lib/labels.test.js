@@ -135,7 +135,7 @@ describe('groupByLabel', () => {
     const groups = groupByLabel([album('1', 'Columbia Records')], { columbia: 'Sony' })
     expect(groups.map(g => g.name)).toEqual(['Sony'])
     expect(groups[0].key).toBe('sony')
-    expect(groups[0].aliasedFrom).toEqual([{ rawKey: 'columbia', name: 'Columbia Records' }])
+    expect(groups[0].aliasedFrom).toEqual([{ rawKey: 'columbia', name: 'Columbia Records', kind: 'rename' }])
   })
 
   it('applies a merge alias into an existing group', () => {
@@ -276,5 +276,39 @@ describe('groupAlbumsByArtist / groupAlbumsByYear', () => {
     expect(groupAlbumsByYear(albums).map(g => [g.year, g.albums.length])).toEqual([
       ['2001', 1], ['2010', 2], ['Unknown year', 1],
     ])
+  })
+})
+
+describe('artist aliases on label pages (#228)', () => {
+  const albums = [
+    album('1', 'X', { artists: ['Prince'], release_date: '1984' }),
+    album('2', 'X', { artists: ['The Artist Formerly Known as Prince'], release_date: '1996' }),
+    album('3', 'X', { artists: ['Ann'], release_date: '2001' }),
+  ]
+  const aliases = { 'the artist formerly known as prince': 'Prince' }
+
+  it('labelStats counts merged artists once', () => {
+    expect(labelStats({ albums }, {}, aliases)).toMatchObject({ artists: 2, topArtist: 'Prince' })
+  })
+
+  it('groupAlbumsByArtist sections merged artists together', () => {
+    expect(groupAlbumsByArtist(albums, aliases).map(g => [g.name, g.albums.length])).toEqual([
+      ['Prince', 2], ['Ann', 1],
+    ])
+  })
+
+  it('groupAlbumsByArtist merges case variants without aliases', () => {
+    const messy = [album('1', 'X', { artists: ['ann'] }), album('2', 'X', { artists: ['Ann'] }), album('3', 'X', { artists: ['Ann'] })]
+    expect(groupAlbumsByArtist(messy).map(g => [g.name, g.albums.length])).toEqual([['Ann', 3]])
+  })
+})
+
+describe('label alias kinds', () => {
+  it('marks a lone aliased source as a rename and others as merges', () => {
+    const albums = [album('1', 'Hinterland'), album('2', 'Other Label'), album('3', 'Other Label')]
+    const renamed = groupByLabel(albums, { hinterland: 'Hinterland Sound' })
+    expect(renamed.find(g => g.name === 'Hinterland Sound').aliasedFrom[0].kind).toBe('rename')
+    const merged = groupByLabel(albums, { hinterland: 'Other Label' })
+    expect(merged.find(g => g.name === 'Other Label').aliasedFrom[0].kind).toBe('merge')
   })
 })

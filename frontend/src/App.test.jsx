@@ -901,7 +901,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     })
 
     await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
     const input = screen.getByRole('textbox', { name: /new label name/i })
     await userEvent.clear(input)
     await userEvent.type(input, 'WARP{Enter}')
@@ -966,6 +966,60 @@ describe('App — localStorage cache + syncing pulse', () => {
     clearLocalStorageCache()
     localStorage.removeItem('library_view')
     localStorage.removeItem('bummer.artistPageView')
+  })
+
+  it('Artists: applies saved artist aliases, counts merged artists once and renames via the API (#228)', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    const albumsWithArtists = [
+      { service_id: 'p1', name: 'Purple Rain', artists: ['Prince'], image_url: null, release_date: '1984', total_tracks: 9, added_at: '2021-01-01T00:00:00Z' },
+      { service_id: 't1', name: 'Emancipation', artists: ['The Artist Formerly Known as Prince'], image_url: null, release_date: '1996', total_tracks: 36, added_at: '2021-01-02T00:00:00Z' },
+      { service_id: 'b1', name: 'Bon Iver', artists: ['bon iver'], image_url: null, release_date: '2011', total_tracks: 10, added_at: '2021-01-03T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albumsWithArtists)
+
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.endsWith('/artists/aliases')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { 'the artist formerly known as prince': 'Prince' } }) })
+      }
+      if (url.includes('/artists/aliases/')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithArtists, total: 3 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    expect(await screen.findByRole('tab', { name: 'Artists (2)' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /artists/i }))
+    expect(screen.queryByTestId('artist-row-The Artist Formerly Known as Prince')).not.toBeInTheDocument()
+    await userEvent.click(await screen.findByTestId('artist-row-bon iver'))
+
+    await userEvent.click(screen.getByRole('button', { name: /artist options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /^rename/i }))
+    const input = screen.getByRole('textbox', { name: /new artist name/i })
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Bon Iver{Enter}')
+
+    expect(await screen.findByRole('heading', { name: 'Bon Iver' })).toBeInTheDocument()
+    const put = global.fetch.mock.calls.find(([u, o]) => u.includes('/artists/aliases/bon%20iver') && o?.method === 'PUT')
+    expect(put).toBeTruthy()
+    expect(JSON.parse(put[1].body)).toEqual({ canonical: 'Bon Iver' })
+
+    clearLocalStorageCache()
+    localStorage.removeItem('library_view')
   })
 
   it('writes library_view to localStorage when the sub-view changes', async () => {

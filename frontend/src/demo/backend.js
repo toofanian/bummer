@@ -349,6 +349,19 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ deleted: true })
     }],
 
+    // artist aliases (#228)
+    ['GET', '/artists/aliases', () => ok({ aliases: { ...(state.artistAliases ||= {}) } })],
+    ['PUT', '/artists/aliases/:key', ({ key }, body) => {
+      if (!body?.canonical) return error(422, 'canonical is required')
+      ;(state.artistAliases ||= {})[key] = body.canonical
+      return ok({ raw_key: key, canonical: body.canonical })
+    }],
+    ['DELETE', '/artists/aliases/:key', ({ key }) => {
+      if (!state.artistAliases || !(key in state.artistAliases)) return error(404, 'Alias not found')
+      delete state.artistAliases[key]
+      return ok({ deleted: true })
+    }],
+
     // tiers (backend only, hidden in the UI)
     ['GET', '/metadata/all', () => ok({})],
 

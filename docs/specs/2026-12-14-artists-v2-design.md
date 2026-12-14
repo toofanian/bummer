@@ -26,7 +26,7 @@ Replaces the back button + `AlbumTable` screen.
 - Body (persisted, `bummer.artistPageView`): **Timeline** (default, release-year sections), **By label** (cleaned label sections with aliases, most albums first, Self-released / Unknown last), **All** (the `AlbumTable`).
 - The Single-album artists group shows **By artist** instead of By label, and an artist count instead of labels / top label.
 
-No rename/merge: Spotify artist names are already clean.
+Rename/merge came later: see [Artist rename and merge](2026-12-14-artist-aliases-design.md) (#228).
 
 ## Shared components
 

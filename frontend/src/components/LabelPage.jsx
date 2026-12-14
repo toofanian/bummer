@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import GroupPage from './GroupPage'
-import LabelActionsMenu from './LabelActionsMenu'
+import GroupActionsMenu from './GroupActionsMenu'
 import CoverMosaic from './CoverMosaic'
 import { useStoredState } from '../hooks/useStoredState'
 import {
@@ -34,6 +34,7 @@ export default function LabelPage({
   group,
   allGroups,
   listenCounts = {},
+  artistAliases = {},
   onBack,
   onPlay,
   onRename,
@@ -46,7 +47,7 @@ export default function LabelPage({
   const [view, setView] = useStoredState(VIEW_KEY, v => VIEWS.some(x => x.value === v), 'artist')
 
   const isSingletons = group.kind === 'singletons'
-  const stats = useMemo(() => labelStats(group, listenCounts), [group, listenCounts])
+  const stats = useMemo(() => labelStats(group, listenCounts, artistAliases), [group, listenCounts, artistAliases])
   const era = formatEra(stats.eraStart, stats.eraEnd)
 
   const sections = useMemo(() => {
@@ -54,9 +55,9 @@ export default function LabelPage({
     if (view === 'timeline') {
       return groupAlbumsByYear(group.albums).map(s => ({ title: s.year, albums: s.albums }))
     }
-    const byX = isSingletons ? groupAlbumsByRawLabel(group.albums) : groupAlbumsByArtist(group.albums)
+    const byX = isSingletons ? groupAlbumsByRawLabel(group.albums) : groupAlbumsByArtist(group.albums, artistAliases)
     return byX.map(s => ({ title: s.name, albums: s.albums }))
-  }, [view, group.albums, isSingletons])
+  }, [view, group.albums, isSingletons, artistAliases])
 
   const views = isSingletons
     ? VIEWS.map(v => (v.value === 'artist' ? { ...v, label: 'By label' } : v))
@@ -72,7 +73,8 @@ export default function LabelPage({
         </div>
       )}
       menu={group.kind === 'label' && (
-        <LabelActionsMenu
+        <GroupActionsMenu
+          noun="label"
           group={group}
           allGroups={allGroups}
           onRename={onRename}

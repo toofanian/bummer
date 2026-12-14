@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { createSeed } from './seed'
 import { buildTagTree } from '../lib/tagTree'
 import { normalizeLabel, splitLabels, isSelfReleased } from '../lib/labels'
+import { groupByArtist } from '../lib/artists'
+import { artistKey } from '../lib/libraryGroups'
 
 const NOW = new Date('2026-12-14T12:00:00Z')
 
@@ -75,6 +77,28 @@ describe('createSeed', () => {
     for (const l of labels) counts.set(normalizeLabel(l).key, (counts.get(normalizeLabel(l).key) || 0) + 1)
     expect([...counts.values()].filter(n => n === 1).length).toBeGreaterThanOrEqual(2) // singletons
     expect(Object.keys(seed.labelAliases).length).toBeGreaterThan(0)
+  })
+
+  it('includes messy artist names for artist rename/merge (#228)', () => {
+    const raw = seed.albums.flatMap(a => a.artists.map(x => x.name))
+    const byKey = new Map()
+    for (const n of raw) {
+      const k = artistKey(n)
+      if (!byKey.has(k)) byKey.set(k, new Set())
+      byKey.get(k).add(n)
+    }
+    // Case/spacing variants that group on their own
+    expect([...byKey.values()].some(v => v.size >= 3)).toBe(true)
+    // Alter egos and side projects left for the user to merge
+    for (const n of ['N. Kurt', 'Nadia Kurt & the Pressure Ensemble', 'Solveig Dis', 'Kenji Morita feat. Ines Okafor']) {
+      expect(raw).toContain(n)
+    }
+    // A seeded merge, so Undo shows up straight away
+    expect(raw).toContain('Arbour')
+    expect(seed.artistAliases).toEqual({ arbour: 'Celeste Arbour' })
+    const groups = groupByArtist(seed.albums, seed.artistAliases)
+    const celeste = groups.find(g => g.name === 'Celeste Arbour')
+    expect(celeste.aliasedFrom.map(s => s.rawKey)).toEqual(['arbour'])
   })
 
   it('nests folders at least six levels deep and includes empty folders', () => {

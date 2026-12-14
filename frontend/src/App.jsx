@@ -27,6 +27,7 @@ import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import ArtistsView from './components/ArtistsView'
 import LabelsView from './components/LabelsView'
 import { groupByLabel } from './lib/labels'
+import { groupByArtist } from './lib/artists'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
@@ -73,6 +74,7 @@ export default function App() {
   const [viewMode, setViewMode] = useCollectionsViewMode()
   const [listenCounts, setListenCounts] = useState({})
   const [labelAliases, setLabelAliases] = useState({})
+  const [artistAliases, setArtistAliases] = useState({})
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
   const {
     albumCollectionMap,
@@ -142,15 +144,7 @@ export default function App() {
   const viewRef = useRef(view)
   viewRef.current = view
   const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings' && view !== 'tag-manager'
-  const artistCount = useMemo(() => {
-    const artists = new Set()
-    for (const album of albums) {
-      for (const artist of (album.artists ?? [])) {
-        artists.add(artist)
-      }
-    }
-    return artists.size
-  }, [albums])
+  const artistCount = useMemo(() => groupByArtist(albums, artistAliases).length, [albums, artistAliases])
   const labelCount = useMemo(() => groupByLabel(albums, labelAliases).length, [albums, labelAliases])
   const nowPlayingAlbum = useMemo(() => {
     const trackAlbumServiceId = playback.track?.album_service_id
@@ -208,6 +202,14 @@ export default function App() {
       .then(r => r.json())
       .then(data => {
         if (data?.aliases && typeof data.aliases === 'object') setLabelAliases(data.aliases)
+      })
+      .catch(() => {})
+
+    // Artist rename/merge aliases (#228). Non-fatal: artists group without them.
+    apiFetch('/artists/aliases', {}, sessionRef.current)
+      .then(r => r.json())
+      .then(data => {
+        if (data?.aliases && typeof data.aliases === 'object') setArtistAliases(data.aliases)
       })
       .catch(() => {})
 
@@ -881,6 +883,36 @@ export default function App() {
     }
   }
 
+  // --- Artists (#228) ---
+
+  async function handleSetArtistAlias(rawKey, canonical) {
+    const prev = artistAliases
+    setArtistAliases(a => ({ ...a, [rawKey]: canonical }))
+    try {
+      const res = await apiFetch(`/artists/aliases/${encodeURIComponent(rawKey)}`, {
+        method: 'PUT', body: JSON.stringify({ canonical }),
+      }, sessionRef.current)
+      if (!res.ok) throw new Error('Failed to save artist alias')
+    } catch {
+      setArtistAliases(prev)
+    }
+  }
+
+  async function handleDeleteArtistAlias(rawKey) {
+    const prev = artistAliases
+    setArtistAliases(a => {
+      const next = { ...a }
+      delete next[rawKey]
+      return next
+    })
+    try {
+      const res = await apiFetch(`/artists/aliases/${encodeURIComponent(rawKey)}`, { method: 'DELETE' }, sessionRef.current)
+      if (!res.ok && res.status !== 404) throw new Error('Failed to delete artist alias')
+    } catch {
+      setArtistAliases(prev)
+    }
+  }
+
   async function handleMakeCollectionFromAlbums(name, albumIds) {
     const created = await handleCreateCollection(name)
     if (!created) return null
@@ -1167,7 +1199,10 @@ export default function App() {
                     onClearTargetArtist={() => setTargetArtist(null)}
                     listenCounts={listenCounts}
                     artistImages={artistImages}
-                    aliases={labelAliases}
+                    labelAliases={labelAliases}
+                    artistAliases={artistAliases}
+                    onSetArtistAlias={handleSetArtistAlias}
+                    onDeleteArtistAlias={handleDeleteArtistAlias}
                     onMakeCollection={handleMakeCollectionFromAlbums}
                     onOpenCollection={handleEnterCollection}
                   />
@@ -1186,6 +1221,7 @@ export default function App() {
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
                     aliases={labelAliases}
+                    artistAliases={artistAliases}
                     onSetAlias={handleSetLabelAlias}
                     onDeleteAlias={handleDeleteLabelAlias}
                     onMakeCollection={handleMakeCollectionFromAlbums}
@@ -1516,7 +1552,10 @@ export default function App() {
                 onClearTargetArtist={() => setTargetArtist(null)}
                 listenCounts={listenCounts}
                 artistImages={artistImages}
-                aliases={labelAliases}
+                labelAliases={labelAliases}
+                artistAliases={artistAliases}
+                onSetArtistAlias={handleSetArtistAlias}
+                onDeleteArtistAlias={handleDeleteArtistAlias}
                 onMakeCollection={handleMakeCollectionFromAlbums}
                 onOpenCollection={handleEnterCollection}
               />
@@ -1535,6 +1574,7 @@ export default function App() {
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
                 aliases={labelAliases}
+                artistAliases={artistAliases}
                 onSetAlias={handleSetLabelAlias}
                 onDeleteAlias={handleDeleteLabelAlias}
                 onMakeCollection={handleMakeCollectionFromAlbums}

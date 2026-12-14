@@ -8,7 +8,8 @@ import GroupGrid from './GroupGrid'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useLazyRender } from '../hooks/useLazyRender'
 import { useStoredState } from '../hooks/useStoredState'
-import { groupByArtist } from '../lib/artists'
+import { groupByArtist, resolveArtistKey } from '../lib/artists'
+import { artistKey } from '../lib/libraryGroups'
 import { GROUP_SORTS, sortGroups, eraOf, formatEra } from '../lib/libraryGroups'
 
 const EMPTY = {}
@@ -36,6 +37,9 @@ function statLine(group) {
 }
 
 const isSpecial = g => g.kind !== 'artist'
+
+// Profile photos are keyed by Spotify's spelling, which a rename replaces.
+const imageFor = (images, group) => images[group.imageName ?? group.name] ?? images[group.name]
 
 function RowArt({ group, imageUrl }) {
   if (isSpecial(group)) {
@@ -72,7 +76,10 @@ export default function ArtistsView({
   onClearTargetArtist,
   listenCounts = EMPTY,
   artistImages = EMPTY,
-  aliases = EMPTY,
+  labelAliases = EMPTY,
+  artistAliases = EMPTY,
+  onSetArtistAlias,
+  onDeleteArtistAlias,
   onMakeCollection,
   onOpenCollection,
 }) {
@@ -87,16 +94,16 @@ export default function ArtistsView({
   // Navigate to target artist when provided externally (e.g. clicking artist in AlbumTable)
   useEffect(() => {
     if (targetArtist) {
-      setSelectedKey(targetArtist)
+      setSelectedKey(resolveArtistKey(targetArtist, artistAliases))
       onClearTargetArtist?.()
     }
-  }, [targetArtist, onClearTargetArtist])
+  }, [targetArtist, onClearTargetArtist, artistAliases])
 
   // Ungrouped artist list: finds an artist that sits inside the single-album bucket.
-  const artistGroups = useMemo(() => groupByArtist(albums), [albums])
+  const artistGroups = useMemo(() => groupByArtist(albums, artistAliases), [albums, artistAliases])
   const allGroups = useMemo(
-    () => sortGroups(groupByArtist(albums, { singletons }), sort, listenCounts),
-    [albums, singletons, sort, listenCounts],
+    () => sortGroups(groupByArtist(albums, artistAliases, { singletons }), sort, listenCounts),
+    [albums, artistAliases, singletons, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterArtistGroups(allGroups, search), [allGroups, search])
   const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups)
@@ -109,11 +116,26 @@ export default function ArtistsView({
     return (
       <ArtistPage
         group={selectedGroup}
-        imageUrl={artistImages[selectedGroup.name] ?? null}
-        aliases={aliases}
+        allGroups={artistGroups}
+        imageUrl={imageFor(artistImages, selectedGroup) ?? null}
+        labelAliases={labelAliases}
+        artistAliases={artistAliases}
         listenCounts={listenCounts}
         onBack={() => setSelectedKey(null)}
         onPlay={onPlay}
+        onRename={(group, name) => {
+          onSetArtistAlias?.(group.key, name)
+          setSelectedKey(artistKey(name))
+        }}
+        onMerge={(group, target) => {
+          onSetArtistAlias?.(group.key, target)
+          setSelectedKey(artistKey(target))
+        }}
+        onUndoAlias={(rawKey, src) => {
+          onDeleteArtistAlias?.(rawKey)
+          // Undoing a rename removes this group: follow the artist back to its old name.
+          if (src?.kind === 'rename') setSelectedKey(rawKey)
+        }}
         onMakeCollection={onMakeCollection}
         onOpenCollection={onOpenCollection}
         onFetchTracks={onFetchTracks}
@@ -159,7 +181,7 @@ export default function ArtistsView({
           groups={lazyGroups}
           testIdPrefix="artist"
           isSpecial={isSpecial}
-          renderArt={g => <TileArt group={g} imageUrl={artistImages[g.name]} />}
+          renderArt={g => <TileArt group={g} imageUrl={imageFor(artistImages, g)} />}
           statLine={statLine}
           onOpen={g => setSelectedKey(g.key)}
         />
@@ -184,7 +206,7 @@ export default function ArtistsView({
             {isMobile ? (
               <>
                 <div className="flex items-center px-4 py-2">
-                  <RowArt group={group} imageUrl={artistImages[group.name]} />
+                  <RowArt group={group} imageUrl={imageFor(artistImages, group)} />
                   <div className="min-w-0 flex-1 ml-3">
                     <div className="flex items-center gap-2">
                       <span data-testid="artist-name" className={nameClass}>{group.name}</span>
@@ -197,7 +219,7 @@ export default function ArtistsView({
             ) : (
               <div className="flex items-stretch">
                 <div className="w-64 flex-shrink-0 flex items-center px-4 gap-3">
-                  <RowArt group={group} imageUrl={artistImages[group.name]} />
+                  <RowArt group={group} imageUrl={imageFor(artistImages, group)} />
                   <div className="min-w-0">
                     <div data-testid="artist-name" className={`${nameClass} truncate`}>{group.name}</div>
                     <div className="text-xs text-text-dim mt-0.5">{statLine(group)}</div>
