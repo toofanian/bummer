@@ -4,13 +4,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from spotify_client import get_user_spotify, is_spotify_rate_limit
+from validation import DeviceId, SpotifyContextUri, SpotifyTrackUri
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 
 
 class PlayRequest(BaseModel):
-    context_uri: str | None = None
-    track_uri: str | None = None
+    context_uri: SpotifyContextUri | None = None
+    track_uri: SpotifyTrackUri | None = None
 
 
 class VolumeRequest(BaseModel):
@@ -22,7 +23,7 @@ class SeekRequest(BaseModel):
 
 
 class TransferRequest(BaseModel):
-    device_id: str
+    device_id: DeviceId
 
 
 def _is_no_active_device(exc: spotipy.exceptions.SpotifyException) -> bool:
