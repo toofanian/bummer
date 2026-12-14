@@ -43,11 +43,16 @@ logging.getLogger("uvicorn.access").addFilter(_SuppressPolling())
 
 limiter = Limiter(key_func=get_remote_address)
 
-_is_prod = os.getenv("ENVIRONMENT") == "production"
+# Interactive docs and the OpenAPI schema map every route; serve them only in
+# local development, never on a Vercel deploy (preview, rc or production).
+_docs_enabled = os.getenv("ENVIRONMENT") == "development" and not os.getenv(
+    "VERCEL_ENV"
+)
 app = FastAPI(
     title="better-spotify-interface",
-    docs_url=None if _is_prod else "/docs",
-    redoc_url=None if _is_prod else "/redoc",
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)

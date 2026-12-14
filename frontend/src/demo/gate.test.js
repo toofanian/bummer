@@ -84,3 +84,30 @@ describe('resolveDemoActive', () => {
     expect(resolveDemoActive({ built: true, hostname: host, search: '', storage })).toBe(true)
   })
 })
+
+describe('demoBuildEnabled fails closed (#238)', () => {
+  const preview = { VERCEL: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: '224-demo-mode', VITE_DEMO_MODE: 'true' }
+
+  // Only a build with no Vercel variables at all counts as local.
+  it('is off for a Vercel build whose branch is unknown', () => {
+    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: undefined })).toBe(false)
+    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: '' })).toBe(false)
+  })
+
+  it('treats any Vercel variable as a Vercel build, even without VERCEL=1', () => {
+    expect(demoBuildEnabled({ ...preview, VERCEL: undefined, VERCEL_ENV: 'production' })).toBe(false)
+    expect(demoBuildEnabled({ VITE_DEMO_MODE: 'true', VERCEL_GIT_COMMIT_REF: 'production' })).toBe(false)
+    expect(demoBuildEnabled({ VITE_DEMO_MODE: 'true', VERCEL_URL: 'bummer-abc.vercel.app' })).toBe(false)
+  })
+
+  it('is off when the app is configured as a non-preview environment', () => {
+    // rc is a Vercel preview deploy but overrides VITE_VERCEL_ENV.
+    expect(demoBuildEnabled({ ...preview, VITE_VERCEL_ENV: 'staging' })).toBe(false)
+    expect(demoBuildEnabled({ ...preview, VITE_VERCEL_ENV: 'preview' })).toBe(true)
+  })
+
+  it('ignores branch name case and whitespace tricks', () => {
+    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'RC' })).toBe(false)
+    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: ' production ' })).toBe(false)
+  })
+})

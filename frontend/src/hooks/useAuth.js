@@ -1,6 +1,27 @@
 import { useState, useEffect } from 'react'
 import supabase from '../supabaseClient'
 
+// Per-user data kept in localStorage. Cleared on logout so the next person on
+// a shared device doesn't see this user's library or reuse their tokens.
+// Display preferences (view modes, sorts) are kept.
+export const USER_DATA_KEYS = [
+  'bsi_albums_cache',
+  'apple_music_user_token',
+  'music_service_type',
+  'spotify_access_token',
+  'spotify_expires_at',
+  'spotify_expires_in',
+  'spotify_client_id',
+  'spotify_pkce_verifier',
+  'spotify_oauth_state',
+]
+
+export function clearUserData(storage = globalThis.localStorage) {
+  for (const key of USER_DATA_KEYS) {
+    try { storage?.removeItem(key) } catch { /* storage unavailable */ }
+  }
+}
+
 export function useAuth() {
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -22,7 +43,11 @@ export function useAuth() {
   }, [])
 
   async function logout() {
-    await supabase.auth.signOut()
+    try {
+      await supabase.auth.signOut()
+    } finally {
+      clearUserData()
+    }
   }
 
   return { session, loading, logout }
