@@ -13,7 +13,7 @@ function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
   }
 
   return (
-    <div className="grid grid-cols-3 gap-1 pt-0 px-2 pb-2">
+    <div className="grid grid-cols-3 gap-1 p-2">
       {visible.map(album => {
         const isPlaying = playingId != null && album.service_id === playingId
         return (
@@ -21,7 +21,7 @@ function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
           key={album.service_id}
           data-testid={`album-item-${album.service_id}`}
           onClick={() => onPlay(album.service_id)}
-          className="cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
+          className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
         >
           <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
             {album.image_url ? (
