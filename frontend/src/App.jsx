@@ -779,6 +779,9 @@ export default function App() {
     setCollections(prev => prev.map(c =>
       c.id === collectionId ? { ...c, description } : c
     ))
+    // Keep the open collection in step, like rename does, so the header
+    // compares the next edit against what was just saved.
+    setView(v => typeof v === 'object' && v.id === collectionId ? { ...v, description } : v)
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -904,6 +907,15 @@ export default function App() {
 
   function handleClosePicker() {
     setPickerAlbumIds(null)
+  }
+
+  // "Create" in the collection picker: make the collection, then add the
+  // selected albums to it, like picking an existing one.
+  async function handleCreateFromPicker(name) {
+    const created = await handleCreateCollection(name)
+    if (!created) return
+    setPickerAlbumIds(null)
+    await handleBulkAdd(created.id)
   }
 
   async function handleBulkAdd(collectionId) {
@@ -1464,7 +1476,7 @@ export default function App() {
               handleBulkAdd(collectionId)
               setPickerAlbumIds(null)
             }}
-            onCreate={handleCreateCollection}
+            onCreate={handleCreateFromPicker}
             onClose={handleClosePicker}
           />
         )}
@@ -1831,7 +1843,7 @@ export default function App() {
             handleBulkAdd(collectionId)
             setPickerAlbumIds(null)
           }}
-          onCreate={handleCreateCollection}
+          onCreate={handleCreateFromPicker}
           onClose={handleClosePicker}
         />
       )}

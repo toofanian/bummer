@@ -1,23 +1,45 @@
-import { defineConfig } from '@playwright/test'
+/* global process */
+import { defineConfig, devices } from '@playwright/test'
+
+// End-to-end tests run against preview demo mode (src/demo/): a fake signed-in
+// account whose backend, Supabase and Spotify calls are all answered in the
+// browser from seeded data. No real login, network or database is involved,
+// and every test starts from fresh seed data because each Playwright test gets
+// its own browser context (and so its own localStorage).
+//
+// Run: npm --prefix frontend run test:e2e
+// Set PLAYWRIGHT_CHROMIUM_PATH to use an already-installed Chromium instead of
+// the one `npx playwright install chromium` downloads.
+
+const PORT = Number(process.env.E2E_PORT || 5173)
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined
 
 export default defineConfig({
   testDir: '.',
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${PORT}`,
+    trace: 'retain-on-failure',
+    launchOptions: { executablePath },
   },
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } }, testIgnore: /mobile\.spec/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec/ },
+  ],
   webServer: {
-    // NOTE: The VITE_VERCEL_ENV=preview env var no longer triggers an
-    // auth bypass (the preview dummy-account bypass was removed). E2E
-    // tests that need authentication will need a real Supabase session.
-    // Stub Supabase env vars so supabaseClient.createClient() doesn't
-    // warn about missing creds — the client instance is constructed
-    // at module-load time, so the URL/key must be non-empty strings.
-    command:
-      'VITE_VERCEL_ENV=preview ' +
-      'VITE_SUPABASE_URL=http://localhost:54321 ' +
-      'VITE_SUPABASE_ANON_KEY=preview-stub ' +
-      'npm run dev',
-    url: 'http://localhost:5173',
+    command: `npm run dev -- --port ${PORT} --strictPort`,
+    env: {
+      VITE_DEMO_MODE: 'true',
+      // Only used by the ?demo=off test, which shows the real login screen.
+      // Nothing is ever sent to this address.
+      VITE_SUPABASE_URL: 'http://127.0.0.1:54321',
+      VITE_SUPABASE_ANON_KEY: 'e2e-stub-anon-key',
+    },
+    url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
+    timeout: 60_000,
   },
 })

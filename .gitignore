@@ -37,3 +37,7 @@ docs/notes/
 
 # Brainstorming scratch output
 .superpowers/
+
+# Test output
+frontend/playwright-report/
+frontend/coverage/

@@ -1,188 +1,210 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, openCollections, openLibrary, albumRow, albumRows, waitForSaved, expectCollectionsRoot } from './fixtures'
 
-const mockCollections = [
-  { id: 'col1', name: 'Jazz Favorites', album_count: 3, updated_at: '2024-03-20T10:00:00Z', description: 'Best jazz albums' },
-  { id: 'col2', name: 'Road Trip', album_count: 5, updated_at: '2024-03-15T10:00:00Z' },
-]
-
-const mockCollectionAlbums = {
-  albums: [
-    { service_id: 'alb1', name: 'Kind of Blue', artists: ['Miles Davis'], image_url: null },
-    { service_id: 'alb2', name: 'A Love Supreme', artists: ['John Coltrane'], image_url: null },
-  ],
+async function newCollection(page, name) {
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New collection' }).click()
+  const input = page.getByPlaceholder('Collection name…')
+  await input.fill(name)
+  await input.press('Enter')
 }
 
-/**
- * Set up all base mocks needed for an authenticated session with collections.
- * Options:
- *   collections  — array of collection objects to return from GET /collections
- *   onPost       — handler for POST /collections (receives route, should fulfill)
- *   onDelete     — handler for DELETE /collections/* (receives route, should fulfill)
- */
-async function setupMocks(page, { collections = mockCollections, onPost, onDelete } = {}) {
-  await page.route('**/auth/status', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true }) })
-  )
-  await page.route('**/library/sync', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ synced_this_page: 0, total_in_cache: 0, spotify_total: 0, next_offset: 0, done: true }) })
-  )
-  await page.route('**/library/albums', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ albums: [] }) })
-  )
-  await page.route('**/playback/state', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ is_playing: false, track: null, device: null }) })
-  )
-  await page.route('**/home**', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ today: [], this_week: [], rediscover: [], recommended: [] }) })
-  )
-  // Match collection-specific sub-routes first (more specific patterns)
-  await page.route('**/collections/*/albums', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mockCollectionAlbums) })
-  )
-  // Handle DELETE on /collections/{id}
-  if (onDelete) {
-    await page.route('**/collections/*', route => {
-      // Avoid matching /collections/*/albums (already handled above)
-      if (route.request().url().includes('/albums')) {
-        return route.continue()
-      }
-      if (route.request().method() === 'DELETE') {
-        return onDelete(route)
-      }
-      return route.continue()
-    })
+async function newFolder(page, name) {
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New folder' }).click()
+  const input = page.getByPlaceholder('Folder name…')
+  await input.fill(name)
+  await input.press('Enter')
+}
+
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// A grid card's accessible name is its cover titles followed by its name.
+function collectionCard(page, name) {
+  return page.getByTestId('collections-content')
+    .getByRole('button', { name: new RegExp(`(^|\\s)${escapeRe(name)}$`) })
+}
+
+const hasCollection = name => state => state.collections.some(c => c.name === name)
+
+async function addToCollectionFromLibrary(page, albumTitle, collectionName) {
+  await page.getByRole('textbox', { name: 'Search…' }).fill(albumTitle)
+  const row = albumRow(page, albumTitle)
+  await row.getByRole('button', { name: /^(Add to collection|\d+ collections)$/ }).click()
+  await page.getByRole('button', { name: 'Add to Collection', exact: true }).click()
+  const picker = page.getByRole('listbox', { name: 'Collection picker' })
+  await picker.getByPlaceholder('Search or create collection...').fill(collectionName)
+  await picker.getByRole('option', { name: collectionName, exact: true }).click()
+  // Picking a collection adds the selection and closes the picker.
+  await expect(picker).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
+}
+
+test('the collections page shows seeded folders and collections', async ({ page }) => {
+  await openCollections(page)
+  for (const folder of ['Moods', 'Genres', 'Archive', 'Empty folder']) {
+    await expect(page.getByRole('button', { name: `Open folder ${folder}` })).toBeVisible()
   }
-  // Single handler for /collections — handles GET and optionally POST
-  await page.route('**/collections', route => {
-    const method = route.request().method()
-    if (method === 'GET') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(collections) })
-    }
-    if (method === 'POST' && onPost) {
-      return onPost(route)
-    }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({}) })
-  })
-}
-
-test.describe('Collections - Desktop', () => {
-  test('Collections view shows collection cards', async ({ page }) => {
-    await setupMocks(page)
-    await page.goto('/')
-    // Click the Collections nav button (includes count in parentheses)
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('Road Trip')).toBeVisible()
-  })
-
-  test('Create new collection', async ({ page }) => {
-    const createdCollection = { id: 'col3', name: 'Workout Mix', album_count: 0, updated_at: '2024-03-25T10:00:00Z' }
-    await setupMocks(page, {
-      onPost: route => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(createdCollection),
-      }),
-    })
-
-    await page.goto('/')
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-
-    // Type name and click Create
-    await page.getByPlaceholder('New collection name').fill('Workout Mix')
-    await page.getByRole('button', { name: 'Create' }).click()
-
-    // The optimistic update should show the new collection immediately
-    await expect(page.getByText('Workout Mix')).toBeVisible({ timeout: 3000 })
-  })
-
-  test('Enter a collection shows its albums', async ({ page }) => {
-    await setupMocks(page)
-    await page.goto('/')
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-
-    // Click on the Jazz Favorites card
-    await page.getByText('Jazz Favorites').click()
-
-    // Should show CollectionDetailHeader with back button
-    await expect(page.getByText('← Back')).toBeVisible({ timeout: 5000 })
-  })
-
-  test('Delete collection with confirmation', async ({ page }) => {
-    await setupMocks(page, {
-      onDelete: route => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({}),
-      }),
-    })
-
-    await page.goto('/')
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-
-    // Force click the delete button (hidden until hover via opacity-0)
-    const deleteButtons = page.getByRole('button', { name: 'Delete' })
-    await deleteButtons.first().click({ force: true })
-
-    // Confirm and cancel buttons should appear
-    await expect(page.getByRole('button', { name: 'Confirm delete' })).toBeVisible({ timeout: 3000 })
-    await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
-
-    // Click confirm
-    await page.getByRole('button', { name: 'Confirm delete' }).click()
-
-    // Jazz Favorites should be removed (optimistic delete)
-    await expect(page.getByText('Jazz Favorites')).not.toBeVisible({ timeout: 3000 })
-    // Road Trip should still be there
-    await expect(page.getByText('Road Trip')).toBeVisible()
-  })
-
-  test('Cancel delete keeps collection', async ({ page }) => {
-    await setupMocks(page)
-    await page.goto('/')
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-
-    // Force click delete button (hidden until hover)
-    const deleteButtons = page.getByRole('button', { name: 'Delete' })
-    await deleteButtons.first().click({ force: true })
-
-    // Confirm/cancel buttons appear
-    await expect(page.getByRole('button', { name: 'Confirm delete' })).toBeVisible({ timeout: 3000 })
-
-    // Click cancel
-    await page.getByRole('button', { name: 'Cancel' }).click()
-
-    // Collection should still be visible
-    await expect(page.getByText('Jazz Favorites')).toBeVisible()
-    await expect(page.getByText('Road Trip')).toBeVisible()
-  })
-
-  test('Empty collections shows message', async ({ page }) => {
-    await setupMocks(page, { collections: [] })
-    await page.goto('/')
-    await page.locator('nav button', { hasText: 'Collections' }).click()
-    await expect(page.getByText('No collections yet.')).toBeVisible({ timeout: 5000 })
-  })
+  await expect(collectionCard(page, 'Everything I love')).toBeVisible()
+  await expect(collectionCard(page, 'Empty for now')).toBeVisible()
 })
 
-test.describe('Collections - Mobile', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+test('create a collection, and it is still there after a reload', async ({ page }) => {
+  await openCollections(page)
+  await newCollection(page, 'Sunday morning')
+  await expect(collectionCard(page, 'Sunday morning')).toBeVisible()
+  await waitForSaved(page, hasCollection('Sunday morning'))
 
-  test('Collections accessible via bottom tab', async ({ page }) => {
-    await setupMocks(page)
-    await page.goto('/')
-    // Wait for bottom tab bar to render
-    await expect(page.getByRole('button', { name: 'Collections' })).toBeVisible({ timeout: 5000 })
+  await page.reload()
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await expect(collectionCard(page, 'Sunday morning')).toBeVisible()
+})
 
-    // Tap Collections in BottomTabBar
-    await page.getByRole('button', { name: 'Collections' }).click()
+test('open a collection, see its albums, and go back', async ({ page }) => {
+  await openCollections(page)
+  await collectionCard(page, 'Just one').click()
+  await expect(page.getByPlaceholder('Collection name')).toHaveValue('Just one')
+  await expect(page.getByText('1 albums')).toBeVisible()
+  await expect(albumRows(page)).toHaveCount(1)
+  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
 
-    // Verify collections view is shown
-    await expect(page.getByText('Jazz Favorites')).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('Road Trip')).toBeVisible()
-  })
+  await page.getByRole('button', { name: '← Back' }).click()
+  await expectCollectionsRoot(page)
+})
+
+test('an empty collection says so', async ({ page }) => {
+  await openCollections(page)
+  await collectionCard(page, 'Empty for now').click()
+  await expect(page.getByText('0 albums')).toBeVisible()
+  await expect(albumRows(page)).toHaveCount(0)
+})
+
+test('add an album to a collection from the library', async ({ page }) => {
+  await openLibrary(page)
+  await addToCollectionFromLibrary(page, 'Basement Tapes (No Cover)', 'Empty for now')
+  await expect(albumRow(page, 'Basement Tapes (No Cover)').getByRole('button', { name: '1 collections' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await collectionCard(page, 'Empty for now').click()
+  await expect(page.getByText('1 albums')).toBeVisible()
+  await expect(albumRows(page).first()).toContainText('Basement Tapes (No Cover)')
+})
+
+test('create a new collection from the collection picker', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Bootleg')
+  await albumRow(page, 'Bootleg').getByRole('button', { name: 'Add to collection' }).click()
+  await page.getByRole('button', { name: 'Add to Collection', exact: true }).click()
+  const picker = page.getByRole('listbox', { name: 'Collection picker' })
+  await picker.getByPlaceholder('Search or create collection...').fill('Late night drives')
+  await picker.getByRole('option', { name: 'Create "Late night drives"' }).click()
+  // The collection is created, the album added to it and the picker closed.
+  await expect(picker).toHaveCount(0)
+  await expect(albumRow(page, 'Bootleg').getByRole('button', { name: '1 collections' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await collectionCard(page, 'Late night drives').click()
+  await expect(albumRows(page).first()).toContainText('Bootleg')
+})
+
+test('rename a collection and set its description', async ({ page }) => {
+  await openCollections(page)
+  await collectionCard(page, 'Car').click()
+  const name = page.getByPlaceholder('Collection name')
+  await name.fill('Road trip')
+  await name.press('Enter')
+  const desc = page.getByPlaceholder('Add a description…')
+  await desc.fill('For long drives')
+  await desc.press('Enter')
+
+  await page.getByRole('button', { name: '← Back' }).click()
+  await expect(collectionCard(page, 'Road trip')).toBeVisible()
+  await expect(collectionCard(page, 'Car')).toHaveCount(0)
+  await waitForSaved(page, state => state.collections.some(c => c.name === 'Road trip' && c.description === 'For long drives'))
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await collectionCard(page, 'Road trip').click()
+  await expect(page.getByPlaceholder('Add a description…')).toHaveValue('For long drives')
+})
+
+test('delete a collection from the list view', async ({ page }) => {
+  await openCollections(page)
+  await page.getByRole('button', { name: 'List view' }).click()
+  const row = page.getByTestId('collections-content').locator('div.group').filter({ hasText: 'Gifts to buy on vinyl' })
+  await row.hover()
+  await row.getByRole('button', { name: 'More options' }).click()
+  await row.getByRole('button', { name: 'Delete', exact: true }).click()
+  await row.getByRole('button', { name: 'Confirm delete' }).click()
+  await expect(page.getByText('Gifts to buy on vinyl')).toHaveCount(0)
+  await waitForSaved(page, state => !hasCollection('Gifts to buy on vinyl')(state))
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await expect(page.getByText('Gifts to buy on vinyl')).toHaveCount(0)
+})
+
+test('the list/grid choice is remembered', async ({ page }) => {
+  await openCollections(page)
+  await page.getByRole('button', { name: 'List view' }).click()
+  await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'List view' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('browse into nested folders and back out with the breadcrumb', async ({ page }) => {
+  await openCollections(page)
+  await page.getByRole('button', { name: 'Open folder Genres' }).click()
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(crumbs.getByRole('heading', { name: 'Genres' })).toBeVisible()
+
+  // Walk down the first sub-folder chain as far as it goes.
+  let depth = 0
+  while (await page.getByRole('button', { name: /^Open folder / }).count() > 0 && depth < 6) {
+    await page.getByRole('button', { name: /^Open folder / }).first().click()
+    depth++
+  }
+  expect(depth).toBeGreaterThan(0)
+  await expect(crumbs.getByRole('button', { name: 'Genres' })).toBeVisible()
+
+  await crumbs.getByRole('button', { name: 'Collections' }).click()
+  await expectCollectionsRoot(page)
+})
+
+test('an empty folder says so', async ({ page }) => {
+  await openCollections(page)
+  await page.getByRole('button', { name: 'Open folder Empty folder' }).click()
+  await expect(page.getByText('This folder is empty')).toBeVisible()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expectCollectionsRoot(page)
+})
+
+test('create a folder and file a collection in it', async ({ page }) => {
+  await openCollections(page)
+  await newFolder(page, 'Seasonal')
+  await expect(page.getByRole('button', { name: 'Open folder Seasonal' })).toBeVisible()
+
+  await collectionCard(page, 'Empty for now').click()
+  await expect(page.getByTestId('collection-folder-picker')).toContainText('Not in a folder')
+  await page.getByRole('button', { name: 'Add to folder' }).click()
+  const picker = page.getByRole('dialog', { name: 'Add to Folder' }).or(page.getByLabel('Add to Folder'))
+  await picker.getByRole('button', { name: 'Seasonal', exact: true }).click()
+  await picker.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByTestId('collection-folder-picker')).toContainText('In: Seasonal')
+
+  await page.getByRole('button', { name: '← Back' }).click()
+  // Filed collections leave the root level...
+  await expect(collectionCard(page, 'Empty for now')).toHaveCount(0)
+  // ...and show up inside the folder.
+  await page.getByRole('button', { name: 'Open folder Seasonal' }).click()
+  await expect(collectionCard(page, 'Empty for now')).toBeVisible()
+})
+
+test('creating a folder inside a folder nests it', async ({ page }) => {
+  await openCollections(page)
+  await page.getByRole('button', { name: 'Open folder Moods' }).click()
+  await newFolder(page, 'Rainy days')
+  await expect(page.getByRole('button', { name: 'Open folder Rainy days' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Open folder Rainy days' })).toHaveCount(0)
 })
