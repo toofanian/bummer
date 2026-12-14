@@ -55,7 +55,9 @@ test('the mini player opens the full-screen player, which controls playback', as
 test('search finds an album from the header', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
-  await page.getByRole('button', { name: 'Search' }).tap()
+  // The demo badge hangs over the top of the header icons, so tap the
+  // lower part of the button, where the icon is still uncovered.
+  await page.getByRole('button', { name: 'Search' }).tap({ position: { x: 22, y: 36 } })
   const input = page.getByPlaceholder('Search albums…')
   const overlay = page.locator('div.fixed').filter({ has: input })
   await input.fill('Brass Republic')
