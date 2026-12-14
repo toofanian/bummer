@@ -17,9 +17,18 @@ client = TestClient(app, follow_redirects=False)
 PROXY_SECRET = "a" * 64  # 32-byte hex string for test HMAC
 PROXY_REDIRECT_URI = "https://thedeathofshuffle.com/api/auth/callback-proxy"
 VALID_ORIGIN = "https://bummer-abc123-toofanians-projects.vercel.app"
-TEST_CLIENT_ID = "test-spotify-client-id"
+TEST_CLIENT_ID = "testspotifyclientid0123456789abc"
 TEST_USER_ID = "test-user-uuid-1234"
 TEST_SUPABASE_TOKEN = "fake-supabase-jwt"
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """preview-login is limited to 5/minute; tests start several flows."""
+    from routers import auth_proxy
+
+    auth_proxy.limiter.reset()
+    yield
 
 
 def _env_vars(**overrides):
@@ -54,11 +63,24 @@ def _valid_state_payload(**overrides):
         "origin": VALID_ORIGIN,
         "user_id": TEST_USER_ID,
         "client_id": TEST_CLIENT_ID,
-        "verifier": "dGVzdHZlcmlmaWVy",  # base64url of "testverifier"
+        "nonce": "test-nonce",
         "ts": int(time.time()),
     }
     payload.update(overrides)
     return payload
+
+
+def _binding_cookie_header(nonce="test-nonce", verifier="dGVzdHZlcmlmaWVy"):
+    """Cookie header the browser that started the flow would send back."""
+    value = _build_signed_state(
+        {
+            "kind": "binding",
+            "nonce": nonce,
+            "verifier": verifier,
+            "ts": int(time.time()),
+        }
+    )
+    return {"Cookie": f"bummer_spotify_proxy={value}"}
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +278,7 @@ class TestCallbackProxy:
             response = client.get(
                 "/auth/callback-proxy",
                 params={"code": "auth-code-123", "state": state},
+                headers=_binding_cookie_header(),
             )
 
         assert response.status_code == 302
@@ -328,6 +351,7 @@ class TestCallbackProxy:
             response = client.get(
                 "/auth/callback-proxy",
                 params={"code": "auth-code-123", "state": state},
+                headers=_binding_cookie_header(),
             )
 
         assert response.status_code == 502
@@ -342,8 +366,211 @@ class TestCallbackProxy:
         response = client.get(
             "/auth/callback-proxy",
             params={"error": "access_denied", "state": state},
+            headers=_binding_cookie_header(),
         )
         assert response.status_code == 302
         location = response.headers["location"]
         assert VALID_ORIGIN in location
         assert "spotify_error=access_denied" in location
+
+
+# ---------------------------------------------------------------------------
+# Browser binding (issue #238): the callback only completes in the browser
+# that started the flow, and the PKCE verifier never travels in a URL.
+# ---------------------------------------------------------------------------
+
+COOKIE_NAME = "bummer_spotify_proxy"
+
+
+def _start_flow():
+    """POST /auth/preview-login and return (state, cookie_value, response)."""
+    from urllib.parse import parse_qs, urlparse
+
+    with patch("routers.auth_proxy.verify_supabase_jwt", return_value=TEST_USER_ID):
+        response = client.post(
+            "/auth/preview-login",
+            data={
+                "origin": VALID_ORIGIN,
+                "client_id": TEST_CLIENT_ID,
+                "supabase_token": TEST_SUPABASE_TOKEN,
+            },
+        )
+    assert response.status_code == 302
+    query = parse_qs(urlparse(response.headers["location"]).query)
+    cookie_value = response.cookies.get(COOKIE_NAME)
+    return query["state"][0], cookie_value, response
+
+
+def _ok_token_response():
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.json.return_value = {
+        "access_token": "sp-access-token",
+        "refresh_token": "sp-refresh-token",
+        "expires_in": 3600,
+    }
+    resp.raise_for_status = MagicMock()
+    return resp
+
+
+class TestBrowserBinding:
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_preview_login_sets_httponly_binding_cookie(self):
+        _, cookie_value, response = _start_flow()
+        assert cookie_value
+        set_cookie = response.headers["set-cookie"].lower()
+        assert "httponly" in set_cookie
+        assert "secure" in set_cookie
+        assert "samesite=lax" in set_cookie
+        assert "path=/api/auth/callback-proxy" in set_cookie
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_state_in_url_carries_no_pkce_verifier(self):
+        state, _, _ = _start_flow()
+        payload_b64 = state.split(".", 1)[0]
+        payload = json.loads(
+            base64.urlsafe_b64decode(payload_b64 + "=" * (-len(payload_b64) % 4))
+        )
+        assert "verifier" not in payload
+        assert payload["nonce"]
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_callback_completes_with_binding_cookie(self):
+        state, cookie_value, _ = _start_flow()
+        mock_db = MagicMock()
+        with (
+            patch(
+                "routers.auth_proxy.requests.post", return_value=_ok_token_response()
+            ) as mock_post,
+            patch("routers.auth_proxy.get_service_db", return_value=mock_db),
+        ):
+            response = client.get(
+                "/auth/callback-proxy",
+                params={"code": "auth-code-123", "state": state},
+                headers={"Cookie": f"{COOKIE_NAME}={cookie_value}"},
+            )
+        assert response.status_code == 302
+        assert "proxy_success=true" in response.headers["location"]
+        sent = mock_post.call_args.kwargs["data"]
+        assert sent["code_verifier"]
+        # The binding cookie is single-use.
+        assert f"{COOKIE_NAME}=" in response.headers["set-cookie"]
+        assert "max-age=0" in response.headers["set-cookie"].lower()
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_callback_without_binding_cookie_is_rejected(self):
+        """A victim who opens someone else's authorize link has no cookie."""
+        state, _, _ = _start_flow()
+        with (
+            patch("routers.auth_proxy.requests.post") as mock_post,
+            patch("routers.auth_proxy.get_service_db") as mock_db,
+        ):
+            response = client.get(
+                "/auth/callback-proxy",
+                params={"code": "auth-code-123", "state": state},
+            )
+        assert response.status_code == 400
+        mock_post.assert_not_called()
+        mock_db.assert_not_called()
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_callback_with_another_flows_cookie_is_rejected(self):
+        state, _, _ = _start_flow()
+        _, other_cookie, _ = _start_flow()
+        with (
+            patch("routers.auth_proxy.requests.post") as mock_post,
+            patch("routers.auth_proxy.get_service_db"),
+        ):
+            response = client.get(
+                "/auth/callback-proxy",
+                params={"code": "auth-code-123", "state": state},
+                headers={"Cookie": f"{COOKIE_NAME}={other_cookie}"},
+            )
+        assert response.status_code == 400
+        mock_post.assert_not_called()
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_callback_rejects_forged_cookie(self):
+        state, cookie_value, _ = _start_flow()
+        forged = cookie_value.split(".", 1)[0] + "." + "0" * 64
+        with patch("routers.auth_proxy.requests.post") as mock_post:
+            response = client.get(
+                "/auth/callback-proxy",
+                params={"code": "auth-code-123", "state": state},
+                headers={"Cookie": f"{COOKIE_NAME}={forged}"},
+            )
+        assert response.status_code == 400
+        mock_post.assert_not_called()
+
+
+class TestOriginAllowlist:
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            "https://bummer-git-main-toofanians-projects.vercel.app",
+            "https://bummer-abc123def-toofanians-projects.vercel.app",
+        ],
+    )
+    def test_accepts_bummer_preview_hosts(self, origin):
+        from routers.auth_proxy import _validate_origin
+
+        _validate_origin(origin)
+
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            # Another Vercel project of the same team, or a project anyone can
+            # name "<x>-toofanians-projects" in their own account.
+            "https://evil-toofanians-projects.vercel.app",
+            "https://otherapp-git-main-toofanians-projects.vercel.app",
+            "https://bummer-git-main-toofanians-projects.vercel.app.evil.com",
+            "http://bummer-git-main-toofanians-projects.vercel.app",
+        ],
+    )
+    def test_rejects_other_hosts(self, origin):
+        from fastapi import HTTPException
+
+        from routers.auth_proxy import _validate_origin
+
+        with pytest.raises(HTTPException):
+            _validate_origin(origin)
+
+
+class TestSpotifyErrorRedirect:
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_error_value_is_url_encoded(self):
+        state, cookie_value, _ = _start_flow()
+        response = client.get(
+            "/auth/callback-proxy",
+            params={"error": "access_denied&proxy_success=true", "state": state},
+            headers={"Cookie": f"{COOKIE_NAME}={cookie_value}"},
+        )
+        assert response.status_code == 302
+        location = response.headers["location"]
+        assert "proxy_success=true" not in location.split("?", 1)[1].split("&")
+        assert "spotify_error=access_denied%26proxy_success%3Dtrue" in location
+
+
+class TestBindingCookieDomain:
+    @pytest.mark.parametrize(
+        "request_host,redirect_uri,expected",
+        [
+            ("thedeathofshuffle.com", "https://thedeathofshuffle.com/api/x", None),
+            (
+                "thedeathofshuffle.com",
+                "https://app.thedeathofshuffle.com/api/x",
+                "thedeathofshuffle.com",
+            ),
+            (
+                "app.thedeathofshuffle.com",
+                "https://thedeathofshuffle.com/api/x",
+                "thedeathofshuffle.com",
+            ),
+            ("evil.com", "https://thedeathofshuffle.com/api/x", None),
+            ("notthedeathofshuffle.com", "https://thedeathofshuffle.com/x", None),
+        ],
+    )
+    def test_cookie_reaches_callback_host(self, request_host, redirect_uri, expected):
+        from routers.auth_proxy import _cookie_domain
+
+        assert _cookie_domain(request_host, redirect_uri) == expected
