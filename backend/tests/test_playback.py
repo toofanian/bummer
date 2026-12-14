@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import pytest
 import spotipy.exceptions
 from fastapi.testclient import TestClient
 
@@ -908,3 +909,31 @@ def test_play_real_rate_limit_still_returns_503():
 
         assert response.status_code == 503
         clear_overrides()
+
+
+@pytest.mark.parametrize(
+    ("sp_method", "http_method", "path", "body"),
+    [
+        ("previous_track", "post", "/playback/previous", None),
+        ("volume", "put", "/playback/volume", {"volume_percent": 50}),
+        ("seek_track", "put", "/playback/seek", {"position_ms": 1000}),
+        ("queue", "get", "/playback/queue", None),
+        ("transfer_playback", "put", "/playback/transfer", {"device_id": "d1"}),
+    ],
+)
+def test_other_spotify_errors_return_502_on_every_endpoint(
+    sp_method, http_method, path, body
+):
+    """Errors that are neither no_device nor restricted reach the 502 handler."""
+    sp = make_sp()
+    getattr(sp, sp_method).side_effect = _make_generic_spotify_error()
+    override_spotify(sp)
+
+    kwargs = {"json": body} if body is not None else {}
+    response = getattr(client, http_method)(path, **kwargs)
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Spotify API error"
+    assert "sensitive" not in response.text.lower()
+
+    clear_overrides()
