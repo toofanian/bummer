@@ -4,7 +4,7 @@ import ArtistPage from './ArtistPage'
 import ArtistProfileImage from './ArtistProfileImage'
 import GroupBrowseToolbar from './GroupBrowseToolbar'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import VirtualList from './virtual/VirtualList'
 import { useStoredState } from '../hooks/useStoredState'
 import { groupByArtist } from '../lib/artists'
 import { GROUP_SORTS, sortGroups, eraOf, formatEra } from '../lib/libraryGroups'
@@ -68,7 +68,6 @@ export default function ArtistsView({
     [albums, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterArtistGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, `${sort}:${search}`)
 
   const selectedGroup = selectedKey
     ? allGroups.find(g => g.key === selectedKey)
@@ -114,16 +113,21 @@ export default function ArtistsView({
     )
   }
 
-  const sentinel = hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />
-
   return (
     <div className="flex flex-col">
       {toolbar}
-      {lazyGroups.map(group => {
+      {/* Only the artists near the viewport are rendered (#248). */}
+      <VirtualList
+        className="flex flex-col"
+        items={filteredGroups}
+        getKey={group => group.key}
+        estimateSize={isMobile ? 125 : 63}
+        restoreKey="artists"
+        resetKey={`${sort}:${search}`}
+        renderItem={group => {
         const nameClass = 'text-sm font-semibold text-text'
         return (
           <div
-            key={group.key}
             data-testid={`artist-row-${group.name}`}
             className="border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover"
             style={{ minHeight: 62 }}
@@ -158,8 +162,8 @@ export default function ArtistsView({
             )}
           </div>
         )
-      })}
-      {sentinel}
+      }}
+      />
     </div>
   )
 }

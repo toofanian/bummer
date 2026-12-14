@@ -6,7 +6,7 @@ import GroupGrid from './GroupGrid'
 import LabelPage from './LabelPage'
 import { useStoredState } from '../hooks/useStoredState'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import VirtualList from './virtual/VirtualList'
 import {
   groupByLabel,
   sortLabelGroups,
@@ -90,7 +90,7 @@ export default function LabelsView({
     [albums, aliases, singletons, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterLabelGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, `${sort}:${singletons}:${search}`)
+  const resetKey = `${sort}:${singletons}:${search}`
 
   const selectedGroup = selectedKey
     ? allGroups.find(g => g.key === selectedKey) ?? labelGroups.find(g => g.key === selectedKey)
@@ -150,14 +150,14 @@ export default function LabelsView({
     )
   }
 
-  const sentinel = hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />
-
   if (viewMode === 'grid') {
     return (
       <div className="flex flex-col">
         {toolbar}
         <GroupGrid
-          groups={lazyGroups}
+          groups={filteredGroups}
+          restoreKey="labels-grid"
+          resetKey={resetKey}
           testIdPrefix="label"
           isSpecial={g => g.kind !== 'label'}
           card
@@ -167,7 +167,6 @@ export default function LabelsView({
           statLine={statLine}
           onOpen={g => setSelectedKey(g.key)}
         />
-        {sentinel}
       </div>
     )
   }
@@ -175,9 +174,16 @@ export default function LabelsView({
   return (
     <div className="flex flex-col">
       {toolbar}
-      {lazyGroups.map(group => (
+      {/* Only the labels near the viewport are rendered (#248). */}
+      <VirtualList
+        className="flex flex-col"
+        items={filteredGroups}
+        getKey={group => group.key}
+        estimateSize={isMobile ? 125 : 63}
+        restoreKey="labels-list"
+        resetKey={resetKey}
+        renderItem={group => (
         <div
-          key={group.key}
           data-testid={`label-row-${group.name}`}
           className="border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover"
           style={{ minHeight: 62 }}
@@ -211,8 +217,8 @@ export default function LabelsView({
             </div>
           )}
         </div>
-      ))}
-      {sentinel}
+      )}
+      />
     </div>
   )
 }
