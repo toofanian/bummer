@@ -31,4 +31,18 @@ describe('AlbumInfoButton', () => {
     render(<AlbumInfoButton album={{ service_id: 'a1', name: 'Kid A' }} onShowDetails={vi.fn()} />)
     expect(screen.getByRole('button')).toHaveAttribute('title', 'Album details')
   })
+
+  it('on tiles, stays hidden until the tile is hovered (desktop only)', () => {
+    render(<AlbumInfoButton album={{ service_id: 'a1', name: 'Kid A' }} onShowDetails={vi.fn()} />)
+    const btn = screen.getByRole('button')
+    expect(btn).toHaveClass('hidden')
+    expect(btn).toHaveClass('group-hover:flex')
+  })
+
+  it('inline in a row, is always visible', () => {
+    render(<AlbumInfoButton album={{ service_id: 'a1', name: 'Kid A' }} onShowDetails={vi.fn()} inline />)
+    const btn = screen.getByRole('button')
+    expect(btn).not.toHaveClass('hidden')
+    expect(btn).toHaveClass('flex')
+  })
 })

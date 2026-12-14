@@ -13,7 +13,7 @@ function AlbumTile({ album, onPlay, onShowDetails }) {
       data-testid={`album-item-${album.service_id}`}
       {...gesture}
       onClick={() => onPlay(album.service_id)}
-      className="relative cursor-pointer select-none [-webkit-touch-callout:none] will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
+      className="group relative cursor-pointer select-none [-webkit-touch-callout:none] will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
     >
       {album.image_url ? (
         <img src={album.image_url} alt={album.name} draggable={false} className="w-full aspect-square rounded-md object-cover block" />

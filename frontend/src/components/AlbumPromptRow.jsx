@@ -4,7 +4,7 @@ import AlbumInfoButton from './AlbumInfoButton'
 function PromptTile({ album, count, isSelected, onToggleSelect, onShowDetails, size }) {
   const gesture = useAlbumDetailsGesture(onShowDetails ? () => onShowDetails(album.service_id, album) : null)
   return (
-    <div className="relative flex-shrink-0 select-none [-webkit-touch-callout:none]" style={{ width: size, height: size }}>
+    <div className="group relative flex-shrink-0 select-none [-webkit-touch-callout:none]" style={{ width: size, height: size }}>
         <button
           className={`relative flex-shrink-0 rounded-md overflow-hidden transition-all duration-150 p-0 border-none bg-transparent ${
             isSelected

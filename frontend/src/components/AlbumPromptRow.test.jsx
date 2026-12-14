@@ -172,6 +172,13 @@ describe('AlbumPromptRow', () => {
 })
 
 describe('AlbumPromptRow — album details', () => {
+  it('the tile is a hover group, so its ⓘ only shows on desktop hover', () => {
+    render(
+      <AlbumPromptRow albums={ALBUMS} albumCollectionMap={{}} selectedIds={new Set()} onToggleSelect={() => {}} onShowDetails={vi.fn()} />
+    )
+    expect(screen.getByRole('button', { name: 'Album details: Album Two' }).parentElement).toHaveClass('group')
+  })
+
   it('corner ⓘ opens details without toggling selection', async () => {
     const onToggleSelect = vi.fn()
     const onShowDetails = vi.fn()

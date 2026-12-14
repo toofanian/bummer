@@ -237,6 +237,12 @@ describe('HomePage', () => {
 })
 
 describe('HomePage — album details entry points', () => {
+  it('the tile is a hover group, so its ⓘ only shows on desktop hover', async () => {
+    render(<HomePage onPlay={vi.fn()} onShowDetails={vi.fn()} />)
+    const tiles = await screen.findAllByTestId('album-item-a1')
+    expect(tiles[0]).toHaveClass('group')
+  })
+
   it('corner ⓘ opens details with the album, without playing', async () => {
     const onPlay = vi.fn()
     const onShowDetails = vi.fn()

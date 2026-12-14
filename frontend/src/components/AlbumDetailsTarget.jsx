@@ -12,7 +12,7 @@ export default function AlbumDetailsTarget({ album, onShowDetails, button = 'sm'
   return (
     <div
       data-testid={testId}
-      className={`relative ${enabled ? 'select-none [-webkit-touch-callout:none]' : ''} ${className}`}
+      className={`group relative ${enabled ? 'select-none [-webkit-touch-callout:none]' : ''} ${className}`}
       {...gesture}
     >
       {children}
