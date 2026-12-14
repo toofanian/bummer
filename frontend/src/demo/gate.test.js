@@ -17,8 +17,7 @@ describe('demoBuildEnabled', () => {
     expect(demoBuildEnabled({ ...preview, VERCEL_ENV: 'production' })).toBe(false)
   })
 
-  it('is never on for the beta (staging) or production branches', () => {
-    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'beta' })).toBe(false)
+  it('is never on for the rc (staging) or production branches', () => {
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'rc' })).toBe(false)
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'production' })).toBe(false)
   })
@@ -45,11 +44,9 @@ describe('demoHostAllowed', () => {
     expect(demoHostAllowed('thedeathofshuffle.com')).toBe(false)
     expect(demoHostAllowed('www.thedeathofshuffle.com')).toBe(false)
     expect(demoHostAllowed('staging.thedeathofshuffle.com')).toBe(false)
-    expect(demoHostAllowed('beta.thedeathofshuffle.com')).toBe(false)
   })
 
-  it('refuses the beta and production branch URLs on vercel.app', () => {
-    expect(demoHostAllowed('bummer-git-beta-toofanians-projects.vercel.app')).toBe(false)
+  it('refuses the rc and production branch URLs on vercel.app', () => {
     expect(demoHostAllowed('bummer-git-rc-toofanians-projects.vercel.app')).toBe(false)
     expect(demoHostAllowed('bummer-git-production-toofanians-projects.vercel.app')).toBe(false)
   })
@@ -110,14 +107,13 @@ describe('demoBuildEnabled fails closed (#238)', () => {
   })
 
   it('is off when the app is configured as a non-preview environment', () => {
-    // beta is a Vercel preview deploy but overrides VITE_VERCEL_ENV.
+    // rc is a Vercel preview deploy but overrides VITE_VERCEL_ENV.
     expect(demoBuildEnabled({ ...preview, VITE_VERCEL_ENV: 'staging' })).toBe(false)
     expect(demoBuildEnabled({ ...preview, VITE_VERCEL_ENV: 'preview' })).toBe(true)
   })
 
   it('ignores branch name case and whitespace tricks', () => {
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'RC' })).toBe(false)
-    expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: ' Beta ' })).toBe(false)
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: ' production ' })).toBe(false)
   })
 })
