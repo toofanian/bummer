@@ -24,7 +24,7 @@ Make album metadata visible. Today the release date only shows as the "Year" col
 |---|---|
 | Entry point | Clicking an album anywhere opens its page (it no longer plays). No ⓘ buttons, long-press or right-click |
 | Layout | A page in the main content area, over the current view, with the tab bar and playback bar still visible. Back returns to the view as it was (scroll kept) |
-| Widths | Phones: one column, small art beside the title, then tracks, then About / Your library. Tablets: bigger art, About and Your library side by side. `lg`: two columns, art + title + Play + details left, tracks right. `2xl`: three columns, header, tracks, details |
+| Widths | Header row on every width: art beside a column with Back at the top and the title, artists and Play level with the art's bottom edge. Phones: tracks, then About / Your library below. From `md` (768px): tracks with About / Your library in a narrow column beside them. The page is capped at 1200px and centred so durations stay near titles, and an average album fits without scrolling |
 | Playback | A Play button on the page plays the album; tapping a track plays that track |
 | Leaving | Back, or any navigation (tab, artist, collection) |
 | Year on tiles | No |

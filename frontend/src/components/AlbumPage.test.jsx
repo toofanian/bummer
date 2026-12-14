@@ -155,34 +155,37 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
 
-  it('uses two columns on wide screens: header and details left, tracks right', () => {
+  it('puts Back in the header beside the art, with the title and Play', () => {
     renderPage()
-    const layout = screen.getByTestId('album-page-layout')
-    expect(layout).toHaveClass('lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]')
-    const side = screen.getByTestId('album-page-side')
-    expect(side).toHaveClass('lg:col-start-1')
-    expect(side).toContainElement(screen.getByRole('button', { name: 'Play' }))
-    expect(side).toContainElement(screen.getByTestId('album-plays'))
+    const header = screen.getByTestId('album-page-header')
+    expect(header).toContainElement(screen.getByRole('button', { name: 'Back' }))
+    expect(header).toContainElement(screen.getByRole('heading', { name: 'OK Computer' }))
+    expect(header).toContainElement(screen.getByRole('button', { name: 'Play' }))
+    expect(header).toContainElement(screen.getByRole('img'))
+    expect(header).toHaveClass('flex-row')
+  })
+
+  it('keeps the art a fixed size instead of filling a column', () => {
+    renderPage()
+    const art = screen.getByRole('img')
+    expect(art).toHaveClass('lg:w-52', 'lg:h-52')
+    expect(art.className).not.toMatch(/w-full/)
+  })
+
+  it('caps the page width so track durations stay near the titles', () => {
+    renderPage()
+    expect(screen.getByTestId('album-page-content')).toHaveClass('max-w-[1200px]', 'mx-auto')
+  })
+
+  it('on wide screens shows tracks with About / Your library beside them', () => {
+    renderPage()
+    const body = screen.getByTestId('album-page-body')
+    expect(body).toHaveClass('md:grid', 'md:grid-cols-[minmax(0,1fr)_260px]', 'lg:grid-cols-[minmax(0,1fr)_300px]')
     const tracks = screen.getByTestId('album-page-tracks')
+    const details = screen.getByTestId('album-page-details')
     expect(tracks).toContainElement(screen.getByText('Airbag'))
-    expect(tracks).toHaveClass('lg:col-start-2')
-  })
-
-  it('uses three columns on very wide screens: header, tracks, details', () => {
-    renderPage()
-    expect(screen.getByTestId('album-page-layout')).toHaveClass('2xl:grid-cols-[400px_minmax(0,1fr)_320px]')
-    expect(screen.getByTestId('album-page-side')).toHaveClass('2xl:contents')
-    expect(screen.getByTestId('album-page-header')).toHaveClass('2xl:col-start-1')
-    expect(screen.getByTestId('album-page-details')).toHaveClass('2xl:col-start-3')
-  })
-
-  it('on phones, tracks come between the header and About / Your library', () => {
-    renderPage()
-    // Below lg the side column is display: contents, so its children are
-    // ordered in the page's single column by their order classes.
-    expect(screen.getByTestId('album-page-side')).toHaveClass('contents', 'lg:block')
-    expect(screen.getByTestId('album-page-header')).toHaveClass('order-1')
-    expect(screen.getByTestId('album-page-tracks')).toHaveClass('order-2')
-    expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
+    expect(details).toContainElement(screen.getByTestId('album-plays'))
+    // Tracks come first, so on phones they sit above the details.
+    expect(tracks.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })

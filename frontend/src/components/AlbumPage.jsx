@@ -51,14 +51,14 @@ export default function AlbumPage({
   const trackList = tracks == null ? (
     <p className="text-xs text-text-dim py-2">Loading tracks…</p>
   ) : (
-    <ol className="-mx-4 md:-mx-6 lg:mx-0">
+    <ol className="-mx-4 md:mx-0">
       {tracks.map(t => {
         const playing = playingTrackName != null && t.name === playingTrackName
         return (
           <li
             key={t.service_id || t.track_number}
             aria-current={playing ? 'true' : undefined}
-            className={`flex items-center gap-3 px-4 md:px-6 lg:px-3 py-2 lg:py-1.5 min-h-11 lg:min-h-9 cursor-pointer border-t border-border first:border-t-0 lg:rounded-md lg:border-t-0 hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
+            className={`flex items-center gap-3 px-4 md:px-3 py-2 md:py-1.5 min-h-11 md:min-h-9 cursor-pointer border-t border-border first:border-t-0 md:rounded-md md:border-t-0 hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
             onClick={() => onPlayTrack(`spotify:track:${t.service_id}`)}
           >
             <span className="text-xs text-text-dim w-5 text-right flex-shrink-0 tabular-nums">{t.track_number}</span>
@@ -75,52 +75,55 @@ export default function AlbumPage({
       data-testid="album-page"
       className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain"
     >
-      <div className="max-w-[1680px] mx-auto px-4 md:px-6 lg:px-10 pt-2 pb-40 lg:pb-32">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 -ml-2 px-2 py-1.5 min-h-11 bg-transparent border-none text-text-dim hover:text-text cursor-pointer text-sm"
-        >
-          <ChevronLeftIcon size={18} aria-hidden="true" />
-          Back
-        </button>
-
+      <div data-testid="album-page-content" className="max-w-[1200px] mx-auto px-4 md:px-6 lg:px-10 pt-3 lg:pt-6 pb-40 md:pb-10">
         {/*
-          Phones: one column (header with art beside the title, tracks,
-          details); the art grows a step at sm and md.
-          lg: two columns, header + details on the left, tracks on the right.
-          2xl: three columns, header | tracks | details.
+          Header: art beside a column with Back on top and the title,
+          artists and Play at the bottom, level with the art's bottom edge.
+          Body: tracks, then About / Your library. From md (tablets and up) the details sit
+          in a narrow column beside the tracks, and the page width is capped
+          so durations stay close to the titles.
         */}
-        <div
-          data-testid="album-page-layout"
-          className="flex flex-col gap-5 mt-1 lg:grid lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)] 2xl:grid-cols-[400px_minmax(0,1fr)_320px] lg:gap-x-10 xl:gap-x-14 lg:items-start"
-        >
-          <div data-testid="album-page-side" className="contents lg:block lg:col-start-1 lg:row-start-1 2xl:contents">
-            <div
-              data-testid="album-page-header"
-              className="order-1 2xl:col-start-1 2xl:row-start-1 flex flex-row items-end text-left gap-4 md:gap-6 lg:flex-col lg:items-stretch lg:gap-4"
+        <header data-testid="album-page-header" className="flex flex-row items-stretch gap-4 md:gap-6 lg:gap-8">
+          {album.image_url
+            ? <img src={album.image_url} alt={album.name} className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 xl:w-56 xl:h-56 rounded-lg object-cover flex-shrink-0 shadow-lg" />
+            : <div className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 xl:w-56 xl:h-56 rounded-lg bg-surface-2 flex-shrink-0" />}
+          <div className="flex flex-col min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={onBack}
+              className="self-start flex items-center gap-1 -ml-2 -mt-1 px-2 py-1 min-h-9 bg-transparent border-none text-text-dim hover:text-text cursor-pointer text-sm"
             >
-              {album.image_url
-                ? <img src={album.image_url} alt={album.name} className="w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 lg:w-full lg:h-auto lg:aspect-square rounded-lg object-cover flex-shrink-0 shadow-lg" />
-                : <div className="w-32 h-32 sm:w-40 sm:h-40 md:w-48 md:h-48 lg:w-full lg:h-auto lg:aspect-square rounded-lg bg-surface-2 flex-shrink-0" />}
-              <div className="min-w-0 w-full">
-                <h2 className="text-xl md:text-2xl lg:text-xl font-bold leading-tight text-text break-words">{album.name}</h2>
-                <p className="text-sm md:text-base lg:text-sm text-text-dim mt-1">
-                  <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onPlay(album.service_id)}
-                  className="mt-3 md:mt-4 inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-bg font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
-                >
-                  <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
-                  Play
-                </button>
-              </div>
+              <ChevronLeftIcon size={18} aria-hidden="true" />
+              Back
+            </button>
+            <div className="mt-auto pt-2">
+              <h2 className="text-xl md:text-3xl xl:text-4xl font-bold leading-tight text-text break-words">{album.name}</h2>
+              <p className="text-sm md:text-base text-text-dim mt-1">
+                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
+              </p>
+              <button
+                type="button"
+                onClick={() => onPlay(album.service_id)}
+                className="mt-3 md:mt-4 inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-bg font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
+              >
+                <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+                Play
+              </button>
             </div>
+          </div>
+        </header>
 
-            <div data-testid="album-page-details" className="order-3 md:grid md:grid-cols-2 md:gap-x-8 lg:block lg:mt-2 2xl:mt-0 2xl:col-start-3 2xl:row-start-1">
-              <section className="2xl:[&>h3]:mt-1">
+        <div
+          data-testid="album-page-body"
+          className="flex flex-col gap-2 mt-6 md:grid md:grid-cols-[minmax(0,1fr)_260px] lg:grid-cols-[minmax(0,1fr)_300px] md:gap-x-10 lg:gap-x-12 md:items-start"
+        >
+          <section data-testid="album-page-tracks" className="min-w-0">
+            <h3 className="text-xs font-semibold tracking-wider uppercase text-text-dim mb-1">Tracks</h3>
+            {trackList}
+          </section>
+
+            <div data-testid="album-page-details" className="md:[&>section:first-child>h3]:mt-0">
+              <section>
                 <SectionTitle>About</SectionTitle>
                 <dl>
                   {released && <Row label="Released">{released}</Row>}
@@ -170,12 +173,6 @@ export default function AlbumPage({
                 </dl>
               </section>
             </div>
-          </div>
-
-          <section data-testid="album-page-tracks" className="order-2 lg:col-start-2 lg:row-start-1 min-w-0">
-            <h3 className="text-xs font-semibold tracking-wider uppercase text-text-dim mb-1 lg:mt-1">Tracks</h3>
-            {trackList}
-          </section>
         </div>
       </div>
     </div>
