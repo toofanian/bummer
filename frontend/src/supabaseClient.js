@@ -1,4 +1,3 @@
-/* global __DEMO_MODE__ */
 import { createClient } from '@supabase/supabase-js'
 import { demoActive, getDemoSupabase } from './demo/install'
 
