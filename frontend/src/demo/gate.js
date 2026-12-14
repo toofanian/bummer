@@ -14,13 +14,19 @@
 
 const BLOCKED_BRANCHES = new Set(['rc', 'production'])
 
+const VERCEL_VARS = ['VERCEL', 'VERCEL_ENV', 'VERCEL_URL', 'VERCEL_GIT_COMMIT_REF']
+
 export function demoBuildEnabled(env = {}) {
   if (env.VITE_DEMO_MODE !== 'true') return false
-  // Not on Vercel at all: a local dev or test build. Production builds only
-  // happen on Vercel, so the flag alone is enough here.
-  if (env.VERCEL !== '1') return true
-  if (env.VERCEL_ENV !== 'preview') return false
-  return !BLOCKED_BRANCHES.has(env.VERCEL_GIT_COMMIT_REF)
+  // A local dev or test build has no Vercel variables at all. Anything else
+  // is treated as a Vercel build and must prove it is a feature-branch preview,
+  // so a build with missing variables fails closed.
+  if (!VERCEL_VARS.some(k => env[k] !== undefined)) return true
+  if (env.VERCEL !== '1' || env.VERCEL_ENV !== 'preview') return false
+  // rc is a preview deploy that overrides VITE_VERCEL_ENV to a non-preview value.
+  if (env.VITE_VERCEL_ENV !== undefined && env.VITE_VERCEL_ENV !== 'preview') return false
+  const branch = (env.VERCEL_GIT_COMMIT_REF ?? '').trim().toLowerCase()
+  return branch !== '' && !BLOCKED_BRANCHES.has(branch)
 }
 
 export function demoHostAllowed(hostname = '') {
