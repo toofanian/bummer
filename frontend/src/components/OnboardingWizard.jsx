@@ -125,7 +125,7 @@ function SpotifySetup({ session, onComplete, reauth = false }) {
       setLoading(true)
       window.history.replaceState({}, '', '/')  // Strip auth code from URL immediately
       try {
-        const tokens = await handleCallback(code)
+        const tokens = await handleCallback(code, params.get('state'))
         const storedClientId = localStorage.getItem('spotify_client_id')
         const res = await fetch(`${API}/auth/spotify-token`, {
           method: 'POST',
