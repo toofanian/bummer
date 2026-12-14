@@ -1,4 +1,4 @@
-# Album Details Sheet: Design Spec
+# Album Page: Design Spec
 
 **Date:** 2026-12-14
 **Issue:** [#208](https://github.com/toofanian/bummer/issues/208)
@@ -9,11 +9,12 @@
 
 Make album metadata visible. Today the release date only shows as the "Year" column in the desktop list view (`AlbumTable`). Grid tiles, mobile cards and the Home rows show none of it, and no view shows an album's details.
 
+**Revised 2026-12-14:** the first version used a details sheet opened from an ⓘ button on every album. Alex found the ⓘ on every tile too cluttered and asked for a dedicated album page instead: clicking an album anywhere opens its page, and playback starts from there. This spec describes the page.
+
 ## Non-Goals
 
 - No release year on grid tiles or Home tiles (decided 2026-12-14: keep tiles clean).
-- No change to what tapping an album does (it still plays).
-- No editing of metadata from the sheet in v1 (adding to a collection stays in the existing flows).
+- No editing of metadata from the page in v1 (adding to a collection stays in the existing flows).
 - No tier ratings: they stay hidden from the UI (see CLAUDE.md).
 - No new Spotify calls beyond the existing tracks endpoint.
 
@@ -21,28 +22,28 @@ Make album metadata visible. Today the release date only shows as the "Year" col
 
 | Decision | Choice |
 |---|---|
-| Entry point | Dedicated ⓘ button; tap still plays |
-| Phone layout | Bottom sheet, drag down / tap backdrop to close |
-| Mac layout | Right-side panel overlaying the content, Esc / ✕ to close |
+| Entry point | Clicking an album anywhere opens its page (it no longer plays). No ⓘ buttons, long-press or right-click |
+| Layout | A page in the main content area, over the current view, with the tab bar and playback bar still visible. Back returns to the view as it was (scroll kept) |
+| Playback | A Play button on the page plays the album; tapping a track plays that track |
+| Leaving | Back, or any navigation (tab, artist, collection) |
 | Year on tiles | No |
-| Data loading | Library-cache fields render instantly; tracks and play stats load lazily when the sheet opens |
+| Data loading | Library-cache fields render instantly; tracks and play stats load lazily when the page opens |
 
-## Where the ⓘ button appears
+## Where clicking an album opens its page
 
-One consistent way in everywhere an album appears. Tapping the album itself still plays it (or, in the Added/Played strip, still selects it).
+- **Album lists** (Library, Artists and Labels album lists, collection detail, mobile search results): tapping a mobile card or clicking a desktop row. On desktop, Enter on a focused row opens it too; the row's chevron still expands the inline track list, and artist links still open the artist.
+- **Home tiles** (Played, Added, Related, Lost).
+- **Digest rows** (Changes, History, Top albums).
+- **Now playing**: the desktop playback bar's album area, the full-screen now playing art, and the album name in the desktop now-playing pane. The mobile mini bar keeps expanding to full screen. Albums not in the library open with what the playback state knows (name, artists, art).
 
-- **Mobile album card** (`MobileAlbumCard`): the chevron slot at the right edge is the details trigger, shown as ⓘ (44px hit target). A ▸ read as a play button. It replaces the old inline expand (resolved 2026-12-14; see Open questions).
-- **Desktop list row** (`AlbumTable`): a trailing ⓘ in the Collections cell, always visible.
-- **Tiles** (Home page Played / Added / Related / Lost, Collections Added/Played strip): long-press on touch and right-click on desktop. On desktop a small ⓘ appears in the top-right corner of the art while the tile is hovered; it is never shown on touch screens (decided 2026-12-14: an always-visible ⓘ on every tile was too cluttered).
-- **Digest rows** (Changes, History, Top albums): trailing ⓘ, plus long-press / right-click on the row. Tap still plays.
-- **Now playing** (desktop playback bar, mobile mini bar, full-screen now playing, desktop now-playing pane): hover ⓘ on the art (always-visible ⓘ next to the album name in the pane), plus long-press / right-click on the art. Taps keep their current actions (jump to album, expand). Albums not in the library open with what the playback state knows (name, artists, art).
-- **Cover strips** (artist, label, collection-list and search-artist rows, bulk-add bar): long-press / right-click on an individual cover. No corner ⓘ: the covers overlap and are too small; tapping the row keeps opening the artist / label / collection.
+Not album links: the Collections Added/Played strip (tapping selects albums to add to a collection), the cover strips in artist, label and collection rows (tapping opens that artist, label or collection), collection and folder mosaics, and artist images.
 
-Lists covered: Library albums, Artists and Labels album lists, collection detail, and search results (all via `AlbumTable` / `MobileAlbumCard`), plus the tiles, Digest, now-playing views and cover strips above. Not entry points: collection and folder mosaics (they are the collection's cover) and artist images.
+## Page contents
 
-## Sheet contents
+Header: Back, large cover art, album name, artists (tappable → artist view), Play button.
 
-Header: cover art, album name, artists (tappable → artist view, same as today).
+**Tracks**
+- Full track list with tap-to-play per track; the playing track is highlighted.
 
 **About**
 - Released: full date, formatted to the precision Spotify gives (`release_date_precision`: year / month / day)
@@ -56,8 +57,6 @@ Header: cover art, album name, artists (tappable → artist view, same as today)
 - Plays: count and last played (`play_history`)
 - In: collections and folders this album belongs to, as chips (tap → open that collection)
 
-**Tracks**
-- Full track list with tap-to-play per track.
 
 ## Data
 
@@ -68,7 +67,7 @@ Header: cover art, album name, artists (tappable → artist view, same as today)
 - `album_type`
 - `copyright`: text of the first `copyrights` entry, or null
 
-These live in the `library_cache.albums` JSONB, so **no migration**. Albums cached before this ships lack the new fields until the next sync; the sheet hides rows whose value is missing.
+These live in the `library_cache.albums` JSONB, so **no migration**. Albums cached before this ships lack the new fields until the next sync; the page hides rows whose value is missing.
 
 ### Play stats
 
@@ -84,15 +83,14 @@ Reuse `GET /library/albums/{album_id}/tracks` and its existing frontend fetch in
 
 ## Components
 
-- `AlbumDetailsSheet.jsx`: presentational; props: `album`, `tracks`, `stats`, `collections`, `onClose`, `onPlayTrack`, `onArtistClick`, `onOpenCollection`. Responsive: bottom sheet below the `md` breakpoint, side panel at and above it.
-- State lives in `App.jsx` (`detailsAlbumId`), like the other overlays, so any list can open it.
-- Build on the existing shadcn/ui `dialog.jsx` (Radix Dialog gives focus trap, Esc and backdrop close), styled as a bottom sheet / side panel. There is no `Sheet` component yet; add one via shadcn if that is simpler.
-- iOS: don't put `overscroll-behavior` / `overflow-x` on `html`/`body` (see #201). Contain scrolling inside the sheet.
+- `AlbumPage.jsx`: presentational; props: `album`, `tracks`, `stats`, `collections`, `folders`, `playingTrackName`, `onBack`, `onPlay`, `onPlayTrack`, `onArtistClick`, `onOpenCollection`. Absolutely positioned over the main content area with its own scroll, so the view underneath keeps its scroll position.
+- State lives in `App.jsx` (`detailsAlbumId`); `openAlbum(id, album)` is passed to every list as `onOpenAlbum`. Opening it closes the search overlay and full-screen now playing; changing `view` or tapping a tab closes it.
+- iOS: don't put `overscroll-behavior` / `overflow-x` on `html`/`body` (see #201). Contain scrolling inside the page.
 
 ## Testing (TDD)
 
 - Backend: `_normalize_album` includes the new fields; `/stats` returns count and last played, and zero/null for an unplayed album; tracks response includes `duration_ms`.
-- Frontend: sheet renders each About row only when its value exists; release-date formatting for each precision; total length summed correctly; ⓘ opens the sheet without triggering play; close via backdrop, ✕ and Esc; track tap calls `onPlayTrack`; collection chip calls `onOpenCollection`.
+- Frontend: page renders each About row only when its value exists; release-date formatting for each precision; total length summed correctly; clicking an album in each list opens the page without playing; Play and track taps play; Back and tab changes close it; collection chip calls `onOpenCollection`.
 
 ## Rollout
 
@@ -100,4 +98,4 @@ Normal flow: PR into `main` → `rc` beta → `production`. No migration. A libr
 
 ## Open questions
 
-- ~~Should the sheet replace the mobile card's inline expand once it ships?~~ **Resolved 2026-12-14: yes.** The mobile card's chevron opens the details sheet; the inline track list on mobile cards is removed. The desktop list keeps its inline expand (chevron on the left, keyboard navigation).
+- ~~Should the sheet replace the mobile card's inline expand once it ships?~~ **Resolved 2026-12-14: yes.** Mobile cards open the album page; the inline track list on mobile cards is removed. The desktop list keeps its inline expand (chevron on the left, keyboard navigation).

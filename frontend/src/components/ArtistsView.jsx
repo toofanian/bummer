@@ -81,7 +81,7 @@ export default function ArtistsView({
   onClearTargetArtist,
   listenCounts = {},
   artistImages = {},
-  onShowDetails,
+  onOpenAlbum,
 }) {
   const [selectedArtist, setSelectedArtist] = useState(null)
   const isMobile = useIsMobile()
@@ -130,7 +130,7 @@ export default function ArtistsView({
             selectedIds={selectedIds}
             onToggleSelect={onToggleSelect}
             listenCounts={listenCounts}
-            onShowDetails={onShowDetails}
+            onOpenAlbum={onOpenAlbum}
           />
         </div>
       </div>
@@ -163,7 +163,7 @@ export default function ArtistsView({
                   </div>
                 </div>
               </div>
-              <AlbumArtStrip albums={group.albums} size={62} onShowDetails={onShowDetails} />
+              <AlbumArtStrip albums={group.albums} size={62} />
             </>
           ) : (
             <div className="flex items-stretch">
@@ -175,7 +175,7 @@ export default function ArtistsView({
                 </div>
               </div>
               <div className="flex-1 min-w-0 flex items-center">
-                <AlbumArtStrip albums={group.albums} size={62} onShowDetails={onShowDetails} />
+                <AlbumArtStrip albums={group.albums} size={62} />
               </div>
             </div>
           )}

@@ -17,14 +17,14 @@ export function ArtistLinks({ artists, onArtistClick }) {
   ))
 }
 
-const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, isPlaying, onPlay, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onShowDetails }) {
+const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, isPlaying, onPlay, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onOpenAlbum }) {
   return (
     <div ref={sortableRef} style={sortableStyle}>
       <div
         id={`row-album-${album.service_id}`}
         data-testid={`album-card-${album.service_id}`}
         className={`album-card flex items-center gap-3 px-4 py-2.5 border-b border-border cursor-pointer transition-colors duration-100 min-h-16 active:bg-selected${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
-        onClick={() => onPlay && onPlay(album.service_id)}
+        onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else if (onPlay) onPlay(album.service_id) }}
       >
         {dragHandleProps && (
           <button
@@ -62,13 +62,6 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
           >
             {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
           </button>
-        )}
-        {onShowDetails && (
-          <button
-            aria-label={`Album details: ${album.name}`}
-            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-xl leading-none flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded active:bg-selected"
-            onClick={e => { e.stopPropagation(); onShowDetails(album.service_id) }}
-          >ⓘ</button>
         )}
       </div>
     </div>

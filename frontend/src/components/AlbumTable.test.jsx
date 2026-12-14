@@ -680,30 +680,26 @@ describe('AlbumTable mobile card list', () => {
     expect(card.querySelector('.now-playing-indicator')).toBeNull()
   })
 
-  it('the trailing details button opens album details without playing', () => {
+  it('tapping a mobile card opens the album page without playing', () => {
     const onPlay = vi.fn()
-    const onShowDetails = vi.fn()
+    const onOpenAlbum = vi.fn()
     const onFetchTracks = vi.fn().mockResolvedValue([])
-    render(<AlbumTable albums={ALBUMS} loading={false} onPlay={onPlay} onShowDetails={onShowDetails} onFetchTracks={onFetchTracks} />)
-    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
-    // Same ⓘ symbol as desktop rows and tiles; a ▸ read as a play button
-    expect(btn.textContent).toBe('ⓘ')
-    fireEvent.click(btn)
-    expect(onShowDetails).toHaveBeenCalledWith('id1')
+    render(<AlbumTable albums={ALBUMS} loading={false} onPlay={onPlay} onOpenAlbum={onOpenAlbum} onFetchTracks={onFetchTracks} />)
+    fireEvent.click(screen.getByTestId('album-card-id1'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('id1', expect.objectContaining({ name: 'Love Deluxe' }))
     expect(onPlay).not.toHaveBeenCalled()
     // No inline expand on mobile: tracks are not fetched or listed in the card
     expect(onFetchTracks).not.toHaveBeenCalled()
     expect(document.querySelector('.album-card-track-row')).toBeNull()
   })
 
-  it('the details trigger has a 44px hit target', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} onShowDetails={vi.fn()} />)
-    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
-    expect(btn).toHaveClass('min-w-11', 'min-h-11')
+  it('mobile cards have no ⓘ button', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} onOpenAlbum={vi.fn()} />)
+    expect(screen.queryByText('ⓘ')).toBeNull()
   })
 
   it('has no expand/collapse button on mobile cards', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} onShowDetails={vi.fn()} onFetchTracks={vi.fn()} />)
+    render(<AlbumTable albums={ALBUMS} loading={false} onOpenAlbum={vi.fn()} onFetchTracks={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /^(expand|collapse)$/i })).toBeNull()
   })
 
@@ -1090,41 +1086,38 @@ describe('AlbumTable — focus album request (#218)', () => {
   })
 })
 
-describe('AlbumTable details button', () => {
+describe('AlbumTable album page', () => {
   afterEach(() => useIsMobile.mockReturnValue(false))
 
-  it('desktop: ⓘ opens details without playing', async () => {
-    const onShowDetails = vi.fn()
+  it('desktop: clicking a row opens the album page without playing', async () => {
+    const onOpenAlbum = vi.fn()
     const onPlay = vi.fn()
-    render(<AlbumTable albums={ALBUMS} onPlay={onPlay} onShowDetails={onShowDetails} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Love Deluxe' }))
-    expect(onShowDetails).toHaveBeenCalledWith('id1')
+    render(<AlbumTable albums={ALBUMS} onPlay={onPlay} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(document.getElementById('row-album-id1'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('id1', expect.objectContaining({ name: 'Love Deluxe' }))
     expect(onPlay).not.toHaveBeenCalled()
   })
 
-  it('desktop: ⓘ shows an Album details tooltip on hover', () => {
-    render(<AlbumTable albums={ALBUMS} onShowDetails={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Album details: Love Deluxe' })).toHaveAttribute('title', 'Album details')
+  it('desktop: Enter on a row opens the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    render(<AlbumTable albums={ALBUMS} onOpenAlbum={onOpenAlbum} />)
+    document.getElementById('row-album-id2').focus()
+    await userEvent.keyboard('{Enter}')
+    expect(onOpenAlbum).toHaveBeenCalledWith('id2', expect.objectContaining({ name: 'Room On Fire' }))
   })
 
-  it('desktop: ⓘ is always visible, not hover-only', () => {
-    render(<AlbumTable albums={ALBUMS} onShowDetails={vi.fn()} />)
-    const btn = screen.getByRole('button', { name: 'Album details: Love Deluxe' })
-    expect(btn.className).not.toMatch(/opacity-0/)
+  it('desktop: the expand chevron and artist link do not open the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    const onArtistClick = vi.fn()
+    render(<AlbumTable albums={ALBUMS} onOpenAlbum={onOpenAlbum} onArtistClick={onArtistClick} onFetchTracks={vi.fn().mockResolvedValue([])} />)
+    await userEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0])
+    await userEvent.click(screen.getByTestId('artist-link-Sade'))
+    expect(onOpenAlbum).not.toHaveBeenCalled()
+    expect(onArtistClick).toHaveBeenCalledWith('Sade')
   })
 
-  it('mobile: details trigger opens details without playing', async () => {
-    useIsMobile.mockReturnValue(true)
-    const onShowDetails = vi.fn()
-    const onPlay = vi.fn()
-    render(<AlbumTable albums={ALBUMS} onPlay={onPlay} onShowDetails={onShowDetails} />)
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Room On Fire' }))
-    expect(onShowDetails).toHaveBeenCalledWith('id2')
-    expect(onPlay).not.toHaveBeenCalled()
-  })
-
-  it('renders no ⓘ button without onShowDetails', () => {
-    render(<AlbumTable albums={ALBUMS} />)
-    expect(screen.queryByRole('button', { name: /Album details/ })).not.toBeInTheDocument()
+  it('desktop rows have no ⓘ button', () => {
+    render(<AlbumTable albums={ALBUMS} onOpenAlbum={vi.fn()} />)
+    expect(screen.queryByText('ⓘ')).toBeNull()
   })
 })

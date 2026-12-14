@@ -1,4 +1,4 @@
-// Formatting helpers for the album details sheet.
+// Formatting helpers for the album page.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 

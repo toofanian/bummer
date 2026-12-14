@@ -105,22 +105,12 @@ describe('LabelsView — label detail', () => {
   })
 })
 
-describe('LabelsView — album details', () => {
-  it('forwards onShowDetails to the label album list', async () => {
-    const onShowDetails = vi.fn()
-    render(<LabelsView {...defaultProps} onShowDetails={onShowDetails} />)
+describe('LabelsView — album page', () => {
+  it('forwards onOpenAlbum to the label album list', async () => {
+    const onOpenAlbum = vi.fn()
+    render(<LabelsView {...defaultProps} onOpenAlbum={onOpenAlbum} />)
     await userEvent.click(screen.getByTestId('label-row-Blue Note'))
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Blue Train' }))
-    expect(onShowDetails).toHaveBeenCalledWith('a3')
-  })
-})
-
-describe('LabelsView — strip covers open album details', () => {
-  it('right-click on a cover in a label row opens that album', () => {
-    const onShowDetails = vi.fn()
-    render(<LabelsView {...defaultProps} onShowDetails={onShowDetails} />)
-    const row = screen.getByTestId('label-row-Parlophone')
-    within(row).getByAltText('OK Computer').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(onShowDetails).toHaveBeenCalledWith('a1', expect.objectContaining({ name: 'OK Computer' }))
+    await userEvent.click(screen.getByText('Blue Train'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a3', expect.objectContaining({ name: 'Blue Train' }))
   })
 })

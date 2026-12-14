@@ -110,12 +110,4 @@ describe('AlbumPromptBar', () => {
       expect(screen.queryByRole('button', { name: /add to collection/i })).not.toBeInTheDocument()
     })
   })
-
-  it('forwards onShowDetails to the strip tiles', async () => {
-    const onShowDetails = vi.fn()
-    renderBar({ onShowDetails })
-    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: New Album' }))
-    expect(onShowDetails).toHaveBeenCalledWith('ra1', expect.objectContaining({ name: 'New Album' }))
-  })
 })

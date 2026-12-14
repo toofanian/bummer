@@ -3,7 +3,7 @@ import AlbumPromptRow from './AlbumPromptRow'
 import CollectionPicker from './CollectionPicker'
 import { apiFetch } from '../api'
 
-export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate, onShowDetails }) {
+export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
   const [recentlyPlayed, setRecentlyPlayed] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -78,7 +78,6 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
           albumCollectionMap={albumCollectionMap}
           selectedIds={selectedIds}
           onToggleSelect={handleToggleSelect}
-          onShowDetails={onShowDetails}
         />
       </div>
 

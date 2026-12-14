@@ -89,13 +89,13 @@ describe('SearchOverlay', () => {
       expect(screen.queryByTestId('album-card-id2')).not.toBeInTheDocument()
     })
 
-    it('ⓘ on a result opens album details', async () => {
+    it('tapping a result opens the album page', async () => {
       const user = userEvent.setup()
-      const onShowDetails = vi.fn()
-      render(<SearchOverlay {...defaultProps} mode="albums" onShowDetails={onShowDetails} />)
+      const onOpenAlbum = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onOpenAlbum={onOpenAlbum} />)
       await user.type(screen.getByPlaceholderText(/search/i), 'Room')
-      await user.click(screen.getByRole('button', { name: 'Album details: Room On Fire' }))
-      expect(onShowDetails).toHaveBeenCalledWith('id2')
+      await user.click(screen.getByTestId('album-card-id2'))
+      expect(onOpenAlbum).toHaveBeenCalledWith('id2', expect.objectContaining({ name: 'Room On Fire' }))
       expect(defaultProps.onPlay).not.toHaveBeenCalled()
     })
 

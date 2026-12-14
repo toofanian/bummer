@@ -27,6 +27,16 @@ const TRACKS = [
 ]
 
 describe('NowPlayingPane', () => {
+  it('clicking the album name opens the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    const album = { service_id: 'abc123', name: 'Test Album' }
+    render(
+      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue([])} albumServiceId="abc123" detailsAlbum={album} onOpenAlbum={onOpenAlbum} />
+    )
+    await userEvent.click(screen.getByRole('button', { name: `Open album: ${PLAYING_STATE.track.album}` }))
+    expect(onOpenAlbum).toHaveBeenCalledWith('abc123', album)
+  })
+
   // --- Visibility ---
 
   it('is not visible in the DOM when open is false', () => {

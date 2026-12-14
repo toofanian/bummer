@@ -996,14 +996,13 @@ describe('App — playback state persistence on reload', () => {
     clearLocalStorageCache()
   })
 
-  it('tapping the now-playing bar clears search, then scrolls to and highlights the album (#218)', async () => {
+  it('tapping the now-playing bar opens the album page; Back returns to the list', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }))
-    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
 
     seedLocalStorageCache(PLAYING_ALBUMS)
     setupFetchWithPlayback(PLAYBACK_STATE_PLAYING)
@@ -1011,25 +1010,14 @@ describe('App — playback state persistence on reload', () => {
     render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
-    await userEvent.type(screen.getByPlaceholderText('Search…'), 'Other')
-    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeNull())
-
     await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
 
-    await waitFor(() => {
-      const row = document.getElementById('row-album-album-1')
-      expect(row).toBeTruthy()
-      expect(row).toHaveClass('focus-highlight')
-    })
-    expect(screen.getByPlaceholderText('Search…')).toHaveValue('')
-    expect(scrollSpy.mock.contexts).toContain(document.getElementById('row-album-album-1'))
+    const page = await screen.findByTestId('album-page')
+    expect(within(page).getByRole('heading', { name: PLAYING_ALBUMS[0].name })).toBeInTheDocument()
 
-    // Leaving and re-entering Library must not jump to the album again.
-    const scrollsAfterTap = scrollSpy.mock.calls.length
-    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
-    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeTruthy())
-    expect(scrollSpy.mock.calls.length).toBe(scrollsAfterTap)
+    await userEvent.click(within(page).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    expect(document.getElementById('row-album-album-1')).toBeTruthy()
 
     clearLocalStorageCache()
   })
@@ -1760,9 +1748,11 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    // Double-click the album row to trigger play
-    const albumRow = document.getElementById('row-album-play-test-1')
-    await userEvent.dblClick(albumRow)
+    // Open the album page and press Play
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     // After playing, the listen count should increment from 3 to 4
     await waitFor(() => {
@@ -1834,7 +1824,10 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    await userEvent.dblClick(document.getElementById('row-album-play-test-1'))
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     await waitFor(() => expect(playCalled).toBe(true))
     expect(await screen.findByText(/couldn.t start playback/i)).toBeInTheDocument()
@@ -2339,8 +2332,8 @@ describe('App — Spotify rate limit', () => {
   })
 })
 
-describe('App — album details sheet', () => {
-  it('ⓘ in the library opens the details sheet with tracks, stats and collections', async () => {
+describe('App — album page', () => {
+  it('clicking an album in the library opens its page with tracks, stats and collections', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -2378,9 +2371,10 @@ describe('App — album details sheet', () => {
     render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Test Album' }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
 
-    const sheet = await screen.findByRole('dialog')
+    const sheet = await screen.findByTestId('album-page')
     expect(within(sheet).getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
     expect(within(sheet).getByText('Warp')).toBeInTheDocument()
     expect(await within(sheet).findByText('Second Song')).toBeInTheDocument()
@@ -2388,15 +2382,45 @@ describe('App — album details sheet', () => {
     expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
     expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
 
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+
+  it('switching tabs leaves the album page', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 1, added_at: '2021-01-01T00:00:00Z' }]
+    seedLocalStorageCache(albums)
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
+    await screen.findByTestId('album-page')
+    // Same tab again still leaves the page
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
 
     clearLocalStorageCache()
   })
 })
 
-describe('App — album details from Home tiles', () => {
-  it('Home ⓘ opens the sheet, using the library copy when the album is in the library', async () => {
+describe('App — album page from Home tiles', () => {
+  it('a Home tile opens the album page, using the library copy when the album is in the library', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }))
@@ -2424,22 +2448,22 @@ describe('App — album details from Home tiles', () => {
 
     render(<App />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Test Album' }))
-    let sheet = await screen.findByRole('dialog')
+    await userEvent.click((await screen.findAllByTestId('album-item-abc123'))[0])
+    let sheet = await screen.findByTestId('album-page')
     // Label comes from the library cache, not the /home payload
     expect(within(sheet).getByText('Warp')).toBeInTheDocument()
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Not In Library' }))
-    sheet = await screen.findByRole('dialog')
+    await userEvent.click(screen.getAllByTestId('album-item-zzz999')[0])
+    sheet = await screen.findByTestId('album-page')
     expect(within(sheet).getByRole('heading', { name: 'Not In Library' })).toBeInTheDocument()
 
     clearLocalStorageCache()
   })
 })
 
-describe('App — album details from now playing', () => {
+describe('App — album page from now playing', () => {
   function setup(playbackState, albums) {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -2459,12 +2483,12 @@ describe('App — album details from now playing', () => {
     })
   }
 
-  it('playback bar ⓘ opens the sheet for the library album', async () => {
+  it('the playback bar opens the page for the library album', async () => {
     const albums = [{ service_id: 'album-1', name: 'Currently Playing Album', artists: ['Artist A'], label: 'Warp', image_url: null, release_date: '2023', total_tracks: 12, added_at: '2023-01-01T00:00:00Z' }]
     setup({ is_playing: true, track: { name: 'Track 1', album: 'Currently Playing Album', album_service_id: 'album-1', artists: ['Artist A'] }, device: { name: 'Mac' } }, albums)
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Currently Playing Album' }))
-    const sheet = await screen.findByRole('dialog')
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
     expect(within(sheet).getByText('Warp')).toBeInTheDocument()
     clearLocalStorageCache()
   })
@@ -2472,14 +2496,14 @@ describe('App — album details from now playing', () => {
   it('falls back to the playback track when the album is not in the library', async () => {
     setup({ is_playing: true, track: { name: 'Track 1', album: 'Stranger Album', album_service_id: 'ext-1', artists: ['Someone'] }, device: { name: 'Mac' } }, [])
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Stranger Album' }))
-    const sheet = await screen.findByRole('dialog')
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
     expect(within(sheet).getByRole('heading', { name: 'Stranger Album' })).toBeInTheDocument()
     expect(within(sheet).getByText('Someone')).toBeInTheDocument()
     clearLocalStorageCache()
   })
 
-  it('Digest rows get the ⓘ', async () => {
+  it('Digest rows open the album page', async () => {
     setup({ is_playing: false, track: null, device: null }, [])
     const digest = { days: [{ date: '2026-04-16', plays: [{ album: { service_id: 'h1', name: 'Played Album', artists: ['A'], image_url: null }, played_at: '2026-04-16T15:30:00Z' }] }], has_more: false, next_cursor: null }
     const base = global.fetch
@@ -2490,8 +2514,8 @@ describe('App — album details from now playing', () => {
     })
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: /digest/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Played Album' }))
-    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    await userEvent.click(await screen.findByText('Played Album'))
+    expect(await screen.findByTestId('album-page')).toBeInTheDocument()
     clearLocalStorageCache()
   })
 })

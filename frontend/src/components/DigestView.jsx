@@ -3,24 +3,18 @@ import { apiFetch } from '../api'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useLazyRender } from '../hooks/useLazyRender'
 import TabBar from './TabBar'
-import { useAlbumDetailsGesture } from '../hooks/useAlbumDetailsGesture'
-import AlbumInfoButton from './AlbumInfoButton'
-
-// A Digest album row: tap plays, long-press / right-click / trailing ⓘ
-// open the album details sheet.
-function DigestAlbumRow({ album, onPlay, onShowDetails, style, children }) {
-  const gesture = useAlbumDetailsGesture(onShowDetails ? () => onShowDetails(album.service_id, album) : null)
+// A Digest album row: tap opens the album page.
+function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
-    <div {...gesture} onClick={() => onPlay(album.service_id)}
-      className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer select-none [-webkit-touch-callout:none] transition-colors duration-150 hover:bg-surface-2"
+    <div onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
+      className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
       style={style}>
       {children}
-      {onShowDetails && <AlbumInfoButton album={album} onShowDetails={onShowDetails} inline />}
     </div>
   )
 }
 
-function ChangesSection({ onPlay, session, onShowDetails }) {
+function ChangesSection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -89,7 +83,7 @@ function ChangesSection({ onPlay, session, onShowDetails }) {
             {showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{event._date}</div>
             )}
-            <DigestAlbumRow album={event.album} onPlay={onPlay} onShowDetails={onShowDetails} style={dimStyle}>
+            <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
               <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
               {event.album.image_url && <img src={event.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
@@ -106,7 +100,7 @@ function ChangesSection({ onPlay, session, onShowDetails }) {
   )
 }
 
-function HistorySection({ onPlay, session, onShowDetails }) {
+function HistorySection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -167,7 +161,7 @@ function HistorySection({ onPlay, session, onShowDetails }) {
             {showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{play._date}</div>
             )}
-            <DigestAlbumRow album={play.album} onPlay={onPlay} onShowDetails={onShowDetails}>
+            <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
               {play.album.image_url && <img src={play.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
@@ -183,7 +177,7 @@ function HistorySection({ onPlay, session, onShowDetails }) {
   )
 }
 
-function StatsSection({ onPlay, session, onShowDetails }) {
+function StatsSection({ onPlay, session, onOpenAlbum }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -219,7 +213,7 @@ function StatsSection({ onPlay, session, onShowDetails }) {
     <div>
       <div className="px-4 pt-2 pb-1 text-xs font-bold tracking-wider uppercase text-text-dim">Top Albums</div>
       {stats.top_albums.map((item, i) => (
-        <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onShowDetails={onShowDetails}>
+        <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.album.image_url && <img src={item.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
           <div className="flex-1 min-w-0">
@@ -255,7 +249,7 @@ function StatsSection({ onPlay, session, onShowDetails }) {
   )
 }
 
-export default function DigestView({ onPlay, session, onShowDetails }) {
+export default function DigestView({ onPlay, session, onOpenAlbum }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
 
@@ -269,13 +263,13 @@ export default function DigestView({ onPlay, session, onShowDetails }) {
         </div>
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <ChangesSection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <HistorySection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <StatsSection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
         </div>
       </div>
@@ -297,19 +291,19 @@ export default function DigestView({ onPlay, session, onShowDetails }) {
         {activeTab === 'changes' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Library Changes</div>
-            <ChangesSection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'history' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Listening History</div>
-            <HistorySection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'stats' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Monthly Stats</div>
-            <StatsSection onPlay={onPlay} session={session} onShowDetails={onShowDetails} />
+            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
       </div>

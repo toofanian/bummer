@@ -1,8 +1,7 @@
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
-import AlbumDetailsTarget from './AlbumDetailsTarget'
 
-export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker, detailsAlbum, onShowDetails }) {
+export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker }) {
   const { is_playing, track, device } = state
 
   // Show "Connect a device" state when no track, no device, not playing, and picker callback provided
@@ -32,13 +31,11 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
       style={{ bottom: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
       onClick={onExpand}
     >
-      <AlbumDetailsTarget album={detailsAlbum} onShowDetails={onShowDetails} testId="now-playing-art" className="flex-shrink-0">
-        {albumImageUrl ? (
-          <img src={albumImageUrl} alt="" draggable={false} className="w-10 h-10 rounded object-cover flex-shrink-0" />
-        ) : (
-          <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
-        )}
-      </AlbumDetailsTarget>
+      {albumImageUrl ? (
+        <img src={albumImageUrl} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+      ) : (
+        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
+      )}
 
       <div className="flex-1 min-w-0 flex flex-col">
         <span className="text-sm font-semibold text-text truncate">{track.name}</span>

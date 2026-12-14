@@ -150,7 +150,7 @@ describe('AlbumPromptRow', () => {
         onToggleSelect={() => {}}
       />
     )
-    const scrollContainer = document.querySelector('.prompt-row-scroll')
+    const scrollContainer = screen.getAllByRole('button')[0].parentElement
     expect(scrollContainer.className).toContain('overflow-x-auto')
     expect(scrollContainer.style.scrollBehavior).toBe('smooth')
   })
@@ -168,44 +168,5 @@ describe('AlbumPromptRow', () => {
     // iOS: hitting the end of the strip must not rubber-band the page/parent
     expect(strip.className).toContain('overscroll-x-contain')
     expect(strip.className).toContain('overflow-y-hidden')
-  })
-})
-
-describe('AlbumPromptRow — album details', () => {
-  it('the tile is a hover group, so its ⓘ only shows on desktop hover', () => {
-    render(
-      <AlbumPromptRow albums={ALBUMS} albumCollectionMap={{}} selectedIds={new Set()} onToggleSelect={() => {}} onShowDetails={vi.fn()} />
-    )
-    expect(screen.getByRole('button', { name: 'Album details: Album Two' }).parentElement).toHaveClass('group')
-  })
-
-  it('corner ⓘ opens details without toggling selection', async () => {
-    const onToggleSelect = vi.fn()
-    const onShowDetails = vi.fn()
-    render(
-      <AlbumPromptRow albums={ALBUMS} albumCollectionMap={{}} selectedIds={new Set()} onToggleSelect={onToggleSelect} onShowDetails={onShowDetails} />
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Album Two' }))
-    expect(onShowDetails).toHaveBeenCalledWith('a2', expect.objectContaining({ name: 'Album Two' }))
-    expect(onToggleSelect).not.toHaveBeenCalled()
-  })
-
-  it('right-click on a tile opens details', () => {
-    const onShowDetails = vi.fn()
-    render(
-      <AlbumPromptRow albums={ALBUMS} albumCollectionMap={{}} selectedIds={new Set()} onToggleSelect={() => {}} onShowDetails={onShowDetails} />
-    )
-    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
-    screen.getByRole('button', { name: 'Select Album One' }).dispatchEvent(evt)
-    expect(onShowDetails).toHaveBeenCalledWith('a1', expect.objectContaining({ name: 'Album One' }))
-  })
-
-  it('tapping a tile still toggles selection', async () => {
-    const onToggleSelect = vi.fn()
-    render(
-      <AlbumPromptRow albums={ALBUMS} albumCollectionMap={{}} selectedIds={new Set()} onToggleSelect={onToggleSelect} onShowDetails={vi.fn()} />
-    )
-    await userEvent.click(screen.getByRole('button', { name: 'Select Album One' }))
-    expect(onToggleSelect).toHaveBeenCalledWith('a1')
   })
 })

@@ -32,7 +32,6 @@ export function __computeReorder(orderedIds, activeId, overId) {
 function CollectionRow({
   col,
   artAlbums,
-  onShowDetails,
   renamingId,
   renameValue,
   setRenameValue,
@@ -99,7 +98,7 @@ function CollectionRow({
         )}
       </div>
       <div className="flex-shrink-0" style={{ height: THUMB_SIZE }}>
-        <AlbumArtStrip albums={(artAlbums || []).slice(0, MAX_THUMBS)} size={THUMB_SIZE} onShowDetails={onShowDetails} />
+        <AlbumArtStrip albums={(artAlbums || []).slice(0, MAX_THUMBS)} size={THUMB_SIZE} />
       </div>
       {col.album_count != null && !isRenaming && (
         <span className="text-xs text-text-dim flex-shrink-0">{col.album_count}</span>
@@ -189,7 +188,6 @@ export default function CollectionList({
   onDelete,
   onReorder,
   onManageTags,
-  onShowDetails,
 }) {
   const [confirmingId, setConfirmingId] = useState(null)
   const [menuOpenId, setMenuOpenId] = useState(null)
@@ -264,7 +262,6 @@ export default function CollectionList({
     handleCancelDelete,
     onOpen,
     onManageTags,
-    onShowDetails,
   }
 
   function renderRow(col) {

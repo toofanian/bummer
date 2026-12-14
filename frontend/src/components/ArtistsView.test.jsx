@@ -178,23 +178,12 @@ describe('ArtistsView — lazy rendering', () => {
   })
 })
 
-describe('ArtistsView — album details', () => {
-  it('forwards onShowDetails to the artist album list', async () => {
-    const onShowDetails = vi.fn()
-    render(<ArtistsView {...defaultProps} onShowDetails={onShowDetails} />)
+describe('ArtistsView — album page', () => {
+  it('forwards onOpenAlbum to the artist album list', async () => {
+    const onOpenAlbum = vi.fn()
+    render(<ArtistsView {...defaultProps} onOpenAlbum={onOpenAlbum} />)
     await userEvent.click(screen.getByTestId('artist-row-John Coltrane'))
-    await userEvent.click(screen.getByRole('button', { name: 'Album details: Blue Train' }))
-    expect(onShowDetails).toHaveBeenCalledWith('a3')
-  })
-})
-
-describe('ArtistsView — strip covers open album details', () => {
-  it('right-click on a cover in an artist row opens that album', () => {
-    const onShowDetails = vi.fn()
-    render(<ArtistsView {...defaultProps} onShowDetails={onShowDetails} />)
-    const row = screen.getByTestId('artist-row-Radiohead')
-    const cover = within(row).getByAltText('Kid A')
-    cover.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(onShowDetails).toHaveBeenCalledWith('a2', expect.objectContaining({ name: 'Kid A' }))
+    await userEvent.click(screen.getByText('Blue Train'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a3', expect.objectContaining({ name: 'Blue Train' }))
   })
 })

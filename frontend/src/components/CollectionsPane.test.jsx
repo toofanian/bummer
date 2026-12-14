@@ -192,31 +192,3 @@ describe('CollectionsPane recent-albums strip', () => {
     expect(bar).toBeInTheDocument()
   })
 })
-
-describe('CollectionsPane — album details from the Added/Played strip', () => {
-  it('forwards onShowDetails to the strip', async () => {
-    apiFetch.mockImplementationOnce(() => Promise.resolve({
-      json: () => Promise.resolve({
-        recently_added: [{ service_id: 'ra1', name: 'New Album', image_url: 'https://example.com/n.jpg' }],
-        recently_played: [],
-      }),
-    }))
-    const onShowDetails = vi.fn()
-    render(<CollectionsPane {...props({ onShowDetails })} />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Album details: New Album' }))
-    expect(onShowDetails).toHaveBeenCalledWith('ra1', expect.objectContaining({ name: 'New Album' }))
-  })
-})
-
-describe('CollectionsPane — list view strip covers', () => {
-  it('right-click on a collection row cover opens that album', () => {
-    const onShowDetails = vi.fn()
-    render(<CollectionsPane {...props({
-      viewMode: 'list',
-      onShowDetails,
-      albumsByCollection: { 'c-untagged': [{ service_id: 'cv1', name: 'Cover Album', image_url: 'http://img/cv1.jpg' }] },
-    })} />)
-    screen.getByAltText('Cover Album').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(onShowDetails).toHaveBeenCalledWith('cv1', expect.objectContaining({ name: 'Cover Album' }))
-  })
-})
