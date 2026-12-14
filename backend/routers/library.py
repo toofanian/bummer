@@ -2,6 +2,7 @@ from typing import Any
 
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from auth_middleware import get_authed_db, get_current_user
@@ -113,11 +114,15 @@ def get_albums(
     if row is None:
         return {"albums": [], "total": 0, "last_synced": None}
     albums = row.get("albums") or []
-    return {
-        "albums": albums,
-        "total": len(albums),
-        "last_synced": row.get("synced_at"),
-    }
+    # JSONResponse skips jsonable_encoder: the album list is JSON from
+    # PostgREST already, and walking it costs ~30 ms for 1,500 albums (#234).
+    return JSONResponse(
+        {
+            "albums": albums,
+            "total": len(albums),
+            "last_synced": row.get("synced_at"),
+        }
+    )
 
 
 @router.post("/sync")
@@ -239,7 +244,7 @@ def get_listen_counts(
     for row in rows:
         aid = row["album_id"]
         counts[aid] = counts.get(aid, 0) + 1
-    return {"counts": counts}
+    return JSONResponse({"counts": counts})
 
 
 @router.get("/artist-images")
@@ -276,18 +281,18 @@ def get_artist_images(
         if name not in cached_images
     ]
     if not missing:
-        return {"artist_images": cached_images}
+        return JSONResponse({"artist_images": cached_images})
 
     resolved = _resolve_artist_images(missing, sp)
     if not resolved:
-        return {"artist_images": cached_images}
+        return JSONResponse({"artist_images": cached_images})
 
     images = {**cached_images, **resolved}
     db.table("library_cache").update({"artist_images": images}).eq(
         "id", user["user_id"]
     ).execute()
 
-    return {"artist_images": images}
+    return JSONResponse({"artist_images": images})
 
 
 def get_album_cache(db: Client = None, user_id: str | None = None):
