@@ -49,6 +49,7 @@ export default function LabelsView({
   onToggleSelect,
   onArtistClick,
   listenCounts = {},
+  onShowDetails,
 }) {
   const [selectedLabel, setSelectedLabel] = useState(null)
   const isMobile = useIsMobile()
@@ -85,6 +86,7 @@ export default function LabelsView({
             onToggleSelect={onToggleSelect}
             onArtistClick={onArtistClick}
             listenCounts={listenCounts}
+            onShowDetails={onShowDetails}
           />
         </div>
       </div>

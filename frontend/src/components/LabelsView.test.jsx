@@ -104,3 +104,13 @@ describe('LabelsView — label detail', () => {
     expect(screen.queryByText('Kid A')).not.toBeInTheDocument()
   })
 })
+
+describe('LabelsView — album details', () => {
+  it('forwards onShowDetails to the label album list', async () => {
+    const onShowDetails = vi.fn()
+    render(<LabelsView {...defaultProps} onShowDetails={onShowDetails} />)
+    await userEvent.click(screen.getByTestId('label-row-Blue Note'))
+    await userEvent.click(screen.getByRole('button', { name: 'Album details: Blue Train' }))
+    expect(onShowDetails).toHaveBeenCalledWith('a3')
+  })
+})

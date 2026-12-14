@@ -81,6 +81,7 @@ export default function ArtistsView({
   onClearTargetArtist,
   listenCounts = {},
   artistImages = {},
+  onShowDetails,
 }) {
   const [selectedArtist, setSelectedArtist] = useState(null)
   const isMobile = useIsMobile()
@@ -129,6 +130,7 @@ export default function ArtistsView({
             selectedIds={selectedIds}
             onToggleSelect={onToggleSelect}
             listenCounts={listenCounts}
+            onShowDetails={onShowDetails}
           />
         </div>
       </div>

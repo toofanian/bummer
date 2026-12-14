@@ -91,6 +91,16 @@ describe('SearchOverlay', () => {
       expect(screen.queryByTestId('album-card-id2')).not.toBeInTheDocument()
     })
 
+    it('ⓘ on a result opens album details', async () => {
+      const user = userEvent.setup()
+      const onShowDetails = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onShowDetails={onShowDetails} />)
+      await user.type(screen.getByPlaceholderText(/search/i), 'Room')
+      await user.click(screen.getByRole('button', { name: 'Album details: Room On Fire' }))
+      expect(onShowDetails).toHaveBeenCalledWith('id2')
+      expect(defaultProps.onPlay).not.toHaveBeenCalled()
+    })
+
     it('shows no results when nothing matches', async () => {
       const user = userEvent.setup()
       render(<SearchOverlay {...defaultProps} mode="albums" />)

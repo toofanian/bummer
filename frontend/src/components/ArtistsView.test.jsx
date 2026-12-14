@@ -177,3 +177,13 @@ describe('ArtistsView — lazy rendering', () => {
     expect(document.querySelector('[data-testid="load-more-sentinel"]')).not.toBeInTheDocument()
   })
 })
+
+describe('ArtistsView — album details', () => {
+  it('forwards onShowDetails to the artist album list', async () => {
+    const onShowDetails = vi.fn()
+    render(<ArtistsView {...defaultProps} onShowDetails={onShowDetails} />)
+    await userEvent.click(screen.getByTestId('artist-row-John Coltrane'))
+    await userEvent.click(screen.getByRole('button', { name: 'Album details: Blue Train' }))
+    expect(onShowDetails).toHaveBeenCalledWith('a3')
+  })
+})

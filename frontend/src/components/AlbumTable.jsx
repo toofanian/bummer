@@ -63,7 +63,7 @@ function buildNavList(sorted, expanded) {
 }
 
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPlaying, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPlaying, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onShowDetails }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -91,7 +91,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPla
       ref={sortableRef}
       style={sortableStyle}
       id={`row-album-${album.service_id}`}
-      className={`album-row border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}`}
+      className={`album-row group border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}`}
       tabIndex={0}
       onKeyDown={handleAlbumKeyDown}
       onDoubleClick={() => onPlay && onPlay(album.service_id)}
@@ -135,15 +135,24 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPla
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">{formatDateAdded(album.added_at)}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center text-text-dim">{listenCount ?? 0}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center">
+        <div className="flex items-center justify-center gap-2">
         {onToggleSelect && (
           <button
-            className={`mx-auto bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
+            className={`bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
             aria-label={isSelected ? 'Selected' : collectionCount > 0 ? `${collectionCount} collections` : 'Add to collection'}
             onClick={(e) => { e.stopPropagation(); onToggleSelect(album.service_id) }}
           >
             {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
           </button>
         )}
+        {onShowDetails && (
+          <button
+            aria-label={`Album details: ${album.name}`}
+            className="album-details-btn bg-transparent border-none text-text-dim cursor-pointer p-0 w-[22px] h-[22px] flex items-center justify-center hover:text-text [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
+            onClick={(e) => { e.stopPropagation(); onShowDetails(album.service_id) }}
+          >ⓘ</button>
+        )}
+        </div>
       </td>
     </tr>,
     isExpanded && expandedEntry && (
@@ -283,6 +292,7 @@ export default function AlbumTable({
   onToggleSelect,
   onArtistClick,
   listenCounts,
+  onShowDetails,
 }) {
   const [sortKey, setSortKey] = useState('added_at')
   const [sortDir, setSortDir] = useState('desc')
@@ -368,6 +378,7 @@ export default function AlbumTable({
       onToggleSelect,
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
+      onShowDetails,
     }
 
     if (reorderable) {
@@ -395,6 +406,7 @@ export default function AlbumTable({
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
       listenCount: (listenCounts || {})[album.service_id] || 0,
+      onShowDetails,
     }
 
     if (reorderable) {

@@ -1038,3 +1038,31 @@ describe('AlbumTable — lazy rendering (desktop)', () => {
     expect(albumRows).toHaveLength(45)
   })
 })
+
+describe('AlbumTable details button', () => {
+  afterEach(() => useIsMobile.mockReturnValue(false))
+
+  it('desktop: ⓘ opens details without playing', async () => {
+    const onShowDetails = vi.fn()
+    const onPlay = vi.fn()
+    render(<AlbumTable albums={ALBUMS} onPlay={onPlay} onShowDetails={onShowDetails} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Album details: Love Deluxe' }))
+    expect(onShowDetails).toHaveBeenCalledWith('id1')
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('mobile: ⓘ opens details without playing', async () => {
+    useIsMobile.mockReturnValue(true)
+    const onShowDetails = vi.fn()
+    const onPlay = vi.fn()
+    render(<AlbumTable albums={ALBUMS} onPlay={onPlay} onShowDetails={onShowDetails} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Album details: Room On Fire' }))
+    expect(onShowDetails).toHaveBeenCalledWith('id2')
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('renders no ⓘ button without onShowDetails', () => {
+    render(<AlbumTable albums={ALBUMS} />)
+    expect(screen.queryByRole('button', { name: /Album details/ })).not.toBeInTheDocument()
+  })
+})

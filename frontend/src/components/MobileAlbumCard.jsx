@@ -17,7 +17,7 @@ export function ArtistLinks({ artists, onArtistClick }) {
   ))
 }
 
-const MobileAlbumCard = memo(function MobileAlbumCard({ album, isExpanded, isPlaying, exp, playingTrackName, onPlay, onPlayTrack, onExpand, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick }) {
+const MobileAlbumCard = memo(function MobileAlbumCard({ album, isExpanded, isPlaying, exp, playingTrackName, onPlay, onPlayTrack, onExpand, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onShowDetails }) {
   return (
     <div ref={sortableRef} style={sortableStyle}>
       <div
@@ -61,6 +61,13 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isExpanded, isPla
           >
             {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
           </button>
+        )}
+        {onShowDetails && (
+          <button
+            aria-label={`Album details: ${album.name}`}
+            className="bg-transparent border-none text-text-dim cursor-pointer p-2 text-base flex-shrink-0 min-w-11 min-h-11 flex items-center justify-center rounded"
+            onClick={e => { e.stopPropagation(); onShowDetails(album.service_id) }}
+          >ⓘ</button>
         )}
         <button
           aria-label={isExpanded ? 'Collapse' : 'Expand'}

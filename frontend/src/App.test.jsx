@@ -2300,3 +2300,59 @@ describe('App — Spotify rate limit', () => {
     expect(screen.queryByText(/library sync failed/i)).not.toBeInTheDocument()
   })
 })
+
+describe('App — album details sheet', () => {
+  it('ⓘ in the library opens the details sheet with tracks, stats and collections', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', album_type: 'album', release_date: '2020-05-01', release_date_precision: 'day', image_url: null, total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums/abc123/stats')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 4, last_played_at: null }) })
+      }
+      if (url.includes('/library/albums/abc123/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [
+          { service_id: 't1', track_number: 1, name: 'First Song', duration: '3:00', duration_ms: 180000 },
+          { service_id: 't2', track_number: 2, name: 'Second Song', duration: '2:00', duration_ms: 120000 },
+        ] }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections/album-index')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ collections: { c1: { album_ids: ['abc123'], covers: [] } } }) })
+      }
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Rainy Days', album_count: 1 }]) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Test Album' }))
+
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    expect(await within(sheet).findByText('Second Song')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 5 min')
+    expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
+    expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
+
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+})

@@ -57,6 +57,7 @@ export default function SearchOverlay({
   onEnterCollection,
   // positioning
   bottomOffset = 0,
+  onShowDetails,
 }) {
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState({})
@@ -184,6 +185,7 @@ export default function SearchOverlay({
             onToggleSelect={onToggleSelect}
             collectionCount={(albumCollectionMap?.[album.service_id] || []).length}
             onArtistClick={onArtistClick}
+            onShowDetails={onShowDetails}
           />
         ))}
 

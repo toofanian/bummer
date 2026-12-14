@@ -26,6 +26,7 @@ import MiniPlaybackBar from './components/MiniPlaybackBar'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import ArtistsView from './components/ArtistsView'
 import LabelsView from './components/LabelsView'
+import AlbumDetailsSheet from './components/AlbumDetailsSheet'
 import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -476,6 +477,28 @@ export default function App() {
     const data = await res.json()
     return data.tracks
   }, [])
+
+  // Album details sheet (#208). Library-cache fields render at once; tracks
+  // and play stats load when the sheet opens.
+  const [detailsAlbumId, setDetailsAlbumId] = useState(null)
+  const [detailsTracks, setDetailsTracks] = useState(null)
+  const [detailsStats, setDetailsStats] = useState(null)
+  const handleShowDetails = useCallback((albumId) => setDetailsAlbumId(albumId), [])
+
+  useEffect(() => {
+    setDetailsTracks(null)
+    setDetailsStats(null)
+    if (!detailsAlbumId) return
+    let cancelled = false
+    handleFetchTracks(detailsAlbumId)
+      .then(tracks => { if (!cancelled) setDetailsTracks(tracks || []) })
+      .catch(() => { if (!cancelled) setDetailsTracks([]) })
+    apiFetch(`/library/albums/${detailsAlbumId}/stats`, {}, sessionRef.current)
+      .then(r => r.json())
+      .then(stats => { if (!cancelled) setDetailsStats(stats) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [detailsAlbumId, handleFetchTracks])
 
   const playingIdRef = useRef(playingId)
   playingIdRef.current = playingId
@@ -1017,6 +1040,34 @@ export default function App() {
     </div>
   )
 
+  const detailsAlbum = detailsAlbumId
+    ? albums.find(a => a.service_id === detailsAlbumId) || collectionAlbums.find(a => a.service_id === detailsAlbumId)
+    : null
+  let albumDetailsSheet = null
+  if (detailsAlbum) {
+    const memberIds = albumCollectionMap[detailsAlbumId] || []
+    const detailsCollections = collections.filter(c => memberIds.includes(c.id))
+    const folderIds = new Set(memberIds.flatMap(cid => collectionTagsMap[cid] || []))
+    albumDetailsSheet = (
+      <AlbumDetailsSheet
+        album={detailsAlbum}
+        tracks={detailsTracks}
+        stats={detailsStats}
+        collections={detailsCollections}
+        folders={tags.filter(t => folderIds.has(t.id))}
+        onClose={() => setDetailsAlbumId(null)}
+        onPlayTrack={handlePlayTrack}
+        onArtistClick={(name) => { setDetailsAlbumId(null); handleArtistClick(name) }}
+        onOpenCollection={(id) => {
+          const collection = collections.find(c => c.id === id)
+          setDetailsAlbumId(null)
+          setSearchOpen(false)
+          if (collection) handleEnterCollection(collection)
+        }}
+      />
+    )
+  }
+
   // Mobile layout
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
@@ -1078,6 +1129,7 @@ export default function App() {
                     albums={albums}
                     loading={albumsLoading}
                     onFetchTracks={handleFetchTracks}
+                    onShowDetails={handleShowDetails}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={playback.is_playing ? playingId : null}
@@ -1093,6 +1145,7 @@ export default function App() {
                     albums={albums}
                     search=""
                     onFetchTracks={handleFetchTracks}
+                    onShowDetails={handleShowDetails}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={playback.is_playing ? playingId : null}
@@ -1110,6 +1163,7 @@ export default function App() {
                     albums={albums}
                     search=""
                     onFetchTracks={handleFetchTracks}
+                    onShowDetails={handleShowDetails}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={playback.is_playing ? playingId : null}
@@ -1211,6 +1265,7 @@ export default function App() {
                   albums={collectionAlbums}
                   loading={false}
                   onFetchTracks={handleFetchTracks}
+                  onShowDetails={handleShowDetails}
                   onPlay={handlePlay}
                   onPlayTrack={handlePlayTrack}
                   playingId={playback.is_playing ? playingId : null}
@@ -1302,6 +1357,7 @@ export default function App() {
             onPlay={handlePlay}
             onPlayTrack={handlePlayTrack}
             onFetchTracks={handleFetchTracks}
+            onShowDetails={handleShowDetails}
             playback={playback}
             albumCollectionMap={albumCollectionMap}
             selectedIds={selectedAlbumIdSet}
@@ -1312,6 +1368,7 @@ export default function App() {
             bottomOffset="calc(106px + env(safe-area-inset-bottom, 0px))"
           />
         )}
+        {albumDetailsSheet}
         {(devicePickerOpen || pendingPlayIntent) && (
           <DevicePicker
             onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false) }}
@@ -1415,6 +1472,7 @@ export default function App() {
                 albums={filterAlbums(albums, search)}
                 loading={albumsLoading}
                 onFetchTracks={handleFetchTracks}
+                onShowDetails={handleShowDetails}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={playback.is_playing ? playingId : null}
@@ -1430,6 +1488,7 @@ export default function App() {
                 albums={albums}
                 search={search}
                 onFetchTracks={handleFetchTracks}
+                onShowDetails={handleShowDetails}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={playback.is_playing ? playingId : null}
@@ -1447,6 +1506,7 @@ export default function App() {
                 albums={albums}
                 search={search}
                 onFetchTracks={handleFetchTracks}
+                onShowDetails={handleShowDetails}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={playback.is_playing ? playingId : null}
@@ -1556,6 +1616,7 @@ export default function App() {
                 albums={filterAlbums(collectionAlbums, search)}
                 loading={false}
                 onFetchTracks={handleFetchTracks}
+                onShowDetails={handleShowDetails}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={playback.is_playing ? playingId : null}
@@ -1621,6 +1682,7 @@ export default function App() {
         onFocusAlbum={handleFocusAlbum}
         onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
       />
+      {albumDetailsSheet}
       {(devicePickerOpen || pendingPlayIntent) && (
         <DevicePicker
           onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false) }}
