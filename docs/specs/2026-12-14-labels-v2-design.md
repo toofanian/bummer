@@ -67,7 +67,7 @@ Albums with no label at all stay in **Unknown**, which always sorts last.
 
 - **List / Grid toggle** (persisted in `localStorage`), reusing the view-toggle control from Collections.
   - List: today's row (initial, name, count, art strip), with a stat line added: "12 albums · 2009–2021".
-  - Grid: tiles with a 2×2 cover mosaic, reusing the mosaic rendering from `CollectionCard.jsx` (extract a shared `CoverMosaic` component if it isn't one already), label name and count under it. Two per row on phone, matching the Collections grid.
+  - Grid: tiles with a 2×2 cover mosaic, using the shared `CoverMosaic` component from #212 (adapts to 1–4 covers, no blank cells), label name and count under it. Two per row on phone, matching the Collections grid.
 - **Sort** menu (persisted): Most albums (default), Most played, Recently added (newest `added_at` in the group), A–Z, Oldest era (earliest release year).
 - **Singletons**: labels with exactly one album collapse into a **Singletons** group, shown after the real labels and before Self-released and Unknown. Opening it lists those albums with their label names. A setting in the sort menu ("Show single-album labels") turns this off.
 - Search: keeps today's behavior (matches label, album or artist names).
@@ -96,7 +96,7 @@ No sync changes are required. Everything needed is already in the library cache 
 - `LabelsView.jsx`: list/grid, sort, singletons
 - `LabelPage.jsx`: header, actions, By artist / Timeline / All
 - `LabelActionsMenu.jsx`: rename/merge/undo
-- `CoverMosaic.jsx`: extracted from `CollectionCard.jsx` if needed
+- `CoverMosaic.jsx`: reused from #212
 - `App.jsx`: fetch aliases with the other startup data; pass through
 
 ## Testing (TDD)
