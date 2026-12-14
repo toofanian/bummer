@@ -10,35 +10,38 @@ function flattenArtists(albums) {
   }))
 }
 
-import AlbumTable from './components/AlbumTable'
-import CollectionsPane from './components/CollectionsPane'
 import CollectionDetailHeader from './components/CollectionDetailHeader'
-import TagManagerPage from './components/TagManagerPage'
 import PlaybackBar from './components/PlaybackBar'
-import NowPlayingPane from './components/NowPlayingPane'
-import DigestView from './components/DigestView'
 import { filterAlbums } from './filterAlbums'
 import { syncLibrary } from './librarySync'
+import {
+  AlbumTable,
+  ArtistsView,
+  LabelsView,
+  CollectionsPane,
+  TagManagerPage,
+  DigestView,
+  SettingsPage,
+  OnboardingWizard,
+  SignupScreen,
+  SearchOverlay,
+  CollectionPicker,
+  FullScreenNowPlaying,
+  NowPlayingPane,
+  prefetchViews,
+} from './lazyViews'
 import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
-import FullScreenNowPlaying from './components/FullScreenNowPlaying'
-import ArtistsView from './components/ArtistsView'
-import LabelsView from './components/LabelsView'
 import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
-import SignupScreen from './components/SignupScreen'
-import OnboardingWizard from './components/OnboardingWizard'
 import BulkAddBar from './components/BulkAddBar'
-import SearchOverlay from './components/SearchOverlay'
-import CollectionPicker from './components/CollectionPicker'
-import SettingsPage from './components/SettingsPage'
 import TabBar from './components/TabBar'
 import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
 import supabase from './supabaseClient'
@@ -1017,7 +1020,11 @@ export default function App() {
 
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
-    if (hasSession && onboardingCheckState === 'ready') loadData()
+    if (hasSession && onboardingCheckState === 'ready') {
+      loadData()
+      // Warm the other views' code once the first screen is up (#232).
+      prefetchViews()
+    }
   }, [loadData, hasSession, onboardingCheckState])
 
   if (authLoading) {
