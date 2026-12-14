@@ -548,7 +548,7 @@ describe('transferPlayback', () => {
       device: { id: 'device-id-abc', name: 'My Mac', type: 'Computer', volume_percent: 72 },
     }
 
-    fetchMock = vi.fn().mockImplementation((url, opts) => {
+    fetchMock = vi.fn().mockImplementation((url) => {
       if (url.includes('/playback/transfer')) {
         return Promise.resolve({ ok: true, json: async () => ({}) })
       }
