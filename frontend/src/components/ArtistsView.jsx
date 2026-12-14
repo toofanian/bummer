@@ -74,6 +74,7 @@ export default function ArtistsView({
   onPlayTrack,
   playingId,
   playingTrackName,
+  playbackPaused = false,
   albumCollectionMap,
   selectedIds,
   onToggleSelect,
@@ -126,6 +127,7 @@ export default function ArtistsView({
             onPlayTrack={onPlayTrack}
             playingId={playingId}
             playingTrackName={playingTrackName}
+            playbackPaused={playbackPaused}
             albumCollectionMap={albumCollectionMap}
             selectedIds={selectedIds}
             onToggleSelect={onToggleSelect}

@@ -43,6 +43,18 @@ describe('SearchOverlay', () => {
 
   // --- Common ---
 
+  it('marks the album playing in Spotify with the now-playing badge (#220)', async () => {
+    const user = userEvent.setup()
+    const playback = { is_playing: false, track: { name: 'Cherish the Day', album_service_id: 'id1' } }
+    render(<SearchOverlay {...defaultProps} playback={playback} />)
+    await user.type(screen.getByPlaceholderText(/search/i), 'Sade')
+    const card = screen.getByTestId('album-card-id1')
+    expect(card).toHaveClass('now-playing')
+    expect(card.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+    expect(card).toHaveTextContent('Cherish the Day')
+    expect(screen.getByTestId('album-card-id3')).not.toHaveClass('now-playing')
+  })
+
   it('renders search input that is autofocused', () => {
     render(<SearchOverlay {...defaultProps} />)
     const input = screen.getByPlaceholderText(/search/i)

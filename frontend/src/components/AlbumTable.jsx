@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useLazyRender } from '../hooks/useLazyRender'
 import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
+import NowPlayingBadge from './NowPlayingBadge'
 
 const EMPTY_ARRAY = []
 
@@ -65,7 +66,7 @@ function buildNavList(sorted, expanded) {
 
 const HIGHLIGHT_MS = 2000
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -120,20 +121,16 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
           <span className={`expand-chevron${isExpanded ? ' expanded' : ''}`}>▸</span>
         </button>
       </td>
-      <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle relative">
-        {isPlaying ? (
-          <span className="now-playing-indicator inline-flex items-end justify-center w-10 h-10">
-            <span className="eq-bar"></span>
-            <span className="eq-bar"></span>
-            <span className="eq-bar"></span>
-            <span className="eq-bar"></span>
-          </span>
-        ) : album.image_url
-          ? <img src={album.image_url} alt={album.name} width={40} height={40} className="rounded-sm object-cover block" />
-          : <img src={null} alt="No cover" width={40} height={40} className="rounded-sm object-cover block" style={{ background: '#333' }} />
-        }
+      <td className="px-2 py-1.5 align-middle">
+        <div className={`relative w-10 h-10 rounded-sm${isPlaying ? ' now-playing-art' : ''}`}>
+          {album.image_url
+            ? <img src={album.image_url} alt={album.name} width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" />
+            : <img src={null} alt="No cover" width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" style={{ background: '#333' }} />
+          }
+          {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
+        </div>
       </td>
-      <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">{album.name}</td>
+      <td className={`px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle${isPlaying ? ' text-accent font-semibold' : ''}`}>{album.name}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle"><ArtistLinks artists={album.artists} onArtistClick={onArtistClick} /></td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">{formatYear(album.release_date)}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">{formatDateAdded(album.added_at)}</td>
@@ -160,6 +157,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         onPlayTrack={onPlayTrack}
         playingTrackId={playingTrackId}
         playingTrackName={playingTrackName}
+        playbackPaused={playbackPaused}
         navigateRow={navigateRow}
         hasHandleColumn={!!dragHandleProps}
         onCollapseToAlbum={() => {
@@ -171,7 +169,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   ]
 })
 
-function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackName, navigateRow, onCollapseToAlbum, hasHandleColumn }) {
+function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum, hasHandleColumn }) {
   const totalColumns = hasHandleColumn ? 9 : 8
   if (loading) return (
     <tr>
@@ -224,13 +222,8 @@ function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackN
           {hasHandleColumn && <td></td>}
           <td></td>
           <td className="text-text-dim text-xs text-center">
-            {isPlaying ? (
-              <span className="now-playing-indicator inline-flex items-center gap-0.5 h-3">
-                <span className="eq-bar"></span>
-                <span className="eq-bar"></span>
-                <span className="eq-bar"></span>
-                <span className="eq-bar"></span>
-              </span>
+            {isPlaying || isTrackPlaying ? (
+              <NowPlayingBadge paused={playbackPaused} className="scale-75" />
             ) : t.track_number}
           </td>
           <td>{t.name}</td>
@@ -282,6 +275,7 @@ export default function AlbumTable({
   playingId,
   playingTrackId,
   playingTrackName = null,
+  playbackPaused = false,
   albumCollectionMap,
   reorderable = false,
   onReorder,
@@ -403,6 +397,8 @@ export default function AlbumTable({
       album,
       isHighlighted: highlight?.id === album.service_id,
       isPlaying,
+      playbackPaused,
+      playingTrackName,
       onPlay,
       isSelected: selectedIds?.has(album.service_id),
       onToggleSelect,
@@ -425,6 +421,7 @@ export default function AlbumTable({
       isHighlighted: highlight?.id === album.service_id,
       isExpanded,
       isPlaying,
+      playbackPaused,
       expandedEntry: expanded[album.service_id],
       playingTrackId,
       playingTrackName,

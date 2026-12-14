@@ -285,14 +285,14 @@ describe('AlbumTable', () => {
     render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId="id1" />)
     const rows = screen.getAllByRole('row').slice(1)
     // rows[1] is "Room On Fire" — not playing
-    expect(rows[1].querySelector('.now-playing-indicator')).toBeNull()
+    expect(rows[1].querySelector('.now-playing-badge')).toBeNull()
   })
 
   it('shows no now-playing indicator when playingId is null', () => {
     render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId={null} />)
     const rows = screen.getAllByRole('row').slice(1)
     rows.forEach(row => {
-      expect(row.querySelector('.now-playing-indicator')).toBeNull()
+      expect(row.querySelector('.now-playing-badge')).toBeNull()
     })
   })
 
@@ -520,25 +520,37 @@ describe('AlbumTable', () => {
 
   // --- Playing album row equalizer indicator ---
 
-  it('shows equalizer indicator replacing album art when album is playing (desktop)', () => {
+  it('keeps the album art visible on the playing row and adds a badge over it (desktop)', () => {
     render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId="id1" />)
     const rows = screen.getAllByRole('row').slice(1)
-    // Playing row should have an equalizer indicator
-    expect(rows[0].querySelector('.now-playing-indicator')).not.toBeNull()
-    expect(rows[0].querySelector('.now-playing-indicator .eq-bar')).not.toBeNull()
-    // Non-playing row should still show album art image
-    expect(rows[1].querySelector('.now-playing-indicator')).toBeNull()
+    const artCell = rows[0].querySelectorAll('td')[1]
+    expect(artCell.querySelector('img')).toHaveAttribute('src', ALBUMS[0].image_url)
+    expect(artCell.querySelector('.now-playing-badge')).not.toBeNull()
+    expect(artCell.querySelector('.now-playing-art')).not.toBeNull()
+    // Non-playing row: art, no badge, no ring
     expect(rows[1].querySelector('img')).not.toBeNull()
+    expect(rows[1].querySelector('.now-playing-badge')).toBeNull()
+    expect(rows[1].querySelector('.now-playing-art')).toBeNull()
   })
 
-  it('playing album row hides album art image and shows equalizer instead', () => {
+  it('art cell has no text content or ellipsis that could render a stray "."', () => {
     render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId="id1" />)
-    const rows = screen.getAllByRole('row').slice(1)
-    // The playing row should NOT have an img in the art column
-    // Find the td that would have the image (second td)
-    const artCell = rows[0].querySelectorAll('td')[1]
-    expect(artCell.querySelector('img')).toBeNull()
-    expect(artCell.querySelector('.now-playing-indicator')).not.toBeNull()
+    const artCell = screen.getAllByRole('row')[1].querySelectorAll('td')[1]
+    expect(artCell.textContent).toBe('')
+    expect(artCell).not.toHaveClass('text-ellipsis')
+  })
+
+  it('shows the playing album title in the accent color', () => {
+    render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId="id1" />)
+    expect(screen.getByText('Love Deluxe')).toHaveClass('text-accent')
+    expect(screen.getByText('Room On Fire')).not.toHaveClass('text-accent')
+  })
+
+  it('shows a static (paused) badge when playback is paused', () => {
+    render(<AlbumTable albums={ALBUMS} onPlay={() => {}} playingId="id1" playbackPaused />)
+    const row = screen.getAllByRole('row')[1]
+    expect(row).toHaveClass('now-playing')
+    expect(row.querySelector('.now-playing-badge')).toHaveClass('is-paused')
   })
 
   // --- Expand icon uses chevron characters, not › ---
@@ -581,7 +593,7 @@ describe('AlbumTable', () => {
     const trackRows = screen.getAllByRole('row').filter(r => r.classList.contains('track-row'))
     const indicator = trackRows[0].querySelector('.now-playing-indicator')
     expect(indicator).not.toBeNull()
-    expect(indicator.querySelectorAll('.eq-bar')).toHaveLength(4)
+    expect(indicator.querySelectorAll('.eq-bar')).toHaveLength(3)
     expect(indicator.textContent).not.toContain('♫')
   })
 })
@@ -589,6 +601,30 @@ describe('AlbumTable', () => {
 describe('AlbumTable mobile card list', () => {
   beforeEach(() => useIsMobile.mockReturnValue(true))
   afterEach(() => useIsMobile.mockReturnValue(false))
+
+  it('keeps the cover unobscured on the playing card and adds a badge (#220)', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} playingId="id1" />)
+    const card = screen.getByTestId('album-card-id1')
+    expect(card).toHaveClass('now-playing')
+    expect(card.querySelector('img')).toHaveAttribute('src', ALBUMS[0].image_url)
+    expect(card.querySelector('.bg-black\\/50')).toBeNull()
+    expect(card.querySelector('.now-playing-art')).not.toBeNull()
+    expect(card.querySelector('.now-playing-badge')).not.toBeNull()
+    expect(screen.getByText('Love Deluxe')).toHaveClass('text-accent')
+    expect(screen.getByTestId('album-card-id2').querySelector('.now-playing-badge')).toBeNull()
+  })
+
+  it('shows the current track name as a second line on the playing card', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} playingId="id1" playingTrackName="Cherish the Day" />)
+    const card = screen.getByTestId('album-card-id1')
+    expect(card).toHaveTextContent('Cherish the Day')
+    expect(screen.getByTestId('album-card-id2')).not.toHaveTextContent('Cherish the Day')
+  })
+
+  it('shows a paused badge on the playing card when playback is paused', () => {
+    render(<AlbumTable albums={ALBUMS} loading={false} playingId="id1" playbackPaused />)
+    expect(screen.getByTestId('album-card-id1').querySelector('.now-playing-badge')).toHaveClass('is-paused')
+  })
 
   it('renders a card list instead of a table on mobile', () => {
     render(<AlbumTable albums={ALBUMS} loading={false} />)

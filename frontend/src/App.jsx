@@ -171,6 +171,12 @@ export default function App() {
     }
   }, [nowPlayingServiceId, nowPlayingAlbum, playback.track?.album, playback.track?.artists, nowPlayingImageUrl])
 
+  // Album that gets the now-playing marker (#220). Shown while playing and
+  // while paused (static badge); hidden once Spotify reports no track.
+  const indicatorAlbumId = (playback.is_playing || playback.track)
+    ? (playingId ?? nowPlayingServiceId)
+    : null
+
   // Restore playingId from Spotify playback state on reload
   useEffect(() => {
     if (playingId === null && nowPlayingServiceId && playback.is_playing) {
@@ -1169,7 +1175,7 @@ export default function App() {
           {albumPage}
           {view === 'home' && (
             <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
+              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
             </div>
           )}
 
@@ -1197,7 +1203,8 @@ export default function App() {
                     onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1213,7 +1220,8 @@ export default function App() {
                     onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1231,7 +1239,8 @@ export default function App() {
                     onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
-                    playingId={playback.is_playing ? playingId : null}
+                    playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                     playingTrackName={playback.track?.name ?? null}
                     albumCollectionMap={albumCollectionMap}
                     selectedIds={selectedAlbumIdSet}
@@ -1338,7 +1347,8 @@ export default function App() {
                   onOpenAlbum={openAlbum}
                   onPlay={handlePlay}
                   onPlayTrack={handlePlayTrack}
-                  playingId={playback.is_playing ? playingId : null}
+                  playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                   playingTrackName={playback.track?.name ?? null}
                   albumCollectionMap={albumCollectionMap}
                   selectedIds={selectedAlbumIdSet}
@@ -1528,7 +1538,7 @@ export default function App() {
         {albumPage}
         {view === 'home' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
+            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
           </div>
         )}
 
@@ -1546,7 +1556,8 @@ export default function App() {
                 onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1562,7 +1573,8 @@ export default function App() {
                 onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1580,7 +1592,8 @@ export default function App() {
                 onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 albumCollectionMap={albumCollectionMap}
                 selectedIds={selectedAlbumIdSet}
@@ -1695,7 +1708,8 @@ export default function App() {
                 onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
-                playingId={playback.is_playing ? playingId : null}
+                playingId={indicatorAlbumId}
+                    playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
                 selectedIds={selectedAlbumIdSet}
                 onToggleSelect={handleToggleSelect}

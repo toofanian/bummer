@@ -51,6 +51,31 @@ beforeEach(() => {
 })
 
 describe('HomePage', () => {
+  it('leaves room for a hovered (scaled) tile and its ring so neither is clipped (#220)', async () => {
+    render(<HomePage onPlay={() => {}} playingId="a1" />)
+    const tile = await screen.findByTestId('album-item-a1')
+    // Grid has padding on every side, including the top edge under the header
+    expect(tile.parentElement).toHaveClass('p-2')
+    expect(tile.parentElement).not.toHaveClass('pt-0')
+    // Hovered tile paints above its neighbours instead of under the next one
+    expect(tile).toHaveClass('relative', 'hover:z-10')
+  })
+
+  it('marks the playing album tile with a badge and ring, cover still visible (#220)', async () => {
+    render(<HomePage onPlay={() => {}} playingId="a1" />)
+    const tile = await screen.findByTestId('album-item-a1')
+    expect(tile.querySelector('img')).toHaveAttribute('src', 'https://img/1.jpg')
+    expect(tile.querySelector('.now-playing-art')).not.toBeNull()
+    expect(tile.querySelector('.now-playing-badge')).not.toHaveClass('is-paused')
+    expect(screen.getByTestId('album-item-a2').querySelector('.now-playing-badge')).toBeNull()
+  })
+
+  it('shows a paused badge on the playing tile when playback is paused', async () => {
+    render(<HomePage onPlay={() => {}} playingId="a1" playbackPaused />)
+    const tile = await screen.findByTestId('album-item-a1')
+    expect(tile.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+  })
+
   it('renders all four columns on desktop', async () => {
     useIsMobile.mockReturnValue(false)
     render(<HomePage onPlay={() => {}} />)
