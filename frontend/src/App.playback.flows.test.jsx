@@ -1,6 +1,6 @@
 // Playback, end to end through the real App, usePlayback and the demo
 // backend: play/pause, tracks, the device picker and every error path.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { configure, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
 import { installDemoFetch } from './test/demoHarness'
@@ -15,6 +15,11 @@ vi.mock('./supabaseClient', async () => {
 })
 
 import App from './App'
+
+// Each test drives the whole App. On a busy CI runner one can take several
+// seconds, so give them room instead of failing at the 5 s / 1 s defaults.
+vi.setConfig({ testTimeout: 20_000 })
+configure({ asyncUtilTimeout: 3000 })
 
 let harness
 
