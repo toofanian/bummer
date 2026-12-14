@@ -1,31 +1,14 @@
-import { useState, useCallback } from 'react'
+import { useCallback } from 'react'
+import { useStoredState } from './useStoredState'
 
 const STORAGE_KEY = 'bummer.collectionsView'
-const DEFAULT_VALUE = 'grid'
 const VALID_VALUES = ['list', 'grid']
-
-function readInitial() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored && VALID_VALUES.includes(stored)) return stored
-  } catch {
-    // ignore
-  }
-  return DEFAULT_VALUE
-}
+const isValid = v => VALID_VALUES.includes(v)
 
 export function useCollectionsViewMode() {
-  const [value, setValueState] = useState(readInitial)
-
+  const [value, setStored] = useStoredState(STORAGE_KEY, isValid, 'grid')
   const setValue = useCallback((next) => {
-    if (!VALID_VALUES.includes(next)) return
-    setValueState(next)
-    try {
-      localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-      // ignore
-    }
-  }, [])
-
+    if (isValid(next)) setStored(next)
+  }, [setStored])
   return [value, setValue]
 }
