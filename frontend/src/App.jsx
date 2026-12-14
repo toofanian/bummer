@@ -72,6 +72,7 @@ export default function App() {
   const [collectionTagsMap, setCollectionTagsMap] = useState({})
   const [viewMode, setViewMode] = useCollectionsViewMode()
   const [listenCounts, setListenCounts] = useState({})
+  const [labelAliases, setLabelAliases] = useState({})
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
   const {
     albumCollectionMap,
@@ -149,7 +150,7 @@ export default function App() {
     }
     return artists.size
   }, [albums])
-  const labelCount = useMemo(() => groupByLabel(albums).length, [albums])
+  const labelCount = useMemo(() => groupByLabel(albums, labelAliases).length, [albums, labelAliases])
   const nowPlayingAlbum = useMemo(() => {
     const trackAlbumServiceId = playback.track?.album_service_id
     if (trackAlbumServiceId) {
@@ -200,6 +201,14 @@ export default function App() {
         // swallow — sidebar will just show "No tags yet"
       }
     })()
+
+    // Label rename/merge aliases (#210). Non-fatal: labels group without them.
+    apiFetch('/labels/aliases', {}, sessionRef.current)
+      .then(r => r.json())
+      .then(data => {
+        if (data?.aliases && typeof data.aliases === 'object') setLabelAliases(data.aliases)
+      })
+      .catch(() => {})
 
     // Fetch the full collection<->tag membership map directly via supabase.
     // KNOWN SHORTCUT: avoids adding a new backend endpoint or N+1 calls to
@@ -840,6 +849,56 @@ export default function App() {
     }
   }
 
+  // --- Labels (#210) ---
+
+  async function handleSetLabelAlias(rawKey, canonical) {
+    const prev = labelAliases
+    setLabelAliases(a => ({ ...a, [rawKey]: canonical }))
+    try {
+      const res = await apiFetch(`/labels/aliases/${encodeURIComponent(rawKey)}`, {
+        method: 'PUT', body: JSON.stringify({ canonical }),
+      }, sessionRef.current)
+      if (!res.ok) throw new Error('Failed to save label alias')
+    } catch {
+      setLabelAliases(prev)
+    }
+  }
+
+  async function handleDeleteLabelAlias(rawKey) {
+    const prev = labelAliases
+    setLabelAliases(a => {
+      const next = { ...a }
+      delete next[rawKey]
+      return next
+    })
+    try {
+      const res = await apiFetch(`/labels/aliases/${encodeURIComponent(rawKey)}`, { method: 'DELETE' }, sessionRef.current)
+      if (!res.ok && res.status !== 404) throw new Error('Failed to delete label alias')
+    } catch {
+      setLabelAliases(prev)
+    }
+  }
+
+  async function handleMakeLabelCollection(name, albumIds) {
+    const created = await handleCreateCollection(name)
+    if (!created) return null
+    try {
+      const res = await apiFetch(`/collections/${created.id}/albums/bulk`, {
+        method: 'POST',
+        body: JSON.stringify({ service_ids: albumIds }),
+      }, sessionRef.current)
+      if (!res.ok) throw new Error('Failed to add label albums')
+      const data = await res.json()
+      addAlbumsToCollection(created.id, albumIds)
+      setCollections(prev => prev.map(c =>
+        c.id === created.id ? { ...c, album_count: data.album_count ?? albumIds.length } : c
+      ))
+      return created
+    } catch {
+      return null
+    }
+  }
+
   // Auto-advance to next album when current album finishes in collection playback
   useEffect(() => {
     const cp = collectionPlaybackRef.current
@@ -1119,6 +1178,11 @@ export default function App() {
                     onToggleSelect={handleToggleSelect}
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
+                    aliases={labelAliases}
+                    onSetAlias={handleSetLabelAlias}
+                    onDeleteAlias={handleDeleteLabelAlias}
+                    onMakeCollection={handleMakeLabelCollection}
+                    onOpenCollection={handleEnterCollection}
                   />
                 )}
               </div>
@@ -1456,6 +1520,11 @@ export default function App() {
                 onToggleSelect={handleToggleSelect}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
+                aliases={labelAliases}
+                onSetAlias={handleSetLabelAlias}
+                onDeleteAlias={handleDeleteLabelAlias}
+                onMakeCollection={handleMakeLabelCollection}
+                onOpenCollection={handleEnterCollection}
               />
             )}
           </div>
