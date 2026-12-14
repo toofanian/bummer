@@ -1,11 +1,24 @@
 // Record-label grouping for the Library "Labels" sub-view (Labels v2, #210).
 // Pure functions only; see docs/specs/2026-12-14-labels-v2-design.md.
 
+import {
+  GROUP_SORTS,
+  sortGroups,
+  artistNames,
+  playsOf,
+  eraOf,
+} from './libraryGroups'
+
+export {
+  formatEra,
+  pickRandomAlbum,
+  groupAlbumsByArtist,
+  groupAlbumsByYear,
+} from './libraryGroups'
+
 export const UNKNOWN_LABEL = 'Unknown'
 export const SELF_RELEASED_LABEL = 'Self-released'
 export const SINGLETONS_LABEL = 'Singletons'
-
-const SPECIAL_ORDER = { singletons: 1, self: 2, unknown: 3 }
 
 // Trailing corporate/format suffixes stripped from label names.
 const SUFFIX_RE = /[\s,]+(records|recordings|music|entertainment|ltd\.?|llc\.?|inc\.?|co\.)$/i
@@ -42,10 +55,6 @@ export function splitLabels(raw) {
   if (parts.length < 2) return [whole]
   if (parts.some(p => p.length < 2 || BARE_SUFFIX_RE.test(p))) return [whole]
   return parts
-}
-
-function artistNames(album) {
-  return (album.artists ?? []).map(a => (typeof a === 'string' ? a : a?.name)).filter(Boolean)
 }
 
 function copyrightText(album) {
@@ -174,53 +183,13 @@ export function groupByLabel(albums, aliases = {}, { singletons = false } = {}) 
   return [...labelGroups, ...tail]
 }
 
-function yearOf(album) {
-  const m = /^(\d{4})/.exec(album.release_date ?? '')
-  return m ? Number(m[1]) : null
-}
-
-function playsOf(albums, listenCounts) {
-  return albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
-}
-
-function latestAdded(albums) {
-  return albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
-}
-
-function earliestYear(albums) {
-  const years = albums.map(yearOf).filter(y => y != null)
-  return years.length ? Math.min(...years) : Infinity
-}
-
-export const LABEL_SORTS = [
-  { value: 'albums', label: 'Most albums' },
-  { value: 'plays', label: 'Most played' },
-  { value: 'recent', label: 'Recently added' },
-  { value: 'az', label: 'A–Z' },
-  { value: 'era', label: 'Oldest era' },
-]
+export const LABEL_SORTS = GROUP_SORTS
 
 // Sort real label groups; Singletons / Self-released / Unknown stay last in order.
-export function sortLabelGroups(groups, sort = 'albums', listenCounts = {}) {
-  const real = groups.filter(g => g.kind === 'label')
-  const tail = groups
-    .filter(g => g.kind !== 'label')
-    .sort((a, b) => SPECIAL_ORDER[a.kind] - SPECIAL_ORDER[b.kind])
-  const byName = (a, b) => a.name.localeCompare(b.name)
-  const cmp = {
-    albums: (a, b) => b.albums.length - a.albums.length || byName(a, b),
-    plays: (a, b) => playsOf(b.albums, listenCounts) - playsOf(a.albums, listenCounts)
-      || b.albums.length - a.albums.length || byName(a, b),
-    recent: (a, b) => latestAdded(b.albums).localeCompare(latestAdded(a.albums)) || byName(a, b),
-    az: byName,
-    era: (a, b) => earliestYear(a.albums) - earliestYear(b.albums) || byName(a, b),
-  }[sort] ?? ((a, b) => b.albums.length - a.albums.length || byName(a, b))
-  return [...real.sort(cmp), ...tail]
-}
+export const sortLabelGroups = sortGroups
 
 export function labelStats(group, listenCounts = {}) {
   const albums = group.albums ?? []
-  const years = albums.map(yearOf).filter(y => y != null)
   const perArtist = new Map()
   for (const a of albums) {
     const plays = (listenCounts ?? {})[a.service_id] || 0
@@ -247,56 +216,8 @@ export function labelStats(group, listenCounts = {}) {
   return {
     albums: albums.length,
     artists: perArtist.size,
-    eraStart: years.length ? Math.min(...years) : null,
-    eraEnd: years.length ? Math.max(...years) : null,
+    ...eraOf(albums),
     plays: playsOf(albums, listenCounts),
     topArtist,
   }
-}
-
-export function formatEra(start, end) {
-  if (start == null) return ''
-  return start === end ? String(start) : `${start}–${end}`
-}
-
-// Random album, weighted toward less-played ones (weight 1 / (1 + plays)).
-export function pickRandomAlbum(albums, listenCounts = {}, rand = Math.random) {
-  if (!albums?.length) return null
-  const weights = albums.map(a => 1 / (1 + ((listenCounts ?? {})[a.service_id] || 0)))
-  const total = weights.reduce((s, w) => s + w, 0)
-  let r = rand() * total
-  for (let i = 0; i < albums.length; i++) {
-    r -= weights[i]
-    if (r < 0) return albums[i]
-  }
-  return albums[albums.length - 1]
-}
-
-export function groupAlbumsByArtist(albums) {
-  const map = new Map()
-  for (const a of albums) {
-    const name = artistNames(a)[0] ?? 'Unknown artist'
-    if (!map.has(name)) map.set(name, [])
-    map.get(name).push(a)
-  }
-  return [...map.entries()]
-    .map(([name, albums]) => ({ name, albums }))
-    .sort((a, b) => b.albums.length - a.albums.length || a.name.localeCompare(b.name))
-}
-
-export function groupAlbumsByYear(albums) {
-  const map = new Map()
-  for (const a of albums) {
-    const y = yearOf(a)
-    const key = y == null ? 'Unknown year' : String(y)
-    if (!map.has(key)) map.set(key, [])
-    map.get(key).push(a)
-  }
-  return [...map.entries()]
-    .map(([year, albums]) => ({ year, albums }))
-    .sort((a, b) => {
-      if (a.year === 'Unknown year') return 1
-      if (b.year === 'Unknown year') return -1
-      return Number(a.year) - Number(b.year)
-    })
 }
