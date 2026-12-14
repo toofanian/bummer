@@ -19,6 +19,7 @@ from routers import (
     home,
     library,
     metadata,
+    onboarding,
     playback,
     tags,
 )
@@ -121,6 +122,7 @@ app.include_router(playback.router)
 app.include_router(digest.router)
 app.include_router(export.router)
 app.include_router(tags.router)
+app.include_router(onboarding.router)
 
 
 @app.get("/health")
