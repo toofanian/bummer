@@ -9,8 +9,8 @@ When merging a PR, follow this sequence strictly. Never skip steps.
 
 Which base is the PR targeting?
 
-- **`main`** (feature work) or **`beta`** (a `fix/x` during a soak) → Steps 1–4 below. Merging to `main` is not a prod deploy; it ships with the next release. After merging a fix into `beta`, make sure it is backported to `main` (PR or cherry-pick) before the next snapshot.
-- **`production`** (a ship PR from `beta`) → "Shipping a release" at the end. Never squash it.
+- **`main`** (feature work) or **`rc`** (a `fix/x` during a soak) → Steps 1–4 below. Merging to `main` is not a prod deploy; it ships with the next release. After merging a fix into `rc`, make sure it is backported to `main` (PR or cherry-pick) before the next snapshot.
+- **`production`** (a ship PR from `rc`) → "Shipping a release" at the end. Never squash it.
 
 ## Step 1: Check CI status
 
@@ -62,21 +62,23 @@ After successful merge:
 - Update project board status to Done if applicable
 - Remove worktree if user confirms: `wt remove <branch>`
 
-## Shipping a release (`beta` → `production`)
+## Shipping a release (`rc` → `production`)
+
+The `rc` stage is called **beta** in conversation and in the app; "promote to beta" means the `rc` snapshot in step 1. The branch keeps the name `rc`.
 
 This is the only step that deploys to live users. Full flow and rationale: CLAUDE.md "Release flow". Each numbered step needs the user's go-ahead; one approval to "ship" covers steps 2–5 for that release only.
 
 1. **Snapshot** (code freeze, when the user says a batch is ready to soak):
    ```bash
    git fetch origin
-   git push origin origin/main:beta
+   git push origin origin/main:rc
    ```
-   If rejected as non-fast-forward: list `git log origin/main..origin/beta`, confirm each beta-only fix is backported on `main` (backport any that aren't), then `git push --force-with-lease=beta:origin/beta origin origin/main:beta`. Never force without that check.
+   If rejected as non-fast-forward: list `git log origin/main..origin/rc`, confirm each rc-only fix is backported on `main` (backport any that aren't), then `git push --force-with-lease=rc:origin/rc origin origin/main:rc`. Never force without that check.
 2. **Open the ship PR** after the user reports the soak on `staging.thedeathofshuffle.com` is good:
    ```bash
-   gh pr create --base production --head beta --title "Release vX.Y.Z" --body "<merged PRs since last tag>" --repo toofanian/bummer
+   gh pr create --base production --head rc --title "Release vX.Y.Z" --body "<merged PRs since last tag>" --repo toofanian/bummer
    ```
-3. **Wait for checks** as in Step 1. Do not run `gh pr update-branch` on a ship PR — it merges `production` into `beta` and breaks the next snapshot.
+3. **Wait for checks** as in Step 1. Do not run `gh pr update-branch` on a ship PR — it merges `production` into `rc` and breaks the next snapshot.
 4. **Merge with a merge commit** — not squash, not rebase. The merge commit is the ship event and the revert target:
    ```bash
    gh pr merge <PR_NUMBER> --merge --repo toofanian/bummer
