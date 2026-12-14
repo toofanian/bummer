@@ -107,7 +107,7 @@ No sync changes are required. Everything needed is already in the library cache 
 
 ## Rollout
 
-The migration must be applied (`supabase db push`) before the PR merges, as usual. Then the normal flow: `main` → `beta` → `production`.
+The migration must be applied (`supabase db push`) before the PR merges, as usual. Then the normal flow: `main` → `rc` beta → `production`.
 
 ## Open questions
 
