@@ -2,13 +2,17 @@ import { useState, useEffect } from 'react'
 import AlbumPromptRow from './AlbumPromptRow'
 import CollectionPicker from './CollectionPicker'
 import { apiFetch } from '../api'
-import { ArrowLeftRight } from 'lucide-react'
 
-const SOURCE_LABEL = { added: 'Added', played: 'Played' }
-const SOURCE_ARIA = {
-  added: 'Showing recently added, tap to show recently played',
-  played: 'Showing recently played, tap to show recently added',
-}
+const SOURCES = [
+  { value: 'added', label: 'Added' },
+  { value: 'played', label: 'Played' },
+]
+
+// Both segments always visible; the active one is inverted. App tokens (not
+// shadcn muted) keep contrast under prefers-color-scheme dark (#154).
+const SEGMENT_CLASS = 'min-h-11 px-2.5 text-xs cursor-pointer'
+const SEGMENT_ACTIVE = 'bg-text text-bg font-semibold'
+const SEGMENT_IDLE = 'bg-transparent text-text-dim hover:bg-surface-2 hover:text-text'
 
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
@@ -67,17 +71,23 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
       )}
 
       <div className="pl-2 flex-shrink-0">
-        {/* One flip button: each tap switches Added <-> Played. App tokens
-            (not shadcn muted) keep contrast under prefers-color-scheme dark. */}
-        <button
-          type="button"
-          aria-label={SOURCE_ARIA[source]}
-          onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
-          className="min-h-11 min-w-11 inline-flex items-center gap-1 px-2 rounded-lg border border-border bg-surface-2 text-text text-xs font-semibold cursor-pointer hover:bg-surface hover:border-text-dim"
+        <div
+          role="group"
+          aria-label="Recent albums"
+          className="inline-flex rounded-lg border border-border overflow-hidden"
         >
-          {SOURCE_LABEL[source]}
-          <ArrowLeftRight aria-hidden="true" className="size-3 text-text-dim" />
-        </button>
+          {SOURCES.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={source === value}
+              onClick={() => setSource(value)}
+              className={`${SEGMENT_CLASS} ${source === value ? SEGMENT_ACTIVE : SEGMENT_IDLE}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="flex-1 min-w-0">
         <AlbumPromptRow

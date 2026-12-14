@@ -43,38 +43,55 @@ describe('AlbumPromptBar', () => {
     })
   })
 
-  it('shows a single strip with one flip button, Added by default', async () => {
+  it('shows Added and Played side by side, Added active by default', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
-    const flip = screen.getByRole('button', { name: /showing recently added/i })
-    expect(flip).toHaveTextContent('Added')
-    expect(screen.queryByRole('button', { name: 'Played' })).not.toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Recent albums' })
+    const added = screen.getByRole('button', { name: 'Added' })
+    const played = screen.getByRole('button', { name: 'Played' })
+    expect(group).toContainElement(added)
+    expect(group).toContainElement(played)
+    expect(added).toHaveAttribute('aria-pressed', 'true')
+    expect(played).toHaveAttribute('aria-pressed', 'false')
     expect(document.querySelectorAll('.overflow-x-auto')).toHaveLength(1)
   })
 
-  it('flips to recently played on click and back to added on a second click', async () => {
+  it('switches to Played and back to Added, keeping both visible', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
-    const flip = screen.getByRole('button', { name: /showing recently played, tap to show recently added/i })
-    expect(flip).toHaveTextContent('Played')
+    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
+    expect(screen.getByRole('button', { name: 'Played' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByAltText('Played Today')).toBeInTheDocument()
     expect(screen.queryByAltText('New Album')).not.toBeInTheDocument()
 
-    await userEvent.click(flip)
-    expect(screen.getByRole('button', { name: /showing recently added, tap to show recently played/i })).toHaveTextContent('Added')
+    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
+    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByAltText('New Album')).toBeInTheDocument()
     expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
   })
 
-  it('gives the flip button a 44px hit target and app-token colours (dark-mode contrast)', async () => {
+  it('keeps the active source when its own segment is tapped again', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    const cls = screen.getByRole('button', { name: /showing recently added/i }).className.split(/\s+/)
-    expect(cls).toContain('min-h-11')
-    expect(cls).toContain('text-text')
-    expect(cls).not.toContain('bg-muted')
+    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
+    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByAltText('New Album')).toBeInTheDocument()
+  })
+
+  it('gives each segment a 44px hit target and app-token colours (dark-mode contrast)', async () => {
+    renderBar()
+    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
+    const added = screen.getByRole('button', { name: 'Added' }).className.split(/\s+/)
+    const played = screen.getByRole('button', { name: 'Played' }).className.split(/\s+/)
+    for (const cls of [added, played]) {
+      expect(cls).toContain('min-h-11')
+      expect(cls).not.toContain('bg-muted')
+    }
+    expect(added).toContain('bg-text')
+    expect(added).toContain('text-bg')
+    expect(played).toContain('text-text-dim')
   })
 
   it('uses small covers', async () => {
@@ -93,7 +110,7 @@ describe('AlbumPromptBar', () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
+    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
     expect(screen.getByRole('button', { name: /add to collection/i })).toBeInTheDocument()
   })
 
