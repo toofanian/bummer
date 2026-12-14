@@ -178,6 +178,19 @@ describe('tags (folders)', () => {
   })
 })
 
+describe('label aliases', () => {
+  it('starts with a seeded alias and supports set and delete', () => {
+    const start = call('GET', '/labels/aliases').body.aliases
+    expect(Object.keys(start).length).toBeGreaterThan(0)
+    const key = 'blue lantern / tideline'
+    expect(call('PUT', `/labels/aliases/${encodeURIComponent(key)}`, { canonical: 'Blue Lantern' }).body)
+      .toEqual({ raw_key: key, canonical: 'Blue Lantern' })
+    expect(call('GET', '/labels/aliases').body.aliases[key]).toBe('Blue Lantern')
+    expect(call('DELETE', `/labels/aliases/${encodeURIComponent(key)}`).body).toEqual({ deleted: true })
+    expect(call('DELETE', `/labels/aliases/${encodeURIComponent(key)}`).status).toBe(404)
+  })
+})
+
 describe('home and digest', () => {
   it('returns the four home rows', () => {
     const body = call('GET', '/home').body

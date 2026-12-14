@@ -286,6 +286,15 @@ export function createSeed(now = new Date()) {
   addAlbum({ name: 'Bootleg', artists: ['Ghost Orchard'], label: null, year: 2011, cover: false })
   addAlbum({ name: 'Split 7"', artists: ['Juniper Wren', 'Oak & Ember'], label: 'Driftwood Records', year: 2018, tracks: 2 })
 
+  // Messy label data for Labels v2 grouping (#210): spelling variants of one
+  // label, a co-release, a self-released album, and one-album labels.
+  const subframeVariants = ['Subframe', 'Subframe Records', 'SUBFRAME (UK)', 'Subframe Recordings 2019']
+  albums.filter(a => a.label === 'Subframe').forEach((a, i) => { a.label = subframeVariants[i % subframeVariants.length] })
+  albums.find(a => a.name === 'Five Bridges').label = 'Blue Lantern / Tideline'
+  albums.find(a => a.name === 'Homegrown').label = 'Wilder Kin'
+  addAlbum({ name: 'Kitchen Table Demos', artists: ['Juniper Wren'], label: 'Kitchen Table Tapes', year: 2016 })
+  addAlbum({ name: 'Quarry', artists: ['Basalt'], label: 'Gravel Pit Records', year: 2013 })
+
   // Recently added: the newest few albums, matching the library changes below.
   const recentlyAdded = albums.slice(-8)
   recentlyAdded.forEach((a, i) => { a.added_at = iso(nowMs - (i * 3 + 1) * DAY - 3600000 * (i + 2)) })
@@ -410,6 +419,7 @@ export function createSeed(now = new Date()) {
     playHistory,
     libraryChanges,
     artistImages,
+    labelAliases: { hinterland: 'Hinterland Sound' },
     devices,
     playback,
   }

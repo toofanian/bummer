@@ -8,7 +8,7 @@
 
 import { createSeed, tracksFor } from './seed'
 
-export const DEMO_STORAGE_KEY = 'bummer_demo_state_v1'
+export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
 
 const ok = body => ({ status: 200, body })
@@ -335,6 +335,19 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
 
     // export
     ['GET', '/export', () => error(501, 'Export is not available in demo mode')],
+
+    // label aliases (#210)
+    ['GET', '/labels/aliases', () => ok({ aliases: { ...(state.labelAliases ||= {}) } })],
+    ['PUT', '/labels/aliases/:key', ({ key }, body) => {
+      if (!body?.canonical) return error(422, 'canonical is required')
+      ;(state.labelAliases ||= {})[key] = body.canonical
+      return ok({ raw_key: key, canonical: body.canonical })
+    }],
+    ['DELETE', '/labels/aliases/:key', ({ key }) => {
+      if (!state.labelAliases || !(key in state.labelAliases)) return error(404, 'Alias not found')
+      delete state.labelAliases[key]
+      return ok({ deleted: true })
+    }],
 
     // tiers (backend only, hidden in the UI)
     ['GET', '/metadata/all', () => ok({})],

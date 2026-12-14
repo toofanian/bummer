@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createSeed } from './seed'
 import { buildTagTree } from '../lib/tagTree'
+import { normalizeLabel, splitLabels, isSelfReleased } from '../lib/labels'
 
 const NOW = new Date('2026-12-14T12:00:00Z')
 
@@ -57,6 +58,23 @@ describe('createSeed', () => {
     expect(a.some(x => /^\d{4}$/.test(x.release_date))).toBe(true)
     const names = a.map(x => x.name)
     expect(new Set(names).size).toBeLessThan(names.length) // same title, different artists
+  })
+
+  it('includes messy label data for Labels v2 grouping', () => {
+    const labels = seed.albums.map(a => a.label).filter(Boolean)
+    const groups = new Map()
+    for (const l of labels) {
+      const { key } = normalizeLabel(l)
+      if (!groups.has(key)) groups.set(key, new Set())
+      groups.get(key).add(l)
+    }
+    expect([...groups.values()].some(raw => raw.size >= 3)).toBe(true) // spelling variants
+    expect(labels.some(l => splitLabels(l).length >= 2)).toBe(true) // co-release
+    expect(seed.albums.some(a => isSelfReleased(a))).toBe(true)
+    const counts = new Map()
+    for (const l of labels) counts.set(normalizeLabel(l).key, (counts.get(normalizeLabel(l).key) || 0) + 1)
+    expect([...counts.values()].filter(n => n === 1).length).toBeGreaterThanOrEqual(2) // singletons
+    expect(Object.keys(seed.labelAliases).length).toBeGreaterThan(0)
   })
 
   it('nests folders at least six levels deep and includes empty folders', () => {
