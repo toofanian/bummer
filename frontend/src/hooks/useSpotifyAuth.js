@@ -25,6 +25,12 @@ function generateCodeVerifier() {
   return base64URLEncode(array.buffer)
 }
 
+function generateState() {
+  const array = new Uint8Array(32)
+  crypto.getRandomValues(array)
+  return base64URLEncode(array.buffer)
+}
+
 async function generateCodeChallenge(verifier) {
   const encoded = new TextEncoder().encode(verifier)
   const digest = await crypto.subtle.digest('SHA-256', encoded)
@@ -97,6 +103,10 @@ export function useSpotifyAuth() {
     const verifier = generateCodeVerifier()
     const challenge = await generateCodeChallenge(verifier)
     localStorage.setItem('spotify_pkce_verifier', verifier)
+    // OAuth state (#238): the callback is only accepted in the browser that
+    // started this login.
+    const state = generateState()
+    localStorage.setItem('spotify_oauth_state', state)
     const params = new URLSearchParams({
       client_id: clientId,
       response_type: 'code',
@@ -104,11 +114,17 @@ export function useSpotifyAuth() {
       scope: SCOPES,
       code_challenge_method: 'S256',
       code_challenge: challenge,
+      state,
     })
     window.location.assign(`https://accounts.spotify.com/authorize?${params}`)
   }, [])
 
-  const handleCallback = useCallback(async (code) => {
+  const handleCallback = useCallback(async (code, state) => {
+    const expectedState = localStorage.getItem('spotify_oauth_state')
+    localStorage.removeItem('spotify_oauth_state')
+    if (!expectedState || !state || state !== expectedState) {
+      throw new Error('Spotify login state mismatch. Start the connection again.')
+    }
     const verifier = localStorage.getItem('spotify_pkce_verifier')
     const clientId = localStorage.getItem('spotify_client_id')
     const tokens = await exchangeCode(code, verifier, clientId)
@@ -140,7 +156,8 @@ export function useSpotifyAuth() {
 
   const logout = useCallback(() => {
     ['spotify_access_token', 'spotify_expires_at',
-     'spotify_expires_in', 'spotify_client_id', 'spotify_pkce_verifier'].forEach(k => localStorage.removeItem(k))
+     'spotify_expires_in', 'spotify_client_id', 'spotify_pkce_verifier',
+     'spotify_oauth_state'].forEach(k => localStorage.removeItem(k))
     setAccessToken(null)
   }, [])
 

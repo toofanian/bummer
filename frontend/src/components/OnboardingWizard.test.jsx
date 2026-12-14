@@ -12,12 +12,13 @@ vi.stubGlobal('localStorage', (() => {
 })())
 
 const mockInitiateLogin = vi.fn()
+const mockHandleCallback = vi.fn(async () => ({
+  access_token: 'acc', refresh_token: 'ref', expires_in: 3600,
+}))
 vi.mock('../hooks/useSpotifyAuth', () => ({
   useSpotifyAuth: () => ({
     initiateLogin: mockInitiateLogin,
-    handleCallback: vi.fn().mockResolvedValue({
-      access_token: 'acc', refresh_token: 'ref', expires_in: 3600,
-    }),
+    handleCallback: mockHandleCallback,
     accessToken: null,
     logout: vi.fn(),
   }),
@@ -198,6 +199,17 @@ describe('OnboardingWizard', () => {
       // Should NOT call fetch for token exchange (spotify-status pre-fill is ok)
       const tokenCalls = fetch.mock.calls.filter(([url]) => typeof url === 'string' && url.includes('/auth/spotify-token'))
       expect(tokenCalls).toHaveLength(0)
+      window.history.replaceState({}, '', '/')
+    })
+
+    it('passes the OAuth state from the callback URL to handleCallback (#238)', async () => {
+      window.history.replaceState({}, '', '/auth/spotify/callback?code=abc&state=st-1')
+      localStorage.setItem('spotify_client_id', 'cid')
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) })
+      const onComplete = vi.fn()
+      render(<OnboardingWizard session={fakeSession} onComplete={onComplete} />)
+      await waitFor(() => expect(onComplete).toHaveBeenCalled())
+      expect(mockHandleCallback).toHaveBeenCalledWith('abc', 'st-1')
       window.history.replaceState({}, '', '/')
     })
 
