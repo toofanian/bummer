@@ -248,7 +248,12 @@ def get_stats(
     play_counts = Counter(row["album_id"] for row in rows)
     top_album_ids = [aid for aid, _ in play_counts.most_common(10)]
 
-    cache_row = _get_supabase_cache(db, user_id=user["user_id"]) or {}
+    cache_row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_images"
+        )
+        or {}
+    )
     album_cache = cache_row.get("albums") or []
     all_album_ids = list(play_counts.keys())
     metadata = _resolve_album_metadata(all_album_ids, album_cache, sp)

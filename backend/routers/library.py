@@ -36,10 +36,14 @@ def _dedupe_albums_by_service_id(albums: list[dict]) -> list[dict]:
     return [seen[sid] for sid in order]
 
 
-def _get_supabase_cache(db: Client, user_id: str = None):
-    """Return the cached library_cache row from Supabase, or None if absent."""
+def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
+    """Return the cached library_cache row from Supabase, or None if absent.
+
+    Pass only the columns the caller reads: the row also holds artist_images,
+    a photo URL for every artist in the library.
+    """
     cache_key = user_id or "albums"
-    result = db.table("library_cache").select("*").eq("id", cache_key).execute()
+    result = db.table("library_cache").select(columns).eq("id", cache_key).execute()
     if result.data:
         return result.data[0]
     return None
@@ -105,7 +109,7 @@ def get_albums(
     when the cache is empty or stale.
     """
     user_id = user["user_id"]
-    row = _get_supabase_cache(db, user_id=user_id)
+    row = _get_supabase_cache(db, user_id=user_id, columns="albums, synced_at")
     if row is None:
         return {"albums": [], "total": 0, "last_synced": None}
     albums = row.get("albums") or []
@@ -162,7 +166,7 @@ def sync_complete(
     albums = [a for a in body.albums if a["service_id"] not in suppressed_ids]
 
     # Read current cache to compute diff
-    existing = _get_supabase_cache(db, user_id=user_id)
+    existing = _get_supabase_cache(db, user_id=user_id, columns="albums")
     if existing and existing.get("albums"):
         old_ids = {a["service_id"] for a in existing["albums"]}
         new_ids = {a["service_id"] for a in albums}
@@ -252,7 +256,12 @@ def get_artist_images(
     """
     from routers.digest import _resolve_artist_images
 
-    cache_row = _get_supabase_cache(db, user_id=user["user_id"]) or {}
+    cache_row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_images"
+        )
+        or {}
+    )
     cached_images = cache_row.get("artist_images") or {}
 
     artist_id_map = {}
@@ -288,7 +297,7 @@ def get_album_cache(db: Client = None, user_id: str | None = None):
     from Spotify. Previously consulted an in-memory cache; now Supabase-only.
     """
     if db is not None:
-        row = _get_supabase_cache(db, user_id=user_id)
+        row = _get_supabase_cache(db, user_id=user_id, columns="albums")
         if row:
             return row["albums"]
     return []
