@@ -14,7 +14,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { buildTagTree, findNode } from '@/lib/tagTree'
+import { buildTagTree } from '@/lib/tagTree'
 
 function TagRow({
   node,

@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import CollectionList, { __computeReorder } from './CollectionList'
+import CollectionList from './CollectionList'
+import { computeReorder } from '../lib/reorder'
 
 const COLLECTIONS = [
   { id: 'col-1', name: 'Road trip', album_count: 5 },
@@ -160,8 +161,8 @@ describe('CollectionList', () => {
     // Instead, we directly call the exported helper via import.
     const onReorder = vi.fn()
     renderList({ onReorder })
-    // CollectionList exports an internal __computeReorder helper for tests.
-    const newIds = __computeReorder(['col-1', 'col-2'], 'col-1', 'col-2')
+    // The drag-end handler uses this helper.
+    const newIds = computeReorder(['col-1', 'col-2'], 'col-1', 'col-2')
     expect(newIds).toEqual(['col-2', 'col-1'])
   })
 
