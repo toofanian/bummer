@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, rc, production]
+    branches: [main, beta, production]
 
 # Read-only token: these jobs only check out code and run checks.
 permissions:
