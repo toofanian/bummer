@@ -2462,6 +2462,7 @@ describe('App — album page', () => {
     expect(within(sheet).getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 5 min')
     expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
     expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Back' })).toHaveTextContent('Library')
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
     await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())

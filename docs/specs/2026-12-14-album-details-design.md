@@ -24,8 +24,8 @@ Make album metadata visible. Today the release date only shows as the "Year" col
 |---|---|
 | Entry point | Clicking an album anywhere opens its page (it no longer plays). No ⓘ buttons, long-press or right-click |
 | Layout | A page in the main content area, over the current view, with the tab bar and playback bar still visible. Back returns to the view as it was (scroll kept) |
-| Back | A top bar like the artist and label pages: `← Back` and the album name, above the scrolling content |
-| Widths | Header row on every width: art beside the title, artists and Play, level with the art's bottom edge. Phones: tracks, then About / Your library below. From `md` (768px): tracks with About / Your library in a narrow column beside them. The page is capped at 1200px and centred so durations stay near titles, and an average album fits without scrolling |
+| Back | A `‹ <screen>` link at the top of the sidebar, named after the screen it returns to (Home, Library, Collections, Digest, or the collection's name). No top bar |
+| Widths | Chosen from two prototypes (sidebar vs compact header): the sidebar. From `md` (768px): a 340px sidebar with Back, art filling its width, title, artist, Play, About and Your library, scrolling on its own; the tracks fill the right column (rows capped at 760px) and scroll on their own. Phones: a large centred cover, title, artist, full-width Play, the tracks, then the details. The album name appears once |
 | Playback | A Play button on the page plays the album; tapping a track plays that track |
 | Leaving | Back, or any navigation (tab, artist, collection) |
 | Year on tiles | No |

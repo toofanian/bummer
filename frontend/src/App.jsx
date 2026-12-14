@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
 // cache state. This ensures the frontend always sees strings.
+// The album page's Back link is named after the screen it returns to.
+const VIEW_LABELS = { home: 'Home', library: 'Library', collections: 'Collections', digest: 'Digest' }
+function albumBackLabel(view) {
+  if (typeof view === 'string') return VIEW_LABELS[view] || 'Back'
+  return view?.name || 'Back'
+}
+
 function flattenArtists(albums) {
   return albums.map(a => ({
     ...a,
@@ -1115,6 +1122,7 @@ export default function App() {
         collections={detailsCollections}
         folders={tags.filter(t => folderIds.has(t.id))}
         playingTrackName={nowPlayingServiceId === detailsAlbumId ? (playback.track?.name ?? null) : null}
+        backLabel={albumBackLabel(view)}
         onBack={closeAlbum}
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}

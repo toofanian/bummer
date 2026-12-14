@@ -155,46 +155,51 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
 
-  it('puts Back in a top bar like the artist and label pages, outside the scrolling content', () => {
-    renderPage()
-    const bar = screen.getByTestId('album-page-bar')
-    expect(bar).toContainElement(screen.getByRole('button', { name: 'Back' }))
-    expect(bar).toHaveTextContent('OK Computer')
-    expect(bar).toHaveClass('border-b', 'bg-surface', 'flex-shrink-0')
-    expect(screen.getByTestId('album-page-header')).not.toContainElement(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByTestId('album-page-scroll')).not.toContainElement(bar)
+  it('names the Back link after where you came from', async () => {
+    const { onBack } = renderPage({ backLabel: 'Library' })
+    const back = screen.getByRole('button', { name: 'Back' })
+    expect(back).toHaveTextContent('Library')
+    await userEvent.click(back)
+    expect(onBack).toHaveBeenCalled()
   })
 
-  it('header has the art beside the title and Play', () => {
+  it('shows the album name once, with no top bar', () => {
     renderPage()
-    const header = screen.getByTestId('album-page-header')
-    expect(header).toContainElement(screen.getByRole('heading', { name: 'OK Computer' }))
-    expect(header).toContainElement(screen.getByRole('button', { name: 'Play' }))
-    expect(header).toContainElement(screen.getByRole('img'))
-    expect(header).toHaveClass('flex-row')
+    expect(screen.getAllByText('OK Computer')).toHaveLength(1)
+    expect(screen.queryByTestId('album-page-bar')).not.toBeInTheDocument()
   })
 
-  it('keeps the art a fixed size instead of filling a column', () => {
+  it('desktop: a sidebar holds Back, art, title, Play and the details; tracks fill the right', () => {
     renderPage()
-    const art = screen.getByRole('img')
-    expect(art).toHaveClass('lg:w-52', 'lg:h-52')
-    expect(art.className).not.toMatch(/w-full/)
-  })
-
-  it('caps the page width so track durations stay near the titles', () => {
-    renderPage()
-    expect(screen.getByTestId('album-page-content')).toHaveClass('max-w-[1200px]', 'mx-auto')
-  })
-
-  it('on wide screens shows tracks with About / Your library beside them', () => {
-    renderPage()
-    const body = screen.getByTestId('album-page-body')
-    expect(body).toHaveClass('md:grid', 'md:grid-cols-[minmax(0,1fr)_260px]', 'lg:grid-cols-[minmax(0,1fr)_300px]')
+    const layout = screen.getByTestId('album-page-layout')
+    expect(layout).toHaveClass('md:grid', 'md:grid-cols-[340px_minmax(0,1fr)]')
+    const side = screen.getByTestId('album-page-side')
+    expect(side).toHaveClass('md:col-start-1', 'md:overflow-y-auto', 'md:border-r')
+    for (const el of [
+      screen.getByRole('button', { name: 'Back' }),
+      screen.getByRole('img'),
+      screen.getByRole('heading', { name: 'OK Computer' }),
+      screen.getByRole('button', { name: 'Play' }),
+      screen.getByTestId('album-plays'),
+    ]) expect(side).toContainElement(el)
     const tracks = screen.getByTestId('album-page-tracks')
-    const details = screen.getByTestId('album-page-details')
+    expect(tracks).toHaveClass('md:col-start-2', 'md:overflow-y-auto')
     expect(tracks).toContainElement(screen.getByText('Airbag'))
-    expect(details).toContainElement(screen.getByTestId('album-plays'))
-    // Tracks come first, so on phones they sit above the details.
-    expect(tracks.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(tracks.firstElementChild).toHaveClass('max-w-[760px]')
+  })
+
+  it('desktop art fills the sidebar width; phone art is a large centred cover', () => {
+    renderPage()
+    expect(screen.getByRole('img')).toHaveClass('w-56', 'mx-auto', 'md:w-full', 'md:aspect-square')
+  })
+
+  it('phone: header, then tracks, then About / Your library', () => {
+    renderPage()
+    // Below md the sidebar is display: contents, so its parts are ordered
+    // around the tracks by their order classes.
+    expect(screen.getByTestId('album-page-side')).toHaveClass('contents', 'md:block')
+    expect(screen.getByTestId('album-page-header')).toHaveClass('order-1')
+    expect(screen.getByTestId('album-page-tracks')).toHaveClass('order-2')
+    expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
   })
 })
