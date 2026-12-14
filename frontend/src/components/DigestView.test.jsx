@@ -192,7 +192,6 @@ describe('DigestView', () => {
 })
 
 describe('DigestView — lazy rendering', () => {
-  let intersectionCallback = null
   const mockObserverInstance = {
     observe: vi.fn(),
     disconnect: vi.fn(),
@@ -202,9 +201,7 @@ describe('DigestView — lazy rendering', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     useIsMobile.mockReturnValue(false)
-    intersectionCallback = null
-    global.IntersectionObserver = vi.fn(function (callback) {
-      intersectionCallback = callback
+    global.IntersectionObserver = vi.fn(function () {
       return mockObserverInstance
     })
   })
