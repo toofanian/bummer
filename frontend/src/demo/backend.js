@@ -419,30 +419,27 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/collections/:id/albums', ({ id }) => ok({
       albums: (state.collectionAlbums[id] || []).map(albumById).filter(Boolean).map(flatArtists),
     })],
-    ['GET', '/collections/:id/tags', ({ id }) => {
-      if (!collectionById(id)) return error(404, 'Collection not found')
-      return ok(state.collectionTags
-        .filter(r => r.collection_id === id)
-        .map(r => tagById(r.tag_id))
-        .filter(Boolean)
-        .map(({ id: tid, name, parent_tag_id, position }) => ({ id: tid, name, parent_tag_id, position })))
+    ['GET', '/collection-folders', () => {
+      const map = {}
+      for (const r of state.collectionTags) (map[r.collection_id] ||= []).push(r.tag_id)
+      return ok(map)
     }],
-    ['PUT', '/collections/:id/tags', ({ id }, body) => {
+    ['PUT', '/collections/:id/folders', ({ id }, body) => {
       if (!collectionById(id)) return error(404, 'Collection not found')
-      const tagIds = body?.tag_ids || []
-      if (tagIds.some(t => !tagById(t))) return error(400, 'Unknown tag')
+      const folderIds = body?.folder_ids || []
+      if (folderIds.some(t => !tagById(t))) return error(400, 'Unknown folder')
       state.collectionTags = state.collectionTags
         .filter(r => r.collection_id !== id)
-        .concat(tagIds.map(tag_id => ({ collection_id: id, tag_id })))
+        .concat(folderIds.map(tag_id => ({ collection_id: id, tag_id })))
       return ok({ ok: true })
     }],
 
-    // tags (folders)
-    ['GET', '/tags', () => ok([...state.tags].sort((a, b) => a.position - b.position))],
-    ['POST', '/tags', (_, body) => {
+    // folders (stored like the DB: state.tags rows, state.collectionTags links)
+    ['GET', '/folders', () => ok([...state.tags].sort((a, b) => a.position - b.position))],
+    ['POST', '/folders', (_, body) => {
       const parent = body?.parent_tag_id ?? null
       if (!body?.name) return error(422, 'name is required')
-      if (siblings(parent).some(t => t.name === body.name)) return error(409, 'Tag with that name already exists at this level')
+      if (siblings(parent).some(t => t.name === body.name)) return error(409, 'Folder with that name already exists at this level')
       const tag = {
         id: randomId(),
         name: body.name,
@@ -453,28 +450,24 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       state.tags.push(tag)
       return created(tag)
     }],
-    ['PUT', '/tags/reorder', (_, body) => {
-      ;(body?.tag_ids || []).forEach((id, i) => { const t = tagById(id); if (t) t.position = i })
+    ['PUT', '/folders/reorder', (_, body) => {
+      ;(body?.folder_ids || []).forEach((id, i) => { const t = tagById(id); if (t) t.position = i })
       return ok({ ok: true })
     }],
-    ['GET', '/tags/:id/collections', ({ id }) => {
-      if (!tagById(id)) return error(404, 'Tag not found')
-      return ok(state.collectionTags.filter(r => r.tag_id === id).map(r => ({ collection_id: r.collection_id })))
-    }],
-    ['PATCH', '/tags/:id', ({ id }, body) => {
+    ['PATCH', '/folders/:id', ({ id }, body) => {
       const t = tagById(id)
-      if (!t) return error(404, 'Tag not found')
+      if (!t) return error(404, 'Folder not found')
       t.name = body?.name ?? t.name
       return ok(t)
     }],
-    ['DELETE', '/tags/:id', ({ id }) => {
-      if (!tagById(id)) return error(404, 'Tag not found')
+    ['DELETE', '/folders/:id', ({ id }) => {
+      if (!tagById(id)) return error(404, 'Folder not found')
       deleteTag(id)
       return noContent()
     }],
-    ['PUT', '/tags/:id/move', ({ id }, body) => {
+    ['PUT', '/folders/:id/move', ({ id }, body) => {
       const t = tagById(id)
-      if (!t) return error(404, 'Tag not found')
+      if (!t) return error(404, 'Folder not found')
       t.parent_tag_id = body?.parent_tag_id ?? null
       t.position = body?.position ?? 0
       return ok(t)

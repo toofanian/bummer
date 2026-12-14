@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import TagManagerPage from './TagManagerPage'
+import FolderManagerPage from './FolderManagerPage'
 
 // Tags forming a small tree:
 // - Genre (root)
@@ -14,7 +14,7 @@ const TAGS = [
 
 function renderManager(overrides = {}) {
   const props = {
-    tags: TAGS,
+    allFolders: TAGS,
     onRename: vi.fn().mockResolvedValue(undefined),
     onDelete: vi.fn().mockResolvedValue(undefined),
     onCreate: vi.fn().mockResolvedValue({ id: 'new-tag' }),
@@ -23,11 +23,11 @@ function renderManager(overrides = {}) {
     onClose: vi.fn(),
     ...overrides,
   }
-  const utils = render(<TagManagerPage {...props} />)
+  const utils = render(<FolderManagerPage {...props} />)
   return { ...utils, props }
 }
 
-describe('TagManagerPage', () => {
+describe('FolderManagerPage', () => {
   it('renders nested tags as a tree', () => {
     renderManager()
     expect(screen.getByText('Genre')).toBeInTheDocument()
@@ -51,11 +51,11 @@ describe('TagManagerPage', () => {
   })
 
   it('renders empty state when no tags', () => {
-    renderManager({ tags: [] })
+    renderManager({ allFolders: [] })
     expect(screen.getByText(/no folders yet/i)).toBeInTheDocument()
   })
 
-  it('rename calls onRename(tagId, newName)', async () => {
+  it('rename calls onRename(folderId, newName)', async () => {
     const user = userEvent.setup()
     const { props } = renderManager()
 
@@ -74,7 +74,7 @@ describe('TagManagerPage', () => {
     const { props } = renderManager()
 
     // Find delete buttons; pick the one for Mood
-    const moodRow = screen.getByTestId('tag-row-mood')
+    const moodRow = screen.getByTestId('folder-row-mood')
     const deleteBtn = within(moodRow).getByRole('button', { name: /delete/i })
     await user.click(deleteBtn)
 
@@ -89,7 +89,7 @@ describe('TagManagerPage', () => {
     const user = userEvent.setup()
     const { props } = renderManager()
 
-    const genreRow = screen.getByTestId('tag-row-genre')
+    const genreRow = screen.getByTestId('folder-row-genre')
     const addChildBtn = within(genreRow).getByRole('button', { name: /add subfolder/i })
     await user.click(addChildBtn)
 
@@ -112,21 +112,21 @@ describe('TagManagerPage', () => {
     expect(props.onCreate).toHaveBeenCalledWith({ name: 'Decade', parent_tag_id: null })
   })
 
-  it('reorder under same parent calls onReorder(parentId, [...tagIds])', async () => {
+  it('reorder under same parent calls onReorder(parentId, [...folderIds])', async () => {
     const { props } = renderManager()
     // Programmatically invoke the reorder handler exposed for tests via window.
     // Since dnd-kit drag is hard to simulate in jsdom, we use the test-only hook
     // exposed by the component.
-    const handler = window.__tagManagerTestHandlers
+    const handler = window.__folderManagerTestHandlers
     expect(handler).toBeDefined()
 
     handler.handleReorder(null, ['mood', 'genre'])
     expect(props.onReorder).toHaveBeenCalledWith(null, ['mood', 'genre'])
   })
 
-  it('reparent calls onMove(tagId, { parent_tag_id, position })', async () => {
+  it('reparent calls onMove(folderId, { parent_tag_id, position })', async () => {
     const { props } = renderManager()
-    const handler = window.__tagManagerTestHandlers
+    const handler = window.__folderManagerTestHandlers
     expect(handler).toBeDefined()
 
     handler.handleMove('rock', { parent_tag_id: 'mood', position: 0 })

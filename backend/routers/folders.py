@@ -1,4 +1,8 @@
-"""Tag CRUD endpoints — forest of user-scoped tags with parent_tag_id + position."""
+"""Folder CRUD endpoints: a forest of user-scoped folders (parent_tag_id + position).
+
+Folders are stored in the `tags` table; its columns keep the old "tag" names
+until a rename migration.
+"""
 
 from uuid import UUID
 
@@ -7,30 +11,30 @@ from pydantic import BaseModel, Field
 
 from auth_middleware import get_authed_db, get_current_user
 
-router = APIRouter(tags=["tags"])
+router = APIRouter(tags=["folders"])
 
 
-class TagCreate(BaseModel):
+class FolderCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     parent_tag_id: UUID | None = None
 
 
-class TagRename(BaseModel):
+class FolderRename(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
 
 
-class TagMove(BaseModel):
+class FolderMove(BaseModel):
     parent_tag_id: UUID | None = None
     position: int = Field(..., ge=0)
 
 
-class TagReorder(BaseModel):
+class FolderReorder(BaseModel):
     parent_tag_id: UUID | None = None
-    tag_ids: list[UUID] = Field(..., max_length=1000)
+    folder_ids: list[UUID] = Field(..., max_length=1000)
 
 
-@router.get("/tags")
-def list_tags(
+@router.get("/folders")
+def list_folders(
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -44,9 +48,9 @@ def list_tags(
     return res.data
 
 
-@router.post("/tags", status_code=201)
-def create_tag(
-    body: TagCreate,
+@router.post("/folders", status_code=201)
+def create_folder(
+    body: FolderCreate,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -73,68 +77,68 @@ def create_tag(
         if "duplicate" in msg or "unique" in msg:
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "Tag with that name already exists at this level",
+                "Folder with that name already exists at this level",
             ) from e
         raise
     return res.data[0]
 
 
-# NOTE: /tags/reorder must be declared BEFORE /tags/{tag_id} so FastAPI does not
+# NOTE: /folders/reorder must be declared BEFORE /folders/{folder_id} so FastAPI does not
 # match "reorder" as a UUID path param.
-@router.put("/tags/reorder")
+@router.put("/folders/reorder")
 def reorder_siblings(
-    body: TagReorder,
+    body: FolderReorder,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
-    for idx, tag_id in enumerate(body.tag_ids):
-        db.table("tags").update({"position": idx}).eq("id", str(tag_id)).eq(
+    for idx, folder_id in enumerate(body.folder_ids):
+        db.table("tags").update({"position": idx}).eq("id", str(folder_id)).eq(
             "user_id", user_id
         ).execute()
     return {"ok": True}
 
 
-@router.patch("/tags/{tag_id}")
-def rename_tag(
-    tag_id: UUID,
-    body: TagRename,
+@router.patch("/folders/{folder_id}")
+def rename_folder(
+    folder_id: UUID,
+    body: FolderRename,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
     res = (
         db.table("tags")
         .update({"name": body.name})
-        .eq("id", str(tag_id))
+        .eq("id", str(folder_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
     if not res.data:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tag not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Folder not found")
     return res.data[0]
 
 
-@router.delete("/tags/{tag_id}", status_code=204)
-def delete_tag(
-    tag_id: UUID,
+@router.delete("/folders/{folder_id}", status_code=204)
+def delete_folder(
+    folder_id: UUID,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
     res = (
         db.table("tags")
         .delete()
-        .eq("id", str(tag_id))
+        .eq("id", str(folder_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
     if not res.data:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tag not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Folder not found")
 
 
-@router.put("/tags/{tag_id}/move")
-def move_tag(
-    tag_id: UUID,
-    body: TagMove,
+@router.put("/folders/{folder_id}/move")
+def move_folder(
+    folder_id: UUID,
+    body: FolderMove,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -148,10 +152,10 @@ def move_tag(
                 "position": body.position,
             }
         )
-        .eq("id", str(tag_id))
+        .eq("id", str(folder_id))
         .eq("user_id", user["user_id"])
         .execute()
     )
     if not res.data:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tag not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Folder not found")
     return res.data[0]

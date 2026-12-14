@@ -36,7 +36,7 @@ function CollectionRow({
   handleConfirmDelete,
   handleCancelDelete,
   onOpen,
-  onManageTags,
+  onEditFolders,
   dragHandleProps,
   sortableRef,
   sortableStyle,
@@ -128,7 +128,7 @@ function CollectionRow({
               className="bg-transparent border border-border text-text text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               onClick={() => {
                 setMenuOpenId(null)
-                onManageTags?.(col)
+                onEditFolders?.(col)
               }}
             >
               Folders
@@ -178,7 +178,7 @@ export default function CollectionList({
   onRename,
   onDelete,
   onReorder,
-  onManageTags,
+  onEditFolders,
 }) {
   const [confirmingId, setConfirmingId] = useState(null)
   const [menuOpenId, setMenuOpenId] = useState(null)
@@ -252,7 +252,7 @@ export default function CollectionList({
     handleConfirmDelete,
     handleCancelDelete,
     onOpen,
-    onManageTags,
+    onEditFolders,
   }
 
   function renderRow(col) {

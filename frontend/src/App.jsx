@@ -20,7 +20,7 @@ import {
   ArtistsView,
   LabelsView,
   CollectionsPane,
-  TagManagerPage,
+  FolderManagerPage,
   DigestView,
   SettingsPage,
   OnboardingWizard,
@@ -51,7 +51,6 @@ import Notices from './components/Notices'
 import StatusBanner from './components/StatusBanner'
 import ErrorState from './components/ErrorState'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
-import supabase from './supabaseClient'
 import { useCollectionsViewMode } from './hooks/useCollectionsViewMode'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
@@ -62,6 +61,13 @@ const SAVE_FAILED = 'Try again in a moment.'
 const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
 const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
 const COLLECTION_EMPTY = 'No albums in this collection yet.'
+
+async function loadCollectionFoldersMap(session) {
+  const res = await apiFetch('/collection-folders', {}, session)
+  if (!res.ok) throw new Error('collection-folders failed')
+  const data = await res.json()
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+}
 
 function coversFromIndex(index) {
   const out = {}
@@ -74,10 +80,10 @@ export default function App() {
   const [albums, setAlbums] = useState([])
   const [collections, setCollections] = useState([])
   const [collectionAlbums, setCollectionAlbums] = useState([])
-  // Tag tree for the collections sidebar (Task 12 wire-up).
-  const [tags, setTags] = useState([])
-  // Currently-selected tag id in the sidebar (null = "All").
-  const [selectedTagId, setSelectedTagId] = useState(null)
+  // Folder tree for the collections browser.
+  const [folders, setFolders] = useState([])
+  // Folder open in the collections browser (null = root).
+  const [selectedFolderId, setSelectedFolderId] = useState(null)
   // Mosaic cache: { [collectionId]: [{ service_id, name, image_url }] } —
   // first covers per collection, kept at app level across tab switches.
   const [collectionCovers, setCollectionCovers] = useState({})
@@ -85,10 +91,8 @@ export default function App() {
   // so the membership-change effect below doesn't refetch what we just got.
   const skipCoverRefresh = useRef(false)
   const coversLoaded = useRef(false)
-  // Map of collectionId -> tagId[] used to filter the collections grid by tag.
-  // KNOWN SHORTCUT: populated via direct supabase query rather than a backend
-  // endpoint (see comment in loadData) to avoid an N+1 fetch and a new route.
-  const [collectionTagsMap, setCollectionTagsMap] = useState({})
+  // Map of collectionId -> folderId[] (folder membership), from GET /collection-folders.
+  const [collectionFoldersMap, setCollectionFoldersMap] = useState({})
   const [viewMode, setViewMode] = useCollectionsViewMode()
   const [listenCounts, setListenCounts] = useState({})
   const [labelAliases, setLabelAliases] = useState({})
@@ -173,7 +177,7 @@ export default function App() {
   const [playbackOrigin, setPlaybackOrigin] = useState(null)
   const viewRef = useRef(view)
   viewRef.current = view
-  const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings' && view !== 'tag-manager'
+  const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings' && view !== 'folder-manager'
   const artistCount = useMemo(() => {
     const artists = new Set()
     for (const album of albums) {
@@ -230,14 +234,14 @@ export default function App() {
       setAlbumsLoading(true)
     }
 
-    // Fetch tags in parallel with collections (non-fatal: a failure leaves the
+    // Fetch folders in parallel with collections (non-fatal: a failure leaves the
     // sidebar empty rather than breaking the page).
-    const tagsPromise = (async () => {
+    const foldersPromise = (async () => {
       try {
-        const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(jsonOrThrow)
-        setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
+        const foldersRaw = await apiFetch('/folders', {}, sessionRef.current).then(jsonOrThrow)
+        setFolders(Array.isArray(foldersRaw) ? foldersRaw : [])
       } catch {
-        // swallow — keep whatever tags we already have
+        // swallow — keep whatever folders we already have
       }
     })()
 
@@ -249,27 +253,10 @@ export default function App() {
       })
       .catch(() => {})
 
-    // Fetch the full collection<->tag membership map directly via supabase.
-    // KNOWN SHORTCUT: avoids adding a new backend endpoint or N+1 calls to
-    // `/collections/{id}/tags`. The supabase client is already authed and RLS
-    // scopes rows to the current user. Revisit if we add a server-side
-    // `GET /collection-tags` endpoint.
-    const collectionTagsPromise = (async () => {
-      try {
-        const { data, error } = await supabase
-          .from('collection_tags')
-          .select('collection_id, tag_id')
-        if (error) return
-        const map = {}
-        for (const row of data || []) {
-          if (!map[row.collection_id]) map[row.collection_id] = []
-          map[row.collection_id].push(row.tag_id)
-        }
-        setCollectionTagsMap(map)
-      } catch {
-        // non-fatal
-      }
-    })()
+    // Collection<->folder membership map: { collection_id: [folder_id] }.
+    const collectionFoldersPromise = loadCollectionFoldersMap(sessionRef.current)
+      .then(setCollectionFoldersMap)
+      .catch(() => {}) // non-fatal
 
     // Start collections fetch immediately (parallel with sync)
     const collectionsPromise = (async () => {
@@ -349,8 +336,8 @@ export default function App() {
       }
       setSyncing(false)
 
-      // Await collections + tags + memberships (already started in parallel)
-      await Promise.all([collectionsPromise, tagsPromise, collectionTagsPromise])
+      // Await collections + folders + memberships (already started in parallel)
+      await Promise.all([collectionsPromise, foldersPromise, collectionFoldersPromise])
     } catch (err) {
       // If we had cached data, keep it visible and swallow the error — a
       // failed background sync shouldn't wipe a warm UI. On cold start the
@@ -797,39 +784,30 @@ export default function App() {
     setView(v => typeof v === 'object' && v.id === collectionId ? { ...v, description } : v)
   }
 
-  // Re-fetch the tag tree from the backend. Used after any tag mutation so the
-   // sidebar / tag manager / picker all reflect the new state.
-  const refreshTags = useCallback(async () => {
+  // Re-fetch the folder tree from the backend. Used after any folder change so the
+  // browser / folder manager / picker all reflect the new state.
+  const refreshFolders = useCallback(async () => {
     try {
-      const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(jsonOrThrow)
-      setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
+      const foldersRaw = await apiFetch('/folders', {}, sessionRef.current).then(jsonOrThrow)
+      setFolders(Array.isArray(foldersRaw) ? foldersRaw : [])
     } catch {
-      // non-fatal — leave existing tag state
+      // non-fatal — leave existing folder state
     }
   }, [])
 
-  // Re-fetch the collection<->tag membership map. Used after a tag delete (which
-   // cascades into collection_tags) and after a collection's tag-set is edited.
-  const refreshCollectionTagsMap = useCallback(async () => {
+  // Re-fetch the collection<->folder membership map. Used after a folder delete
+  // (which cascades to its memberships) and after a collection's folders change.
+  const refreshCollectionFoldersMap = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from('collection_tags')
-        .select('collection_id, tag_id')
-      if (error) return
-      const map = {}
-      for (const row of data || []) {
-        if (!map[row.collection_id]) map[row.collection_id] = []
-        map[row.collection_id].push(row.tag_id)
-      }
-      setCollectionTagsMap(map)
+      setCollectionFoldersMap(await loadCollectionFoldersMap(sessionRef.current))
     } catch {
       // non-fatal
     }
   }, [])
 
-  // Folder (tag) writes: true on success; on failure a notice, and the tree
+  // Folder writes: true on success; on failure a notice, and the tree
   // is re-read so the UI matches the server either way.
-  async function tagWrite(path, options, failure) {
+  async function folderWrite(path, options, failure) {
     try {
       const res = await apiFetch(path, options, sessionRef.current)
       if (!res.ok) throw await errorFromResponse(res)
@@ -840,65 +818,65 @@ export default function App() {
     }
   }
 
-  async function handleCreateTag({ name, parent_tag_id }) {
-    const res = await tagWrite('/tags', {
+  async function createFolder({ name, parent_tag_id }) {
+    const res = await folderWrite('/folders', {
       method: 'POST',
       body: JSON.stringify({ name, parent_tag_id: parent_tag_id ?? null }),
     }, `Couldn't create “${name}”.`)
     if (!res) return null
     const created = await res.json().catch(() => null)
-    await refreshTags()
+    await refreshFolders()
     return created
   }
 
-  async function handleRenameTag(tagId, name) {
-    await tagWrite(`/tags/${tagId}`, {
+  async function handleRenameFolder(folderId, name) {
+    await folderWrite(`/folders/${folderId}`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
     }, "Couldn't rename the folder.")
-    await refreshTags()
+    await refreshFolders()
   }
 
-  async function handleDeleteTag(tagId) {
-    const res = await tagWrite(`/tags/${tagId}`, { method: 'DELETE' }, "Couldn't delete the folder.")
-    // Children cascade-delete on the server, which can free collection_tag rows.
-    await Promise.all([refreshTags(), refreshCollectionTagsMap()])
-    if (res && selectedTagId === tagId) setSelectedTagId(null)
+  async function handleDeleteFolder(folderId) {
+    const res = await folderWrite(`/folders/${folderId}`, { method: 'DELETE' }, "Couldn't delete the folder.")
+    // Children cascade-delete on the server, which also drops their collection memberships.
+    await Promise.all([refreshFolders(), refreshCollectionFoldersMap()])
+    if (res && selectedFolderId === folderId) setSelectedFolderId(null)
   }
 
-  async function handleMoveTag(tagId, { parent_tag_id, position }) {
-    await tagWrite(`/tags/${tagId}/move`, {
+  async function handleMoveFolder(folderId, { parent_tag_id, position }) {
+    await folderWrite(`/folders/${folderId}/move`, {
       method: 'PUT',
       body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, position }),
     }, "Couldn't move the folder.")
-    await refreshTags()
+    await refreshFolders()
   }
 
-  async function handleReorderTags(parent_tag_id, tagIds) {
-    await tagWrite('/tags/reorder', {
+  async function handleReorderFolders(parent_tag_id, folderIds) {
+    await folderWrite('/folders/reorder', {
       method: 'PUT',
-      body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, tag_ids: tagIds }),
+      body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, folder_ids: folderIds }),
     }, "Couldn't save the new order.")
-    await refreshTags()
+    await refreshFolders()
   }
 
-  // Folder membership for a collection (a folder is a tag). Applied
+  // Folder membership for a collection. Applied
   // optimistically so the folder picker feels instant; rolled back if the
   // PUT fails.
-  async function handleSetCollectionTags(collectionId, nextIds) {
+  async function handleSetCollectionFolders(collectionId, nextIds) {
     let previous
-    setCollectionTagsMap(prev => {
+    setCollectionFoldersMap(prev => {
       previous = prev[collectionId]
       return { ...prev, [collectionId]: nextIds }
     })
     const rollback = () => {
-      setCollectionTagsMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
+      setCollectionFoldersMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
       notify(`Couldn't move the collection. ${SAVE_FAILED}`)
     }
     try {
-      const res = await apiFetch(`/collections/${collectionId}/tags`, {
+      const res = await apiFetch(`/collections/${collectionId}/folders`, {
         method: 'PUT',
-        body: JSON.stringify({ tag_ids: nextIds }),
+        body: JSON.stringify({ folder_ids: nextIds }),
       }, sessionRef.current)
       if (!res.ok) rollback()
     } catch {
@@ -907,15 +885,14 @@ export default function App() {
   }
 
   // Collections browser "+" menu: new collection lands in the current folder
-  // (a folder is a tag, so membership is a collection_tags row).
   async function handleCreateCollectionInFolder(name, folderId) {
     const created = await handleCreateCollection(name)
-    if (created && folderId) await handleSetCollectionTags(created.id, [folderId])
+    if (created && folderId) await handleSetCollectionFolders(created.id, [folderId])
     return created
   }
 
   async function handleCreateFolder(name, parentId) {
-    return handleCreateTag({ name, parent_tag_id: parentId ?? null })
+    return createFolder({ name, parent_tag_id: parentId ?? null })
   }
 
   function handleToggleSelect(albumId) {
@@ -1400,14 +1377,14 @@ export default function App() {
                 onCreateCollection={handleCreateCollectionInFolder}
               onCreateFolder={handleCreateFolder}
                 onReorder={handleReorderCollections}
-                tags={tags}
-                selectedTagId={selectedTagId}
-                onSelectTag={setSelectedTagId}
+                allFolders={folders}
+                selectedFolderId={selectedFolderId}
+                onSelectFolder={setSelectedFolderId}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
-                onManageTags={handleEnterCollection}
-                onOpenTagManager={() => setView('tag-manager')}
-                collectionTagsMap={collectionTagsMap}
+                onEditFolders={handleEnterCollection}
+                onOpenFolderManager={() => setView('folder-manager')}
+                collectionFoldersMap={collectionFoldersMap}
               />
               )}
             </div>
@@ -1419,15 +1396,15 @@ export default function App() {
             </div>
           )}
 
-          {view === 'tag-manager' && (
+          {view === 'folder-manager' && (
             <div className="flex-1 overflow-hidden">
-              <TagManagerPage
-                tags={tags}
-                onCreate={handleCreateTag}
-                onRename={handleRenameTag}
-                onDelete={handleDeleteTag}
-                onMove={handleMoveTag}
-                onReorder={handleReorderTags}
+              <FolderManagerPage
+                allFolders={folders}
+                onCreate={createFolder}
+                onRename={handleRenameFolder}
+                onDelete={handleDeleteFolder}
+                onMove={handleMoveFolder}
+                onReorder={handleReorderFolders}
                 onClose={() => setView('collections')}
               />
             </div>
@@ -1443,10 +1420,10 @@ export default function App() {
                 onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
                 onRename={(newName) => handleRenameCollection(view.id, newName)}
                 onPlay={handlePlayCollection}
-                allTags={tags}
-                selectedTagIds={collectionTagsMap[view.id] ?? []}
-                onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
-                onCreateTag={handleCreateFolder}
+                allFolders={folders}
+                selectedFolderIds={collectionFoldersMap[view.id] ?? []}
+                onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
+                onCreateFolder={handleCreateFolder}
               />
               <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 <AlbumTable
@@ -1769,14 +1746,14 @@ export default function App() {
               onCreateCollection={handleCreateCollectionInFolder}
               onCreateFolder={handleCreateFolder}
               onReorder={handleReorderCollections}
-              tags={tags}
-              selectedTagId={selectedTagId}
-              onSelectTag={setSelectedTagId}
+              allFolders={folders}
+              selectedFolderId={selectedFolderId}
+              onSelectFolder={setSelectedFolderId}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
-              onManageTags={handleEnterCollection}
-              onOpenTagManager={() => setView('tag-manager')}
-              collectionTagsMap={collectionTagsMap}
+              onEditFolders={handleEnterCollection}
+              onOpenFolderManager={() => setView('folder-manager')}
+              collectionFoldersMap={collectionFoldersMap}
             />
             )}
           </div>
@@ -1788,15 +1765,15 @@ export default function App() {
           </div>
         )}
 
-        {view === 'tag-manager' && (
+        {view === 'folder-manager' && (
           <div className="flex-1 overflow-hidden">
-            <TagManagerPage
-              tags={tags}
-              onCreate={handleCreateTag}
-              onRename={handleRenameTag}
-              onDelete={handleDeleteTag}
-              onMove={handleMoveTag}
-              onReorder={handleReorderTags}
+            <FolderManagerPage
+              allFolders={folders}
+              onCreate={createFolder}
+              onRename={handleRenameFolder}
+              onDelete={handleDeleteFolder}
+              onMove={handleMoveFolder}
+              onReorder={handleReorderFolders}
               onClose={() => setView('collections')}
             />
           </div>
@@ -1812,10 +1789,10 @@ export default function App() {
               onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
               onRename={(newName) => handleRenameCollection(view.id, newName)}
               onPlay={handlePlayCollection}
-              allTags={tags}
-              selectedTagIds={collectionTagsMap[view.id] ?? []}
-              onTagsChange={(nextIds) => handleSetCollectionTags(view.id, nextIds)}
-              onCreateTag={handleCreateFolder}
+              allFolders={folders}
+              selectedFolderIds={collectionFoldersMap[view.id] ?? []}
+              onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
+              onCreateFolder={handleCreateFolder}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable
