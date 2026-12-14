@@ -1188,6 +1188,32 @@ describe('App — playback state persistence on reload', () => {
     clearLocalStorageCache()
   })
 
+  it('keeps the now-playing marker with a paused badge when playback is paused (#220)', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    seedLocalStorageCache(PLAYING_ALBUMS)
+    setupFetchWithPlayback({ ...PLAYBACK_STATE_PLAYING, is_playing: false })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+
+    await waitFor(() => {
+      const row = document.getElementById('row-album-album-1')
+      expect(row).toBeTruthy()
+      expect(row.classList.contains('now-playing')).toBe(true)
+      expect(row.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+    })
+    expect(document.getElementById('row-album-album-2').classList.contains('now-playing')).toBe(false)
+
+    clearLocalStorageCache()
+  })
+
   it('does not sync playingId when playback is stopped', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
