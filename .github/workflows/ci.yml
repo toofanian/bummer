@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main, rc, production]
 
+# Read-only token: these jobs only check out code and run checks.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint (ruff)
