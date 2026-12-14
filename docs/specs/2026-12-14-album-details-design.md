@@ -91,7 +91,7 @@ Reuse `GET /library/albums/{album_id}/tracks` and its existing frontend fetch in
 
 ## Rollout
 
-Normal flow: PR into `main` → `rc` beta → `production`. No migration. A library sync fills in the new fields for existing users.
+Normal flow: PR into `main` → `beta` → `production`. No migration. A library sync fills in the new fields for existing users.
 
 ## Open questions
 

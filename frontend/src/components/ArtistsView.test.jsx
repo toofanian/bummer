@@ -1,8 +1,10 @@
 import React from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import ArtistsView from './ArtistsView'
+import { stubLayout } from '../test/layout'
+import { resetSavedScrollPositions } from '../hooks/useVirtualRows'
 
 const ALBUMS = [
   { service_id: 'a1', name: 'OK Computer', artists: [{ name: 'Radiohead', id: 'rh1' }], image_url: '/rc1.jpg', release_date: '1997', added_at: '2024-01-01', total_tracks: 12 },
@@ -24,6 +26,69 @@ const defaultProps = {
   onToggleCollection: vi.fn(),
   onCreateCollection: vi.fn(),
 }
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+const rowNames = () =>
+  screen.getAllByTestId(/^artist-row-/).map(el => within(el).getByTestId('artist-name').textContent)
+
+const sortButton = name => within(screen.getByRole('group', { name: /sort artists/i })).getByRole('button', { name })
+
+describe('ArtistsView — sort', () => {
+  it('defaults to A–Z and offers the same sorts as Labels, as tab-style buttons', () => {
+    render(<ArtistsView {...defaultProps} />)
+    const group = screen.getByRole('group', { name: /sort artists/i })
+    expect(within(group).getAllByRole('button').map(b => b.textContent))
+      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z', 'Era'])
+    expect(sortButton('A–Z')).toHaveAttribute('aria-pressed', 'true')
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('sorts by most albums and persists the sort', async () => {
+    render(<ArtistsView {...defaultProps} />)
+    await userEvent.click(sortButton('Albums'))
+    expect(rowNames()).toEqual(['Radiohead', 'John Coltrane', 'Portishead'])
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('bummer.artistsSort')).toBe('albums')
+  })
+
+  it('sorts by most played', async () => {
+    render(<ArtistsView {...defaultProps} listenCounts={{ a4: 7 }} />)
+    await userEvent.click(sortButton('Plays'))
+    expect(rowNames()[0]).toBe('Portishead')
+  })
+
+  it('sorts by oldest era', async () => {
+    render(<ArtistsView {...defaultProps} />)
+    await userEvent.click(sortButton('Era'))
+    expect(rowNames()).toEqual(['John Coltrane', 'Portishead', 'Radiohead'])
+  })
+
+  it('restores a stored sort', () => {
+    localStorage.setItem('bummer.artistsSort', 'recent')
+    render(<ArtistsView {...defaultProps} />)
+    expect(rowNames()).toEqual(['Portishead', 'John Coltrane', 'Radiohead'])
+  })
+
+  it('shows an era span in the stat line', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.getByTestId('artist-row-Radiohead')).toHaveTextContent('2 albums · 1997–2000')
+  })
+
+  it('has no option to group single-album artists', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/single-album/i)).not.toBeInTheDocument()
+  })
+
+  it('is list-only: no grid toggle', () => {
+    render(<ArtistsView {...defaultProps} />)
+    expect(screen.queryByRole('button', { name: /grid view/i })).not.toBeInTheDocument()
+  })
+})
 
 describe('ArtistsView — artist list', () => {
   it('groups albums by artist and shows sorted artist names', () => {
@@ -140,37 +205,60 @@ describe('ArtistsView — artist profile images', () => {
   })
 })
 
-describe('ArtistsView — lazy rendering', () => {
-  const mockObserverInstance = {
-    observe: vi.fn(),
-    disconnect: vi.fn(),
-    unobserve: vi.fn(),
+describe('ArtistsView — virtualized list (#248)', () => {
+  const manyAlbums = Array.from({ length: 500 }, (_, i) => ({
+    service_id: `a${i}`,
+    name: `Album ${i}`,
+    artists: [{ name: `Artist ${String(i).padStart(3, '0')}`, id: `ar${i}` }],
+    image_url: `/img${i}.jpg`,
+    release_date: '2024',
+    added_at: '2024-01-01',
+    total_tracks: 10,
+  }))
+  let unstub
+  beforeEach(() => {
+    unstub = stubLayout({ viewport: 630, row: 63 })
+    resetSavedScrollPositions()
+  })
+  afterEach(() => unstub())
+
+  function renderInScroller(props = {}) {
+    render(
+      <div data-scroller="" data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <ArtistsView {...defaultProps} albums={manyAlbums} {...props} />
+      </div>,
+    )
+    return screen.getByTestId('scroller')
   }
 
-  beforeEach(() => {
-    global.IntersectionObserver = vi.fn(function () {
-      return mockObserverInstance
+  function scrollTo(el, top) {
+    act(() => {
+      el.scrollTop = top
+      fireEvent.scroll(el)
     })
-  })
+  }
 
-  it('renders only first 30 artist rows when list exceeds batch size', () => {
-    const manyAlbums = Array.from({ length: 35 }, (_, i) => ({
-      service_id: `a${i}`,
-      name: `Album ${i}`,
-      artists: [{ name: `Artist ${i}`, id: `ar${i}` }],
-      image_url: `/img${i}.jpg`,
-      release_date: '2024',
-      added_at: '2024-01-01',
-      total_tracks: 10,
-    }))
-    render(<ArtistsView {...defaultProps} albums={manyAlbums} />)
+  it('renders only the artist rows near the viewport', () => {
+    renderInScroller()
     const rows = screen.getAllByTestId(/^artist-row-/)
-    expect(rows).toHaveLength(30)
-    expect(document.querySelector('[data-testid="load-more-sentinel"]')).toBeInTheDocument()
+    expect(rows.length).toBeLessThan(40)
+    expect(rows[0]).toHaveAttribute('data-testid', 'artist-row-Artist 000')
+    expect(screen.queryByTestId('artist-row-Artist 499')).not.toBeInTheDocument()
   })
 
-  it('renders all artist rows when list is 30 or fewer', () => {
-    render(<ArtistsView {...defaultProps} />)
-    expect(document.querySelector('[data-testid="load-more-sentinel"]')).not.toBeInTheDocument()
+  it('renders the artists at the scroll position', () => {
+    const scroller = renderInScroller()
+    scrollTo(scroller, 63 * 300)
+    expect(screen.getByTestId('artist-row-Artist 300')).toBeInTheDocument()
+    expect(screen.queryByTestId('artist-row-Artist 000')).not.toBeInTheDocument()
+  })
+
+  it('returns to the same place after opening an artist and going back', async () => {
+    const scroller = renderInScroller()
+    scrollTo(scroller, 63 * 300)
+    await userEvent.click(screen.getByTestId('artist-row-Artist 302'))
+    await userEvent.click(screen.getByText('← Back'))
+    expect(scroller.scrollTop).toBe(63 * 300)
+    expect(screen.getByTestId('artist-row-Artist 302')).toBeInTheDocument()
   })
 })

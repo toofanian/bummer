@@ -1,8 +1,10 @@
 import logging
 import os
 
+import httpx
+import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -23,7 +25,11 @@ from routers import (
     playback,
     tags,
 )
-from spotify_client import SpotifyReauthRequired, is_spotify_rate_limit
+from spotify_client import (
+    SpotifyReauthRequired,
+    forget_spotify_token,
+    is_spotify_rate_limit,
+)
 
 load_dotenv()
 
@@ -43,7 +49,7 @@ logging.getLogger("uvicorn.access").addFilter(_SuppressPolling())
 limiter = Limiter(key_func=get_remote_address)
 
 # Interactive docs and the OpenAPI schema map every route; serve them only in
-# local development, never on a Vercel deploy (preview, rc or production).
+# local development, never on a Vercel deploy (preview, beta or production).
 _docs_enabled = os.getenv("ENVIRONMENT") == "development" and not os.getenv(
     "VERCEL_ENV"
 )
@@ -57,11 +63,72 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
+# Every error answer carries a machine-readable `code` the frontend maps to a
+# friendly message (frontend/src/errors.js). Raw upstream messages are logged,
+# never returned.
+def _error(status_code: int, code: str, detail: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code, content={"detail": detail, "code": code}
+    )
+
+
+def _spotify_unavailable() -> JSONResponse:
+    return _error(
+        502, "spotify_unavailable", "Spotify isn't responding. Try again shortly."
+    )
+
+
 @app.exception_handler(SpotifyException)
 async def spotify_exception_handler(request, exc):
+    if exc.http_status == 401:
+        # Revoked or otherwise rejected access token: re-read it next time
+        # instead of serving it from this instance's cache.
+        user_id = getattr(request.state, "spotify_user_id", None)
+        if user_id:
+            forget_spotify_token(user_id)
     if is_spotify_rate_limit(exc):
         return _spotify_rate_limited_response(request, exc)
-    return JSONResponse(status_code=502, content={"detail": "Spotify API error"})
+    logger.warning(
+        "Spotify %s on %s %s: %s",
+        exc.http_status,
+        request.method,
+        request.url.path,
+        exc.msg,
+    )
+    if exc.http_status == 401:
+        # Spotify rejected the access token (e.g. the user removed the app
+        # from their Spotify account). Only reconnecting fixes it.
+        return _error(
+            401,
+            SpotifyReauthRequired.code,
+            "Spotify authorization expired. Reconnect.",
+        )
+    # 5xx, or spotipy's bare 429 after its 5xx retries ran out.
+    if exc.http_status >= 500 or exc.http_status == 429:
+        return _spotify_unavailable()
+    return _error(502, "spotify_error", "Spotify API error")
+
+
+@app.exception_handler(requests.RequestException)
+async def spotify_network_error_handler(request, exc):
+    # spotipy (and the token refresh) use requests; Supabase uses httpx.
+    logger.warning(
+        "Music service unreachable on %s %s: %r",
+        request.method,
+        request.url.path,
+        exc,
+    )
+    return _spotify_unavailable()
+
+
+@app.exception_handler(httpx.TransportError)
+async def database_unreachable_handler(request, exc):
+    logger.error(
+        "Database unreachable on %s %s: %r", request.method, request.url.path, exc
+    )
+    return _error(
+        503, "database_unavailable", "Bummer can't reach its database right now."
+    )
 
 
 def _seconds(value: str | None) -> int | None:
@@ -100,6 +167,18 @@ async def spotify_reauth_required_handler(request, exc):
         status_code=exc.status_code,
         content={"detail": exc.detail, "code": exc.code},
     )
+
+
+@app.middleware("http")
+async def unhandled_error_middleware(request: Request, call_next):
+    # Registered before CORSMiddleware, so it sits inside it: an unhandled
+    # exception becomes a JSON 500 that still gets CORS headers. Without this
+    # the browser sees a bare 500 with no CORS headers and reports a CORS error.
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return _error(500, "server_error", "Something went wrong on our end.")
 
 
 origins_raw = os.getenv("ALLOWED_ORIGINS", "")

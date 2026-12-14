@@ -1,13 +1,12 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-import spotipy
 from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 import routers.library as library_module
 from auth_middleware import get_authed_db, get_current_user
-from spotify_client import get_user_spotify
 from validation import MAX_LIST, ServiceId, ServiceIdList, ServiceIdPath
 
 router = APIRouter(tags=["metadata"])
@@ -78,9 +77,7 @@ def _require_own_collection(db, collection_id: UUID, user_id: str) -> None:
 
 
 @router.get("/metadata/all")
-def get_all_metadata(
-    db=Depends(get_authed_db), sp: spotipy.Spotify = Depends(get_user_spotify)
-):
+def get_all_metadata(db=Depends(get_authed_db)):
     result = db.table("album_metadata").select("*").execute()
     return {row["service_id"]: {"tier": row["tier"]} for row in result.data}
 
@@ -93,7 +90,6 @@ def set_tier(
     album_id: ServiceIdPath,
     body: TierBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -114,7 +110,6 @@ def set_tier(
 def clear_tier(
     album_id: ServiceIdPath,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -207,14 +202,13 @@ def collection_album_index(
             )
             if len(entry["covers"]) == _ALBUM_INDEX_COVERS:
                 break
-    return {"collections": index}
+    return JSONResponse({"collections": index})
 
 
 @router.post("/collections", status_code=201)
 def create_collection(
     body: CollectionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     # Assign position = max(existing) + 1
@@ -239,7 +233,6 @@ def create_collection(
 def reorder_collections(
     body: ReorderCollectionsBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
@@ -254,7 +247,6 @@ def reorder_collections(
 def delete_collection(
     collection_id: UUID,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     db.table("collections").delete().eq("id", str(collection_id)).eq(
@@ -268,7 +260,6 @@ def rename_collection(
     collection_id: UUID,
     body: CollectionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -286,7 +277,6 @@ def update_collection_description(
     collection_id: UUID,
     body: DescriptionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -304,7 +294,6 @@ def add_album_to_collection(
     collection_id: UUID,
     body: CollectionAlbumBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     _require_own_collection(db, collection_id, user["user_id"])
@@ -338,7 +327,6 @@ def set_collection_cover(
     collection_id: UUID,
     body: CoverBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -356,7 +344,6 @@ def reorder_collection_albums(
     collection_id: UUID,
     body: ReorderBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
@@ -372,7 +359,6 @@ def bulk_add_albums_to_collection(
     collection_id: UUID,
     body: BulkAddBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     _require_own_collection(db, collection_id, user["user_id"])
@@ -415,7 +401,6 @@ def remove_album_from_collection(
     collection_id: UUID,
     album_id: ServiceIdPath,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     db.table("collection_albums").delete().eq("collection_id", str(collection_id)).eq(
@@ -447,7 +432,9 @@ def get_collection_albums(
     cached_albums = library_module.get_album_cache(db, user_id=user_id)
     album_map = {a["service_id"]: a for a in cached_albums if a["service_id"] in ids}
     albums = [album_map[sid] for sid in ordered_ids if sid in album_map]
-    return {"albums": library_module._flatten_artists_for_response(albums)}
+    return JSONResponse(
+        {"albums": library_module._flatten_artists_for_response(albums)}
+    )
 
 
 # --- Collection <-> Tag associations ---
