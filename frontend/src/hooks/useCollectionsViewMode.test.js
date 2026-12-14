@@ -32,3 +32,24 @@ describe('useCollectionsViewMode', () => {
     expect(result.current[0]).toBe('grid')
   })
 })
+
+describe('useCollectionsViewMode setter', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('ignores invalid values', () => {
+    const { result } = renderHook(() => useCollectionsViewMode())
+    act(() => result.current[1]('bogus'))
+    expect(result.current[0]).toBe('grid')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(null)
+  })
+
+  it('keeps the same identity across renders', () => {
+    const { result, rerender } = renderHook(() => useCollectionsViewMode())
+    const first = result.current[1]
+    act(() => first('list'))
+    rerender()
+    expect(result.current[1]).toBe(first)
+  })
+})

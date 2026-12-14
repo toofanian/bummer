@@ -11,23 +11,14 @@ import {
   SortableContext,
   verticalListSortingStrategy,
   useSortable,
-  arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import AlbumArtStrip from './AlbumArtStrip'
+import { computeReorder } from '../lib/reorder'
 
 const ROW_HEIGHT = 40
 const THUMB_SIZE = 28
 const MAX_THUMBS = 4
-
-// Exported for unit tests — pure helper that computes the reordered id list.
-export function __computeReorder(orderedIds, activeId, overId) {
-  if (activeId === overId) return orderedIds
-  const oldIndex = orderedIds.indexOf(activeId)
-  const newIndex = orderedIds.indexOf(overId)
-  if (oldIndex < 0 || newIndex < 0) return orderedIds
-  return arrayMove(orderedIds, oldIndex, newIndex)
-}
 
 function CollectionRow({
   col,
@@ -239,7 +230,7 @@ export default function CollectionList({
   function handleDragEnd(event) {
     const { active, over } = event
     if (!over) return
-    const newOrder = __computeReorder(sortableIds, active.id, over.id)
+    const newOrder = computeReorder(sortableIds, active.id, over.id)
     if (newOrder !== sortableIds) onReorder?.(newOrder)
   }
 
