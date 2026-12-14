@@ -119,7 +119,7 @@ export default function LabelsView({
     [albums, aliases, singletons, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterLabelGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups)
+  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, `${sort}:${singletons}:${search}`)
 
   const selectedGroup = selectedKey
     ? allGroups.find(g => g.key === selectedKey) ?? labelGroups.find(g => g.key === selectedKey)

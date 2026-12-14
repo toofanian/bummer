@@ -31,6 +31,9 @@ export function usePlayback(session = null) {
       // Spotify quota/rate limit: skip polls until the backoff ends rather
       // than adding to the request count every few seconds.
       if (isSpotifyRateLimited()) return
+      // Nobody is looking (background tab, phone locked): don't spend
+      // requests or Spotify quota. A poll runs as soon as it is shown (#232).
+      if (document.visibilityState === 'hidden') return
       try {
         const res = await apiFetch('/playback/state', {}, sessionRef.current)
         if (res.ok && mounted) {
@@ -46,9 +49,14 @@ export function usePlayback(session = null) {
 
     poll()
     const interval = setInterval(poll, POLL_INTERVAL_MS)
+    function onVisibilityChange() {
+      if (document.visibilityState === 'visible') poll()
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       mounted = false
       clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [!!session])
 
