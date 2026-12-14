@@ -4,11 +4,21 @@ import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
 import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { stubLayout } from '../test/layout'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
 }))
+
+let intersectionCallback = null
+const mockObserverInstance = {
+  observe: vi.fn(),
+  disconnect: vi.fn(),
+  unobserve: vi.fn(),
+}
+global.IntersectionObserver = vi.fn(function (callback) {
+  intersectionCallback = callback
+  return mockObserverInstance
+})
 
 const HOME_DATA = {
   recently_played: [
@@ -26,7 +36,7 @@ const HOME_DATA = {
   ],
 }
 
-const LARGE_SECTION = Array.from({ length: 300 }, (_, i) => ({
+const LARGE_SECTION = Array.from({ length: 45 }, (_, i) => ({
   service_id: `lg${i}`,
   name: `Large Album ${i}`,
   artists: ['Artist X'],
@@ -46,9 +56,8 @@ describe('HomePage', () => {
     render(<HomePage onPlay={() => {}} playingId="a1" />)
     const tile = await screen.findByTestId('album-item-a1')
     // Grid has padding on every side, including the top edge under the header
-    const grid = tile.closest('.p-2')
-    expect(grid).not.toBeNull()
-    expect(grid).not.toHaveClass('pt-0')
+    expect(tile.parentElement).toHaveClass('p-2')
+    expect(tile.parentElement).not.toHaveClass('pt-0')
     // Hovered tile paints above its neighbours instead of under the next one
     expect(tile).toHaveClass('relative', 'hover:z-10')
   })
@@ -161,22 +170,54 @@ describe('HomePage', () => {
     })
   })
 
-  it('renders only the rows of covers near the viewport (#248)', async () => {
-    const unstub = stubLayout({ row: 120 })
-    try {
-      global.fetch.mockImplementation(() =>
-        Promise.resolve({ ok: true, json: () => Promise.resolve({ ...HOME_DATA, recently_played: LARGE_SECTION }) })
-      )
-      useIsMobile.mockReturnValue(true)
-      render(<HomePage onPlay={() => {}} />)
-      await screen.findByTestId('album-item-lg0')
-      const tiles = screen.getAllByTestId(/^album-item-lg/)
-      expect(tiles.length % 3).toBe(0)
-      expect(tiles.length).toBeLessThan(60)
-      expect(screen.queryByTestId('album-item-lg299')).not.toBeInTheDocument()
-    } finally {
-      unstub()
+  it('renders only first 30 albums initially when section has more', async () => {
+    const largeData = {
+      ...HOME_DATA,
+      recently_played: LARGE_SECTION,
     }
+    global.fetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
+    )
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
+    })
+    expect(screen.getByTestId('album-item-lg29')).toBeInTheDocument()
+    expect(screen.queryByTestId('album-item-lg30')).not.toBeInTheDocument()
+  })
+
+  it('renders remaining albums when sentinel becomes visible', async () => {
+    const largeData = {
+      ...HOME_DATA,
+      recently_played: LARGE_SECTION,
+    }
+    global.fetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
+    )
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
+    })
+
+    act(() => {
+      intersectionCallback([{ isIntersecting: true }])
+    })
+
+    // act() flushes the update synchronously, so no polling: if the batch is
+    // not rendered now, something reset it (see #199).
+    expect(screen.getByTestId('album-item-lg44')).toBeInTheDocument()
+    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
+  })
+
+  it('renders all items without sentinel when section has 30 or fewer', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await waitFor(() => {
+      expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+    })
+    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
 
   it('shows loading state initially', () => {

@@ -4,45 +4,39 @@ import { apiFetch } from '../api'
 import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
-import VirtualGrid from './virtual/VirtualGrid'
+import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 
-function AlbumList({ albums, onPlay, playingId, playbackPaused, restoreKey }) {
+function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
+  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
+
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
   }
 
-  // Only the rows of covers near the viewport are rendered (#248).
   return (
-    <div className="p-2">
-      <VirtualGrid
-        items={albums}
-        getKey={album => album.service_id}
-        columns={3}
-        captionHeight={4}
-        rowClassName="grid grid-cols-3 gap-1 pb-1"
-        restoreKey={restoreKey}
-        renderItem={album => {
-          const isPlaying = playingId != null && album.service_id === playingId
-          return (
-            <div
-              key={album.service_id}
-              data-testid={`album-item-${album.service_id}`}
-              onClick={() => onPlay(album.service_id)}
-              className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
-            >
-              <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
-                {album.image_url ? (
-                  <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
-                ) : (
-                  <div className="w-full aspect-square rounded-md bg-surface-2" />
-                )}
-                {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
-              </div>
-            </div>
-          )
-        }}
-      />
+    <div className="grid grid-cols-3 gap-1 p-2">
+      {visible.map(album => {
+        const isPlaying = playingId != null && album.service_id === playingId
+        return (
+        <div
+          key={album.service_id}
+          data-testid={`album-item-${album.service_id}`}
+          onClick={() => onPlay(album.service_id)}
+          className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
+        >
+          <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
+            {album.image_url ? (
+              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
+            ) : (
+              <div className="w-full aspect-square rounded-md bg-surface-2" />
+            )}
+            {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
+          </div>
+        </div>
+        )
+      })}
+      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
     </div>
   )
 }
@@ -103,7 +97,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} restoreKey={`home:${activeTab}`} />
+          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
         </div>
       </div>
     )
@@ -115,7 +109,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
         <div key={tab.id} className="flex-1 flex flex-col">
           <div className="px-4 py-2 text-base font-bold font-mono tracking-widest uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} restoreKey={`home:${tab.id}`} />
+            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
           </div>
         </div>
       ))}

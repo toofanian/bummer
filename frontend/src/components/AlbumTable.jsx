@@ -426,7 +426,7 @@ export default function AlbumTable({
     while (i > 0 && navList[i].type !== 'album') i--
     const albumIdx = sorted.findIndex(a => `row-album-${a.service_id}` === navList[i].id)
     if (albumIdx < 0) return
-    scrollToIndex(albumIdx, { align: 'auto' })
+    scrollToIndex(albumIdx, { align: 'center' })
     let tries = 0
     const attempt = () => {
       const target = document.getElementById(targetId)
@@ -576,7 +576,7 @@ export default function AlbumTable({
     return withDnd(
       <div
         ref={listRef}
-        className="album-card-list relative flex flex-col overflow-x-hidden"
+        className="album-card-list relative flex flex-col"
         style={{ paddingTop, paddingBottom }}
       >
         {virtualItems.map(row => {

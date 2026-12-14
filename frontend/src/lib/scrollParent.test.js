@@ -27,6 +27,20 @@ describe('findScrollParent', () => {
     expect(findScrollParent(target).id).toBe('scroller')
   })
 
+  it('prefers an ancestor that actually overflows over a wrapper that only looks scrollable', () => {
+    const target = build(`
+      <div id="scroller" style="overflow-y: auto">
+        <div id="wrapper" style="overflow-x: hidden; overflow-y: auto"><div id="target"></div></div>
+      </div>`)
+    const scroller = document.getElementById('scroller')
+    const wrapper = document.getElementById('wrapper')
+    Object.defineProperty(scroller, 'clientHeight', { value: 400 })
+    Object.defineProperty(scroller, 'scrollHeight', { value: 5000 })
+    Object.defineProperty(wrapper, 'clientHeight', { value: 5000 })
+    Object.defineProperty(wrapper, 'scrollHeight', { value: 5000 })
+    expect(findScrollParent(target).id).toBe('scroller')
+  })
+
   it('falls back to the document scroller', () => {
     const target = build('<div><div id="target"></div></div>')
     const root = findScrollParent(target)

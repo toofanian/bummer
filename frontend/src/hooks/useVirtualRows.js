@@ -55,7 +55,14 @@ export function useVirtualRows({
 }) {
   const [listEl, setListEl] = useState(null)
   const listRef = useCallback(node => setListEl(node), [])
-  const scrollEl = useMemo(() => (listEl ? findScrollParent(listEl) : null), [listEl])
+  // Found again when the list goes from empty to not: a scroller is easier
+  // to tell apart once the content overflows it.
+  const hasRows = count > 0
+  const scrollEl = useMemo(
+    () => (listEl ? findScrollParent(listEl) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [listEl, hasRows],
+  )
   const isRoot = scrollEl ? isRootScroller(scrollEl) : false
   const [scrollMargin, setScrollMargin] = useState(0)
 

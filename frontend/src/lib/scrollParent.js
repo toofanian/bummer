@@ -12,14 +12,21 @@ export function isRootScroller(el) {
 }
 
 // Nearest ancestor of `node` that scrolls vertically, or the document.
+// `overflow-x: hidden` alone also computes to `overflow-y: auto`, so a plain
+// wrapper can look like a scroller. Prefer the nearest one whose content
+// actually overflows; fall back to the nearest that could scroll.
 export function findScrollParent(node) {
+  let candidate = null
   let el = node?.parentElement
   while (el && el !== document.body && el !== document.documentElement) {
     const { overflowY } = getComputedStyle(el)
-    if (SCROLLS.test(overflowY)) return el
+    if (SCROLLS.test(overflowY)) {
+      if (el.scrollHeight > el.clientHeight + 1) return el
+      candidate ??= el
+    }
     el = el.parentElement
   }
-  return rootScroller()
+  return candidate ?? rootScroller()
 }
 
 // Distance from the top of the scroller's content to the top of `el`.
