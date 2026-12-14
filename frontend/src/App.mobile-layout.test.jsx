@@ -133,6 +133,14 @@ describe('App layout', () => {
     expect(header).not.toContainElement(albumsTab)
   })
 
+  it('shows a Labels tab in the mobile library tab bar', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    const libraryTab = await waitFor(() => screen.getByRole('button', { name: /library/i }))
+    await userEvent.click(libraryTab)
+    expect(await waitFor(() => screen.getByRole('tab', { name: /labels/i }))).toBeInTheDocument()
+  })
+
   it('digest columns have bottom padding and hidden scrollbars on desktop', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)

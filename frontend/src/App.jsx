@@ -25,6 +25,8 @@ import BottomTabBar from './components/BottomTabBar'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import ArtistsView from './components/ArtistsView'
+import LabelsView from './components/LabelsView'
+import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
@@ -87,11 +89,11 @@ export default function App() {
   const [librarySubView, setLibrarySubViewRaw] = useState(() => {
     try {
       const stored = localStorage.getItem('library_view')
-      const val = stored === 'artists' ? 'artists' : 'albums'
+      const val = stored === 'artists' || stored === 'labels' ? stored : 'albums'
       localStorage.setItem('library_view', val)
       return val
     } catch { return 'albums' }
-  }) // 'albums' | 'artists'
+  }) // 'albums' | 'artists' | 'labels'
   const setLibrarySubView = (val) => {
     try { localStorage.setItem('library_view', val) } catch {}
     setLibrarySubViewRaw(val)
@@ -147,6 +149,7 @@ export default function App() {
     }
     return artists.size
   }, [albums])
+  const labelCount = useMemo(() => groupByLabel(albums).length, [albums])
   const nowPlayingAlbum = useMemo(() => {
     const trackAlbumServiceId = playback.track?.album_service_id
     if (trackAlbumServiceId) {
@@ -1060,6 +1063,7 @@ export default function App() {
                 tabs={[
                   { id: 'albums', label: `Albums (${albums.length})` },
                   { id: 'artists', label: `Artists${artistCount != null ? ` (${artistCount})` : ''}` },
+                  { id: 'labels', label: `Labels (${labelCount})` },
                 ]}
                 activeTab={librarySubView}
                 onTabChange={setLibrarySubView}
@@ -1084,7 +1088,7 @@ export default function App() {
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
                   />
-                ) : (
+                ) : librarySubView === 'artists' ? (
                   <ArtistsView
                     albums={albums}
                     search=""
@@ -1100,6 +1104,21 @@ export default function App() {
                     onClearTargetArtist={() => setTargetArtist(null)}
                     listenCounts={listenCounts}
                     artistImages={artistImages}
+                  />
+                ) : (
+                  <LabelsView
+                    albums={albums}
+                    search=""
+                    onFetchTracks={handleFetchTracks}
+                    onPlay={handlePlay}
+                    onPlayTrack={handlePlayTrack}
+                    playingId={playback.is_playing ? playingId : null}
+                    playingTrackName={playback.track?.name ?? null}
+                    albumCollectionMap={albumCollectionMap}
+                    selectedIds={selectedAlbumIdSet}
+                    onToggleSelect={handleToggleSelect}
+                    onArtistClick={handleArtistClick}
+                    listenCounts={listenCounts}
                   />
                 )}
               </div>
@@ -1332,6 +1351,7 @@ export default function App() {
               onViewChange={setLibrarySubView}
               albumCount={albums.length}
               artistCount={artistCount}
+              labelCount={labelCount}
             />
           )}
           <button
@@ -1405,7 +1425,7 @@ export default function App() {
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
               />
-            ) : (
+            ) : librarySubView === 'artists' ? (
               <ArtistsView
                 albums={albums}
                 search={search}
@@ -1421,6 +1441,21 @@ export default function App() {
                 onClearTargetArtist={() => setTargetArtist(null)}
                 listenCounts={listenCounts}
                 artistImages={artistImages}
+              />
+            ) : (
+              <LabelsView
+                albums={albums}
+                search={search}
+                onFetchTracks={handleFetchTracks}
+                onPlay={handlePlay}
+                onPlayTrack={handlePlayTrack}
+                playingId={playback.is_playing ? playingId : null}
+                playingTrackName={playback.track?.name ?? null}
+                albumCollectionMap={albumCollectionMap}
+                selectedIds={selectedAlbumIdSet}
+                onToggleSelect={handleToggleSelect}
+                onArtistClick={handleArtistClick}
+                listenCounts={listenCounts}
               />
             )}
           </div>
