@@ -176,7 +176,7 @@ describe('App — onboarding auth gate', () => {
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
   })
 
-  it('falls back to OnboardingWizard when spotify-status fetch fails', async () => {
+  it('offers a retry, not the OnboardingWizard, when spotify-status fetch fails (#236)', async () => {
     global.fetch = vi.fn().mockImplementation((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
@@ -198,8 +198,9 @@ describe('App — onboarding auth gate', () => {
 
     render(<App />)
     await waitFor(() =>
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/choose your music service/i)).not.toBeInTheDocument()
   })
 })
 
@@ -263,13 +264,13 @@ describe('App — load failure handling', () => {
 
     render(<App />)
 
-    // Wait for the error state to render
+    // Wait for the error state to render (friendly copy, not the raw message)
     await waitFor(() => {
-      expect(screen.getByText(/network error/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: /something went wrong/i })).toBeInTheDocument()
     })
 
-    // A Retry button must be present
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    // A retry button must be present
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 
   // ----------------------------------------------------------------
@@ -307,15 +308,15 @@ describe('App — load failure handling', () => {
 
     // Wait for error state — library/albums failed so Retry button appears
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
     })
 
-    // Click Retry — this time library/albums succeeds
-    await userEvent.click(screen.getByRole('button', { name: /retry/i }))
+    // Click Try again — this time library/albums succeeds
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    // After retry succeeds, the error screen (and Retry button) should be gone
+    // After retry succeeds, the error screen (and its button) should be gone
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
     })
   })
 
@@ -907,6 +908,57 @@ describe('App — localStorage cache + syncing pulse', () => {
     clearLocalStorageCache()
     localStorage.removeItem('library_view')
     localStorage.removeItem('bummer.labelsSingletons')
+  })
+
+  it('Artists: artist page makes a collection and uses label aliases', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    localStorage.setItem('bummer.artistPageView', 'label')
+
+    const albumsWithLabels = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albumsWithLabels)
+
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/labels/aliases')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { warp: 'Warp Records' } }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 1 }) })
+      if (url.includes('/albums/bulk')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ added: 1, album_count: 1 }) })
+      if (url.endsWith('/collections') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Test Artist' }) })
+      }
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(screen.getByRole('tab', { name: /artists/i }))
+    await userEvent.click(await screen.findByTestId('artist-row-Test Artist'))
+
+    expect(await screen.findByText('Warp Records')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
+    await waitFor(() => {
+      const bulk = global.fetch.mock.calls.find(([u]) => u.includes('/collections/new-col/albums/bulk'))
+      expect(bulk).toBeTruthy()
+      expect(JSON.parse(bulk[1].body)).toEqual({ service_ids: ['abc123'] })
+    })
+
+    clearLocalStorageCache()
+    localStorage.removeItem('library_view')
+    localStorage.removeItem('bummer.artistPageView')
   })
 
   it('writes library_view to localStorage when the sub-view changes', async () => {
