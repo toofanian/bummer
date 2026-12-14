@@ -175,13 +175,22 @@ class TestAuthProxyEncryptsOnStore:
 
         secret = "test-proxy-secret"
         state_payload = {
-            "origin": "https://test-preview-toofanians-projects.vercel.app",
+            "origin": "https://bummer-test-preview-toofanians-projects.vercel.app",
             "user_id": "user-456",
             "client_id": "proxy-cid",
-            "verifier": "test-verifier",
+            "nonce": "test-nonce",
             "ts": int(time.time()),
         }
         state = _sign_state(state_payload, secret)
+        binding = _sign_state(
+            {
+                "kind": "binding",
+                "nonce": "test-nonce",
+                "verifier": "test-verifier",
+                "ts": int(time.time()),
+            },
+            secret,
+        )
 
         mock_token_response = MagicMock()
         mock_token_response.json.return_value = {
@@ -215,6 +224,7 @@ class TestAuthProxyEncryptsOnStore:
             response = client.get(
                 "/auth/callback-proxy",
                 params={"code": "auth-code", "state": state},
+                headers={"Cookie": f"bummer_spotify_proxy={binding}"},
             )
 
         assert response.status_code == 302
