@@ -1,4 +1,4 @@
-import CoverMosaic from './CoverMosaic'
+import CoverMosaic, { EMPTY_CELL_BG } from './CoverMosaic'
 
 export default function CollectionCard({ collection, albums, onOpen }) {
   const coverAlbum = collection.cover_album_id
@@ -15,12 +15,22 @@ export default function CollectionCard({ collection, albums, onOpen }) {
       className="group flex flex-col text-left bg-bg-elevated border border-border rounded-md overflow-hidden cursor-pointer p-0 hover:bg-hover transition-colors duration-150"
     >
       <div className="aspect-square w-full relative">
-        {isEmpty ? (
-          <div data-testid="collection-card-placeholder" className="w-full h-full">
-            <CoverMosaic albums={[]} />
-          </div>
+        {isEmpty || (coverAlbum && !coverAlbum.image_url) ? (
+          <div
+            data-testid="collection-card-placeholder"
+            className={`w-full h-full ${EMPTY_CELL_BG}`}
+            aria-hidden="true"
+          />
+        ) : coverAlbum ? (
+          <img loading="lazy" decoding="async"
+            src={coverAlbum.image_url}
+            alt={coverAlbum.name}
+            className="w-full h-full object-cover"
+          />
         ) : (
-          <CoverMosaic albums={coverAlbum ? [coverAlbum] : albums} />
+          <CoverMosaic
+            covers={albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))}
+          />
         )}
       </div>
       <div className="px-2 py-2">

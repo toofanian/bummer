@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import CollectionCard from './CollectionCard'
+import { EMPTY_CELL_BG } from './CoverMosaic'
 
 const ALBUMS = [
   { service_id: 'a1', name: 'Album One', image_url: 'http://img/1.jpg' },
@@ -42,10 +43,14 @@ describe('CollectionCard', () => {
     expect(placeholder).toBeTruthy()
   })
 
-  it('adapts the mosaic to fewer than 4 albums with no blank cells', () => {
+  it('keeps a 2x2 mosaic with filled empty cells for fewer than 4 albums', () => {
     const { container } = render(<CollectionCard collection={COLLECTION} albums={ALBUMS.slice(0, 3)} onOpen={() => {}} />)
     expect(screen.getAllByRole('img')).toHaveLength(3)
-    expect(container.querySelector('[data-testid="cover-mosaic"]')).toHaveAttribute('data-layout', '3')
+    const cells = container.querySelectorAll('[data-testid="cover-mosaic-cell"]')
+    expect(cells).toHaveLength(4)
+    expect(cells[3].className).toContain(EMPTY_CELL_BG)
+    const body = screen.getByTestId('collection-card')
+    expect(body.className).not.toContain(EMPTY_CELL_BG)
   })
 
   it('click calls onOpen with collection object', () => {
