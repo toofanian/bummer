@@ -76,17 +76,21 @@ describe('AlbumPromptBar', () => {
     expect(screen.getByText('Played')).toHaveAttribute('data-active', 'true')
   })
 
-  it('gives the pill a 44px hit target and app-token colours (dark-mode contrast)', async () => {
+  it('styles the switch like the app tab labels: mono caps, dim idle, underlined active', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     const pill = screen.getByRole('button', { name: /showing recently added/i }).className.split(/\s+/)
     expect(pill).toContain('min-h-11')
-    expect(pill).not.toContain('bg-muted')
-    const added = screen.getByText('Added').className.split(/\s+/)
-    const played = screen.getByText('Played').className.split(/\s+/)
-    expect(added).toContain('bg-text')
-    expect(added).toContain('text-bg')
-    expect(played).toContain('text-text-dim')
+    expect(pill).toContain('bg-transparent')
+    expect(pill).toContain('border-none')
+    expect(pill).toContain('font-mono')
+    expect(pill).toContain('uppercase')
+    const added = screen.getByText('Added')
+    const played = screen.getByText('Played')
+    expect(added.className.split(/\s+/)).toContain('text-text')
+    expect(played.className.split(/\s+/)).toContain('text-text-dim')
+    expect(added).toHaveClass('border-accent')
+    expect(played).toHaveClass('border-transparent')
   })
 
   it('uses small covers', async () => {

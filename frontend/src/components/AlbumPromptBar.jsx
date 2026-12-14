@@ -13,11 +13,11 @@ const SOURCE_ARIA = {
 }
 
 // One button showing both labels; a tap anywhere flips to the other source.
-// Active label is inverted. App tokens (not shadcn muted) keep contrast under
-// prefers-color-scheme dark (#154).
-const LABEL_CLASS = 'flex items-center px-2.5'
-const LABEL_ACTIVE = 'bg-text text-bg font-semibold'
-const LABEL_IDLE = 'text-text-dim'
+// Styled like TabBar's labels: mono caps, dim when idle, accent underline when
+// active. App tokens follow the prefers-color-scheme theme (#154).
+const LABEL_CLASS = 'py-0.5 border-b-2 transition-colors duration-200'
+const LABEL_ACTIVE = 'text-text border-accent'
+const LABEL_IDLE = 'text-text-dim border-transparent'
 
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
@@ -80,7 +80,7 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
           type="button"
           aria-label={SOURCE_ARIA[source]}
           onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
-          className="min-h-11 inline-flex items-stretch rounded-lg border border-border overflow-hidden text-xs cursor-pointer hover:border-text-dim"
+          className="min-h-11 inline-flex items-center gap-3 px-2 bg-transparent border-none rounded-none font-mono text-xs font-bold tracking-wider uppercase cursor-pointer hover:bg-transparent"
         >
           {SOURCES.map(({ value, label }) => (
             <span
