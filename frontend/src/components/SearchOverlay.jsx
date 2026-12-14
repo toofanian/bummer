@@ -177,7 +177,7 @@ export default function SearchOverlay({
                 </div>
               </div>
             </div>
-            <AlbumArtStrip albums={group.albums} size={62} />
+            <AlbumArtStrip albums={group.albums} size={62} onShowDetails={onShowDetails} />
           </div>
         ))}
 

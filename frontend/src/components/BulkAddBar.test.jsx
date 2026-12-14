@@ -76,3 +76,13 @@ describe('BulkAddBar', () => {
     expect(onClear).toHaveBeenCalled()
   })
 })
+
+describe('BulkAddBar — album details', () => {
+  it('right-click on a selected cover opens its details', () => {
+    const onShowDetails = vi.fn()
+    const albums = [{ service_id: 'x1', name: 'Sel One', image_url: 'http://img/x1.jpg' }]
+    render(<BulkAddBar selectedAlbums={albums} onOpenPicker={vi.fn()} onClear={vi.fn()} onShowDetails={onShowDetails} />)
+    screen.getByAltText('Sel One').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onShowDetails).toHaveBeenCalledWith('x1', albums[0])
+  })
+})

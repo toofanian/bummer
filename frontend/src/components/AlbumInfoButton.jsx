@@ -6,12 +6,18 @@ const SIZES = {
   sm: 'top-0.5 right-0.5 w-4 h-4 text-[10px]',
 }
 
-export default function AlbumInfoButton({ album, onShowDetails, size = 'md' }) {
+// inline: a trailing button in a list row (not overlaid on art).
+const INLINE = 'w-8 h-8 text-lg bg-transparent text-text hover:bg-hover'
+
+export default function AlbumInfoButton({ album, onShowDetails, size = 'md', inline = false }) {
+  const placement = inline
+    ? INLINE
+    : `absolute z-[1] bg-black/60 text-white hover:bg-black/80 ${SIZES[size]}`
   return (
     <button
       type="button"
       aria-label={`Album details: ${album.name}`}
-      className={`album-info-btn absolute z-[1] p-0 flex items-center justify-center rounded-full border-none bg-black/60 text-white leading-none cursor-pointer hover:bg-black/80 ${SIZES[size]}`}
+      className={`album-info-btn flex-shrink-0 p-0 flex items-center justify-center rounded-full border-none leading-none cursor-pointer ${placement}`}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => { e.stopPropagation(); onShowDetails(album.service_id, album) }}
     >

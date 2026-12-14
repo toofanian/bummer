@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import AlbumDetailsTarget from './AlbumDetailsTarget'
+import AlbumInfoButton from './AlbumInfoButton'
 
 function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
   return (
@@ -56,7 +58,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
  *   albumServiceId  — string | null  service_id of the currently playing album
  *   albumImageUrl   — string | undefined  album art URL for the vinyl label
  */
-export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack }) {
+export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onShowDetails }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
 
@@ -115,10 +117,13 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
       {/* Album / artist section */}
       {track ? (
         <div className="px-4 pt-6 pb-4 border-b border-border flex-shrink-0 flex flex-col items-center gap-3">
-          <div className="flex justify-center">
+          <AlbumDetailsTarget album={detailsAlbum} onShowDetails={onShowDetails} button={null} testId="now-playing-art" className="flex justify-center">
             <VinylRecord isPlaying={state.is_playing} albumImageUrl={albumImageUrl} size={180} />
+          </AlbumDetailsTarget>
+          <div className="flex items-center justify-center gap-1 w-full min-w-0 mb-0.5">
+            <div className="text-sm font-semibold text-text truncate text-center min-w-0">{track.album}</div>
+            {detailsAlbum && onShowDetails && <AlbumInfoButton album={detailsAlbum} onShowDetails={onShowDetails} inline />}
           </div>
-          <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
           <div className="text-xs text-text-dim truncate text-center w-full">{track.artists.join(', ')}</div>
           {device && (
             <div className="text-xs text-text-dim mt-0.5 text-center">Playing on {device.name}</div>

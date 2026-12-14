@@ -34,8 +34,11 @@ One consistent way in everywhere an album appears. Tapping the album itself stil
 - **Mobile album card** (`MobileAlbumCard`): the chevron slot at the right edge is the details trigger, shown as ⓘ (44px hit target). A ▸ read as a play button. It replaces the old inline expand (resolved 2026-12-14; see Open questions).
 - **Desktop list row** (`AlbumTable`): a trailing ⓘ in the Collections cell, always visible.
 - **Tiles** (Home page Played / Added / Related / Lost, Collections Added/Played strip): a small always-visible ⓘ in the top-right corner of the art, plus long-press on touch and right-click on desktop.
+- **Digest rows** (Changes, History, Top albums): trailing ⓘ, plus long-press / right-click on the row. Tap still plays.
+- **Now playing** (desktop playback bar, mobile mini bar, full-screen now playing, desktop now-playing pane): ⓘ on the art (next to the album name in the pane), plus long-press / right-click on the art. Taps keep their current actions (jump to album, expand). Albums not in the library open with what the playback state knows (name, artists, art).
+- **Cover strips** (artist, label, collection-list and search-artist rows, bulk-add bar): long-press / right-click on an individual cover. No corner ⓘ: the covers overlap and are too small; tapping the row keeps opening the artist / label / collection.
 
-Lists covered: Library albums, Artists and Labels album lists, collection detail, and search results (all via `AlbumTable` / `MobileAlbumCard`), plus the Home and Collections strip tiles.
+Lists covered: Library albums, Artists and Labels album lists, collection detail, and search results (all via `AlbumTable` / `MobileAlbumCard`), plus the tiles, Digest, now-playing views and cover strips above. Not entry points: collection and folder mosaics (they are the collection's cover) and artist images.
 
 ## Sheet contents
 

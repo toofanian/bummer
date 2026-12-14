@@ -187,3 +187,14 @@ describe('ArtistsView — album details', () => {
     expect(onShowDetails).toHaveBeenCalledWith('a3')
   })
 })
+
+describe('ArtistsView — strip covers open album details', () => {
+  it('right-click on a cover in an artist row opens that album', () => {
+    const onShowDetails = vi.fn()
+    render(<ArtistsView {...defaultProps} onShowDetails={onShowDetails} />)
+    const row = screen.getByTestId('artist-row-Radiohead')
+    const cover = within(row).getByAltText('Kid A')
+    cover.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onShowDetails).toHaveBeenCalledWith('a2', expect.objectContaining({ name: 'Kid A' }))
+  })
+})

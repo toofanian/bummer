@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import AlbumDetailsTarget from './AlbumDetailsTarget'
 
 function VinylIcon() {
   return (
@@ -147,6 +148,8 @@ export default function PlaybackBar({
   message,
   nowPlayingServiceId,
   onFocusAlbum,
+  detailsAlbum,
+  onShowDetails,
   onOpenDevicePicker,
 }) {
   const { is_playing, track, device } = state
@@ -202,15 +205,18 @@ export default function PlaybackBar({
           tabIndex={track && nowPlayingServiceId ? 0 : undefined}
           onKeyDown={track && nowPlayingServiceId ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onFocusAlbum(nowPlayingServiceId) } } : undefined}
         >
-          {albumImageUrl ? (
-            <img
-              src={albumImageUrl}
-              alt="Album art"
-              className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
-            />
-          ) : (
-            <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg">♪</div>
-          )}
+          <AlbumDetailsTarget album={track ? detailsAlbum : null} onShowDetails={onShowDetails} testId="now-playing-art" className="flex-shrink-0">
+            {albumImageUrl ? (
+              <img
+                src={albumImageUrl}
+                alt="Album art"
+                draggable={false}
+                className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
+              />
+            ) : (
+              <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg">♪</div>
+            )}
+          </AlbumDetailsTarget>
 
           <div className="flex flex-col min-w-0 overflow-hidden">
             {track ? (

@@ -2438,3 +2438,60 @@ describe('App — album details from Home tiles', () => {
     clearLocalStorageCache()
   })
 })
+
+describe('App — album details from now playing', () => {
+  function setup(playbackState, albums) {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    seedLocalStorageCache(albums)
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: () => Promise.resolve(playbackState) })
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: albums.length }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+  }
+
+  it('playback bar ⓘ opens the sheet for the library album', async () => {
+    const albums = [{ service_id: 'album-1', name: 'Currently Playing Album', artists: ['Artist A'], label: 'Warp', image_url: null, release_date: '2023', total_tracks: 12, added_at: '2023-01-01T00:00:00Z' }]
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Currently Playing Album', album_service_id: 'album-1', artists: ['Artist A'] }, device: { name: 'Mac' } }, albums)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Currently Playing Album' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('falls back to the playback track when the album is not in the library', async () => {
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Stranger Album', album_service_id: 'ext-1', artists: ['Someone'] }, device: { name: 'Mac' } }, [])
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Stranger Album' }))
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByRole('heading', { name: 'Stranger Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Someone')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('Digest rows get the ⓘ', async () => {
+    setup({ is_playing: false, track: null, device: null }, [])
+    const digest = { days: [{ date: '2026-04-16', plays: [{ album: { service_id: 'h1', name: 'Played Album', artists: ['A'], image_url: null }, played_at: '2026-04-16T15:30:00Z' }] }], has_more: false, next_cursor: null }
+    const base = global.fetch
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(digest) })
+      if (url.includes('/digest/')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ days: [], top_albums: [], top_artists: [] }) })
+      return base(url, options)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /digest/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Album details: Played Album' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+})

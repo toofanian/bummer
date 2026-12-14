@@ -51,6 +51,8 @@ Strict red/green TDD for every step. No migration.
 11. **Tiles.** `HomePage` tiles and `AlbumPromptRow` (Collections Added/Played strip, threaded through `AlbumPromptBar` and `CollectionsPane`).
 12. **Fallback album.** `onShowDetails(albumId, album?)`: App prefers the library copy and falls back to the passed album (Home tiles). The sheet accepts artists as strings or `{name, id}`.
 
+13. **Digest, now playing, strips.** `AlbumInfoButton` gains an `inline` variant (Digest rows, now-playing pane). `AlbumDetailsTarget` wraps art with the gesture and an optional corner ⓘ (mini bar, playback bar, full-screen, pane vinyl, each strip cover). App builds `nowPlayingDetailsAlbum` (library copy, else name/artists/art from the playback track) and closes full-screen now playing when the sheet navigates away.
+
 ## Rollout
 
 No migration. Existing users see the new About rows after the next library sync (runs automatically on app open). Local preview skipped (cloud session); verify on the Vercel preview.

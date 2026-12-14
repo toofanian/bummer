@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import AlbumArtStrip from './AlbumArtStrip'
 
 const ALBUMS = [
@@ -55,5 +55,38 @@ describe('AlbumArtStrip', () => {
     expect(images[1]).toHaveAttribute('alt', 'Album Two')
     const placeholders = document.querySelectorAll('[aria-hidden="true"]')
     expect(placeholders).toHaveLength(1)
+  })
+})
+
+describe('AlbumArtStrip — album details', () => {
+  it('right-click on a cover opens that album\'s details', () => {
+    const onShowDetails = vi.fn()
+    render(<AlbumArtStrip albums={ALBUMS} onShowDetails={onShowDetails} />)
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    screen.getByAltText('Album Two').dispatchEvent(evt)
+    expect(onShowDetails).toHaveBeenCalledWith('a2', ALBUMS[1])
+    expect(evt.defaultPrevented).toBe(true)
+  })
+
+  it('long-press on a cover opens details and the row tap does not fire', () => {
+    vi.useFakeTimers()
+    const onShowDetails = vi.fn()
+    const onRow = vi.fn()
+    render(<div onClick={onRow}><AlbumArtStrip albums={ALBUMS} onShowDetails={onShowDetails} /></div>)
+    const cover = screen.getByAltText('Album One')
+    fireEvent.pointerDown(cover, { clientX: 0, clientY: 0 })
+    act(() => { vi.advanceTimersByTime(600) })
+    fireEvent.pointerUp(cover)
+    fireEvent.click(cover)
+    expect(onShowDetails).toHaveBeenCalledWith('a1', ALBUMS[0])
+    expect(onRow).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('a plain tap on a cover still reaches the row', () => {
+    const onRow = vi.fn()
+    render(<div onClick={onRow}><AlbumArtStrip albums={ALBUMS} onShowDetails={vi.fn()} /></div>)
+    fireEvent.click(screen.getByAltText('Album One'))
+    expect(onRow).toHaveBeenCalled()
   })
 })

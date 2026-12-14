@@ -162,6 +162,18 @@ export default function App() {
   }, [albums, playback.track?.album_service_id, playback.track?.album])
   const nowPlayingServiceId = nowPlayingAlbum?.service_id ?? playback.track?.album_service_id ?? null
   const nowPlayingImageUrl = nowPlayingAlbum?.image_url ?? playback.track?.image_url ?? null
+  // Album for the details sheet from the now-playing views: the library copy,
+  // or a minimal album built from the playback track when it isn't saved.
+  const nowPlayingDetailsAlbum = useMemo(() => {
+    if (!nowPlayingServiceId) return null
+    if (nowPlayingAlbum) return nowPlayingAlbum
+    return {
+      service_id: nowPlayingServiceId,
+      name: playback.track?.album ?? '',
+      artists: playback.track?.artists ?? [],
+      image_url: nowPlayingImageUrl,
+    }
+  }, [nowPlayingServiceId, nowPlayingAlbum, playback.track?.album, playback.track?.artists, nowPlayingImageUrl])
 
   // Restore playingId from Spotify playback state on reload
   useEffect(() => {
@@ -1067,11 +1079,12 @@ export default function App() {
         folders={tags.filter(t => folderIds.has(t.id))}
         onClose={() => setDetailsAlbumId(null)}
         onPlayTrack={handlePlayTrack}
-        onArtistClick={(name) => { setDetailsAlbumId(null); handleArtistClick(name) }}
+        onArtistClick={(name) => { setDetailsAlbumId(null); setNowPlayingOpen(false); handleArtistClick(name) }}
         onOpenCollection={(id) => {
           const collection = collections.find(c => c.id === id)
           setDetailsAlbumId(null)
           setSearchOpen(false)
+          setNowPlayingOpen(false)
           if (collection) handleEnterCollection(collection)
         }}
       />
@@ -1240,7 +1253,7 @@ export default function App() {
 
           {view === 'digest' && (
             <div className="flex-1 overflow-hidden">
-              <DigestView onPlay={handlePlay} session={session} />
+              <DigestView onPlay={handlePlay} session={session} onShowDetails={handleShowDetails} />
             </div>
           )}
 
@@ -1304,6 +1317,7 @@ export default function App() {
 
         {selectedAlbumIds.length > 0 && (
           <BulkAddBar
+            onShowDetails={handleShowDetails}
             selectedAlbums={selectedAlbumIds.map(id => [...albums, ...collectionAlbums].find(a => a.service_id === id)).filter(Boolean)}
             onOpenPicker={() => setPickerAlbumIds([...selectedAlbumIds])}
             onClear={handleClearSelection}
@@ -1326,6 +1340,8 @@ export default function App() {
         )}
 
         <FullScreenNowPlaying
+          detailsAlbum={nowPlayingDetailsAlbum}
+          onShowDetails={handleShowDetails}
           open={nowPlayingOpen}
           onClose={() => setNowPlayingOpen(false)}
           state={playback}
@@ -1345,6 +1361,8 @@ export default function App() {
         />
 
         <MiniPlaybackBar
+          detailsAlbum={nowPlayingDetailsAlbum}
+          onShowDetails={handleShowDetails}
           state={playback}
           albumImageUrl={nowPlayingImageUrl}
           onPlayPause={() => playback.is_playing ? pause() : play()}
@@ -1594,7 +1612,7 @@ export default function App() {
 
         {view === 'digest' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <DigestView onPlay={handlePlay} session={session} />
+            <DigestView onPlay={handlePlay} session={session} onShowDetails={handleShowDetails} />
           </div>
         )}
 
@@ -1656,6 +1674,7 @@ export default function App() {
       </div>
       {selectedAlbumIds.length > 0 && (
         <BulkAddBar
+          onShowDetails={handleShowDetails}
           selectedAlbums={selectedAlbumIds.map(id => [...albums, ...collectionAlbums].find(a => a.service_id === id)).filter(Boolean)}
           onOpenPicker={() => setPickerAlbumIds([...selectedAlbumIds])}
           onClear={handleClearSelection}
@@ -1676,6 +1695,8 @@ export default function App() {
         />
       )}
       <NowPlayingPane
+        detailsAlbum={nowPlayingDetailsAlbum}
+        onShowDetails={handleShowDetails}
         state={playback}
         open={paneOpen}
         onClose={() => setPaneOpen(false)}
@@ -1685,6 +1706,8 @@ export default function App() {
         onPlayTrack={handlePlayTrack}
       />
       <PlaybackBar
+        detailsAlbum={nowPlayingDetailsAlbum}
+        onShowDetails={handleShowDetails}
         state={playback}
         onPlay={play}
         onPause={pause}

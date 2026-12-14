@@ -268,3 +268,43 @@ describe('DigestView — lazy rendering', () => {
     expect(screen.queryByText('History Album 30')).not.toBeInTheDocument()
   })
 })
+
+describe('DigestView — album details entry points', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    useIsMobile.mockReturnValue(false)
+    mockFetchForAllEndpoints()
+  })
+  afterEach(() => { delete global.fetch })
+
+  it.each([
+    ['Changes', 'New Album', 'a1'],
+    ['History', 'Played Album', 'h1'],
+    ['Top albums', 'Top Album One', 's1'],
+  ])('%s row: ⓘ opens details without playing', async (_section, name, id) => {
+    const onPlay = vi.fn()
+    const onShowDetails = vi.fn()
+    render(<DigestView onPlay={onPlay} onShowDetails={onShowDetails} />)
+    await userEvent.click(await screen.findByRole('button', { name: `Album details: ${name}` }))
+    expect(onShowDetails).toHaveBeenCalledWith(id, expect.objectContaining({ name }))
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('right-click on a row opens details; tap still plays', async () => {
+    const onPlay = vi.fn()
+    const onShowDetails = vi.fn()
+    render(<DigestView onPlay={onPlay} onShowDetails={onShowDetails} />)
+    const title = await screen.findByText('Played Album')
+    const evt = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    title.dispatchEvent(evt)
+    expect(onShowDetails).toHaveBeenCalledWith('h1', expect.objectContaining({ name: 'Played Album' }))
+    await userEvent.click(title)
+    expect(onPlay).toHaveBeenCalledWith('h1')
+  })
+
+  it('inline ⓘ is not absolutely positioned', async () => {
+    render(<DigestView onPlay={vi.fn()} onShowDetails={vi.fn()} />)
+    const btn = await screen.findByRole('button', { name: 'Album details: New Album' })
+    expect(btn.className).not.toMatch(/\babsolute\b/)
+  })
+})

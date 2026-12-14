@@ -94,6 +94,7 @@ export default function CollectionsPane({
                 onDelete={onDelete}
                 onReorder={onReorder}
                 onManageTags={onManageTags || onEnter}
+                onShowDetails={onShowDetails}
               />
             )}
           </div>

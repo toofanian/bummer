@@ -114,3 +114,13 @@ describe('LabelsView — album details', () => {
     expect(onShowDetails).toHaveBeenCalledWith('a3')
   })
 })
+
+describe('LabelsView — strip covers open album details', () => {
+  it('right-click on a cover in a label row opens that album', () => {
+    const onShowDetails = vi.fn()
+    render(<LabelsView {...defaultProps} onShowDetails={onShowDetails} />)
+    const row = screen.getByTestId('label-row-Parlophone')
+    within(row).getByAltText('OK Computer').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onShowDetails).toHaveBeenCalledWith('a1', expect.objectContaining({ name: 'OK Computer' }))
+  })
+})

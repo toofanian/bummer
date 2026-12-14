@@ -118,7 +118,7 @@ export default function LabelsView({
                   </div>
                 </div>
               </div>
-              <AlbumArtStrip albums={group.albums} size={62} />
+              <AlbumArtStrip albums={group.albums} size={62} onShowDetails={onShowDetails} />
             </>
           ) : (
             <div className="flex items-stretch">
@@ -130,7 +130,7 @@ export default function LabelsView({
                 </div>
               </div>
               <div className="flex-1 min-w-0 flex items-center">
-                <AlbumArtStrip albums={group.albums} size={62} />
+                <AlbumArtStrip albums={group.albums} size={62} onShowDetails={onShowDetails} />
               </div>
             </div>
           )}

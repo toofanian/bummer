@@ -1,6 +1,6 @@
 import AlbumArtStrip from './AlbumArtStrip'
 
-export default function BulkAddBar({ selectedAlbums, onOpenPicker, onClear, bottomOffset = 0 }) {
+export default function BulkAddBar({ selectedAlbums, onOpenPicker, onClear, bottomOffset = 0, onShowDetails }) {
   return (
     <div
       className="fixed left-0 right-0 z-[300] bg-surface border-t border-border"
@@ -8,7 +8,7 @@ export default function BulkAddBar({ selectedAlbums, onOpenPicker, onClear, bott
     >
       <div className="flex items-center justify-between px-4 py-2 gap-3 h-14">
         <div className="flex-1 min-w-0">
-          <AlbumArtStrip albums={selectedAlbums} size={40} />
+          <AlbumArtStrip albums={selectedAlbums} size={40} onShowDetails={onShowDetails} />
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button

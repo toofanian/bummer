@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import AlbumDetailsTarget from './AlbumDetailsTarget'
 
 function ChevronDown() {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -71,6 +72,8 @@ export default function FullScreenNowPlaying({
   onPlayTrack,
   albumSpotifyId,
   albumImageUrl,
+  detailsAlbum,
+  onShowDetails,
   onFetchDevices,
   onTransferPlayback,
   onOpenDevicePicker,
@@ -127,15 +130,18 @@ export default function FullScreenNowPlaying({
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6">
         {/* Album art */}
-        {albumImageUrl ? (
-          <img
-            src={albumImageUrl}
-            alt="Album art"
-            className="w-full max-w-[342px] aspect-square object-cover rounded-lg mt-2"
-          />
-        ) : (
-          <div className="w-full max-w-[342px] aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl mt-2">&#9835;</div>
-        )}
+        <AlbumDetailsTarget album={track ? detailsAlbum : null} onShowDetails={onShowDetails} button="md" testId="now-playing-art" className="w-full max-w-[342px] mt-2">
+          {albumImageUrl ? (
+            <img
+              src={albumImageUrl}
+              alt="Album art"
+              draggable={false}
+              className="w-full aspect-square object-cover rounded-lg"
+            />
+          ) : (
+            <div className="w-full aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
+          )}
+        </AlbumDetailsTarget>
 
         {/* Track info */}
         <div className="w-full max-w-[342px] mt-6 text-center">

@@ -207,3 +207,16 @@ describe('CollectionsPane — album details from the Added/Played strip', () => 
     expect(onShowDetails).toHaveBeenCalledWith('ra1', expect.objectContaining({ name: 'New Album' }))
   })
 })
+
+describe('CollectionsPane — list view strip covers', () => {
+  it('right-click on a collection row cover opens that album', () => {
+    const onShowDetails = vi.fn()
+    render(<CollectionsPane {...props({
+      viewMode: 'list',
+      onShowDetails,
+      albumsByCollection: { 'c-untagged': [{ service_id: 'cv1', name: 'Cover Album', image_url: 'http://img/cv1.jpg' }] },
+    })} />)
+    screen.getByAltText('Cover Album').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onShowDetails).toHaveBeenCalledWith('cv1', expect.objectContaining({ name: 'Cover Album' }))
+  })
+})
