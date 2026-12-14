@@ -39,11 +39,11 @@ export function eraOf(albums) {
 }
 
 export const GROUP_SORTS = [
-  { value: 'albums', label: 'Most albums' },
-  { value: 'plays', label: 'Most played' },
-  { value: 'recent', label: 'Recently added' },
-  { value: 'az', label: 'A–Z' },
-  { value: 'era', label: 'Oldest era' },
+  { value: 'albums', label: 'Albums', title: 'Most albums' },
+  { value: 'plays', label: 'Plays', title: 'Most played' },
+  { value: 'recent', label: 'Recent', title: 'Recently added' },
+  { value: 'az', label: 'A–Z', title: 'A–Z' },
+  { value: 'era', label: 'Era', title: 'Oldest era' },
 ]
 
 // Sort real groups; special groups (singletons, self-released, unknown) stay last.

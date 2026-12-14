@@ -12,8 +12,8 @@ const ALBUMS = [
   { service_id: 'p1', name: 'Dummy', artists: ['Portishead'], label: 'Go! Beat', image_url: '/5.jpg', release_date: '1994', added_at: '2024-03-01' },
 ]
 
-function setup(props = {}, { singletons = false } = {}) {
-  const groups = groupByArtist(ALBUMS, { singletons })
+function setup(props = {}) {
+  const groups = groupByArtist(ALBUMS)
   const group = props.group ?? groups.find(g => g.name === 'Radiohead')
   const handlers = {
     onBack: vi.fn(),
@@ -107,23 +107,5 @@ describe('ArtistPage — body views', () => {
     expect(screen.queryAllByTestId('artist-section-header')).toHaveLength(0)
     expect(screen.getByText('OK Computer')).toBeInTheDocument()
     expect(screen.getByText('In Rainbows')).toBeInTheDocument()
-  })
-})
-
-describe('ArtistPage — single-album bucket', () => {
-  it('lists albums under their artist names and drops the top-label stat', () => {
-    const group = groupByArtist(ALBUMS, { singletons: true }).find(g => g.kind === 'singletons')
-    setup({ group })
-    expect(screen.getByRole('heading', { name: 'Single-album artists' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'By artist' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'By label' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('artist-stats')).toHaveTextContent('2 artists')
-  })
-
-  it('By artist sections the bucket by artist', async () => {
-    const group = groupByArtist(ALBUMS, { singletons: true }).find(g => g.kind === 'singletons')
-    setup({ group })
-    await userEvent.click(screen.getByRole('button', { name: 'By artist' }))
-    expect(headers()).toEqual(['John Coltrane', 'Portishead'])
   })
 })

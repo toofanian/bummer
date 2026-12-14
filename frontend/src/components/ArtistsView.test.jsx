@@ -32,31 +32,36 @@ beforeEach(() => {
 const rowNames = () =>
   screen.getAllByTestId(/^artist-row-/).map(el => within(el).getByTestId('artist-name').textContent)
 
-describe('ArtistsView — sort, singletons and grid', () => {
-  it('defaults to A–Z and offers the same sorts as Labels', () => {
+const sortButton = name => within(screen.getByRole('group', { name: /sort artists/i })).getByRole('button', { name })
+
+describe('ArtistsView — sort', () => {
+  it('defaults to A–Z and offers the same sorts as Labels, as tab-style buttons', () => {
     render(<ArtistsView {...defaultProps} />)
-    const select = screen.getByRole('combobox', { name: /sort artists/i })
-    expect(select).toHaveValue('az')
-    expect(within(select).getAllByRole('option').map(o => o.textContent))
-      .toEqual(['Most albums', 'Most played', 'Recently added', 'A–Z', 'Oldest era'])
+    const group = screen.getByRole('group', { name: /sort artists/i })
+    expect(within(group).getAllByRole('button').map(b => b.textContent))
+      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z', 'Era'])
+    expect(sortButton('A–Z')).toHaveAttribute('aria-pressed', 'true')
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
   it('sorts by most albums and persists the sort', async () => {
     render(<ArtistsView {...defaultProps} />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort artists/i }), 'albums')
+    await userEvent.click(sortButton('Albums'))
     expect(rowNames()).toEqual(['Radiohead', 'John Coltrane', 'Portishead'])
+    expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'true')
     expect(localStorage.getItem('bummer.artistsSort')).toBe('albums')
   })
 
   it('sorts by most played', async () => {
     render(<ArtistsView {...defaultProps} listenCounts={{ a4: 7 }} />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort artists/i }), 'plays')
+    await userEvent.click(sortButton('Plays'))
     expect(rowNames()[0]).toBe('Portishead')
   })
 
   it('sorts by oldest era', async () => {
     render(<ArtistsView {...defaultProps} />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort artists/i }), 'era')
+    await userEvent.click(sortButton('Era'))
     expect(rowNames()).toEqual(['John Coltrane', 'Portishead', 'Radiohead'])
   })
 
@@ -71,39 +76,15 @@ describe('ArtistsView — sort, singletons and grid', () => {
     expect(screen.getByTestId('artist-row-Radiohead')).toHaveTextContent('2 albums · 1997–2000')
   })
 
-  it('groups single-album artists when asked, and persists it', async () => {
+  it('has no option to group single-album artists', () => {
     render(<ArtistsView {...defaultProps} />)
-    await userEvent.click(screen.getByRole('checkbox', { name: /group single-album artists/i }))
-    expect(rowNames()).toEqual(['Radiohead', 'Single-album artists'])
-    expect(localStorage.getItem('bummer.artistsSingletons')).toBe('true')
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/single-album/i)).not.toBeInTheDocument()
   })
 
-  it('opens the single-album bucket with its albums by artist', async () => {
-    localStorage.setItem('bummer.artistsSingletons', 'true')
+  it('is list-only: no grid toggle', () => {
     render(<ArtistsView {...defaultProps} />)
-    await userEvent.click(screen.getByTestId('artist-row-Single-album artists'))
-    expect(screen.getByRole('heading', { name: 'Single-album artists' })).toBeInTheDocument()
-    expect(screen.getByText('Blue Train')).toBeInTheDocument()
-    expect(screen.getByText('Dummy')).toBeInTheDocument()
-  })
-
-  it('switches to a grid of artist tiles and persists it', async () => {
-    render(<ArtistsView {...defaultProps} artistImages={{ Radiohead: '/rh.jpg' }} />)
-    await userEvent.click(screen.getByRole('button', { name: /grid view/i }))
-    const tile = screen.getByTestId('artist-tile-Radiohead')
-    expect(tile).toHaveTextContent('Radiohead')
-    expect(tile).toHaveTextContent('2 albums')
-    expect(within(tile).getByAltText('Radiohead').src).toContain('/rh.jpg')
-    // No profile image: falls back to a mosaic of album covers.
-    expect(within(screen.getByTestId('artist-tile-Portishead')).getByTestId('cover-mosaic')).toBeInTheDocument()
-    expect(localStorage.getItem('bummer.artistsViewMode')).toBe('grid')
-  })
-
-  it('opens the artist page from a grid tile', async () => {
-    localStorage.setItem('bummer.artistsViewMode', 'grid')
-    render(<ArtistsView {...defaultProps} />)
-    await userEvent.click(screen.getByTestId('artist-tile-Radiohead'))
-    expect(screen.getByRole('heading', { name: 'Radiohead' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /grid view/i })).not.toBeInTheDocument()
   })
 })
 

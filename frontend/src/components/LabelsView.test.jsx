@@ -26,6 +26,8 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+const sortButton = name => within(screen.getByRole('group', { name: /sort labels/i })).getByRole('button', { name })
+
 const rowNames = () =>
   screen.getAllByTestId(/^label-row-/).map(el => within(el).getByTestId('label-name').textContent)
 
@@ -45,7 +47,7 @@ describe('LabelsView — label list', () => {
   it('sorts A–Z and persists the sort', async () => {
     localStorage.setItem('bummer.labelsSingletons', 'false')
     render(<LabelsView {...defaultProps} />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort labels/i }), 'az')
+    await userEvent.click(sortButton('A–Z'))
     expect(rowNames()).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
     expect(localStorage.getItem('bummer.labelsSort')).toBe('az')
   })
@@ -53,7 +55,7 @@ describe('LabelsView — label list', () => {
   it('sorts by most played', async () => {
     localStorage.setItem('bummer.labelsSingletons', 'false')
     render(<LabelsView {...defaultProps} listenCounts={{ a3: 9 }} />)
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort labels/i }), 'plays')
+    await userEvent.click(sortButton('Plays'))
     expect(rowNames()).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
   })
 

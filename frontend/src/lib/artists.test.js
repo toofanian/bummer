@@ -3,7 +3,6 @@ import {
   groupByArtist,
   artistStats,
   groupAlbumsByLabel,
-  SINGLE_ALBUM_ARTISTS,
 } from './artists'
 
 const ALBUMS = [
@@ -29,14 +28,6 @@ describe('groupByArtist', () => {
   it('does not list an album twice for one artist', () => {
     const dup = [{ service_id: 'd', name: 'D', artists: ['X', 'X'] }]
     expect(groupByArtist(dup)[0].albums).toHaveLength(1)
-  })
-
-  it('collapses one-album artists into one group last when singletons is on', () => {
-    const groups = groupByArtist(ALBUMS, { singletons: true })
-    expect(groups.map(g => g.name)).toEqual(['John Coltrane', 'Radiohead', SINGLE_ALBUM_ARTISTS])
-    const single = groups.at(-1)
-    expect(single.kind).toBe('singletons')
-    expect(single.albums.map(a => a.service_id)).toEqual(['c1'])
   })
 
   it('handles albums with no artists', () => {
