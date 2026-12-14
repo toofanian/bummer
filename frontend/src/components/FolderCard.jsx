@@ -1,5 +1,6 @@
 import { Folder } from 'lucide-react'
 import CoverMosaic, { EMPTY_CELL_BG } from './CoverMosaic'
+import { CARD_CAPTION_CLASS, CARD_TOP_OFFSET_CLASS } from './cardLayout'
 import { itemCountLabel } from '../lib/folderContents'
 
 // Grid tile for a folder. Looks like a CollectionCard with a stacked
@@ -7,7 +8,7 @@ import { itemCountLabel } from '../lib/folderContents'
 export default function FolderCard({ folder, onOpen }) {
   const covers = (folder.covers || []).slice(0, 4)
   return (
-    <div className="relative pt-1.5" data-testid="folder-card">
+    <div className={`relative ${CARD_TOP_OFFSET_CLASS}`} data-testid="folder-card">
       {/* stacked-card edge */}
       <div
         aria-hidden="true"
@@ -34,7 +35,7 @@ export default function FolderCard({ folder, onOpen }) {
             <Folder className="size-3.5" aria-hidden="true" />
           </span>
         </div>
-        <div className="px-2 py-2">
+        <div data-testid="card-caption" className={CARD_CAPTION_CLASS}>
           <div className="text-sm font-medium leading-snug text-text line-clamp-2 break-words" title={folder.name}>
             {folder.name}
           </div>
