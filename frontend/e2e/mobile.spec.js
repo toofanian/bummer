@@ -1,0 +1,96 @@
+// Phone layout (Pixel 7 viewport, touch). Runs in the "mobile" project.
+import { test, expect, openApp, waitForSaved } from './fixtures'
+
+const tabBar = page => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'Digest' }) })
+const miniBar = page => page.getByTestId('mini-playback-bar')
+const card = (page, title) => page.locator('[data-testid^="album-card-"]').filter({ hasText: title }).first()
+
+async function tab(page, name) {
+  await tabBar(page).getByRole('button', { name }).tap()
+}
+
+test('the bottom tab bar switches between every view', async ({ page }) => {
+  await openApp(page)
+  await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: /^Albums \(\d+\)$/ })).toBeVisible()
+  await tab(page, 'Collections')
+  await expect(page.getByRole('button', { name: 'Open folder Moods' })).toBeVisible()
+  await tab(page, 'Digest')
+  await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
+  await tab(page, 'Home')
+  await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
+})
+
+test('home sections switch with the tabs', async ({ page }) => {
+  await openApp(page)
+  for (const name of ['Added', 'Related', 'Lost', 'Played']) {
+    await page.getByRole('tab', { name }).tap()
+    await expect(page.getByRole('tab', { name, selected: true })).toBeVisible()
+    await expect(page.locator('[data-testid^="album-item-"]').first()).toBeVisible()
+  }
+})
+
+test('tapping an album card plays it and updates the mini player', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  await expect(miniBar(page)).toContainText('Kwame Asante Big Band')
+  await expect(miniBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+})
+
+test('the mini player opens the full-screen player, which controls playback', async ({ page }) => {
+  await openApp(page)
+  await miniBar(page).getByText('Atlas (Interlude)').tap()
+  const full = page.getByRole('dialog', { name: 'Now playing' }).or(page.locator('[aria-label="Now playing"]').filter({ has: page.getByRole('button', { name: 'Close now playing' }) }))
+  await expect(full.first()).toBeVisible()
+  await full.first().getByRole('button', { name: 'Pause' }).tap()
+  await expect(full.first().getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await full.first().getByRole('button', { name: 'Next track' }).tap()
+  await full.first().getByRole('button', { name: 'Close now playing' }).tap()
+  await expect(miniBar(page)).toBeVisible()
+  await expect(miniBar(page)).not.toContainText('Atlas (Interlude)')
+})
+
+test('search finds an album from the header', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  const input = page.getByPlaceholder('Search albums…')
+  const overlay = page.locator('div.fixed').filter({ has: input })
+  await input.fill('Brass Republic')
+  await expect(overlay.locator('[data-testid^="album-card-"]')).toHaveCount(1)
+  await expect(overlay).toContainText('Kwame Asante Big Band')
+  await input.fill('Kwame')
+  expect(await overlay.locator('[data-testid^="album-card-"]').count()).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(input).toHaveCount(0)
+  await expect(card(page, 'Crossings')).toBeVisible()
+})
+
+test('add an album to a collection with the bottom-sheet picker', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await card(page, 'Bootleg').getByRole('button', { name: 'Add to collection' }).tap()
+  await page.getByRole('button', { name: 'Add to Collection', exact: true }).tap()
+  const picker = page.getByRole('listbox', { name: 'Collection picker' })
+  await expect(picker).toBeVisible()
+  await picker.getByRole('option', { name: 'Car', exact: true }).tap()
+  await expect(picker).toHaveCount(0)
+  await expect(card(page, 'Bootleg').getByRole('button', { name: '1 collections' })).toBeVisible()
+  await waitForSaved(page, state => {
+    const car = state.collections.find(c => c.name === 'Car')
+    const bootleg = state.albums.find(a => a.name === 'Bootleg')
+    return (state.collectionAlbums[car.id] || []).includes(bootleg.service_id)
+  })
+})
+
+test('the page never scrolls sideways', async ({ page }) => {
+  await openApp(page)
+  for (const name of ['Home', 'Library', 'Collections', 'Digest']) {
+    await tab(page, name)
+    await page.waitForTimeout(300)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, `${name} overflows horizontally`).toBeLessThanOrEqual(0)
+  }
+})

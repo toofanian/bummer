@@ -34,3 +34,5 @@ supabase/.temp/
 # Personal notes
 docs/notes/
 *.DS_Store
+frontend/playwright-report/
+frontend/coverage/

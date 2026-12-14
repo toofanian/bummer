@@ -1,4 +1,4 @@
-import { test, expect, openApp, openLibrary, playbackBar, albumRow, editDemoState } from './fixtures'
+import { test, expect, openApp, openLibrary, playbackBar, albumRow, editDemoState, playAlbum } from './fixtures'
 
 test('the playback bar shows the seeded now-playing track', async ({ page }) => {
   await openApp(page)
@@ -13,11 +13,11 @@ test('pause and resume', async ({ page }) => {
   await openApp(page)
   const bar = playbackBar(page)
   await bar.getByRole('button', { name: 'Pause' }).click()
-  await expect(bar.getByRole('button', { name: 'Play' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   // Still paused after the next state poll (every 3 s).
   await page.waitForTimeout(3500)
-  await expect(bar.getByRole('button', { name: 'Play' })).toBeVisible()
-  await bar.getByRole('button', { name: 'Play' }).click()
+  await expect(bar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await bar.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible()
 })
 
@@ -26,20 +26,17 @@ test('next and previous track', async ({ page }) => {
   const bar = playbackBar(page)
   const nowPlaying = bar.getByRole('button', { name: 'Go to now playing album' })
   await expect(nowPlaying).toContainText('Atlas (Interlude)')
-  const before = await nowPlaying.innerText()
 
   await bar.getByRole('button', { name: 'Next track' }).click()
-  await expect(nowPlaying).not.toHaveText(before)
-  const next = await nowPlaying.innerText()
+  await expect(nowPlaying).not.toContainText('Atlas (Interlude)')
 
   await bar.getByRole('button', { name: 'Previous track' }).click()
-  await expect(nowPlaying).toHaveText(before)
-  expect(next).not.toEqual(before)
+  await expect(nowPlaying).toContainText('Atlas (Interlude)')
 })
 
 test('double-clicking an album plays it from the first track', async ({ page }) => {
   await openLibrary(page)
-  await albumRow(page, 'Brass Republic').dblclick()
+  await playAlbum(page, 'Brass Republic')
   const bar = playbackBar(page)
   await expect(bar).toContainText('Kwame Asante Big Band')
   await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible()
@@ -88,7 +85,7 @@ test('playing with no active device asks for one, then plays there', async ({ pa
     state.playback.is_playing = false
   })
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await albumRow(page, 'Brass Republic').dblclick()
+  await playAlbum(page, 'Brass Republic')
 
   const picker = page.getByRole('listbox', { name: 'Select device' })
   await expect(picker).toBeVisible()
@@ -107,6 +104,6 @@ test('a play counts as a listen', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
   const listens = () => albumRow(page, 'Brass Republic').locator('td').nth(6)
   const before = Number(await listens().innerText())
-  await albumRow(page, 'Brass Republic').dblclick()
+  await playAlbum(page, 'Brass Republic')
   await expect(listens()).toHaveText(String(before + 1))
 })

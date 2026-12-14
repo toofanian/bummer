@@ -53,19 +53,41 @@ const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 
 // Change the demo backend's saved state, then reload so the app starts from
 // it. Used to set up states the seed doesn't have (e.g. no active device).
+// The edited state is written by an init script before the app's code runs
+// on the reload, so a request still in flight in the old page can't
+// overwrite it.
 export async function editDemoState(page, mutate) {
   // Any write makes the demo backend save its state to localStorage.
   await page.evaluate(() => fetch('http://127.0.0.1:8000/playback/volume', {
     method: 'PUT', body: JSON.stringify({ volume_percent: 62 }),
   }))
-  const raw = await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY)
-  const state = JSON.parse(raw)
+  const state = await demoState(page)
   mutate(state)
-  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [DEMO_STORAGE_KEY, JSON.stringify(state)])
+  await page.addInitScript(([key, value]) => {
+    if (sessionStorage.getItem('e2e_state_written')) return
+    sessionStorage.setItem('e2e_state_written', '1')
+    localStorage.setItem(key, value)
+  }, [DEMO_STORAGE_KEY, JSON.stringify(state)])
   await page.reload()
   await expect(page.locator('[data-demo-badge]')).toBeVisible()
 }
 
 export async function demoState(page) {
   return JSON.parse(await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY))
+}
+
+// Double-click the album's title cell (the middle of the row can land on an
+// artist button, which opens the artist instead).
+export async function playAlbum(page, title) {
+  await albumRow(page, title).getByRole('cell', { name: title, exact: true }).last().dblclick()
+}
+
+// Wait until the demo backend has saved a change. The UI updates
+// optimistically, before the (simulated) request finishes, so reload only
+// after this.
+export async function waitForSaved(page, predicate) {
+  await expect.poll(async () => {
+    const raw = await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY)
+    return raw ? predicate(JSON.parse(raw)) : false
+  }).toBe(true)
 }
