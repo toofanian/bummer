@@ -57,3 +57,12 @@ jobs:
 
       - run: npm test
         working-directory: frontend/
+
+  rls-tests:
+    name: RLS policies (local Postgres)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Throwaway Postgres on the runner; never the shared Supabase DB.
+      - run: supabase/tests/run_rls_tests.sh
