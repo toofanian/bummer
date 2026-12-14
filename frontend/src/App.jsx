@@ -21,6 +21,7 @@ import {
   LabelsView,
   CollectionsPane,
   BuiltInBins,
+  BinPage,
   FolderManagerPage,
   DigestView,
   SettingsPage,
@@ -416,12 +417,10 @@ export default function App() {
   const decadeBins = useMemo(() => buildDecadeBins(albums), [albums])
   const builtInBins = collectionsSubView === 'genres' ? genreBins : decadeBins
 
-  // An open built-in collection follows the library as it changes.
-  useEffect(() => {
-    if (!view?.builtin) return
-    const fresh = [...genreBins, ...decadeBins].find(b => b.id === view.id)
-    if (fresh) setCollectionAlbums(fresh.albums)
-  }, [genreBins, decadeBins])  // eslint-disable-line react-hooks/exhaustive-deps
+  // An open bin follows the library as it changes.
+  const openBin = view?.builtin
+    ? ([...genreBins, ...decadeBins].find(b => b.id === view.id) ?? view)
+    : null
 
   function searchBins(bins) {
     if (!search) return bins
@@ -549,7 +548,6 @@ export default function App() {
 
   async function handleEnterCollection(collection) {
     if (collection.builtin) {
-      setCollectionAlbums(collection.albums || [])
       setView(collection)
       return
     }
@@ -1468,7 +1466,17 @@ export default function App() {
             </div>
           )}
 
-          {isInCollection && (
+          {openBin && (
+            <BinPage
+              bin={openBin}
+              onBack={() => setView('collections')}
+              onPlay={handlePlay}
+              playingId={indicatorAlbumId}
+              playbackPaused={!playback.is_playing}
+            />
+          )}
+
+          {isInCollection && !openBin && (
             <div className="flex flex-col flex-1 overflow-hidden">
               <CollectionDetailHeader
                 name={view.name}
@@ -1482,7 +1490,6 @@ export default function App() {
                 selectedFolderIds={collectionFoldersMap[view.id] ?? []}
                 onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
                 onCreateFolder={handleCreateFolder}
-                readOnly={!!view.builtin}
               />
               <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 <AlbumTable
@@ -1498,8 +1505,8 @@ export default function App() {
                   albumCollectionMap={albumCollectionMap}
                   selectedIds={selectedAlbumIdSet}
                   onToggleSelect={handleToggleSelect}
-                  reorderable={!view.builtin}
-                  onReorder={view.builtin ? undefined : handleReorderCollectionAlbums}
+                  reorderable
+                  onReorder={handleReorderCollectionAlbums}
                   onArtistClick={handleArtistClick}
                   listenCounts={listenCounts}
                   focusRequest={focusAlbumRequest}
@@ -1848,7 +1855,17 @@ export default function App() {
           </div>
         )}
 
-        {isInCollection && (
+        {openBin && (
+          <BinPage
+            bin={openBin}
+            onBack={() => setView('collections')}
+            onPlay={handlePlay}
+            playingId={indicatorAlbumId}
+            playbackPaused={!playback.is_playing}
+          />
+        )}
+
+        {isInCollection && !openBin && (
           <div className="flex flex-col flex-1 overflow-hidden">
             <CollectionDetailHeader
               name={view.name}
@@ -1862,7 +1879,6 @@ export default function App() {
               selectedFolderIds={collectionFoldersMap[view.id] ?? []}
               onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
               onCreateFolder={handleCreateFolder}
-              readOnly={!!view.builtin}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable
@@ -1877,8 +1893,8 @@ export default function App() {
                 playingTrackName={playback.track?.name ?? null}
                 selectedIds={selectedAlbumIdSet}
                 onToggleSelect={handleToggleSelect}
-                reorderable={!view.builtin}
-                onReorder={view.builtin ? undefined : handleReorderCollectionAlbums}
+                reorderable
+                onReorder={handleReorderCollectionAlbums}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
                 focusRequest={focusAlbumRequest}

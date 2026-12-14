@@ -91,8 +91,8 @@ function slug(s) {
   return s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
-function bin(id, name, albums) {
-  return { id, name, builtin: true, description: null, album_count: albums.length, albums }
+function bin(kind, id, name, albums) {
+  return { kind, id, name, builtin: true, description: null, album_count: albums.length, albums }
 }
 
 /**
@@ -112,7 +112,7 @@ export function buildGenreBins(albums = [], artistGenres = {}) {
   return [...bins.entries()]
     .filter(([, list]) => list.length >= MIN_BIN_SIZE)
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([name, list]) => bin(`builtin:genre:${slug(name)}`, name, [...list].sort(byArtist)))
+    .map(([name, list]) => bin('genre', `builtin:genre:${slug(name)}`, name, [...list].sort(byArtist)))
 }
 
 /** Decade bins, newest decade first; albums inside in release order. */
@@ -128,5 +128,27 @@ export function buildDecadeBins(albums = []) {
   return [...decades.entries()]
     .filter(([, list]) => list.length >= MIN_BIN_SIZE)
     .sort((a, b) => b[0] - a[0])
-    .map(([d, list]) => bin(`builtin:decade:${d}s`, `${d}s`, [...list].sort(byRelease)))
+    .map(([d, list]) => bin('decade', `builtin:decade:${d}s`, `${d}s`, [...list].sort(byRelease)))
+}
+
+/**
+ * Divider sections for a bin page, like the divider cards in a record bin:
+ * genre bins split by the artist's first letter ("The" ignored, "#" for
+ * anything that isn't A–Z), decade bins by year. Keeps the bin's order.
+ */
+export function binSections(bin) {
+  const keyOf = bin.kind === 'decade'
+    ? a => String(releaseYear(a) ?? '')
+    : a => {
+      const c = sortKeyArtist(a).normalize('NFD').charAt(0).toUpperCase()
+      return /[A-Z]/.test(c) ? c : '#'
+    }
+  const sections = []
+  for (const album of bin.albums) {
+    const key = keyOf(album)
+    const last = sections[sections.length - 1]
+    if (last && last.title === key) last.albums.push(album)
+    else sections.push({ title: key, albums: [album] })
+  }
+  return sections
 }

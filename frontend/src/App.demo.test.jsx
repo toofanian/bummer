@@ -67,10 +67,10 @@ it('Collections → Genres and Decades show read-only built-in bins (#260)', asy
 
   await userEvent.click(jazz)
   expect(await screen.findByRole('heading', { name: 'Jazz' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Play Karma Garden by Pharaoh Lumen' })).toBeInTheDocument()
+  expect(screen.getAllByTestId('bin-divider').length).toBeGreaterThan(1)
   expect(screen.queryByPlaceholderText('Add a description…')).not.toBeInTheDocument()
-  expect(screen.queryByLabelText('Drag to reorder')).not.toBeInTheDocument()
-  const spiritual = demo.backend.state.albums.find(a => a.name === 'Karma Garden')
-  await waitFor(() => expect(screen.getAllByText(spiritual.name).length).toBeGreaterThan(0))
+  expect(screen.queryByRole('columnheader')).not.toBeInTheDocument()
 
   await userEvent.click(screen.getByText('← Back'))
   expect(screen.getByRole('tab', { name: 'Genres' })).toHaveAttribute('aria-selected', 'true')

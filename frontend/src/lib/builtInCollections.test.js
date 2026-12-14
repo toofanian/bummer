@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   albumSection,
   buildDecadeBins,
+  binSections,
   buildGenreBins,
   genreSection,
   isBuiltInId,
@@ -91,7 +92,7 @@ describe('buildGenreBins', () => {
     const genres = { 'The Zed Trio': ['jazz'], Abe: ['bebop'], Mo: ['jazz', 'soul jazz'], Rocker: ['rock'] }
     const bins = buildGenreBins([...jazz, lonelyRock], genres)
     expect(bins).toHaveLength(1)
-    expect(bins[0]).toMatchObject({ id: 'builtin:genre:jazz', name: 'Jazz', builtin: true, album_count: 3 })
+    expect(bins[0]).toMatchObject({ kind: 'genre', id: 'builtin:genre:jazz', name: 'Jazz', builtin: true, album_count: 3 })
     expect(bins[0].albums.map(a => a.artists[0])).toEqual(['Abe', 'Mo', 'The Zed Trio'])
   })
 
@@ -130,5 +131,19 @@ describe('buildDecadeBins', () => {
     const bins = buildDecadeBins(albums)
     expect(bins.map(b => [b.id, b.name])).toEqual([['builtin:decade:2010s', '2010s'], ['builtin:decade:1970s', '1970s']])
     expect(bins[1].albums.map(a => a.release_date)).toEqual(['1974', '1977-05-01', '1979-01'])
+  })
+})
+
+describe('binSections', () => {
+  it('genre bins: one divider per artist initial, "The" ignored, # for the rest', () => {
+    const albums = ['Abe', 'Ana', 'The Beatniks', 'Bo', 'Ólafur', '9 Lives'].map(name => album({ artists: [name] }))
+    const [bin] = buildGenreBins(albums, Object.fromEntries(albums.map(a => [a.artists[0], ['jazz']])))
+    expect(binSections(bin).map(s => [s.title, s.albums.length])).toEqual([['#', 1], ['A', 2], ['B', 2], ['O', 1]])
+  })
+
+  it('decade bins: one divider per year', () => {
+    const albums = ['1974', '1977-05-01', '1977-09-01'].map(d => album({ release_date: d }))
+    const [bin] = buildDecadeBins(albums)
+    expect(binSections(bin).map(s => [s.title, s.albums.length])).toEqual([['1974', 1], ['1977', 2]])
   })
 })
