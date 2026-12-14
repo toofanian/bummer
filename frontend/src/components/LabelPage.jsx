@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import AlbumTable from './AlbumTable'
 import LabelActionsMenu from './LabelActionsMenu'
+import CoverMosaic from './CoverMosaic'
 import {
   labelStats,
   formatEra,
@@ -133,12 +134,17 @@ export default function LabelPage({
             />
           )}
         </div>
-        <div data-testid="label-stats" className="flex flex-wrap gap-x-2 text-xs text-text-dim">
+        <div className="flex items-center gap-3">
+          <div className="w-16 h-16 rounded overflow-hidden flex-shrink-0">
+            <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
+          </div>
+          <div data-testid="label-stats" className="flex flex-wrap gap-x-2 text-xs text-text-dim">
           <span>{plural(stats.albums, 'album')}</span>
           <span>· {plural(stats.artists, 'artist')}</span>
           {era && <span>· {era}</span>}
           <span>· {plural(stats.plays, 'play')}</span>
           {stats.topArtist && <span>· Top: {stats.topArtist}</span>}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className={btn} onClick={playRandom} disabled={group.albums.length === 0}>

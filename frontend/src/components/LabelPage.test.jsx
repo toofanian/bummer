@@ -54,6 +54,12 @@ describe('LabelPage — header', () => {
     expect(stats).toHaveTextContent('Top: Radiohead')
   })
 
+  it('shows a cover mosaic of the label albums', () => {
+    setup()
+    const cells = screen.getByTestId('cover-mosaic').querySelectorAll('img')
+    expect(cells).toHaveLength(3)
+  })
+
   it('goes back', async () => {
     const h = setup()
     await userEvent.click(screen.getByRole('button', { name: /back/i }))

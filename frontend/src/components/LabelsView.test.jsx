@@ -148,3 +148,24 @@ describe('LabelsView — label detail', () => {
     expect(screen.queryByText('Kid A')).not.toBeInTheDocument()
   })
 })
+
+describe('LabelsView — grid', () => {
+  it('toggles to a grid of mosaic tiles and persists it', async () => {
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.click(screen.getByRole('button', { name: /grid view/i }))
+    const tile = screen.getByTestId('label-tile-Parlophone')
+    expect(within(tile).getByTestId('cover-mosaic')).toBeInTheDocument()
+    expect(tile).toHaveTextContent('Parlophone')
+    expect(tile).toHaveTextContent('2 albums')
+    expect(screen.queryAllByTestId(/^label-row-/)).toHaveLength(0)
+    expect(localStorage.getItem('bummer.labelsView')).toBe('grid')
+  })
+
+  it('restores grid mode and opens a label from a tile', async () => {
+    localStorage.setItem('bummer.labelsView', 'grid')
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.click(screen.getByTestId('label-tile-Parlophone'))
+    expect(screen.getByRole('heading', { name: 'Parlophone' })).toBeInTheDocument()
+  })
+})
+
