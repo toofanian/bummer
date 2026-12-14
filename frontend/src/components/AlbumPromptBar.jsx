@@ -7,12 +7,17 @@ const SOURCES = [
   { value: 'added', label: 'Added' },
   { value: 'played', label: 'Played' },
 ]
+const SOURCE_ARIA = {
+  added: 'Showing recently added, tap to show recently played',
+  played: 'Showing recently played, tap to show recently added',
+}
 
-// Both segments always visible; the active one is inverted. App tokens (not
-// shadcn muted) keep contrast under prefers-color-scheme dark (#154).
-const SEGMENT_CLASS = 'min-h-11 px-2.5 text-xs cursor-pointer'
-const SEGMENT_ACTIVE = 'bg-text text-bg font-semibold'
-const SEGMENT_IDLE = 'bg-transparent text-text-dim hover:bg-surface-2 hover:text-text'
+// One button showing both labels; a tap anywhere flips to the other source.
+// Active label is inverted. App tokens (not shadcn muted) keep contrast under
+// prefers-color-scheme dark (#154).
+const LABEL_CLASS = 'flex items-center px-2.5'
+const LABEL_ACTIVE = 'bg-text text-bg font-semibold'
+const LABEL_IDLE = 'text-text-dim'
 
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
@@ -71,23 +76,22 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
       )}
 
       <div className="pl-2 flex-shrink-0">
-        <div
-          role="group"
-          aria-label="Recent albums"
-          className="inline-flex rounded-lg border border-border overflow-hidden"
+        <button
+          type="button"
+          aria-label={SOURCE_ARIA[source]}
+          onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
+          className="min-h-11 inline-flex items-stretch rounded-lg border border-border overflow-hidden text-xs cursor-pointer hover:border-text-dim"
         >
           {SOURCES.map(({ value, label }) => (
-            <button
+            <span
               key={value}
-              type="button"
-              aria-pressed={source === value}
-              onClick={() => setSource(value)}
-              className={`${SEGMENT_CLASS} ${source === value ? SEGMENT_ACTIVE : SEGMENT_IDLE}`}
+              data-active={source === value}
+              className={`${LABEL_CLASS} ${source === value ? LABEL_ACTIVE : LABEL_IDLE}`}
             >
               {label}
-            </button>
+            </span>
           ))}
-        </div>
+        </button>
       </div>
       <div className="flex-1 min-w-0">
         <AlbumPromptRow

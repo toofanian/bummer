@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumPromptBar from './AlbumPromptBar'
 import { vi } from 'vitest'
@@ -43,52 +43,47 @@ describe('AlbumPromptBar', () => {
     })
   })
 
-  it('shows Added and Played side by side, Added active by default', async () => {
+  it('shows Added and Played together in one pill, Added active by default', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
-    const group = screen.getByRole('group', { name: 'Recent albums' })
-    const added = screen.getByRole('button', { name: 'Added' })
-    const played = screen.getByRole('button', { name: 'Played' })
-    expect(group).toContainElement(added)
-    expect(group).toContainElement(played)
-    expect(added).toHaveAttribute('aria-pressed', 'true')
-    expect(played).toHaveAttribute('aria-pressed', 'false')
+    const pill = screen.getByRole('button', { name: /showing recently added, tap to show recently played/i })
+    const added = within(pill).getByText('Added')
+    const played = within(pill).getByText('Played')
+    expect(added).toHaveAttribute('data-active', 'true')
+    expect(played).toHaveAttribute('data-active', 'false')
     expect(document.querySelectorAll('.overflow-x-auto')).toHaveLength(1)
   })
 
-  it('switches to Played and back to Added, keeping both visible', async () => {
+  it('flips on a tap anywhere, including the active label', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
-    expect(screen.getByRole('button', { name: 'Played' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'false')
+    // Tap the active "Added" half: still switches to Played.
+    await userEvent.click(screen.getByText('Added'))
+    const pill = screen.getByRole('button', { name: /showing recently played, tap to show recently added/i })
+    expect(within(pill).getByText('Played')).toHaveAttribute('data-active', 'true')
+    expect(within(pill).getByText('Added')).toHaveAttribute('data-active', 'false')
     expect(screen.getByAltText('Played Today')).toBeInTheDocument()
     expect(screen.queryByAltText('New Album')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
-    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
+    // Tap the active "Played" half: back to Added.
+    await userEvent.click(screen.getByText('Played'))
+    expect(screen.getByText('Added')).toHaveAttribute('data-active', 'true')
     expect(screen.getByAltText('New Album')).toBeInTheDocument()
-    expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
+
+    // Tap the inactive "Played" half: also switches.
+    await userEvent.click(screen.getByText('Played'))
+    expect(screen.getByText('Played')).toHaveAttribute('data-active', 'true')
   })
 
-  it('keeps the active source when its own segment is tapped again', async () => {
+  it('gives the pill a 44px hit target and app-token colours (dark-mode contrast)', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
-    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByAltText('New Album')).toBeInTheDocument()
-  })
-
-  it('gives each segment a 44px hit target and app-token colours (dark-mode contrast)', async () => {
-    renderBar()
-    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    const added = screen.getByRole('button', { name: 'Added' }).className.split(/\s+/)
-    const played = screen.getByRole('button', { name: 'Played' }).className.split(/\s+/)
-    for (const cls of [added, played]) {
-      expect(cls).toContain('min-h-11')
-      expect(cls).not.toContain('bg-muted')
-    }
+    const pill = screen.getByRole('button', { name: /showing recently added/i }).className.split(/\s+/)
+    expect(pill).toContain('min-h-11')
+    expect(pill).not.toContain('bg-muted')
+    const added = screen.getByText('Added').className.split(/\s+/)
+    const played = screen.getByText('Played').className.split(/\s+/)
     expect(added).toContain('bg-text')
     expect(added).toContain('text-bg')
     expect(played).toContain('text-text-dim')
@@ -110,7 +105,7 @@ describe('AlbumPromptBar', () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
+    await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
     expect(screen.getByRole('button', { name: /add to collection/i })).toBeInTheDocument()
   })
 
