@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useMemo, useEffect } from 'react'
 import AlbumTable from './AlbumTable'
 import AlbumArtStrip from './AlbumArtStrip'
@@ -31,7 +32,9 @@ function ArtistProfileImage({ name, imageUrl, size = 40 }) {
   if (imageUrl) {
     return (
       <img
-        src={imageUrl}
+        {...albumArtProps(imageUrl, size)}
+        loading="lazy"
+        decoding="async"
         alt={name}
         className="rounded-full object-cover flex-shrink-0"
         style={{ width: size, height: size }}
@@ -60,7 +63,7 @@ function ArtistThumbnail({ albums, artistName }) {
   return (
     <div className="w-11 h-11 rounded overflow-hidden flex-shrink-0 grid grid-cols-2 grid-rows-2 gap-px bg-surface-2">
       {covers.map((url, i) => (
-        <img key={i} src={url} alt="" className="w-full h-full object-cover" />
+        <img key={i} {...albumArtProps(url, 22)} loading="lazy" decoding="async" alt="" className="w-full h-full object-cover" />
       ))}
     </div>
   )
@@ -96,7 +99,7 @@ export default function ArtistsView({
 
   const allGroups = useMemo(() => groupByArtist(albums), [albums])
   const filteredGroups = useMemo(() => filterArtistGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups)
+  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, search)
 
   // Artist detail view
   if (selectedArtist) {

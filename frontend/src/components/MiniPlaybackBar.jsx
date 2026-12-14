@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
 
@@ -32,7 +33,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
       onClick={onExpand}
     >
       {albumImageUrl ? (
-        <img src={albumImageUrl} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+        <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
       ) : (
         <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
       )}

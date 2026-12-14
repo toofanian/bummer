@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 export default function AlbumPromptRow({ albums, albumCollectionMap, selectedIds, onToggleSelect, size = 44 }) {
   const hasAlbums = albums && albums.length > 0
 
@@ -24,7 +25,9 @@ export default function AlbumPromptRow({ albums, albumCollectionMap, selectedIds
             >
               {album.image_url ? (
                 <img
-                  src={album.image_url}
+                  {...albumArtProps(album.image_url, size)}
+                  loading="lazy"
+                  decoding="async"
                   alt={album.name}
                   width={size}
                   height={size}
