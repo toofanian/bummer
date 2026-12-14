@@ -1,14 +1,12 @@
 import random
 from datetime import datetime, timedelta, timezone
 
-import spotipy
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
 from routers.library import get_album_cache
-from spotify_client import get_user_spotify
 
 router = APIRouter(prefix="/home", tags=["home"])
 
@@ -21,7 +19,6 @@ class LogPlayRequest(BaseModel):
 def log_play(
     body: LogPlayRequest,
     db: Client = Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     db.table("play_history").insert(
@@ -49,9 +46,9 @@ def _dedup_album_ids(rows):
 @router.get("")
 def get_home(
     db: Client = Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
+    # Cache and play history only: no Spotify token lookup needed (#232).
     album_cache = get_album_cache(db, user_id=user["user_id"])
     lookup = _build_album_lookup(album_cache)
 
