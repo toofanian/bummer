@@ -1134,6 +1134,17 @@ describe('AlbumTable — focus album request (#218)', () => {
     expect(scrollSpy).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the revealed row when the album list refreshes afterwards', () => {
+    // A background sync or a listen-count update hands the table a new
+    // array with the same albums; the focused row must not vanish.
+    const { rerender } = render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb55' }} />)
+    expect(document.getElementById('row-album-alb55')).toBeInTheDocument()
+    // The app clears the request once it is handled.
+    rerender(<AlbumTable albums={manyAlbums} loading={false} focusRequest={null} />)
+    rerender(<AlbumTable albums={[...manyAlbums]} loading={false} focusRequest={null} />)
+    expect(document.getElementById('row-album-alb55')).toBeInTheDocument()
+  })
+
   it('does nothing when the album is not in the list', () => {
     render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'missing' }} />)
     expect(scrollSpy).not.toHaveBeenCalled()

@@ -340,9 +340,13 @@ export default function AlbumTable({
     setPendingFocusId(focusRequest?.id ?? null)
   }
   const [highlight, setHighlight] = useState(null)
+  // The last album scrolled to stays rendered, even when the list is
+  // replaced later (sync, listen counts), so it doesn't vanish from view.
+  const [revealedId, setRevealedId] = useState(null)
   const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
+  const revealIndex = Math.max(focusIndex, revealedId ? sortableIds.indexOf(revealedId) : -1)
 
-  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1)
+  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, revealIndex + 1)
   const displayItems = reorderable ? sorted : lazyVisible
 
   const navigateRow = useCallback((currentId, direction) => {
@@ -369,6 +373,7 @@ export default function AlbumTable({
     el.scrollIntoView({ block: 'center' })
     el.focus?.({ preventScroll: true })
     setHighlight({ id: pendingFocusId })
+    setRevealedId(pendingFocusId)
     setPendingFocusId(null)
     onFocusRequestHandled?.()
   }, [pendingFocusId, focusIndex, sortableIds, displayItems, loading, onFocusRequestHandled])
