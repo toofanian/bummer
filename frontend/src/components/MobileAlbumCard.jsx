@@ -30,7 +30,7 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
         {dragHandleProps && (
           <button
             aria-label="Drag to reorder"
-            className="drag-handle bg-transparent border-none text-text-dim cursor-grab p-1 text-lg flex-shrink-0 touch-none"
+            className="drag-handle tap-target bg-transparent border-none text-text-dim cursor-grab p-1 text-lg flex-shrink-0 touch-none"
             onClick={(e) => e.stopPropagation()}
             {...dragHandleProps}
           >⠿</button>
@@ -51,7 +51,7 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
         </div>
         {onToggleSelect && (
           <button
-            className={`bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
+            className={`tap-target flex-shrink-0 bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
             aria-label={isSelected ? 'Selected' : collectionCount > 0 ? `${collectionCount} collections` : 'Add to collection'}
             onClick={(e) => { e.stopPropagation(); onToggleSelect(album.service_id) }}
           >

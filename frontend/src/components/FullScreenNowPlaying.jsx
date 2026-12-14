@@ -125,7 +125,10 @@ export default function FullScreenNowPlaying({
       </div>
 
       {/* Scrollable content */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6">
+      <div
+        data-testid="now-playing-scroll"
+        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom,0px)]"
+      >
         {/* Album art */}
         {albumImageUrl ? (
           <img
@@ -186,7 +189,7 @@ export default function FullScreenNowPlaying({
             max="100"
             value={volume}
             onChange={e => { const v = Number(e.target.value); setVolume(v); debouncedSetVolume(v) }}
-            className="flex-1 accent-text"
+            className="flex-1 h-11 accent-text"
             aria-label="Volume"
           />
         </div>
@@ -195,7 +198,7 @@ export default function FullScreenNowPlaying({
         {device && device.type !== 'Computer' && onOpenDevicePicker && (
           <div className="mt-3 relative">
             <button
-              className="text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
+              className="tap-target text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
               style={{ color: 'var(--accent)' }}
               onClick={onOpenDevicePicker}
             >
@@ -216,7 +219,7 @@ export default function FullScreenNowPlaying({
               return (
                 <div
                   key={t.track_number}
-                  className={`flex items-center gap-3 py-2 px-2 rounded cursor-pointer transition-colors duration-100 ${
+                  className={`flex items-center gap-3 py-2 px-2 min-h-11 rounded cursor-pointer transition-colors duration-100 ${
                     isActive ? 'bg-now-playing' : 'hover:bg-surface-2'
                   }`}
                   onClick={() => onPlayTrack?.(`spotify:track:${t.service_id}`)}

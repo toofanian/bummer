@@ -13,7 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 // prefers-color-scheme dark theme). Pressed = inverted pill: in dark mode a
 // light pill with a dark icon, in light mode a dark pill with a light icon.
 const ITEM_CLASS =
-  'bg-transparent border-none text-text-dim hover:bg-surface-2 hover:text-text ' +
+  'tap-target max-md:min-w-11 bg-transparent border-none text-text-dim hover:bg-surface-2 hover:text-text ' +
   'aria-pressed:bg-text aria-pressed:text-bg aria-pressed:hover:bg-text aria-pressed:hover:text-bg'
 
 export function ViewToggle({ value, onChange, label = 'Collections view mode' }) {
@@ -31,7 +31,7 @@ export function ViewToggle({ value, onChange, label = 'Collections view mode' })
       value={[value]}
       onValueChange={handleValueChange}
       aria-label={label}
-      className="border border-border rounded-lg overflow-hidden flex-shrink-0"
+      className="border border-border rounded-lg flex-shrink-0"
     >
       <ToggleGroupItem value="list" aria-label="List view" className={ITEM_CLASS}>
         <List className="size-4" />

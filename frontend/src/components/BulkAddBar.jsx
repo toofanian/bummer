@@ -12,14 +12,14 @@ export default function BulkAddBar({ selectedAlbums, onOpenPicker, onClear, bott
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
-            className="px-3 py-1.5 text-sm font-medium bg-text text-bg rounded-lg"
+            className="tap-target px-3 py-1.5 text-sm font-medium bg-text text-bg rounded-lg"
             aria-label="Add to Collection"
             onClick={onOpenPicker}
           >
             Add to Collection
           </button>
           <button
-            className="px-2 py-1.5 text-sm text-text-dim hover:text-text"
+            className="w-11 h-11 -mr-2 p-0 flex items-center justify-center bg-transparent border-none text-lg text-text-dim hover:text-text"
             aria-label="Clear selection"
             onClick={onClear}
           >

@@ -163,7 +163,7 @@ export default function ArtistsView({
                   </div>
                 </div>
               </div>
-              <AlbumArtStrip albums={group.albums} size={62} />
+              <div data-testid="row-art-strip" className="px-4 pb-2"><AlbumArtStrip albums={group.albums} size={62} /></div>
             </>
           ) : (
             <div className="flex items-stretch">

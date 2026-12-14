@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { ViewToggle } from './ViewToggle'
 
 const iconBtn =
-  'bg-transparent border-none p-1 rounded text-text-dim hover:text-text cursor-pointer flex items-center justify-center flex-shrink-0'
+  'tap-target bg-transparent border-none p-1 rounded text-text-dim hover:text-text cursor-pointer flex items-center justify-center flex-shrink-0'
 
 // Single-line header for the collections browser:
 // [back] breadcrumb ............ [grid|list] [+]
@@ -78,7 +78,7 @@ export default function BrowserHeader({
         <nav aria-label="Breadcrumb" className="flex-1 min-w-0 flex items-center gap-0.5 overflow-hidden">
           <button
             type="button"
-            className="bg-transparent border-none p-0.5 text-sm text-text-dim hover:text-text cursor-pointer flex-shrink-0"
+            className="tap-target bg-transparent border-none p-0.5 text-sm text-text-dim hover:text-text cursor-pointer flex-shrink-0"
             onClick={() => onNavigate(null)}
           >
             Collections
@@ -136,7 +136,7 @@ export default function BrowserHeader({
                 key={label}
                 type="button"
                 role="menuitem"
-                className="bg-transparent border-none rounded-none text-left text-sm text-text px-3 py-2 hover:bg-hover cursor-pointer"
+                className="bg-transparent border-none rounded-none text-left text-sm text-text px-3 py-2 max-md:min-h-11 hover:bg-hover cursor-pointer"
                 onClick={fn}
               >
                 {label}
