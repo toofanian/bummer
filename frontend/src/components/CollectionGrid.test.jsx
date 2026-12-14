@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import CollectionGrid from './CollectionGrid'
+import { CARD_CAPTION_CLASS, CARD_TOP_OFFSET_CLASS } from './cardLayout'
 
 const COLLECTIONS = [
   { id: 'c1', name: 'First' },
@@ -60,5 +61,30 @@ describe('CollectionGrid', () => {
     expect(classes.filter(c => c.startsWith('sm:grid-cols-'))).toEqual([])
     expect(classes).toContain('md:grid-cols-5')
     expect(classes).toContain('xl:grid-cols-8')
+  })
+
+  it('gives every card the same fixed caption and top offset, whatever the name length', () => {
+    const folders = [
+      { id: 'f1', name: 'Short', itemCount: 3, covers: [] },
+      { id: 'f2', name: 'Projects & experiments for the record club listening nights', itemCount: 2, covers: [] },
+    ]
+    const collections = [
+      { id: 'c1', name: 'Car' },
+      { id: 'c2', name: 'A collection with an extremely long name that wraps onto two lines' },
+    ]
+    const { container } = render(
+      <CollectionGrid folders={folders} collections={collections} albumsByCollection={{}} onOpen={() => {}} onOpenFolder={() => {}} />
+    )
+    const tiles = [...container.firstChild.children]
+    expect(tiles).toHaveLength(4)
+    for (const tile of tiles) {
+      // Same top offset on folder and collection tiles (room for the folder's stacked edge)
+      expect(tile.className.split(/\s+/)).toEqual(expect.arrayContaining(CARD_TOP_OFFSET_CLASS.split(' ')))
+      // One fixed-height caption per tile, so name length and the item-count line can't change the height
+      const captions = tile.querySelectorAll('[data-testid="card-caption"]')
+      expect(captions).toHaveLength(1)
+      expect(captions[0].className.split(/\s+/)).toEqual(expect.arrayContaining(CARD_CAPTION_CLASS.split(' ')))
+    }
+    expect(CARD_CAPTION_CLASS).toMatch(/\bh-\[/)
   })
 })
