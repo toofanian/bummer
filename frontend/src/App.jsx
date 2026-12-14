@@ -1147,6 +1147,7 @@ export default function App() {
                     listenCounts={listenCounts}
                     focusRequest={focusAlbumRequest}
                     onFocusRequestHandled={clearFocusAlbumRequest}
+                    scrollKey="library-albums"
                   />
                 ) : librarySubView === 'artists' ? (
                   <ArtistsView
@@ -1292,6 +1293,7 @@ export default function App() {
                   listenCounts={listenCounts}
                   focusRequest={focusAlbumRequest}
                   onFocusRequestHandled={clearFocusAlbumRequest}
+                  scrollKey={`collection:${view.id}`}
                 />
               </div>
             </div>
@@ -1497,6 +1499,8 @@ export default function App() {
                 listenCounts={listenCounts}
                 focusRequest={focusAlbumRequest}
                 onFocusRequestHandled={clearFocusAlbumRequest}
+                scrollKey="library-albums"
+                filterKey={search}
               />
             ) : librarySubView === 'artists' ? (
               <ArtistsView
@@ -1649,6 +1653,8 @@ export default function App() {
                 listenCounts={listenCounts}
                 focusRequest={focusAlbumRequest}
                 onFocusRequestHandled={clearFocusAlbumRequest}
+                scrollKey={`collection:${view.id}`}
+                filterKey={search}
               />
             </div>
           </div>

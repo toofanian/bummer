@@ -2,6 +2,8 @@ import { render, screen, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumTable from './AlbumTable'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { stubLayout } from '../test/layout'
+import { resetSavedScrollPositions } from '../hooks/useVirtualRows'
 
 vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
 
@@ -763,40 +765,6 @@ describe('AlbumTable mobile card list', () => {
     expect(document.querySelector('.album-card-year')).not.toBeInTheDocument()
   })
 
-  it('renders only first 30 mobile cards initially when list exceeds batch size', () => {
-    const manyAlbums = Array.from({ length: 45 }, (_, i) => ({
-      service_id: `alb${i}`,
-      name: `Album ${i}`,
-      artists: ['Artist'],
-      image_url: `https://img/${i}.jpg`,
-      release_date: '2024-01-01',
-      added_at: '2024-01-01T00:00:00Z',
-    }))
-    render(<AlbumTable albums={manyAlbums} loading={false} />)
-    const cards = document.querySelectorAll('.album-card')
-    expect(cards).toHaveLength(30)
-    expect(document.querySelector('[data-testid="load-more-sentinel"]')).toBeInTheDocument()
-  })
-
-  it('renders all mobile cards when list is 30 or fewer', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} />)
-    expect(document.querySelector('[data-testid="load-more-sentinel"]')).not.toBeInTheDocument()
-  })
-
-  it('does not apply lazy rendering in reorderable mode on mobile', () => {
-    const manyAlbums = Array.from({ length: 45 }, (_, i) => ({
-      service_id: `alb${i}`,
-      name: `Album ${i}`,
-      artists: ['Artist'],
-      image_url: `https://img/${i}.jpg`,
-      release_date: '2024-01-01',
-      added_at: '2024-01-01T00:00:00Z',
-    }))
-    render(<AlbumTable albums={manyAlbums} loading={false} reorderable onReorder={() => {}} />)
-    const cards = document.querySelectorAll('.album-card')
-    expect(cards).toHaveLength(45)
-  })
-
 })
 
 describe('AlbumTable reorderable drag handles (desktop)', () => {
@@ -1030,54 +998,6 @@ describe('AlbumTable — artist click navigation', () => {
   })
 })
 
-describe('AlbumTable — lazy rendering (desktop)', () => {
-  let intersectionCallback = null
-  const mockObserverInstance = {
-    observe: vi.fn(),
-    disconnect: vi.fn(),
-    unobserve: vi.fn(),
-  }
-
-  beforeEach(() => {
-    useIsMobile.mockReturnValue(false)
-    intersectionCallback = null
-    global.IntersectionObserver = vi.fn(function (callback) {
-      intersectionCallback = callback
-      return mockObserverInstance
-    })
-  })
-
-  afterEach(() => useIsMobile.mockReturnValue(false))
-
-  it('renders only first 30 desktop rows initially when list exceeds batch size', () => {
-    const manyAlbums = Array.from({ length: 45 }, (_, i) => ({
-      service_id: `alb${i}`,
-      name: `Album ${i}`,
-      artists: ['Artist'],
-      image_url: `https://img/${i}.jpg`,
-      release_date: '2024-01-01',
-      added_at: '2024-01-01T00:00:00Z',
-    }))
-    render(<AlbumTable albums={manyAlbums} loading={false} />)
-    const albumRows = screen.getAllByRole('row').filter(r => r.classList.contains('album-row'))
-    expect(albumRows).toHaveLength(30)
-  })
-
-  it('does not apply lazy rendering in reorderable mode on desktop', () => {
-    const manyAlbums = Array.from({ length: 45 }, (_, i) => ({
-      service_id: `alb${i}`,
-      name: `Album ${i}`,
-      artists: ['Artist'],
-      image_url: `https://img/${i}.jpg`,
-      release_date: '2024-01-01',
-      added_at: '2024-01-01T00:00:00Z',
-    }))
-    render(<AlbumTable albums={manyAlbums} loading={false} reorderable onReorder={() => {}} />)
-    const albumRows = screen.getAllByRole('row').filter(r => r.classList.contains('album-row'))
-    expect(albumRows).toHaveLength(45)
-  })
-})
-
 describe('AlbumTable — focus album request (#218)', () => {
   // added_at descending is the default sort, so alb0 is first and alb59 last.
   const manyAlbums = Array.from({ length: 60 }, (_, i) => ({
@@ -1100,7 +1020,7 @@ describe('AlbumTable — focus album request (#218)', () => {
     vi.useRealTimers()
   })
 
-  it('reveals a row beyond the first lazy batch, scrolls it to center and highlights it', () => {
+  it('scrolls a far row to center and highlights it', () => {
     render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb55' }} />)
     const row = document.getElementById('row-album-alb55')
     expect(row).toBeInTheDocument()
@@ -1137,7 +1057,7 @@ describe('AlbumTable — focus album request (#218)', () => {
   it('does nothing when the album is not in the list', () => {
     render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'missing' }} />)
     expect(scrollSpy).not.toHaveBeenCalled()
-    expect(document.querySelectorAll('.album-row')).toHaveLength(30)
+    expect(document.querySelector('.focus-highlight')).not.toBeInTheDocument()
   })
 })
 
@@ -1198,24 +1118,153 @@ describe('AlbumTable — remembered sort (#7)', () => {
   })
 })
 
-describe('AlbumTable lazy rows on background refresh (#232)', () => {
-  it('keeps the rows the user scrolled to when listen counts or the library refresh', () => {
-    let cb
-    const Original = global.IntersectionObserver
-    global.IntersectionObserver = vi.fn(function (callback) { cb = callback; return { observe() {}, disconnect() {}, unobserve() {} } })
-    try {
-      const many = Array.from({ length: 80 }, (_, i) => ({
-        service_id: `m${i}`, name: `Album ${i}`, artists: ['A'],
-        added_at: new Date(Date.UTC(2020, 0, 1 + i)).toISOString(),
-      }))
-      const { rerender } = render(<AlbumTable albums={many} listenCounts={{}} />)
-      act(() => { cb([{ isIntersecting: true }]) })
-      expect(screen.getAllByRole('row')).toHaveLength(60 + 1 + 1) // rows + header + sentinel
 
-      rerender(<AlbumTable albums={[...many]} listenCounts={{ m3: 2 }} />)
-      expect(screen.getAllByRole('row')).toHaveLength(60 + 1 + 1)
+describe('AlbumTable — virtualized rows (#248)', () => {
+  // added_at descending is the default sort, so alb0 is first.
+  const many = Array.from({ length: 1000 }, (_, i) => ({
+    service_id: `alb${i}`,
+    name: `Album ${i}`,
+    artists: ['Artist'],
+    image_url: `https://img/${i}.jpg`,
+    release_date: '2024-01-01',
+    added_at: new Date(Date.UTC(2020, 0, 1) + (1000 - i) * 86400000).toISOString(),
+  }))
+  let unstub
+
+  beforeEach(() => {
+    unstub = stubLayout({ viewport: 500, row: 53 })
+    resetSavedScrollPositions()
+  })
+
+  afterEach(() => {
+    unstub()
+    useIsMobile.mockReturnValue(false)
+  })
+
+  function renderInScroller(props) {
+    const ui = p => (
+      <div data-scroller="" data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <AlbumTable albums={many} loading={false} {...p} />
+      </div>
+    )
+    const utils = render(ui(props))
+    return { ...utils, rerenderWith: p => utils.rerender(ui(p)), scroller: screen.getByTestId('scroller') }
+  }
+
+  function scrollTo(el, top) {
+    act(() => {
+      el.scrollTop = top
+      fireEvent.scroll(el)
+    })
+  }
+
+  const albumRows = () => [...document.querySelectorAll('.album-row')]
+
+  it('renders only the desktop rows near the viewport', () => {
+    renderInScroller()
+    expect(albumRows().length).toBeGreaterThan(5)
+    expect(albumRows().length).toBeLessThan(40)
+    expect(albumRows()[0]).toHaveTextContent('Album 0')
+  })
+
+  it('renders the rows at the scroll position, header still first', () => {
+    const { scroller } = renderInScroller()
+    scrollTo(scroller, 53 * 600)
+    expect(screen.getByText('Album 600')).toBeInTheDocument()
+    expect(screen.queryByText('Album 0')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('row')[0]).toHaveTextContent('Album')
+  })
+
+  it('keeps the table as tall as the whole list', () => {
+    renderInScroller()
+    const spacers = [...document.querySelectorAll('tbody[aria-hidden="true"] td')]
+    const rendered = albumRows().length
+    const padding = spacers.reduce((sum, td) => sum + parseInt(td.style.height, 10), 0)
+    expect(padding).toBe((1000 - rendered) * 53)
+  })
+
+  it('renders only the cards near the viewport on mobile', () => {
+    useIsMobile.mockReturnValue(true)
+    unstub()
+    unstub = stubLayout({ viewport: 500, row: 65 })
+    const { scroller } = renderInScroller()
+    expect(document.querySelectorAll('.album-card').length).toBeLessThan(40)
+    scrollTo(scroller, 65 * 900)
+    expect(screen.getByTestId('album-card-alb900')).toBeInTheDocument()
+  })
+
+  it('virtualizes reorderable collection lists too', () => {
+    const { scroller } = renderInScroller({ reorderable: true, onReorder: () => {} })
+    expect(albumRows().length).toBeLessThan(40)
+    expect(screen.getAllByLabelText('Drag to reorder').length).toBe(albumRows().length)
+    scrollTo(scroller, 53 * 500)
+    expect(screen.getByText('Album 500')).toBeInTheDocument()
+  })
+
+  it('keeps the scroll position when listen counts or the library refresh', () => {
+    const { scroller, rerenderWith } = renderInScroller({ listenCounts: {} })
+    scrollTo(scroller, 53 * 600)
+    rerenderWith({ albums: [...many], listenCounts: { alb3: 2 } })
+    expect(scroller.scrollTop).toBe(53 * 600)
+    expect(screen.getByText('Album 600')).toBeInTheDocument()
+  })
+
+  it('goes back to the top when the sort changes', async () => {
+    const { scroller } = renderInScroller()
+    scrollTo(scroller, 53 * 600)
+    await userEvent.click(screen.getByText('Album'))
+    expect(scroller.scrollTop).toBe(0)
+    expect(albumRows()[0]).toHaveTextContent('Album 0')
+  })
+
+  it('goes back to the top when the search (filterKey) changes', () => {
+    const { scroller, rerenderWith } = renderInScroller({ filterKey: '' })
+    scrollTo(scroller, 53 * 600)
+    rerenderWith({ filterKey: 'a' })
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it('returns to the same place after remounting with the same scrollKey', () => {
+    const { scroller, unmount } = renderInScroller({ scrollKey: 'library-albums' })
+    scrollTo(scroller, 53 * 600)
+    unmount()
+    const again = renderInScroller({ scrollKey: 'library-albums' })
+    expect(again.scroller.scrollTop).toBe(53 * 600)
+    expect(screen.getByText('Album 600')).toBeInTheDocument()
+  })
+
+  it('scrolls to a requested album that is not rendered, then highlights it', async () => {
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    try {
+      const onHandled = vi.fn()
+      const { scroller } = renderInScroller({ focusRequest: { id: 'alb800' }, onFocusRequestHandled: onHandled })
+      await vi.waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(53 * 700))
+      const row = await screen.findByText('Album 800')
+      await vi.waitFor(() => expect(onHandled).toHaveBeenCalled())
+      expect(row.closest('tr')).toHaveClass('focus-highlight')
+      expect(scrollSpy.mock.contexts.at(-1)).toBe(row.closest('tr'))
     } finally {
-      global.IntersectionObserver = Original
+      scrollSpy.mockRestore()
     }
+  })
+
+  it('keeps the focused row mounted after scrolling it away', () => {
+    const { scroller } = renderInScroller()
+    const row = document.getElementById('row-album-alb2')
+    act(() => row.focus())
+    scrollTo(scroller, 53 * 600)
+    expect(document.getElementById('row-album-alb2')).toBe(row)
+    expect(document.activeElement).toBe(row)
+    expect(screen.queryByText('Album 3')).not.toBeInTheDocument()
+  })
+
+  it('arrow keys move focus to a row that was not rendered yet', async () => {
+    const { scroller } = renderInScroller()
+    const row = document.getElementById('row-album-alb2')
+    act(() => row.focus())
+    scrollTo(scroller, 53 * 600)
+    // alb3 is now outside the window; ArrowDown brings it back and focuses it.
+    fireEvent.keyDown(row, { key: 'ArrowDown' })
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('row-album-alb3'))
   })
 })

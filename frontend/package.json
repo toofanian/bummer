@@ -20,6 +20,7 @@
     "@splidejs/react-splide": "^0.7.12",
     "@splidejs/splide": "^4.1.4",
     "@supabase/supabase-js": "^2.101.1",
+    "@tanstack/react-virtual": "^3.14.34",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
