@@ -154,4 +154,35 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
+
+  it('uses two columns on wide screens: header and details left, tracks right', () => {
+    renderPage()
+    const layout = screen.getByTestId('album-page-layout')
+    expect(layout).toHaveClass('lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]')
+    const side = screen.getByTestId('album-page-side')
+    expect(side).toHaveClass('lg:col-start-1')
+    expect(side).toContainElement(screen.getByRole('button', { name: 'Play' }))
+    expect(side).toContainElement(screen.getByTestId('album-plays'))
+    const tracks = screen.getByTestId('album-page-tracks')
+    expect(tracks).toContainElement(screen.getByText('Airbag'))
+    expect(tracks).toHaveClass('lg:col-start-2')
+  })
+
+  it('uses three columns on very wide screens: header, tracks, details', () => {
+    renderPage()
+    expect(screen.getByTestId('album-page-layout')).toHaveClass('2xl:grid-cols-[400px_minmax(0,1fr)_320px]')
+    expect(screen.getByTestId('album-page-side')).toHaveClass('2xl:contents')
+    expect(screen.getByTestId('album-page-header')).toHaveClass('2xl:col-start-1')
+    expect(screen.getByTestId('album-page-details')).toHaveClass('2xl:col-start-3')
+  })
+
+  it('on phones, tracks come between the header and About / Your library', () => {
+    renderPage()
+    // Below lg the side column is display: contents, so its children are
+    // ordered in the page's single column by their order classes.
+    expect(screen.getByTestId('album-page-side')).toHaveClass('contents', 'lg:block')
+    expect(screen.getByTestId('album-page-header')).toHaveClass('order-1')
+    expect(screen.getByTestId('album-page-tracks')).toHaveClass('order-2')
+    expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
+  })
 })
