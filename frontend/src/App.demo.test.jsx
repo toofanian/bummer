@@ -54,3 +54,28 @@ it('shows the nested folders on the Collections tab', async () => {
   expect((await screen.findAllByText('Moods', {}, { timeout: 3000 })).length).toBeGreaterThan(0)
   expect(screen.getAllByText('Empty folder').length).toBeGreaterThan(0)
 })
+
+it('Collections → Genres and Decades show read-only built-in bins (#260)', async () => {
+  render(<App />)
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Collections' }))[0])
+  await screen.findAllByText('Moods', {}, { timeout: 3000 })
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Genres' }))
+  const jazz = await screen.findByText('Jazz', {}, { timeout: 3000 })
+  expect(screen.getByText('Folk & Country')).toBeInTheDocument()
+  expect(screen.queryByText('Moods')).not.toBeInTheDocument()
+
+  await userEvent.click(jazz)
+  expect(await screen.findByRole('heading', { name: 'Jazz' })).toBeInTheDocument()
+  expect(screen.queryByPlaceholderText('Add a description…')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Drag to reorder')).not.toBeInTheDocument()
+  const spiritual = demo.backend.state.albums.find(a => a.name === 'Karma Garden')
+  await waitFor(() => expect(screen.getAllByText(spiritual.name).length).toBeGreaterThan(0))
+
+  await userEvent.click(screen.getByText('← Back'))
+  expect(screen.getByRole('tab', { name: 'Genres' })).toHaveAttribute('aria-selected', 'true')
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+  expect(await screen.findByText('1970s')).toBeInTheDocument()
+  expect(screen.getByText('2010s')).toBeInTheDocument()
+})

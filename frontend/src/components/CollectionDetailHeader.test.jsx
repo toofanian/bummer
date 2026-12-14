@@ -225,4 +225,21 @@ describe('CollectionDetailHeader', () => {
     await userEvent.type(input, 'Sunrise{Enter}')
     expect(onRename).toHaveBeenCalledWith('Sunrise')
   })
+
+  it('read-only (built-in): plain title, no name, description or folder editing', () => {
+    render(
+      <CollectionDetailHeader
+        name="New arrivals"
+        albumCount={3}
+        readOnly
+        onBack={() => {}}
+        allFolders={[]}
+        onFoldersChange={() => {}}
+      />
+    )
+    expect(screen.getByRole('heading', { name: 'New arrivals' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByTestId('collection-folder-picker')).toBeNull()
+    expect(screen.getByText('3 albums')).toBeInTheDocument()
+  })
 })

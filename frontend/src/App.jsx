@@ -20,6 +20,7 @@ import {
   ArtistsView,
   LabelsView,
   CollectionsPane,
+  BuiltInBins,
   FolderManagerPage,
   DigestView,
   SettingsPage,
@@ -38,6 +39,8 @@ import BottomTabBar from './components/BottomTabBar'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
+import CollectionsViewToggle, { COLLECTIONS_VIEWS } from './components/CollectionsViewToggle'
+import { buildDecadeBins, buildGenreBins } from './lib/builtInCollections'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
@@ -169,6 +172,19 @@ export default function App() {
   const [pickerAlbumIds, setPickerAlbumIds] = useState(null)
   const [targetArtist, setTargetArtist] = useState(null)
   const [artistImages, setArtistImages] = useState({})
+  // Built-in collections (#260): Collections → Yours / Genres / Decades.
+  const [collectionsSubView, setCollectionsSubViewRaw] = useState(() => {
+    try {
+      const stored = localStorage.getItem('collections_view')
+      return COLLECTIONS_VIEWS.some(v => v.id === stored) ? stored : 'yours'
+    } catch { return 'yours' }
+  })
+  const setCollectionsSubView = (val) => {
+    try { localStorage.setItem('collections_view', val) } catch { /* storage unavailable */ }
+    setCollectionsSubViewRaw(val)
+  }
+  // Artist name -> Spotify genres, for the Genres view. null until fetched.
+  const [artistGenres, setArtistGenres] = useState(null)
   // Collection playback: null | { collectionId: string, albumIds: string[], currentIndex: number }
   const [collectionPlayback, setCollectionPlayback] = useState(null)
   const collectionPlaybackRef = useRef(null)
@@ -379,6 +395,41 @@ export default function App() {
     }
   }, [librarySubView, albums.length])
 
+  // Fetch artist genres the first time Genres is opened, and again when the
+  // library grows (new artists are looked up and cached server-side).
+  const artistGenresFetchedFor = useRef(null)
+  useEffect(() => {
+    if (collectionsSubView !== 'genres' || albums.length === 0) return
+    if (artistGenresFetchedFor.current === albums.length) return
+    artistGenresFetchedFor.current = albums.length
+    apiFetch('/library/artist-genres', {}, sessionRef.current)
+      .then(jsonOrThrow)
+      .then(data => setArtistGenres(data.artist_genres || {}))
+      .catch(() => {
+        artistGenresFetchedFor.current = null
+        setArtistGenres(prev => prev ?? {})
+        notify("Couldn't load genres. Try again in a moment.", { key: 'genres-failed' })
+      })
+  }, [collectionsSubView, albums.length])
+
+  const genreBins = useMemo(() => buildGenreBins(albums, artistGenres || {}), [albums, artistGenres])
+  const decadeBins = useMemo(() => buildDecadeBins(albums), [albums])
+  const builtInBins = collectionsSubView === 'genres' ? genreBins : decadeBins
+
+  // An open built-in collection follows the library as it changes.
+  useEffect(() => {
+    if (!view?.builtin) return
+    const fresh = [...genreBins, ...decadeBins].find(b => b.id === view.id)
+    if (fresh) setCollectionAlbums(fresh.albums)
+  }, [genreBins, decadeBins])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  function searchBins(bins) {
+    if (!search) return bins
+    const q = search.toLowerCase()
+    return bins.filter(b => b.name.toLowerCase().includes(q) || b.albums.some(a =>
+      a.name.toLowerCase().includes(q) || a.artists.some(artist => artist.toLowerCase().includes(q))))
+  }
+
   // Clear album selection when navigating away from library
   useEffect(() => {
     if (view !== 'library') {
@@ -482,7 +533,7 @@ export default function App() {
       if (index) setCollectionCovers(coversFromIndex(index))
     }, 400)
     return () => clearTimeout(t)
-  }, [albumCollectionMap])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [albumCollectionMap])
 
   async function fetchCollectionAlbumIndex() {
     try {
@@ -497,6 +548,11 @@ export default function App() {
   }
 
   async function handleEnterCollection(collection) {
+    if (collection.builtin) {
+      setCollectionAlbums(collection.albums || [])
+      setView(collection)
+      return
+    }
     let data
     try {
       data = await apiFetch(`/collections/${collection.id}/albums`, {}, sessionRef.current).then(jsonOrThrow)
@@ -1334,7 +1390,19 @@ export default function App() {
 
           {view === 'collections' && (
             <div className="flex-1 flex flex-col overflow-hidden">
-              {collectionsLoading && collections.length === 0 ? (
+              <TabBar
+                tabs={COLLECTIONS_VIEWS}
+                activeTab={collectionsSubView}
+                onTabChange={setCollectionsSubView}
+              />
+              {collectionsSubView !== 'yours' ? (
+                <BuiltInBins
+                  bins={builtInBins}
+                  loading={collectionsSubView === 'genres' ? artistGenres === null : albumsLoading}
+                  onOpen={handleEnterCollection}
+                  emptyMessage={collectionsSubView === 'genres' ? 'Not enough albums to sort by genre yet.' : 'Not enough albums to sort by decade yet.'}
+                />
+              ) : collectionsLoading && collections.length === 0 ? (
                 <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                   <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
                 </div>
@@ -1414,6 +1482,7 @@ export default function App() {
                 selectedFolderIds={collectionFoldersMap[view.id] ?? []}
                 onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
                 onCreateFolder={handleCreateFolder}
+                readOnly={!!view.builtin}
               />
               <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
                 <AlbumTable
@@ -1429,8 +1498,8 @@ export default function App() {
                   albumCollectionMap={albumCollectionMap}
                   selectedIds={selectedAlbumIdSet}
                   onToggleSelect={handleToggleSelect}
-                  reorderable
-                  onReorder={handleReorderCollectionAlbums}
+                  reorderable={!view.builtin}
+                  onReorder={view.builtin ? undefined : handleReorderCollectionAlbums}
                   onArtistClick={handleArtistClick}
                   listenCounts={listenCounts}
                   focusRequest={focusAlbumRequest}
@@ -1575,6 +1644,9 @@ export default function App() {
           >
             <span className={collectionsLoading ? 'animate-pulse' : undefined}>Collections</span>
           </button>
+          {view === 'collections' && (
+            <CollectionsViewToggle activeView={collectionsSubView} onViewChange={setCollectionsSubView} />
+          )}
         </nav>
         {(view === 'library' || view === 'collections' || isInCollection) ? (
           <input
@@ -1694,7 +1766,14 @@ export default function App() {
 
         {view === 'collections' && (
           <div className="flex-1 flex flex-col overflow-hidden pb-20">
-            {collectionsLoading && collections.length === 0 ? (
+            {collectionsSubView !== 'yours' ? (
+              <BuiltInBins
+                bins={searchBins(builtInBins)}
+                loading={collectionsSubView === 'genres' ? artistGenres === null : albumsLoading}
+                onOpen={handleEnterCollection}
+                emptyMessage={search ? `Nothing matches “${search}”.` : collectionsSubView === 'genres' ? 'Not enough albums to sort by genre yet.' : 'Not enough albums to sort by decade yet.'}
+              />
+            ) : collectionsLoading && collections.length === 0 ? (
               <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                 <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
               </div>
@@ -1783,6 +1862,7 @@ export default function App() {
               selectedFolderIds={collectionFoldersMap[view.id] ?? []}
               onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
               onCreateFolder={handleCreateFolder}
+              readOnly={!!view.builtin}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable
@@ -1797,8 +1877,8 @@ export default function App() {
                 playingTrackName={playback.track?.name ?? null}
                 selectedIds={selectedAlbumIdSet}
                 onToggleSelect={handleToggleSelect}
-                reorderable
-                onReorder={handleReorderCollectionAlbums}
+                reorderable={!view.builtin}
+                onReorder={view.builtin ? undefined : handleReorderCollectionAlbums}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
                 focusRequest={focusAlbumRequest}

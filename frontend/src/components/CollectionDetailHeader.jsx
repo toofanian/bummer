@@ -14,11 +14,14 @@ export default function CollectionDetailHeader({
   selectedFolderIds,
   onFoldersChange,
   onCreateFolder,
+  // Built-in collections are read-only: plain title, nothing to edit.
+  readOnly = false,
 }) {
   const [editName, setEditName] = useState(name || '')
   const [desc, setDesc] = useState(description || '')
   const [pickerOpen, setPickerOpen] = useState(false)
   const showFolderPicker =
+    !readOnly &&
     Array.isArray(allFolders) && typeof onFoldersChange === 'function'
 
   function handleNameBlur() {
@@ -41,6 +44,9 @@ export default function CollectionDetailHeader({
     <div className="px-4 py-2 border-b border-border bg-surface flex-shrink-0">
       <div className="flex items-center gap-3">
         <button className="tap-target flex-shrink-0 text-sm text-text-dim transition-colors duration-150 hover:text-text" onClick={onBack}>← Back</button>
+        {readOnly ? (
+          <h1 className="flex-1 min-w-0 m-0 text-base font-semibold normal-case tracking-normal text-text truncate">{name}</h1>
+        ) : (
         <div className="flex-1 min-w-0">
           <input
             className="text-base font-semibold bg-transparent border-none w-full p-0 outline-none"
@@ -59,6 +65,7 @@ export default function CollectionDetailHeader({
             onKeyDown={e => e.key === 'Enter' && e.target.blur()}
           />
         </div>
+        )}
         <span className="text-sm text-text-dim flex-shrink-0">{albumCount} albums</span>
       </div>
       {showFolderPicker && (() => {

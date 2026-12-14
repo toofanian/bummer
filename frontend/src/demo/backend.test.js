@@ -1,3 +1,4 @@
+import { buildDecadeBins, buildGenreBins } from '../lib/builtInCollections'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createDemoBackend } from './backend'
 
@@ -80,6 +81,21 @@ describe('library', () => {
   it('counts listens from play history', () => {
     const counts = call('GET', '/library/listen-counts').body.counts
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBeGreaterThan(40)
+  })
+
+  it('returns artist genres for every library artist, enough to fill several genre bins', () => {
+    const genres = call('GET', '/library/artist-genres').body.artist_genres
+    const albums = call('GET', '/library/albums').body.albums
+    const names = new Set(albums.flatMap(a => a.artists.map(x => (typeof x === 'string' ? x : x.name))))
+    expect(Object.keys(genres).sort()).toEqual([...names].sort())
+    const bins = buildGenreBins(albums.map(a => ({ ...a, artists: a.artists.map(x => x.name ?? x) })), genres)
+    expect(bins.length).toBeGreaterThanOrEqual(6)
+    expect(Object.values(genres).some(g => g.length === 0)).toBe(true)
+  })
+
+  it('has albums across enough decades for the Decades view', () => {
+    const albums = call('GET', '/library/albums').body.albums
+    expect(buildDecadeBins(albums).length).toBeGreaterThanOrEqual(3)
   })
 
   it('returns artist images', () => {

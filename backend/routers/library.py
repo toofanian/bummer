@@ -286,6 +286,50 @@ def get_artist_images(
     return JSONResponse({"artist_images": images})
 
 
+@router.get("/artist-genres")
+def get_artist_genres(
+    sp: spotipy.Spotify = Depends(get_user_spotify),
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Return artist name -> Spotify genres for every artist in the library.
+
+    Write-through cache in library_cache.artist_genres, like artist images:
+    only artists missing from the cache are looked up (batch GET /artists).
+    An artist Spotify has no genres for is cached as []; failed lookups are
+    left out so they are retried on the next request.
+    """
+    from routers.digest import _resolve_artist_genres
+
+    row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_genres"
+        )
+        or {}
+    )
+    cached = row.get("artist_genres") or {}
+
+    artist_id_map = {}
+    for album in row.get("albums") or []:
+        for artist in album.get("artists", []):
+            if isinstance(artist, dict) and artist.get("id"):
+                artist_id_map[artist["name"]] = artist["id"]
+
+    missing = [(n, i) for n, i in artist_id_map.items() if n not in cached]
+    if not missing:
+        return JSONResponse({"artist_genres": cached})
+
+    resolved = _resolve_artist_genres(missing, sp)
+    if not resolved:
+        return JSONResponse({"artist_genres": cached})
+
+    genres = {**cached, **resolved}
+    db.table("library_cache").update({"artist_genres": genres}).eq(
+        "id", user["user_id"]
+    ).execute()
+    return JSONResponse({"artist_genres": genres})
+
+
 def get_album_cache(db: Client = None, user_id: str | None = None):
     """Return cached album list from Supabase, or empty list if absent.
 
