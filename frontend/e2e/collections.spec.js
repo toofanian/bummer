@@ -185,12 +185,12 @@ test('create a folder and file a collection in it', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Open folder Seasonal' })).toBeVisible()
 
   await collectionCard(page, 'Empty for now').click()
-  await expect(page.getByTestId('collection-tag-picker')).toContainText('Not in a folder')
+  await expect(page.getByTestId('collection-folder-picker')).toContainText('Not in a folder')
   await page.getByRole('button', { name: 'Add to folder' }).click()
   const picker = page.getByRole('dialog', { name: 'Add to Folder' }).or(page.getByLabel('Add to Folder'))
   await picker.getByRole('button', { name: 'Seasonal', exact: true }).click()
   await picker.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByTestId('collection-tag-picker')).toContainText('In: Seasonal')
+  await expect(page.getByTestId('collection-folder-picker')).toContainText('In: Seasonal')
 
   await page.getByRole('button', { name: '← Back' }).click()
   // Filed collections leave the root level...

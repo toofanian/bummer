@@ -99,7 +99,7 @@ describe('creating collections', () => {
     await newFromMenu(user, 'collection', 'Sunday morning')
     await waitFor(() => expect(card('Sunday morning')).toBeInTheDocument())
     await waitFor(() => expect(collectionNamed('Sunday morning')).toBeTruthy())
-    expect(harness.callsTo('PUT', '/collections/[^/]+/tags')).toHaveLength(0)
+    expect(harness.callsTo('PUT', '/collections/[^/]+/folders')).toHaveLength(0)
   })
 
   it('creating inside a folder files the new collection in that folder', async () => {
@@ -182,26 +182,26 @@ describe('editing a collection', () => {
   it('files the collection in a folder and takes it out again', async () => {
     render(<App />)
     const user = await openCollection('Empty for now')
-    expect(screen.getByTestId('collection-tag-picker')).toHaveTextContent('Not in a folder')
+    expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder')
     await user.click(screen.getByRole('button', { name: 'Add to folder' }))
     const archive = state().tags.find(t => t.name === 'Archive')
     await user.click(screen.getByRole('button', { name: 'Archive' }))
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker')).toHaveTextContent('In: Archive'))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('In: Archive'))
     await waitFor(() => expect(state().collectionTags).toContainEqual({ collection_id: collectionNamed('Empty for now').id, tag_id: archive.id }))
 
     await user.click(screen.getByRole('button', { name: 'Archive (in folder)' }))
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker')).toHaveTextContent('Not in a folder'))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
     await waitFor(() => expect(state().collectionTags.filter(r => r.collection_id === collectionNamed('Empty for now').id)).toEqual([]))
   })
 
   it('rolls back the folder change when saving it fails', async () => {
-    harness.fail('PUT', '/collections/[^/]+/tags')
+    harness.fail('PUT', '/collections/[^/]+/folders')
     render(<App />)
     const user = await openCollection('Empty for now')
     await user.click(screen.getByRole('button', { name: 'Add to folder' }))
     await user.click(screen.getByRole('button', { name: 'Archive' }))
-    await waitFor(() => expect(harness.callsTo('PUT', '/collections/[^/]+/tags')).toHaveLength(1))
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker')).toHaveTextContent('Not in a folder'))
+    await waitFor(() => expect(harness.callsTo('PUT', '/collections/[^/]+/folders')).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
   })
 })
 
@@ -296,7 +296,7 @@ describe('folders (tag manager)', () => {
     await user.type(screen.getByPlaceholderText('New folder name'), 'Decades{Enter}')
     await waitFor(() => expect(tagNamed('Decades')).toBeTruthy())
 
-    const row = await screen.findByTestId(`tag-row-${tagNamed('Decades').id}`)
+    const row = await screen.findByTestId(`folder-row-${tagNamed('Decades').id}`)
     await user.click(within(row).getAllByRole('button', { name: 'Add subfolder' })[0])
     await user.type(screen.getByPlaceholderText('New subfolder name'), '1970s{Enter}')
     await waitFor(() => expect(tagNamed('1970s')?.parent_tag_id).toBe(tagNamed('Decades').id))
@@ -307,7 +307,7 @@ describe('folders (tag manager)', () => {
     await user.type(renameInput, 'Seventies{Enter}')
     await waitFor(() => expect(tagNamed('Seventies')).toBeTruthy())
 
-    const decadesRow = screen.getByTestId(`tag-row-${tagNamed('Decades').id}`)
+    const decadesRow = screen.getByTestId(`folder-row-${tagNamed('Decades').id}`)
     await user.click(within(decadesRow).getAllByRole('button', { name: 'Delete' })[0])
     await user.click(within(decadesRow).getByRole('button', { name: 'Confirm delete' }))
     await waitFor(() => expect(tagNamed('Decades')).toBeUndefined())
@@ -323,7 +323,7 @@ describe('folders (tag manager)', () => {
     const filed = state().collectionTags.filter(r => r.tag_id === archive.id).map(r => r.collection_id)
     expect(filed.length).toBeGreaterThan(0)
     await openFolderManager(user)
-    const row = screen.getByTestId(`tag-row-${archive.id}`)
+    const row = screen.getByTestId(`folder-row-${archive.id}`)
     await user.click(within(row).getAllByRole('button', { name: 'Delete' })[0])
     await user.click(within(row).getByRole('button', { name: 'Confirm delete' }))
     await waitFor(() => expect(tagNamed('Archive')).toBeUndefined())

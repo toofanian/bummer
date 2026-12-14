@@ -111,7 +111,7 @@ describe('library sync', () => {
 
   it('collections and folders failing to load does not break the library', async () => {
     harness.fail('GET', '/collections', 500)
-    harness.fail('GET', '/tags', 'network')
+    harness.fail('GET', '/folders', 'network')
     harness.fail('GET', '/collections/album-index', 500)
     render(<App />)
     await openLibrary()
