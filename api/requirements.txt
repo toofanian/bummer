@@ -18,11 +18,11 @@
 #   supabase, spotipy, requests
 
 fastapi==0.168.0
-pydantic==2.12.5
-slowapi==0.1.9
+pydantic==2.14.4
+slowapi==0.1.10
 python-dotenv==1.2.4
 PyJWT[crypto]==2.15.1
-supabase==2.28.0
+supabase==2.34.1
 spotipy==2.25.2
 requests==2.34.2
 python-multipart==0.0.34
