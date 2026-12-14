@@ -21,6 +21,15 @@ export const DEMO_SESSION = Object.freeze({
 })
 
 const ALBUMS_CACHE_KEY = 'bsi_albums_cache'
+const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token'
+// Set by ?demo=onboarding (or the badge's Onboarding link): show the Spotify
+// setup wizard instead of skipping it. Lasts for the tab.
+const ONBOARDING_KEY = 'bummer_demo_onboarding'
+const SPOTIFY_KEYS = [
+  'spotify_client_id', 'spotify_access_token', 'spotify_expires_at', 'spotify_expires_in',
+  'spotify_pending_client_id', 'spotify_oauth_state', 'spotify_pkce_verifier',
+  'bummer_onboarding', 'music_service_type',
+]
 
 export function demoActive() {
   if (typeof window === 'undefined') return false
@@ -84,6 +93,11 @@ export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, si
   return async function demoFetch(input, init = {}) {
     const isRequest = typeof Request !== 'undefined' && input instanceof Request
     const url = new URL(isRequest ? input.url : String(input), origin)
+    // The onboarding wizard's Spotify sign-in: the PKCE token exchange.
+    if (url.href === SPOTIFY_TOKEN_URL) {
+      const t = Date.now()
+      return jsonResponse({ status: 200, body: { access_token: `demo-${t}`, refresh_token: `demo-refresh-${t}`, expires_in: 3600, token_type: 'Bearer' } })
+    }
     if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
       return realFetch(input, init)
     }
@@ -169,6 +183,9 @@ function addBadge(backend) {
   wrap.append(
     label,
     link('Reset', 'Throw away changes and start over with fresh demo data', () => resetAndReload(backend, defaultReload)),
+    link('Onboarding', 'Walk through the Spotify setup wizard a new user sees', () => {
+      window.location.assign('/?demo=onboarding')
+    }),
     link('Real login', 'Use the real Google and Spotify login on this preview', () => {
       window.location.search = '?demo=off'
     }),
@@ -179,13 +196,27 @@ function addBadge(backend) {
 
 export function activateDemo() {
   const backend = getBackend()
-  // Skip the Spotify connect step: the app treats a stored client id and a
-  // fresh access token as "already connected".
+  let onboarding = false
   try {
-    window.localStorage.setItem('spotify_client_id', 'demo-client-id')
-    window.localStorage.setItem('spotify_access_token', 'demo-spotify-access-token')
-    window.localStorage.setItem('spotify_expires_at', String(Date.now() + 365 * 86400000))
-  } catch { /* storage blocked: onboarding check still passes via /auth/spotify-status */ }
+    if (new URLSearchParams(window.location.search).get('demo') === 'onboarding') {
+      // Start the wizard from scratch, then drop the parameter so a reload
+      // resumes instead of restarting.
+      window.sessionStorage.setItem(ONBOARDING_KEY, '1')
+      backend.startOnboarding()
+      SPOTIFY_KEYS.forEach(k => window.localStorage.removeItem(k))
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    onboarding = window.sessionStorage.getItem(ONBOARDING_KEY) === '1'
+  } catch { /* storage blocked: no onboarding demo */ }
+  // Otherwise skip the Spotify connect step: the app treats a stored client
+  // id and a fresh access token as "already connected".
+  if (!onboarding) {
+    try {
+      window.localStorage.setItem('spotify_client_id', 'demo-client-id')
+      window.localStorage.setItem('spotify_access_token', 'demo-spotify-access-token')
+      window.localStorage.setItem('spotify_expires_at', String(Date.now() + 365 * 86400000))
+    } catch { /* storage blocked: onboarding check still passes via /auth/spotify-status */ }
+  }
   const apiBase = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
   const mode = currentSimulation()
   window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window), simulate: () => mode })

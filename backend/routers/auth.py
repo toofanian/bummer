@@ -163,6 +163,7 @@ _USER_DATA_TABLES = (
     "label_aliases",
     # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
     "tags",
+    "onboarding_progress",
 )
 
 

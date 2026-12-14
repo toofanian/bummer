@@ -43,7 +43,7 @@ export function resolveDemoActive({ built, hostname, search = '', storage }) {
   const param = new URLSearchParams(search).get('demo')
   try {
     if (param === 'off') storage?.setItem(OPT_OUT_KEY, '1')
-    if (param === 'on') storage?.removeItem(OPT_OUT_KEY)
+    if (param === 'on' || param === 'onboarding') storage?.removeItem(OPT_OUT_KEY)
     return storage?.getItem(OPT_OUT_KEY) !== '1'
   } catch {
     return param !== 'off'
