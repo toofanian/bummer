@@ -24,7 +24,11 @@ from routers import (
     playback,
     tags,
 )
-from spotify_client import SpotifyReauthRequired, is_spotify_rate_limit
+from spotify_client import (
+    SpotifyReauthRequired,
+    forget_spotify_token,
+    is_spotify_rate_limit,
+)
 
 load_dotenv()
 
@@ -75,6 +79,12 @@ def _spotify_unavailable() -> JSONResponse:
 
 @app.exception_handler(SpotifyException)
 async def spotify_exception_handler(request, exc):
+    if exc.http_status == 401:
+        # Revoked or otherwise rejected access token: re-read it next time
+        # instead of serving it from this instance's cache.
+        user_id = getattr(request.state, "spotify_user_id", None)
+        if user_id:
+            forget_spotify_token(user_id)
     if is_spotify_rate_limit(exc):
         return _spotify_rate_limited_response(request, exc)
     logger.warning(
