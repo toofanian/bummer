@@ -3,7 +3,7 @@ from uuid import UUID
 
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 import routers.library as library_module
 from auth_middleware import get_authed_db, get_current_user
@@ -46,6 +46,18 @@ class CoverBody(BaseModel):
 
 class CollectionTagsSet(BaseModel):
     tag_ids: list[UUID]
+
+
+class LabelAliasBody(BaseModel):
+    canonical: str = Field(..., max_length=200)
+
+    @field_validator("canonical")
+    @classmethod
+    def _strip_nonempty(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("canonical must not be empty")
+        return v
 
 
 # --- Bulk ---
@@ -505,3 +517,52 @@ def list_collections_for_tag(
         .execute()
     )
     return [{"collection_id": row["collection_id"]} for row in res.data]
+
+
+# --- Label aliases (manual rename/merge of record-label groups, #210) ---
+
+
+@router.get("/labels/aliases")
+def list_label_aliases(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    result = (
+        db.table("label_aliases")
+        .select("raw_key, canonical")
+        .eq("user_id", user["user_id"])
+        .execute()
+    )
+    return {"aliases": {row["raw_key"]: row["canonical"] for row in result.data}}
+
+
+@router.put("/labels/aliases/{raw_key:path}")
+def set_label_alias(
+    raw_key: str,
+    body: LabelAliasBody,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    db.table("label_aliases").upsert(
+        {"user_id": user["user_id"], "raw_key": raw_key, "canonical": body.canonical},
+        on_conflict="user_id,raw_key",
+    ).execute()
+    return {"raw_key": raw_key, "canonical": body.canonical}
+
+
+@router.delete("/labels/aliases/{raw_key:path}")
+def delete_label_alias(
+    raw_key: str,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    result = (
+        db.table("label_aliases")
+        .delete()
+        .eq("user_id", user["user_id"])
+        .eq("raw_key", raw_key)
+        .execute()
+    )
+    if not result.data:
+        raise HTTPException(status_code=404, detail="Alias not found")
+    return {"deleted": True}
