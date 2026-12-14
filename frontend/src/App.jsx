@@ -54,7 +54,7 @@ const SYNC_TIMEOUT_MS = 90_000
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
 const SPOTIFY_DOWN_BANNER_MS = 30_000
-const SAVE_FAILED = 'Check your connection and try again.'
+const SAVE_FAILED = 'Try again in a moment.'
 
 const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
 const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
