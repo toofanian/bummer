@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -25,7 +26,7 @@ function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
         >
           <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
             {album.image_url ? (
-              <img src={album.image_url} alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
+              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
             ) : (
               <div className="w-full aspect-square rounded-md bg-surface-2" />
             )}
