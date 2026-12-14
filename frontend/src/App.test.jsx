@@ -184,7 +184,7 @@ describe('App — onboarding auth gate', () => {
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
   })
 
-  it('falls back to OnboardingWizard when spotify-status fetch fails', async () => {
+  it('offers a retry, not the OnboardingWizard, when spotify-status fetch fails (#236)', async () => {
     global.fetch = vi.fn().mockImplementation((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
@@ -206,8 +206,9 @@ describe('App — onboarding auth gate', () => {
 
     render(<App />)
     await waitFor(() =>
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/choose your music service/i)).not.toBeInTheDocument()
   })
 })
 
@@ -271,13 +272,13 @@ describe('App — load failure handling', () => {
 
     render(<App />)
 
-    // Wait for the error state to render
+    // Wait for the error state to render (friendly copy, not the raw message)
     await waitFor(() => {
-      expect(screen.getByText(/network error/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: /something went wrong/i })).toBeInTheDocument()
     })
 
-    // A Retry button must be present
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    // A retry button must be present
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 
   // ----------------------------------------------------------------
@@ -315,15 +316,15 @@ describe('App — load failure handling', () => {
 
     // Wait for error state — library/albums failed so Retry button appears
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
     })
 
-    // Click Retry — this time library/albums succeeds
-    await userEvent.click(screen.getByRole('button', { name: /retry/i }))
+    // Click Try again — this time library/albums succeeds
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    // After retry succeeds, the error screen (and Retry button) should be gone
+    // After retry succeeds, the error screen (and its button) should be gone
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
     })
   })
 

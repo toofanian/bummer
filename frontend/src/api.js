@@ -54,15 +54,60 @@ async function signalIfRateLimited(res) {
   } catch { /* non-JSON 503 — not ours */ }
 }
 
+// Fired on window when the backend answers { code: 'spotify_unavailable' }:
+// Spotify is down or timing out. The app shows a status banner for a while.
+export const SPOTIFY_UNAVAILABLE_EVENT = 'spotify-unavailable'
+
+async function signalIfSpotifyUnavailable(res) {
+  if (res?.status !== 502 || typeof res.clone !== 'function') return
+  try {
+    const body = await res.clone().json()
+    if (body?.code === 'spotify_unavailable') {
+      window.dispatchEvent(new Event(SPOTIFY_UNAVAILABLE_EVENT))
+    }
+  } catch { /* non-JSON 502 — not ours */ }
+}
+
+// A request that hangs (dead connection on a phone, a stuck function) would
+// otherwise leave a spinner up forever. Long calls pass their own timeoutMs.
+export const DEFAULT_TIMEOUT_MS = 30_000
+
+function timeoutError() {
+  const err = new Error('The request timed out')
+  err.name = 'TimeoutError'
+  return err
+}
+
 export function apiFetch(path, options = {}, session = null) {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, ...rest } = options
   const headers = {
     'Content-Type': 'application/json',
     ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
-    ...(options.headers ?? {}),
+    ...(rest.headers ?? {}),
   }
-  return fetch(`${API}${path}`, { ...options, headers }).then(res => {
-    signalIfReauthRequired(res)
-    signalIfRateLimited(res)
-    return res
-  })
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs)
+  const onCallerAbort = () => controller.abort()
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort()
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true })
+  }
+  const cleanup = () => {
+    clearTimeout(timer)
+    callerSignal?.removeEventListener?.('abort', onCallerAbort)
+  }
+  return fetch(`${API}${path}`, { ...rest, headers, signal: controller.signal }).then(
+    res => {
+      cleanup()
+      signalIfReauthRequired(res)
+      signalIfRateLimited(res)
+      signalIfSpotifyUnavailable(res)
+      return res
+    },
+    err => {
+      cleanup()
+      throw timedOut ? timeoutError() : err
+    },
+  )
 }
