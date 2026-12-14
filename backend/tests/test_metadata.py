@@ -670,7 +670,9 @@ def _setup_unauthenticated_overrides():
 
 
 def test_get_all_metadata_returns_401_when_not_authenticated():
-    _setup_unauthenticated_overrides()
+    # No Spotify lookup and no override of get_authed_db: the real one
+    # depends on get_current_user, which rejects the request.
+    app.dependency_overrides[get_current_user] = _unauthenticated_user
 
     response = client.get("/metadata/all")
 

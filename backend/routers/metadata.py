@@ -1,13 +1,11 @@
 from typing import Literal
 from uuid import UUID
 
-import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 import routers.library as library_module
 from auth_middleware import get_authed_db, get_current_user
-from spotify_client import get_user_spotify
 
 router = APIRouter(tags=["metadata"])
 
@@ -64,9 +62,7 @@ class LabelAliasBody(BaseModel):
 
 
 @router.get("/metadata/all")
-def get_all_metadata(
-    db=Depends(get_authed_db), sp: spotipy.Spotify = Depends(get_user_spotify)
-):
+def get_all_metadata(db=Depends(get_authed_db)):
     result = db.table("album_metadata").select("*").execute()
     return {row["service_id"]: {"tier": row["tier"]} for row in result.data}
 
@@ -79,7 +75,6 @@ def set_tier(
     album_id: str,
     body: TierBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -100,7 +95,6 @@ def set_tier(
 def clear_tier(
     album_id: str,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -200,7 +194,6 @@ def collection_album_index(
 def create_collection(
     body: CollectionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     # Assign position = max(existing) + 1
@@ -225,7 +218,6 @@ def create_collection(
 def reorder_collections(
     body: ReorderCollectionsBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
@@ -240,7 +232,6 @@ def reorder_collections(
 def delete_collection(
     collection_id: str,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     db.table("collections").delete().eq("id", collection_id).eq(
@@ -254,7 +245,6 @@ def rename_collection(
     collection_id: str,
     body: CollectionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -272,7 +262,6 @@ def update_collection_description(
     collection_id: str,
     body: DescriptionBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -290,7 +279,6 @@ def add_album_to_collection(
     collection_id: str,
     body: CollectionAlbumBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     existing = (
@@ -323,7 +311,6 @@ def set_collection_cover(
     collection_id: str,
     body: CoverBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     result = (
@@ -341,7 +328,6 @@ def reorder_collection_albums(
     collection_id: str,
     body: ReorderBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
@@ -357,7 +343,6 @@ def bulk_add_albums_to_collection(
     collection_id: str,
     body: BulkAddBody,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     # Get current max position
@@ -399,7 +384,6 @@ def remove_album_from_collection(
     collection_id: str,
     album_id: str,
     db=Depends(get_authed_db),
-    sp: spotipy.Spotify = Depends(get_user_spotify),
     user: dict = Depends(get_current_user),
 ):
     db.table("collection_albums").delete().eq("collection_id", collection_id).eq(
