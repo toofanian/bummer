@@ -272,3 +272,12 @@ describe('Artists and Labels rows on mobile', () => {
     useIsMobile.mockReturnValue(false)
   })
 })
+
+describe('Collections top bar on mobile', () => {
+  it('is exactly as tall as the other tabs\' top bars (44px tabs + 1px border)', () => {
+    render(<BrowserHeader path={[]} onNavigate={() => {}} viewMode="list" onViewModeChange={() => {}} />)
+    const bar = screen.getByRole('button', { name: 'New' }).closest('.border-b')
+    expect(bar.className).toMatch(/max-md:h-\[45px\]/)
+    expect(bar.className).toMatch(/max-md:py-0/)
+  })
+})

@@ -49,7 +49,7 @@ export default function BrowserHeader({
   }
 
   return (
-    <div className="flex items-center gap-1 px-2 md:px-3 py-2 border-b border-border flex-shrink-0 min-h-11">
+    <div className="flex items-center gap-1 px-2 md:px-3 py-2 max-md:py-0 max-md:h-[45px] border-b border-border flex-shrink-0 min-h-11">
       {current && (
         <button
           type="button"
