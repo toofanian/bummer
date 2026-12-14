@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   groupByArtist,
-  artistStats,
-  groupAlbumsByLabel,
 } from './artists'
 
 const ALBUMS = [
@@ -32,54 +30,5 @@ describe('groupByArtist', () => {
 
   it('handles albums with no artists', () => {
     expect(groupByArtist([{ service_id: 'z', name: 'Z' }])).toEqual([])
-  })
-})
-
-describe('artistStats', () => {
-  it('counts albums, labels, era, plays and top label', () => {
-    const group = groupByArtist(ALBUMS).find(g => g.name === 'Radiohead')
-    expect(artistStats(group, { a3: 5, a1: 1 })).toEqual({
-      albums: 3,
-      labels: 2,
-      eraStart: 1997,
-      eraEnd: 2007,
-      plays: 6,
-      topLabel: 'Parlophone',
-    })
-  })
-
-  it('breaks top-label ties by plays', () => {
-    const albums = [
-      { service_id: 'x1', name: 'x1', artists: ['A'], label: 'One', release_date: '2001' },
-      { service_id: 'x2', name: 'x2', artists: ['A'], label: 'Two', release_date: '2002' },
-    ]
-    expect(artistStats({ albums }, { x2: 3 }).topLabel).toBe('Two')
-  })
-
-  it('has no top label when no album has a label', () => {
-    const albums = [{ service_id: 'x', name: 'x', artists: ['A'], label: null }]
-    const s = artistStats({ albums })
-    expect(s.labels).toBe(0)
-    expect(s.topLabel).toBeNull()
-    expect(s.eraStart).toBeNull()
-  })
-
-  it('applies label aliases', () => {
-    const group = groupByArtist(ALBUMS).find(g => g.name === 'Radiohead')
-    expect(artistStats(group, {}, { xl: 'Parlophone' }).labels).toBe(1)
-  })
-})
-
-describe('groupAlbumsByLabel', () => {
-  it('sections albums by cleaned label, most albums first, Unknown last', () => {
-    const albums = [...ALBUMS.slice(0, 3), ALBUMS[4]]
-    const sections = groupAlbumsByLabel(albums)
-    expect(sections.map(s => s.name)).toEqual(['Parlophone', 'XL Recordings', 'Unknown'])
-    expect(sections[0].albums.map(a => a.service_id)).toEqual(['a1', 'a2'])
-  })
-
-  it('applies label aliases', () => {
-    const sections = groupAlbumsByLabel(ALBUMS.slice(0, 3), { xl: 'Parlophone' })
-    expect(sections.map(s => s.name)).toEqual(['Parlophone'])
   })
 })

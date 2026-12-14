@@ -963,27 +963,6 @@ export default function App() {
     }
   }
 
-  async function handleMakeCollectionFromAlbums(name, albumIds) {
-    const created = await handleCreateCollection(name)
-    if (!created) return null
-    try {
-      const res = await apiFetch(`/collections/${created.id}/albums/bulk`, {
-        method: 'POST',
-        body: JSON.stringify({ service_ids: albumIds }),
-      }, sessionRef.current)
-      if (!res.ok) throw new Error('Failed to add albums to new collection')
-      const data = await res.json()
-      addAlbumsToCollection(created.id, albumIds)
-      setCollections(prev => prev.map(c =>
-        c.id === created.id ? { ...c, album_count: data.album_count ?? albumIds.length } : c
-      ))
-      return created
-    } catch {
-      notify(`Created “${name}”, but couldn't add its albums. ${SAVE_FAILED}`)
-      return null
-    }
-  }
-
   // Auto-advance to next album when current album finishes in collection playback
   useEffect(() => {
     const cp = collectionPlaybackRef.current
@@ -1300,9 +1279,6 @@ export default function App() {
                     onClearTargetArtist={() => setTargetArtist(null)}
                     listenCounts={listenCounts}
                     artistImages={artistImages}
-                    aliases={labelAliases}
-                    onMakeCollection={handleMakeCollectionFromAlbums}
-                    onOpenCollection={handleEnterCollection}
                   />
                 ) : (
                   <LabelsView
@@ -1322,8 +1298,6 @@ export default function App() {
                     aliases={labelAliases}
                     onSetAlias={handleSetLabelAlias}
                     onDeleteAlias={handleDeleteLabelAlias}
-                    onMakeCollection={handleMakeCollectionFromAlbums}
-                    onOpenCollection={handleEnterCollection}
                   />
                 )}
               </div>
@@ -1661,9 +1635,6 @@ export default function App() {
                 onClearTargetArtist={() => setTargetArtist(null)}
                 listenCounts={listenCounts}
                 artistImages={artistImages}
-                aliases={labelAliases}
-                onMakeCollection={handleMakeCollectionFromAlbums}
-                onOpenCollection={handleEnterCollection}
               />
             ) : (
               <LabelsView
@@ -1683,8 +1654,6 @@ export default function App() {
                 aliases={labelAliases}
                 onSetAlias={handleSetLabelAlias}
                 onDeleteAlias={handleDeleteLabelAlias}
-                onMakeCollection={handleMakeCollectionFromAlbums}
-                onOpenCollection={handleEnterCollection}
               />
             )}
           </div>

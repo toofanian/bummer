@@ -10,6 +10,7 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps } from '../lib/albumArt'
 
 const EMPTY_ARRAY = []
+const DEFAULT_SORT = { key: 'added_at', dir: 'desc' }
 
 const COLUMNS = [
   { key: 'name',        label: 'Album'      },
@@ -327,10 +328,13 @@ export default function AlbumTable({
   scrollKey = null,
   // Scroll back to the top when this changes (e.g. the search text).
   filterKey = '',
+  // Where the sort choice is remembered, and the sort before any choice.
+  sortStorageKey = 'album_sort',
+  defaultSort = DEFAULT_SORT,
 }) {
   // Sort choice is remembered across loads (#7).
-  const [sortKey, setSortKey] = useStoredState('album_sort_key', isSortKey, 'added_at')
-  const [sortDir, setSortDir] = useStoredState('album_sort_dir', isSortDir, 'desc')
+  const [sortKey, setSortKey] = useStoredState(`${sortStorageKey}_key`, isSortKey, defaultSort.key)
+  const [sortDir, setSortDir] = useStoredState(`${sortStorageKey}_dir`, isSortDir, defaultSort.dir)
   const [expanded, setExpanded] = useState({})
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded

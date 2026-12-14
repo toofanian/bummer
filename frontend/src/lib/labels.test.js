@@ -5,11 +5,6 @@ import {
   isSelfReleased,
   groupByLabel,
   sortLabelGroups,
-  labelStats,
-  formatEra,
-  pickRandomAlbum,
-  groupAlbumsByArtist,
-  groupAlbumsByYear,
   UNKNOWN_LABEL,
   SELF_RELEASED_LABEL,
   SINGLETONS_LABEL,
@@ -198,83 +193,5 @@ describe('sortLabelGroups', () => {
   })
   it('sorts by oldest era', () => {
     expect(names('era')).toEqual(['Beta', 'Alpha', 'Charlie', 'Unknown'])
-  })
-})
-
-describe('labelStats', () => {
-  const group = {
-    albums: [
-      album('1', 'X', { artists: ['Ann'], release_date: '2009-03-01' }),
-      album('2', 'X', { artists: ['Ann', 'Ben'], release_date: '2021' }),
-      album('3', 'X', { artists: ['Ben'], release_date: '2015' }),
-      album('4', 'X', { artists: ['Cal'], release_date: '' }),
-    ],
-  }
-
-  it('computes albums, artists, era, plays and top artist', () => {
-    const stats = labelStats(group, { 1: 2, 3: 10 })
-    expect(stats).toEqual({
-      albums: 4,
-      artists: 3,
-      eraStart: 2009,
-      eraEnd: 2021,
-      plays: 12,
-      topArtist: 'Ben',
-    })
-  })
-
-  it('breaks top-artist ties by plays', () => {
-    expect(labelStats(group, { 1: 20 }).topArtist).toBe('Ann')
-  })
-
-  it('handles empty groups', () => {
-    expect(labelStats({ albums: [] }, {})).toEqual({
-      albums: 0, artists: 0, eraStart: null, eraEnd: null, plays: 0, topArtist: null,
-    })
-  })
-})
-
-describe('formatEra', () => {
-  it('formats a span, a single year or nothing', () => {
-    expect(formatEra(2009, 2021)).toBe('2009–2021')
-    expect(formatEra(2009, 2009)).toBe('2009')
-    expect(formatEra(null, null)).toBe('')
-  })
-})
-
-describe('pickRandomAlbum', () => {
-  const albums = [album('1', 'X'), album('2', 'X')]
-
-  it('returns null for no albums', () => {
-    expect(pickRandomAlbum([], {}, () => 0.5)).toBeNull()
-  })
-
-  it('weights toward less-played albums', () => {
-    // weights: 1/(1+99)=0.01 and 1/(1+0)=1 → total 1.01
-    const counts = { 1: 99 }
-    expect(pickRandomAlbum(albums, counts, () => 0).service_id).toBe('1')
-    expect(pickRandomAlbum(albums, counts, () => 0.02).service_id).toBe('2')
-    expect(pickRandomAlbum(albums, counts, () => 0.999).service_id).toBe('2')
-  })
-})
-
-describe('groupAlbumsByArtist / groupAlbumsByYear', () => {
-  const albums = [
-    album('1', 'X', { artists: ['Ann'], release_date: '2010' }),
-    album('2', 'X', { artists: ['Ben'], release_date: '2001-05-01' }),
-    album('3', 'X', { artists: ['Ben', 'Ann'], release_date: '2010' }),
-    album('4', 'X', { artists: [{ name: 'Cal' }], release_date: null }),
-  ]
-
-  it('groups by primary artist, most albums first', () => {
-    expect(groupAlbumsByArtist(albums).map(g => [g.name, g.albums.length])).toEqual([
-      ['Ben', 2], ['Ann', 1], ['Cal', 1],
-    ])
-  })
-
-  it('groups by release year, oldest first, unknown last', () => {
-    expect(groupAlbumsByYear(albums).map(g => [g.year, g.albums.length])).toEqual([
-      ['2001', 1], ['2010', 2], ['Unknown year', 1],
-    ])
   })
 })

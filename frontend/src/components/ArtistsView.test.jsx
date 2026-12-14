@@ -74,9 +74,11 @@ describe('ArtistsView — sort', () => {
     expect(rowNames()).toEqual(['Portishead', 'John Coltrane', 'Radiohead'])
   })
 
-  it('shows an era span in the stat line', () => {
+  it('shows only the album count in the stat line, no date range', () => {
     render(<ArtistsView {...defaultProps} />)
-    expect(screen.getByTestId('artist-row-Radiohead')).toHaveTextContent('2 albums · 1997–2000')
+    const row = screen.getByTestId('artist-row-Radiohead')
+    expect(row).toHaveTextContent('2 albums')
+    expect(row).not.toHaveTextContent('1997')
   })
 
   it('has no option to group single-album artists', () => {
