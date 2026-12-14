@@ -834,6 +834,15 @@ export default function App() {
     setPickerAlbumIds(null)
   }
 
+  // "Create" in the collection picker: make the collection, then add the
+  // selected albums to it, like picking an existing one.
+  async function handleCreateFromPicker(name) {
+    const created = await handleCreateCollection(name)
+    if (!created) return
+    setPickerAlbumIds(null)
+    await handleBulkAdd(created.id)
+  }
+
   async function handleBulkAdd(collectionId) {
     const ids = [...selectedAlbumIds]
     try {
@@ -1330,7 +1339,7 @@ export default function App() {
               handleBulkAdd(collectionId)
               setPickerAlbumIds(null)
             }}
-            onCreate={handleCreateCollection}
+            onCreate={handleCreateFromPicker}
             onClose={handleClosePicker}
           />
         )}
@@ -1685,7 +1694,7 @@ export default function App() {
             handleBulkAdd(collectionId)
             setPickerAlbumIds(null)
           }}
-          onCreate={handleCreateCollection}
+          onCreate={handleCreateFromPicker}
           onClose={handleClosePicker}
         />
       )}
