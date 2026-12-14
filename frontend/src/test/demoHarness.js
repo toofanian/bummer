@@ -14,7 +14,8 @@
 //   beforeEach(() => { harness = installDemoFetch(demo.backend) })
 //   afterEach(() => harness.restore())
 //
-// harness.fail(method, pathPattern, status?) makes matching requests fail;
+// harness.fail(method, pathPattern, status?, detail?, { times }?) makes
+// matching requests fail (status 'network' throws like a dropped connection);
 // harness.calls lists every request as { method, path, body }.
 
 import { createDemoFetch } from '../demo/install'
@@ -42,8 +43,9 @@ export function installDemoFetch(backend) {
       try { body = JSON.parse(init.body) } catch { body = init.body }
     }
     calls.push({ method, path, body })
-    const failure = failures.find(f => f.method === method && f.pattern.test(path))
+    const failure = failures.find(f => f.method === method && f.pattern.test(path) && f.times !== 0)
     if (failure) {
+      if (failure.times > 0) failure.times--
       if (failure.status === 'network') throw new TypeError('Failed to fetch')
       return new Response(JSON.stringify({ detail: failure.detail }), {
         status: failure.status,
@@ -55,9 +57,10 @@ export function installDemoFetch(backend) {
 
   return {
     calls,
-    fail(method, pattern, status = 500, detail = 'Injected failure') {
+    // times: how many matching requests fail (default: all of them).
+    fail(method, pattern, status = 500, detail = 'Injected failure', { times = -1 } = {}) {
       const re = pattern instanceof RegExp ? pattern : new RegExp(`^${pattern}$`)
-      failures.push({ method: method.toUpperCase(), pattern: re, status, detail })
+      failures.push({ method: method.toUpperCase(), pattern: re, status, detail, times })
     },
     clearFailures() { failures.length = 0 },
     callsTo(method, pattern) {
