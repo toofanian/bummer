@@ -159,16 +159,16 @@ describe('OnboardingWizard', () => {
       expect(screen.getByText(/same spotify account you listen/i)).toBeInTheDocument()
     })
 
-    it('gives copy-paste values for the app name and description', async () => {
+    it('needs one paste for both required fields, name and description', async () => {
       const writeText = vi.fn().mockResolvedValue()
       Object.assign(navigator, { clipboard: { writeText } })
       await goToStep('details')
       expect(screen.getByRole('link', { name: /open the create app form/i }))
         .toHaveAttribute('href', 'https://developer.spotify.com/dashboard/create')
+      expect(screen.getAllByRole('button', { name: /^copy/i })).toHaveLength(1)
+      expect(screen.getByText(/paste it into both/i)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /copy app name/i }))
       await waitFor(() => expect(writeText).toHaveBeenCalledWith('Bummer'))
-      fireEvent.click(screen.getByRole('button', { name: /copy app description/i }))
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith('My Bummer music library'))
     })
 
     it('shows the exact redirect URI with a copy button and "Copied" feedback', async () => {

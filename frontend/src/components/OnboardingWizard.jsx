@@ -6,7 +6,6 @@ import {
   DASHBOARD_URL,
   CREATE_APP_URL,
   APP_NAME,
-  APP_DESCRIPTION,
   parseClientId,
   redirectUriFor,
   loadLocalProgress,
@@ -340,13 +339,15 @@ function DetailsStep({ onNext, onBack }) {
     <div data-testid="step-details" className="flex flex-col gap-6">
       <Title>Create an app</Title>
       <ExternalLink href={CREATE_APP_URL}>Open the create app form</ExternalLink>
-      <Text>Or click <Strong>Create app</Strong> on the dashboard. Fill in these two fields:</Text>
-      <CopyField label="App name" value={APP_NAME} copyLabel="Copy app name" />
-      <CopyField label="App description" value={APP_DESCRIPTION} copyLabel="Copy app description" />
+      <Text>
+        Or click <Strong>Create app</Strong> on the dashboard. Spotify requires a name and a description, but any
+        text works: copy this and paste it into both.
+      </Text>
+      <CopyField value={APP_NAME} copyLabel="Copy app name" />
       <Text>Leave <Strong>Website</Strong> empty. Don't save yet: the redirect URI comes next.</Text>
       <Stuck>
         <li>The link shows the dashboard instead of a form? Click <Strong>Create app</Strong> at the top right.</li>
-        <li>Any name and description work; these are just suggestions. You'll see the name when you approve Bummer.</li>
+        <li>Any name and description work. You'll see the name when you approve Bummer.</li>
       </Stuck>
       <Nav onBack={onBack}>
         <button type="button" onClick={onNext} className={PRIMARY}>Next: redirect URI</button>

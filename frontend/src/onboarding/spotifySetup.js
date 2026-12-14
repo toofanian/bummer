@@ -8,7 +8,6 @@ export const STEPS = ['why', 'login', 'details', 'redirect', 'save', 'client_id'
 export const DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
 export const CREATE_APP_URL = 'https://developer.spotify.com/dashboard/create'
 export const APP_NAME = 'Bummer'
-export const APP_DESCRIPTION = 'My Bummer music library'
 
 const CLIENT_ID_RE = /^[0-9a-f]{32}$/
 const ID_IN_TEXT_RE = /(?:^|[^0-9a-f])([0-9a-f]{32})(?:[^0-9a-f]|$)/
