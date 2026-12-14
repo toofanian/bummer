@@ -158,3 +158,57 @@ def test_get_current_user_validates_jwt_even_in_preview_env(monkeypatch):
     with pytest.raises(HTTPException) as exc_info:
         asyncio.run(get_current_user(authorization="Bearer invalid-token"))
     assert exc_info.value.status_code == 401
+
+
+# --- JWKS prefetch on cold start (#234) ---
+
+
+def test_prefetch_jwks_warms_the_key_cache_in_the_background():
+    import auth_middleware
+
+    jwks = MagicMock()
+    with (
+        patch.dict("os.environ", {"SUPABASE_URL": "https://x.supabase.co"}),
+        patch("auth_middleware._get_jwks_client", return_value=jwks),
+    ):
+        thread = auth_middleware.prefetch_jwks()
+        thread.join(timeout=5)
+    assert thread.daemon
+    jwks.get_jwk_set.assert_called_once_with()
+
+
+def test_prefetch_jwks_is_a_no_op_without_supabase_url():
+    import auth_middleware
+
+    with patch.dict("os.environ", {"SUPABASE_URL": ""}):
+        assert auth_middleware.prefetch_jwks() is None
+
+
+def test_prefetch_jwks_failure_is_silent():
+    """A failed prefetch just means the first request fetches the keys."""
+    import auth_middleware
+
+    jwks = MagicMock()
+    jwks.get_jwk_set.side_effect = RuntimeError("network down")
+    errors = []
+    import threading
+
+    previous = threading.excepthook
+    threading.excepthook = lambda args: errors.append(args.exc_value)
+    try:
+        with (
+            patch.dict("os.environ", {"SUPABASE_URL": "https://x.supabase.co"}),
+            patch("auth_middleware._get_jwks_client", return_value=jwks),
+        ):
+            auth_middleware.prefetch_jwks().join(timeout=5)
+    finally:
+        threading.excepthook = previous
+    assert errors == []
+
+
+def test_module_prefetches_jwks_at_import():
+    import inspect
+
+    import auth_middleware
+
+    assert "\nprefetch_jwks()\n" in inspect.getsource(auth_middleware)

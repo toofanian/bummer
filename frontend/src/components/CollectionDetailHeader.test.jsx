@@ -155,10 +155,10 @@ describe('CollectionDetailHeader', () => {
       albumCount: 5,
       onBack: () => {},
       onDescriptionChange: () => {},
-      allTags: FOLDER_TAGS,
-      selectedTagIds: ['90s', 'fav'],
-      onTagsChange: vi.fn(),
-      onCreateTag: vi.fn().mockResolvedValue(null),
+      allFolders: FOLDER_TAGS,
+      selectedFolderIds: ['90s', 'fav'],
+      onFoldersChange: vi.fn(),
+      onCreateFolder: vi.fn().mockResolvedValue(null),
       ...overrides,
     }
     render(<CollectionDetailHeader {...props} />)
@@ -167,15 +167,15 @@ describe('CollectionDetailHeader', () => {
 
   it('shows the folders the collection is in as a compact path line', () => {
     renderWithFolders()
-    const line = screen.getByTestId('collection-tag-picker')
+    const line = screen.getByTestId('collection-folder-picker')
     expect(line.textContent).toContain('In:')
     expect(line.textContent).toContain('Rock › 90s')
     expect(line.textContent).toContain('Favorites')
   })
 
   it('says when the collection is not in any folder', () => {
-    renderWithFolders({ selectedTagIds: [] })
-    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('Not in a folder')
+    renderWithFolders({ selectedFolderIds: [] })
+    expect(screen.getByTestId('collection-folder-picker').textContent).toContain('Not in a folder')
   })
 
   it('has no always-visible inline tag input', () => {
@@ -184,13 +184,13 @@ describe('CollectionDetailHeader', () => {
     expect(screen.queryByPlaceholderText(/add a tag/i)).not.toBeInTheDocument()
   })
 
-  it('Folders button opens the folder picker; toggling calls onTagsChange; Done closes', async () => {
+  it('Folders button opens the folder picker; toggling calls onFoldersChange; Done closes', async () => {
     const p = renderWithFolders()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Add to folder' }))
     const dialog = screen.getByRole('dialog', { name: 'Add to Folder' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Favorites (in folder)' }))
-    expect(p.onTagsChange).toHaveBeenCalledWith(['90s'])
+    expect(p.onFoldersChange).toHaveBeenCalledWith(['90s'])
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -205,7 +205,7 @@ describe('CollectionDetailHeader', () => {
         onDescriptionChange={() => {}}
       />
     )
-    expect(screen.queryByTestId('collection-tag-picker')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('collection-folder-picker')).not.toBeInTheDocument()
   })
 
   it('submits name on Enter key', async () => {

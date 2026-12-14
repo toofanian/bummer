@@ -14,9 +14,9 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { buildTagTree } from '@/lib/tagTree'
+import { buildFolderTree } from '@/lib/folderTree'
 
-function TagRow({
+function FolderRow({
   node,
   depth,
   renamingId,
@@ -46,7 +46,7 @@ function TagRow({
     <div
       ref={sortableRef}
       style={sortableStyle}
-      data-testid={`tag-row-${node.id}`}
+      data-testid={`folder-row-${node.id}`}
       className="border-b border-border"
     >
       <div
@@ -144,12 +144,12 @@ function TagRow({
   )
 }
 
-function SortableTagRow(props) {
+function SortableFolderRow(props) {
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({ id: props.node.id })
   const style = { transform: CSS.Transform.toString(transform), transition }
   return (
-    <TagRow
+    <FolderRow
       {...props}
       sortableRef={setNodeRef}
       sortableStyle={style}
@@ -158,7 +158,7 @@ function SortableTagRow(props) {
   )
 }
 
-function TagBranch({
+function FolderBranch({
   nodes,
   depth,
   parentId,
@@ -183,9 +183,9 @@ function TagBranch({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         {nodes.map((node) => (
           <div key={node.id}>
-            <SortableTagRow node={node} depth={depth} {...rowProps} />
+            <SortableFolderRow node={node} depth={depth} {...rowProps} />
             {node.children.length > 0 && (
-              <TagBranch
+              <FolderBranch
                 nodes={node.children}
                 depth={depth + 1}
                 parentId={node.id}
@@ -200,8 +200,8 @@ function TagBranch({
   )
 }
 
-export default function TagManagerPage({
-  tags,
+export default function FolderManagerPage({
+  allFolders,
   onRename,
   onDelete,
   onCreate,
@@ -217,7 +217,7 @@ export default function TagManagerPage({
   const [showRootCreate, setShowRootCreate] = useState(false)
   const [rootCreateName, setRootCreateName] = useState('')
 
-  const tree = useMemo(() => buildTagTree(tags), [tags])
+  const tree = useMemo(() => buildFolderTree(allFolders), [allFolders])
 
   function startRename(node) {
     setRenamingId(node.id)
@@ -236,8 +236,8 @@ export default function TagManagerPage({
     setRenamingId(null)
   }
 
-  function handleDeleteConfirm(tagId) {
-    onDelete(tagId)
+  function handleDeleteConfirm(folderId) {
+    onDelete(folderId)
     setConfirmingId(null)
   }
 
@@ -269,21 +269,21 @@ export default function TagManagerPage({
     setRootCreateName('')
   }
 
-  function handleReorder(parentId, tagIds) {
-    onReorder?.(parentId, tagIds)
+  function handleReorder(parentId, folderIds) {
+    onReorder?.(parentId, folderIds)
   }
 
-  function handleMove(tagId, payload) {
-    onMove?.(tagId, payload)
+  function handleMove(folderId, payload) {
+    onMove?.(folderId, payload)
   }
 
   // Expose handlers for tests since simulating dnd-kit drag in jsdom is unreliable.
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      window.__tagManagerTestHandlers = { handleReorder, handleMove }
+      window.__folderManagerTestHandlers = { handleReorder, handleMove }
       return () => {
-        if (window.__tagManagerTestHandlers) {
-          delete window.__tagManagerTestHandlers
+        if (window.__folderManagerTestHandlers) {
+          delete window.__folderManagerTestHandlers
         }
       }
     }
@@ -353,12 +353,12 @@ export default function TagManagerPage({
         </div>
       )}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        {tags.length === 0 ? (
+        {allFolders.length === 0 ? (
           <p className="p-4 text-sm text-text-dim italic">
             No folders yet — create one to organize collections.
           </p>
         ) : (
-          <TagBranch
+          <FolderBranch
             nodes={tree}
             depth={0}
             parentId={null}

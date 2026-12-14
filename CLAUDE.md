@@ -8,6 +8,7 @@ A personal music library management app that syncs with Spotify and adds custom 
 - **Frontend**: React (Vite, JavaScript) — album grid UI, sorting/filtering, playback controls
 - **Database**: Supabase (managed Postgres) — stores only user-added metadata; Spotify is source of truth for library data
 - **Hosting**: Single Vercel project (monorepo). Backend FastAPI runs via `api/index.py` ASGI shim on Vercel Python 3.12; frontend is the Vite build from `frontend/dist/`. Supabase provides Postgres + Auth + branching.
+- **Function region**: `pdx1` (Portland, `regions` in `vercel.json`), next to the Supabase project in AWS `us-west-2`. Vercel's default `iad1` added ~250 ms to every DB query (#234). Keep them in the same region.
 - **Playback**: Spotify Connect API (controls the native Spotify client on phone/Mac)
 
 ## Project Structure
@@ -48,7 +49,7 @@ bummer/
 - **How migrations reach prod:** manually, by the user running `supabase db push` from the repo root once the PR is merged (check first with `supabase db push --dry-run`). We are not on Supabase Pro, so automatic branch-per-PR application is not available (tracked in `BACKLOG.md` Platform section)
 - **Never apply migrations with the Supabase MCP `apply_migration` tool.** It records the migration under its own timestamp instead of the file's, so prod's history stops matching `supabase/migrations/` and `supabase db push` refuses to run (this happened with `create_tags`, fixed in #181). Use the MCP only for read-only checks (`list_migrations`, `list_tables`, `SELECT` queries)
 - Always apply migrations to prod BEFORE merging a PR that depends on them — previews share the prod DB, so a pending migration on an open PR will break prod's preview deploy until applied
-- **Migrations under the release flow:** there is one DB for previews, `rc` and `production`, so a migration is live for every environment the moment it is applied — before merge to `main`, which can be days or weeks before that code ships via `rc` → `production`. So every migration must be **backward-compatible with the code currently on `production`** (additive: new tables, new nullable/defaulted columns, new indexes). Destructive changes (drop/rename a column or table, tighten a constraint) are a two-release job: release 1 stops using the old shape; once release 1 is on `production`, a later migration removes it. Applying a migration needs no extra step at release time.
+- **Migrations under the release flow:** there is one DB for previews, `beta` and `production`, so a migration is live for every environment the moment it is applied — before merge to `main`, which can be days or weeks before that code ships via `beta` → `production`. So every migration must be **backward-compatible with the code currently on `production`** (additive: new tables, new nullable/defaulted columns, new indexes). Destructive changes (drop/rename a column or table, tighten a constraint) are a two-release job: release 1 stops using the old shape; once release 1 is on `production`, a later migration removes it. Applying a migration needs no extra step at release time.
 - **RLS regression checks**: `supabase/tests/run_rls_tests.sh` loads the schema and every migration into a throwaway local Postgres and tries cross-user writes as a signed-in user (CI job `RLS policies`). Add a case there when a migration adds or changes a policy. It never touches the shared DB
 - Source of truth for what's applied: the remote `supabase_migrations.schema_migrations` table, viewable via the Supabase MCP's `list_migrations` tool
 
@@ -68,13 +69,13 @@ bummer/
 - Every PR gets an automatic Vercel preview deploy
 - The preview link (`bummer-git-<branch>-toofanians-projects.vercel.app`) is written into the PR description, between `<!-- preview-link -->` markers, by the `preview-link` workflow (`.github/workflows/preview-link.yml`) on each successful preview deploy. Vercel PR comments are silenced (`"github": {"silent": true}` in `vercel.json`) so PR watchers such as desktop Auto-fix do not wake on them. Edit the PR body around that block, not inside it.
 - Preview deploys share the **prod Supabase DB** (no per-PR branch DB — Supabase branching is Pro-only and we're on the free tier)
-- **Demo mode (default on previews)**: preview deploys open straight into a fake signed-in demo account with seeded data (`frontend/src/demo/`). The fake Supabase client and a `fetch` wrapper answer every backend call in the browser from `seed.js`; nothing reaches the backend, Supabase or Spotify. Changes persist in `localStorage` until the badge's **Reset**. Gated twice in `frontend/src/demo/gate.js`: at build time (`__DEMO_MODE__`: Vercel `VERCEL_ENV=preview` + `VITE_DEMO_MODE=true`, set in `vercel.json`'s `buildCommand`, never the `rc`/`production` branches; the demo code is dropped from every other build) and at run time (`*.vercel.app`/localhost only, never `thedeathofshuffle.com` domains or `-git-rc-`/`-git-production-` URLs). Add `?demo=off` to a preview URL for the real login below (sticks for the tab; `?demo=on` switches back). When adding a backend route the frontend calls, add it to `frontend/src/demo/backend.js` too. Local: `VITE_DEMO_MODE=true npm --prefix frontend run dev` (no `.env` needed).
-- With `?demo=off`, preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy. Full integration testing with real login happens on staging (`rc`), which never runs demo mode
+- **Demo mode (default on previews)**: preview deploys open straight into a fake signed-in demo account with seeded data (`frontend/src/demo/`). The fake Supabase client and a `fetch` wrapper answer every backend call in the browser from `seed.js`; nothing reaches the backend, Supabase or Spotify. Changes persist in `localStorage` until the badge's **Reset**. Gated twice in `frontend/src/demo/gate.js`: at build time (`__DEMO_MODE__`: Vercel `VERCEL_ENV=preview` + `VITE_DEMO_MODE=true`, set in `vercel.json`'s `buildCommand`, never the `beta`/`production` branches; the demo code is dropped from every other build) and at run time (`*.vercel.app`/localhost only, never `thedeathofshuffle.com` domains or `-git-beta-`/`-git-production-` URLs). Add `?demo=off` to a preview URL for the real login below (sticks for the tab; `?demo=on` switches back). When adding a backend route the frontend calls, add it to `frontend/src/demo/backend.js` too. Local: `VITE_DEMO_MODE=true npm --prefix frontend run dev` (no `.env` needed).
+- With `?demo=off`, preview deploys use **real authentication** — Google OAuth login and real Spotify OAuth via the callback proxy. Full integration testing with real login happens on staging (`beta`), which never runs demo mode
 - The Spotify OAuth callback proxy (`backend/routers/auth_proxy.py`) lets preview deploys complete Spotify OAuth by proxying the callback through the prod backend, since Spotify only allows one redirect URI
 - `IS_PREVIEW` (computed from `VITE_VERCEL_ENV`) is used only in `useSpotifyAuth.js` to route Spotify OAuth through the proxy; it does not bypass authentication
 - Preview users' data lives in the prod DB alongside real users, isolated by `user_id`
 - Prod (`VERCEL_ENV=production`) is unaffected: Vercel injects `VERCEL_ENV=production` for prod deploys, which cannot be overridden from the Vercel env-var UI in the Production scope
-- The `rc` branch deploys to `staging.thedeathofshuffle.com` (via Vercel branch deploy + custom domain). Unlike preview deploys, `rc` uses **direct Spotify OAuth** (its callback URI is registered in the Spotify Dashboard) — not the callback proxy. RC shares the prod Supabase DB, same as preview deploys. `rc` is a Preview-environment deploy in Vercel, so it needs `rc`-branch-scoped overrides of `VITE_VERCEL_ENV` (anything but `preview`, or the frontend routes Spotify OAuth through the proxy) and `VITE_SPOTIFY_REDIRECT_URI` (the staging callback).
+- The `beta` branch deploys to `staging.thedeathofshuffle.com` (via Vercel branch deploy + custom domain). Unlike preview deploys, `beta` uses **direct Spotify OAuth** (its callback URI is registered in the Spotify Dashboard) — not the callback proxy. Beta shares the prod Supabase DB, same as preview deploys. `beta` is a Preview-environment deploy in Vercel, so it needs `beta`-branch-scoped overrides of `VITE_VERCEL_ENV` (anything but `preview`, or the frontend routes Spotify OAuth through the proxy) and `VITE_SPOTIFY_REDIRECT_URI` (the staging callback).
 
 ## Conventions
 
@@ -97,7 +98,7 @@ These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` 
 
 ## Git workflow
 
-- **`production` is production** — merging to `production` triggers a Vercel production deploy to live users. Treat every merge to `production` as a release. Never push, force-push, or merge to `production` without passing CI and user approval. `main` is the integration branch and gets preview deploys per PR; merges to `main` do NOT deploy to prod. Shipping is the `rc` → `production` step (see "Release flow" below).
+- **`production` is production** — merging to `production` triggers a Vercel production deploy to live users. Treat every merge to `production` as a release. Never push, force-push, or merge to `production` without passing CI and user approval. `main` is the integration branch and gets preview deploys per PR; merges to `main` do NOT deploy to prod. Shipping is the `beta` → `production` step (see "Release flow" below).
 - **Issue-first**: every code change starts from a GitHub issue. File issues with the `create-issue` skill (it adds the issue to the GitHub Project and sets Area/Priority/Type/Status).
 - **Branch from issue**: branch name is `<issue-number>-<short-title>`, e.g. `18-library-sync-wipes-cache`. No `feat/` prefix.
 - **Session bootstrap**: at the start of any session, check `git branch --show-current`. If the branch name starts with `<digits>-` (e.g. `152-collection-open-crash`), that prefix is the GitHub issue number for the work in this worktree. Fetch the issue body via `gh issue view <num> --repo toofanian/bummer` before doing anything else, and treat it as the source of truth for what to build/fix. This applies even if the user's first message is terse or seems unrelated — confirm scope against the issue first.
@@ -109,26 +110,26 @@ These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` 
 - Commit message format: concise imperative summary + bullet points for details + a `Co-Authored-By:` line naming the Claude model that wrote it
 - **Local preview check**: after tests pass, run `make dev-bg` (pass `MAIN_REPO=<path-to-main-repo>` if in a worktree) to start dev servers in the background. In the desktop app, open `http://localhost:5173` in the built-in browser pane and check the screen and console errors yourself. Then run `make stop`, push, update the PR and mark it ready once CI is green. Do not wait for the user to review the local preview; they review the PR and its Vercel preview. If ports 5173/8000 are already in use (another agent's preview is running), do NOT kill them — skip the local check and say so in the PR description.
 - **Never merge without the user's approval** — pushing and marking a PR ready need no approval; merging does (see below).
-- **Merging PRs** — follow the `merge-pr` skill: after the user approves, wait for required checks, then `gh pr merge --squash --repo toofanian/bummer`. Never `--auto` or `--admin`. Do not ask the user to merge manually. **Exception:** `rc` → `production` PRs use a merge commit (`gh pr merge --merge`), not squash — the merge commit is the ship event and the revert target.
+- **Merging PRs** — follow the `merge-pr` skill: after the user approves, wait for required checks, then `gh pr merge --squash --repo toofanian/bummer`. Never `--auto` or `--admin`. Do not ask the user to merge manually. **Exception:** `beta` → `production` PRs use a merge commit (`gh pr merge --merge`), not squash — the merge commit is the ship event and the revert target.
 - Never commit `.env` files or secrets
 
-### Release flow (rc + production)
+### Release flow (beta + production)
 
-Three long-lived branches: `main` (integration), `rc` (release candidate, deploys to `staging.thedeathofshuffle.com`), `production` (live).
+Three long-lived branches: `main` (integration), `beta` (release candidate, called `rc` before #254; deploys to `staging.thedeathofshuffle.com`), `production` (live).
 
 1. Feature work merges to `main` via PR (current behavior).
-2. When a batch is ready to ship, snapshot `rc` from current `main` HEAD: `git fetch origin && git push origin origin/main:rc`. This is the code freeze. If `rc` got an rc-only fix during the last soak, this push is rejected as non-fast-forward (the backport on `main` is a different commit). Check that every commit in `git log origin/main..origin/rc` has its backport on `main`, backport any that don't, then snapshot with `git push --force-with-lease=rc:origin/rc origin origin/main:rc`.
+2. When a batch is ready to ship, snapshot `beta` from current `main` HEAD: `git fetch origin && git push origin origin/main:beta`. This is the code freeze. If `beta` got a beta-only fix during the last soak, this push is rejected as non-fast-forward (the backport on `main` is a different commit). Check that every commit in `git log origin/main..origin/beta` has its backport on `main`, backport any that don't, then snapshot with `git push --force-with-lease=beta:origin/beta origin origin/main:beta`.
 3. Soak the staging URL (`staging.thedeathofshuffle.com`) on phone + Mac with real Spotify auth.
-4. Bug found during soak → fix on `rc` directly (PR `fix/x` → `rc`), then backport to `main` (PR or cherry-pick). Soak continues — no reset. **Every rc-only fix MUST land on `main` before the next `rc` snapshot, or it gets clobbered.**
-5. Stable → open PR `rc` → `production`. CI runs (lint + tests). Merge with a merge commit (no squash, no rebase — the merge commit is the ship event and the revert target).
+4. Bug found during soak → fix on `beta` directly (PR `fix/x` → `beta`), then backport to `main` (PR or cherry-pick). Soak continues — no reset. **Every beta-only fix MUST land on `main` before the next `beta` snapshot, or it gets clobbered.**
+5. Stable → open PR `beta` → `production`. CI runs (lint + tests). Merge with a merge commit (no squash, no rebase — the merge commit is the ship event and the revert target).
 6. Tag the release on the merge commit: `git fetch origin && git tag vX.Y.Z origin/production && git push origin vX.Y.Z` (manual semver bump).
 7. Vercel auto-deploys `production`. The `Production Smoke Test` workflow polls `/health` until it reports the merge commit's SHA, and fails loudly if it never does.
 
 **Rollback:**
 - Fast: Vercel UI → Instant Rollback to prior production deployment.
-- Durable: `git revert -m 1 <merge-sha>` on a branch off `production`, PR it into `production` (protected). Then fix or revert the bad change on `main` too, or the next `rc` snapshot ships it again.
+- Durable: `git revert -m 1 <merge-sha>` on a branch off `production`, PR it into `production` (protected). Then fix or revert the bad change on `main` too, or the next `beta` snapshot ships it again.
 
-Roles: worker sessions only ever open PRs into `main` (or `fix/x` → `rc` during a soak). The `rc` snapshot, the `rc` → `production` PR merge and the release tag are PM-session steps, each needing the user's approval (see the `merge-pr` skill).
+Roles: worker sessions only ever open PRs into `main` (or `fix/x` → `beta` during a soak). The `beta` snapshot, the `beta` → `production` PR merge and the release tag are PM-session steps, each needing the user's approval (see the `merge-pr` skill).
 
 ## Cloud sessions (Claude Code on the web)
 
@@ -143,7 +144,7 @@ Sessions started from claude.ai/code or the Claude app run in a fresh Linux cont
   - mark ready: `gh api -X POST repos/toofanian/bummer/pulls/<n>/ccr/ready_for_review`
   - checks: `gh api repos/toofanian/bummer/commits/<sha>/check-runs --jq '.check_runs[] | [.name,.status,.conclusion]'`
   - update branch: `gh api -X PUT repos/toofanian/bummer/pulls/<n>/update-branch`
-  - merge (after user approval and green checks): `gh api -X PUT repos/toofanian/bummer/pulls/<n>/merge -f merge_method=squash` (`merge` for `rc` → `production`)
+  - merge (after user approval and green checks): `gh api -X PUT repos/toofanian/bummer/pulls/<n>/merge -f merge_method=squash` (`merge` for `beta` → `production`)
 - **GitHub Project fields** (Area/Priority/Type/Status) need GraphQL, so the `create-issue` skill cannot set them from a cloud session. Create the issue via REST and tell the user the fields are unset.
 - **CI and reviews**: after opening the PR the session subscribes to PR activity and is woken by CI results and comments; no polling.
 - **No local preview**: there is no real-auth local run. Say "local preview skipped (cloud session)" in the PR and rely on the Vercel preview link.

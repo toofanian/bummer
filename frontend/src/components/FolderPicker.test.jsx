@@ -13,7 +13,7 @@ const TAGS = [
 
 function renderPicker(overrides = {}) {
   const props = {
-    tags: TAGS,
+    allFolders: TAGS,
     selectedIds: ['fav'],
     onChange: vi.fn(),
     onCreateFolder: vi.fn().mockResolvedValue({ id: 'new', name: 'Live' }),
