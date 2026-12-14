@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import FolderCard from './FolderCard'
+import { EMPTY_CELL_BG } from './CoverMosaic'
 
 const FOLDER = { id: 'rock', name: 'Rock', itemCount: 3, covers: ['http://img/1.jpg', 'http://img/2.jpg'] }
 
@@ -20,6 +21,19 @@ describe('FolderCard', () => {
     const { container } = render(<FolderCard folder={FOLDER} onOpen={() => {}} />)
     const imgs = container.querySelectorAll('img')
     expect([...imgs].map(i => i.getAttribute('src'))).toEqual(['http://img/1.jpg', 'http://img/2.jpg'])
+  })
+
+  it('uses the shared 2x2 mosaic with distinct empty cells', () => {
+    const { container } = render(<FolderCard folder={FOLDER} onOpen={() => {}} />)
+    const cells = container.querySelectorAll('[data-testid="cover-mosaic-cell"]')
+    expect(cells).toHaveLength(4)
+    expect(cells[2].className).toContain(EMPTY_CELL_BG)
+    expect(cells[3].className).toContain(EMPTY_CELL_BG)
+  })
+
+  it('shows a single cover in the 2x2 mosaic too', () => {
+    const { container } = render(<FolderCard folder={{ ...FOLDER, covers: ['http://img/1.jpg'] }} onOpen={() => {}} />)
+    expect(container.querySelectorAll('[data-testid="cover-mosaic-cell"]')).toHaveLength(4)
   })
 
   it('falls back to a folder glyph when empty', () => {
