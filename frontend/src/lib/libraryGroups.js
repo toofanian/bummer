@@ -46,6 +46,9 @@ export const GROUP_SORTS = [
   { value: 'era', label: 'Era', title: 'Oldest era' },
 ]
 
+// Artists offers every sort but Era (#250).
+export const ARTIST_SORTS = GROUP_SORTS.filter(s => s.value !== 'era')
+
 // Sort real groups; special groups (singletons, self-released, unknown) stay last.
 export function sortGroups(groups, sort = 'albums', listenCounts = {}) {
   const isSpecial = g => SPECIAL_ORDER[g.kind] != null
