@@ -52,6 +52,42 @@ describe('AlbumPromptBar', () => {
     expect(document.querySelectorAll('.overflow-x-auto')).toHaveLength(1)
   })
 
+  it('renders the switcher as one horizontal segmented toggle-group pill', async () => {
+    renderBar()
+    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
+    const group = screen.getByRole('group', { name: 'Recent albums' })
+    expect(group).toHaveAttribute('data-slot', 'toggle-group')
+    expect(group).toHaveAttribute('data-orientation', 'horizontal')
+    expect(group.className.split(/\s+/)).toContain('rounded-lg')
+    expect(group.className.split(/\s+/)).toContain('border')
+    for (const name of ['Added', 'Played']) {
+      const btn = screen.getByRole('button', { name })
+      expect(btn).toHaveAttribute('data-slot', 'toggle-group-item')
+      expect(group).toContainElement(btn)
+    }
+  })
+
+  it('styles the active segment as an inverted pill with app tokens (dark-mode contrast)', async () => {
+    renderBar()
+    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
+    for (const name of ['Added', 'Played']) {
+      const cls = screen.getByRole('button', { name }).className.split(/\s+/)
+      expect(cls).toContain('aria-pressed:bg-text')
+      expect(cls).toContain('aria-pressed:text-bg')
+      expect(cls).toContain('text-text-dim')
+      expect(cls).not.toContain('aria-pressed:bg-muted')
+      expect(cls).not.toContain('hover:bg-muted')
+    }
+  })
+
+  it('keeps Added selected when the active segment is clicked again', async () => {
+    renderBar()
+    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
+    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByAltText('New Album')).toBeInTheDocument()
+  })
+
   it('switches the strip to recently played', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
