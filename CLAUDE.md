@@ -8,6 +8,7 @@ A personal music library management app that syncs with Spotify and adds custom 
 - **Frontend**: React (Vite, JavaScript) — album grid UI, sorting/filtering, playback controls
 - **Database**: Supabase (managed Postgres) — stores only user-added metadata; Spotify is source of truth for library data
 - **Hosting**: Single Vercel project (monorepo). Backend FastAPI runs via `api/index.py` ASGI shim on Vercel Python 3.12; frontend is the Vite build from `frontend/dist/`. Supabase provides Postgres + Auth + branching.
+- **Function region**: `pdx1` (Portland, `regions` in `vercel.json`), next to the Supabase project in AWS `us-west-2`. Vercel's default `iad1` added ~250 ms to every DB query (#234). Keep them in the same region.
 - **Playback**: Spotify Connect API (controls the native Spotify client on phone/Mac)
 
 ## Project Structure
