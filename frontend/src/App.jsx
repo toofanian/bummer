@@ -1201,6 +1201,7 @@ export default function App() {
                     onToggleSelect={handleToggleSelect}
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
+                    scrollKey="library-albums"
                   />
                 ) : librarySubView === 'artists' ? (
                   <ArtistsView
@@ -1347,6 +1348,7 @@ export default function App() {
                   onReorder={handleReorderCollectionAlbums}
                   onArtistClick={handleArtistClick}
                   listenCounts={listenCounts}
+                  scrollKey={`collection:${view.id}`}
                 />
               </div>
             </div>
@@ -1554,6 +1556,8 @@ export default function App() {
                 onToggleSelect={handleToggleSelect}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
+                scrollKey="library-albums"
+                filterKey={search}
               />
             ) : librarySubView === 'artists' ? (
               <ArtistsView
@@ -1707,6 +1711,8 @@ export default function App() {
                 onReorder={handleReorderCollectionAlbums}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
+                scrollKey={`collection:${view.id}`}
+                filterKey={search}
               />
             </div>
           </div>
