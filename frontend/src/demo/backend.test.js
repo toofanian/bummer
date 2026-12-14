@@ -72,9 +72,27 @@ describe('library', () => {
       track_number: 1,
       name: expect.any(String),
       duration: expect.stringMatching(/^\d+:\d\d$/),
+      duration_ms: expect.any(Number),
       artists: expect.any(Array),
     })
     expect(call('GET', '/library/albums/nope/tracks').status).toBe(404)
+  })
+
+  it('returns album play stats for the album page', () => {
+    const counts = call('GET', '/library/listen-counts').body.counts
+    const [playedId, count] = Object.entries(counts)[0]
+    const stats = call('GET', `/library/albums/${playedId}/stats`).body
+    expect(stats.play_count).toBe(count)
+    expect(stats.last_played_at).toEqual(expect.any(String))
+    const unplayed = call('GET', '/library/albums').body.albums.find(a => !counts[a.service_id])
+    expect(call('GET', `/library/albums/${unplayed.service_id}/stats`).body).toEqual({ play_count: 0, last_played_at: null })
+  })
+
+  it('albums carry the album page fields', () => {
+    const album = call('GET', '/library/albums').body.albums[0]
+    expect(['year', 'month', 'day']).toContain(album.release_date_precision)
+    expect(['album', 'single']).toContain(album.album_type)
+    expect(album.copyright === null || typeof album.copyright === 'string').toBe(true)
   })
 
   it('counts listens from play history', () => {
