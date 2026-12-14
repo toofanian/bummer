@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main, rc, production]
 
+# Read-only token: these jobs only check out code and run checks.
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint (ruff)
@@ -90,3 +94,12 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
+
+  rls-tests:
+    name: RLS policies (local Postgres)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Throwaway Postgres on the runner; never the shared Supabase DB.
+      - run: supabase/tests/run_rls_tests.sh
