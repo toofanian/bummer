@@ -1,7 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, act, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import LabelsView from './LabelsView'
+import { stubLayout } from '../test/layout'
+import { resetSavedScrollPositions } from '../hooks/useVirtualRows'
 
 const ALBUMS = [
   { service_id: 'a1', name: 'OK Computer', artists: ['Radiohead'], label: 'Parlophone', image_url: '/rc1.jpg', release_date: '1997', added_at: '2024-01-01', total_tracks: 12 },
@@ -169,3 +171,59 @@ describe('LabelsView — grid', () => {
   })
 })
 
+
+describe('LabelsView — virtualized (#248)', () => {
+  // 600 labels, 2 albums each, named so A–Z order is numeric.
+  const many = Array.from({ length: 1200 }, (_, i) => ({
+    service_id: `m${i}`, name: `Album ${i}`, artists: ['X'],
+    label: `Label ${String(Math.floor(i / 2)).padStart(3, '0')}`,
+    image_url: `/m${i}.jpg`, release_date: '2001', added_at: '2024-01-01', total_tracks: 9,
+  }))
+  let unstub
+  beforeEach(() => {
+    unstub = stubLayout({ viewport: 600, row: 63 })
+    resetSavedScrollPositions()
+    localStorage.setItem('bummer.labelsSort', 'az')
+  })
+  afterEach(() => unstub())
+
+  function renderInScroller() {
+    render(
+      <div data-scroller="" data-testid="scroller" style={{ overflowY: 'auto' }}>
+        <LabelsView {...defaultProps} albums={many} />
+      </div>,
+    )
+    return screen.getByTestId('scroller')
+  }
+
+  function scrollTo(el, top) {
+    act(() => {
+      el.scrollTop = top
+      fireEvent.scroll(el)
+    })
+  }
+
+  it('renders only the label rows near the viewport', () => {
+    const scroller = renderInScroller()
+    expect(screen.getAllByTestId(/^label-row-/).length).toBeLessThan(40)
+    scrollTo(scroller, 63 * 400)
+    expect(screen.getByTestId('label-row-Label 400')).toBeInTheDocument()
+    expect(screen.queryByTestId('label-row-Label 000')).not.toBeInTheDocument()
+  })
+
+  it('renders only the rows of tiles near the viewport in grid mode', () => {
+    localStorage.setItem('bummer.labelsView', 'grid')
+    const scroller = renderInScroller()
+    const tiles = screen.getAllByTestId(/^label-tile-/)
+    expect(tiles.length).toBeLessThan(120)
+    expect(tiles[0]).toHaveAttribute('data-testid', 'label-tile-Label 000')
+    // jsdom is 1024px wide: 6 columns, all in one row element.
+    expect(tiles[5].parentElement).toBe(tiles[0].parentElement)
+    expect(tiles[6].parentElement).not.toBe(tiles[0].parentElement)
+    scrollTo(scroller, 10000)
+    const first = screen.getAllByTestId(/^label-tile-/)[0].getAttribute('data-testid')
+    expect(Number(first.slice(-3))).toBeGreaterThan(200)
+    expect(Number(first.slice(-3)) % 6).toBe(0)
+    expect(screen.queryByTestId('label-tile-Label 000')).not.toBeInTheDocument()
+  })
+})

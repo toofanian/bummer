@@ -4,7 +4,7 @@ import { apiFetch } from '../api'
 import { errorFromResponse } from '../errors'
 import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
 
 function ChangesSection({ onPlay, session }) {
@@ -44,14 +44,12 @@ function ChangesSection({ onPlay, session }) {
   const allEvents = useMemo(() => {
     const flat = []
     for (const day of days) {
-      for (const event of day.events) {
-        flat.push({ ...event, _date: day.date })
-      }
+      day.events.forEach((event, i) => {
+        flat.push({ ...event, _date: day.date, _showDate: i === 0, _key: `${day.date}-${event.album.service_id}-${i}` })
+      })
     }
     return flat
   }, [days])
-
-  const { visible, hasMore, sentinelRef } = useLazyRender(allEvents)
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading changes...</div>
   if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
@@ -63,18 +61,19 @@ function ChangesSection({ onPlay, session }) {
     bounced: { symbol: '\u2195', color: 'text-amber-400' },
   }
 
-  let lastDate = null
-
+  // Only the events near the viewport are rendered (#248).
   return (
-    <div>
-      {visible.map((event, i) => {
-        const showDate = event._date !== lastDate
-        lastDate = event._date
+    <VirtualList
+      items={allEvents}
+      getKey={event => event._key}
+      estimateSize={i => (allEvents[i]._showDate ? 72 : 48)}
+      restoreKey="digest-changes"
+      renderItem={event => {
         const badge = badgeMap[event.type] || badgeMap.added
         const dimStyle = event.type === 'removed' ? { opacity: 0.5 } : {}
         return (
-          <div key={`${event.album.service_id}-${i}`}>
-            {showDate && (
+          <div>
+            {event._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{event._date}</div>
             )}
             <div onClick={() => onPlay(event.album.service_id)}
@@ -90,9 +89,8 @@ function ChangesSection({ onPlay, session }) {
             </div>
           </div>
         )
-      })}
-      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-    </div>
+      }}
+    />
   )
 }
 
@@ -133,29 +131,28 @@ function HistorySection({ onPlay, session }) {
   const allPlays = useMemo(() => {
     const flat = []
     for (const day of days) {
-      for (const play of day.plays) {
-        flat.push({ ...play, _date: day.date })
-      }
+      day.plays.forEach((play, i) => {
+        flat.push({ ...play, _date: day.date, _showDate: i === 0, _key: `${day.date}-${play.album.service_id}-${i}` })
+      })
     }
     return flat
   }, [days])
-
-  const { visible: visiblePlays, hasMore: hasMorePlays, sentinelRef: playsSentinelRef } = useLazyRender(allPlays)
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading history...</div>
   if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
 
-  let lastPlayDate = null
-
+  // Only the plays near the viewport are rendered (#248).
   return (
-    <div>
-      {visiblePlays.map((play, i) => {
-        const showDate = play._date !== lastPlayDate
-        lastPlayDate = play._date
+    <VirtualList
+      items={allPlays}
+      getKey={play => play._key}
+      estimateSize={i => (allPlays[i]._showDate ? 72 : 48)}
+      restoreKey="digest-history"
+      renderItem={play => {
         return (
-          <div key={`${play.album.service_id}-${i}`}>
-            {showDate && (
+          <div>
+            {play._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{play._date}</div>
             )}
             <div onClick={() => onPlay(play.album.service_id)}
@@ -169,9 +166,8 @@ function HistorySection({ onPlay, session }) {
             </div>
           </div>
         )
-      })}
-      {hasMorePlays && <div ref={playsSentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-    </div>
+      }}
+    />
   )
 }
 
