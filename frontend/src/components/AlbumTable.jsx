@@ -322,6 +322,7 @@ export default function AlbumTable({
   listenCounts,
   focusRequest = null,
   onFocusRequestHandled,
+  emptyMessage = 'No albums found.',
   // Remember the scroll position under this key across unmounts.
   scrollKey = null,
   // Scroll back to the top when this changes (e.g. the search text).
@@ -361,7 +362,17 @@ export default function AlbumTable({
     })
     if (expandedRef.current[albumId]) return
     const tracks = await onFetchTracks(albumId)
-    setExpanded(prev => prev[albumId] ? { ...prev, [albumId]: { tracks, loading: false } } : prev)
+    setExpanded(prev => {
+      if (!prev[albumId]) return prev
+      // null = the track list failed to load (the caller already said so):
+      // collapse the row rather than leave a spinner or an empty list.
+      if (tracks == null) {
+        const next = { ...prev }
+        delete next[albumId]
+        return next
+      }
+      return { ...prev, [albumId]: { tracks, loading: false } }
+    })
   }, [onFetchTracks])
 
   const sorted = useMemo(
@@ -472,7 +483,7 @@ export default function AlbumTable({
   }, [highlight])
 
   if (loading) return <p>Loading...</p>
-  if (!albums.length) return <p>No albums found.</p>
+  if (!albums.length) return <p className="px-4 py-6 text-sm text-text-dim">{emptyMessage}</p>
 
   const handleDragStart = (event) => setActiveDragId(event.active.id)
   const handleDragCancel = () => setActiveDragId(null)
