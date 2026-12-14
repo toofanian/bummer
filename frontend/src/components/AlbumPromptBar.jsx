@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react'
 import AlbumPromptRow from './AlbumPromptRow'
 import CollectionPicker from './CollectionPicker'
 import { apiFetch } from '../api'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ArrowLeftRight } from 'lucide-react'
 
-// Same inverted-pill tokens as ViewToggle: app tokens (not shadcn muted) so the
-// active segment keeps strong contrast under prefers-color-scheme dark (#154).
-const SOURCE_ITEM_CLASS =
-  'h-6 min-w-0 px-2 text-xs bg-transparent border-none text-text-dim hover:bg-surface-2 hover:text-text ' +
-  'aria-pressed:bg-text aria-pressed:text-bg aria-pressed:font-semibold aria-pressed:hover:bg-text aria-pressed:hover:text-bg'
+const SOURCE_LABEL = { added: 'Added', played: 'Played' }
+const SOURCE_ARIA = {
+  added: 'Showing recently added, tap to show recently played',
+  played: 'Showing recently played, tap to show recently added',
+}
 
 export default function AlbumPromptBar({ albumCollectionMap, collections, session, onBulkAdd, onCreate }) {
   const [recentlyAdded, setRecentlyAdded] = useState([])
@@ -67,15 +67,17 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
       )}
 
       <div className="pl-2 flex-shrink-0">
-        <ToggleGroup
-          value={[source]}
-          onValueChange={(v) => { if (v?.[0]) setSource(v[0]) }}
-          aria-label="Recent albums"
-          className="border border-border rounded-lg overflow-hidden"
+        {/* One flip button: each tap switches Added <-> Played. App tokens
+            (not shadcn muted) keep contrast under prefers-color-scheme dark. */}
+        <button
+          type="button"
+          aria-label={SOURCE_ARIA[source]}
+          onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
+          className="min-h-11 min-w-11 inline-flex items-center gap-1 px-2 rounded-lg border border-border bg-surface-2 text-text text-xs font-semibold cursor-pointer hover:bg-surface hover:border-text-dim"
         >
-          <ToggleGroupItem value="added" className={SOURCE_ITEM_CLASS}>Added</ToggleGroupItem>
-          <ToggleGroupItem value="played" className={SOURCE_ITEM_CLASS}>Played</ToggleGroupItem>
-        </ToggleGroup>
+          {SOURCE_LABEL[source]}
+          <ArrowLeftRight aria-hidden="true" className="size-3 text-text-dim" />
+        </button>
       </div>
       <div className="flex-1 min-w-0">
         <AlbumPromptRow

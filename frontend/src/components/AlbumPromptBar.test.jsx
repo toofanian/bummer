@@ -43,57 +43,38 @@ describe('AlbumPromptBar', () => {
     })
   })
 
-  it('shows a single strip with an Added | Played toggle, Added by default', async () => {
+  it('shows a single strip with one flip button, Added by default', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Played' })).toHaveAttribute('aria-pressed', 'false')
+    const flip = screen.getByRole('button', { name: /showing recently added/i })
+    expect(flip).toHaveTextContent('Added')
+    expect(screen.queryByRole('button', { name: 'Played' })).not.toBeInTheDocument()
     expect(document.querySelectorAll('.overflow-x-auto')).toHaveLength(1)
   })
 
-  it('renders the switcher as one horizontal segmented toggle-group pill', async () => {
+  it('flips to recently played on click and back to added on a second click', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    const group = screen.getByRole('group', { name: 'Recent albums' })
-    expect(group).toHaveAttribute('data-slot', 'toggle-group')
-    expect(group).toHaveAttribute('data-orientation', 'horizontal')
-    expect(group.className.split(/\s+/)).toContain('rounded-lg')
-    expect(group.className.split(/\s+/)).toContain('border')
-    for (const name of ['Added', 'Played']) {
-      const btn = screen.getByRole('button', { name })
-      expect(btn).toHaveAttribute('data-slot', 'toggle-group-item')
-      expect(group).toContainElement(btn)
-    }
-  })
-
-  it('styles the active segment as an inverted pill with app tokens (dark-mode contrast)', async () => {
-    renderBar()
-    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    for (const name of ['Added', 'Played']) {
-      const cls = screen.getByRole('button', { name }).className.split(/\s+/)
-      expect(cls).toContain('aria-pressed:bg-text')
-      expect(cls).toContain('aria-pressed:text-bg')
-      expect(cls).toContain('text-text-dim')
-      expect(cls).not.toContain('aria-pressed:bg-muted')
-      expect(cls).not.toContain('hover:bg-muted')
-    }
-  })
-
-  it('keeps Added selected when the active segment is clicked again', async () => {
-    renderBar()
-    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Added' }))
-    expect(screen.getByRole('button', { name: 'Added' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByAltText('New Album')).toBeInTheDocument()
-  })
-
-  it('switches the strip to recently played', async () => {
-    renderBar()
-    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
+    await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
+    const flip = screen.getByRole('button', { name: /showing recently played, tap to show recently added/i })
+    expect(flip).toHaveTextContent('Played')
     expect(screen.getByAltText('Played Today')).toBeInTheDocument()
     expect(screen.queryByAltText('New Album')).not.toBeInTheDocument()
+
+    await userEvent.click(flip)
+    expect(screen.getByRole('button', { name: /showing recently added, tap to show recently played/i })).toHaveTextContent('Added')
+    expect(screen.getByAltText('New Album')).toBeInTheDocument()
+    expect(screen.queryByAltText('Played Today')).not.toBeInTheDocument()
+  })
+
+  it('gives the flip button a 44px hit target and app-token colours (dark-mode contrast)', async () => {
+    renderBar()
+    await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
+    const cls = screen.getByRole('button', { name: /showing recently added/i }).className.split(/\s+/)
+    expect(cls).toContain('min-h-11')
+    expect(cls).toContain('text-text')
+    expect(cls).not.toContain('bg-muted')
   })
 
   it('uses small covers', async () => {
@@ -112,7 +93,7 @@ describe('AlbumPromptBar', () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'Played' }))
+    await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
     expect(screen.getByRole('button', { name: /add to collection/i })).toBeInTheDocument()
   })
 
