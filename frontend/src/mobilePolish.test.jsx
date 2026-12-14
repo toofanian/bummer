@@ -20,6 +20,7 @@ import CollectionPicker from './components/CollectionPicker'
 import { ViewToggle } from './components/ViewToggle'
 import ArtistsView from './components/ArtistsView'
 import LabelsView from './components/LabelsView'
+import GroupBrowseToolbar from './components/GroupBrowseToolbar'
 import { useIsMobile } from './hooks/useIsMobile'
 
 vi.mock('./hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
@@ -273,11 +274,21 @@ describe('Artists and Labels rows on mobile', () => {
   })
 })
 
-describe('Collections top bar on mobile', () => {
+describe('Collections folder bar on mobile', () => {
   it('is exactly as tall as the other tabs\' top bars (44px tabs + 1px border)', () => {
-    render(<BrowserHeader path={[]} onNavigate={() => {}} viewMode="list" onViewModeChange={() => {}} />)
-    const bar = screen.getByRole('button', { name: 'New' }).closest('.border-b')
+    render(<BrowserHeader path={[{ id: 'f', name: 'Moods', parent_tag_id: null }]} onNavigate={() => {}} viewMode="list" onViewModeChange={() => {}} />)
+    const bar = screen.getByTestId('collections-top-bar')
     expect(bar.className).toMatch(/max-md:h-\[45px\]/)
     expect(bar.className).toMatch(/max-md:py-0/)
+  })
+})
+
+describe('GroupBrowseToolbar (Artists/Labels)', () => {
+  it('sort buttons and the single-album toggle have 44px touch areas that the sort row does not clip', () => {
+    render(<GroupBrowseToolbar noun="labels" sort="albums" onSortChange={() => {}} singletons={false} onSingletonsChange={() => {}} singletonsLabel="Show single-album labels" />)
+    const group = screen.getByRole('group', { name: 'Sort labels' })
+    expect(group.className).toMatch(/max-md:min-h-11/)
+    for (const b of group.querySelectorAll('button')) expect(isTouchSized(b)).toBe(true)
+    expect(isTouchSized(screen.getByRole('checkbox').closest('label'))).toBe(true)
   })
 })

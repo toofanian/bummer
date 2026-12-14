@@ -23,10 +23,39 @@ function renderHeader(overrides = {}) {
 }
 
 describe('BrowserHeader', () => {
-  it('at root shows "Collections" and no back button', () => {
+  it('at root shows no top bar: no "Collections" title, breadcrumb or back button', () => {
     renderHeader()
-    expect(screen.getByRole('heading', { name: 'Collections' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Collections' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('collections-top-bar')).not.toBeInTheDocument()
+  })
+
+  it('floats the view toggle and + button over the content, at root and in folders', () => {
+    for (const path of [[], PATH]) {
+      const { unmount } = render(
+        <BrowserHeader path={path} onNavigate={vi.fn()} viewMode="grid" onViewModeChange={vi.fn()}>
+          <p>page content</p>
+        </BrowserHeader>
+      )
+      const floats = screen.getByTestId('collections-floating-controls')
+      expect(floats.className).toMatch(/\babsolute\b/)
+      expect(floats).toContainElement(screen.getByRole('button', { name: 'Grid view' }))
+      expect(floats).toContainElement(screen.getByRole('button', { name: 'New' }))
+      // the floats sit in the same positioned box as the page content
+      const box = floats.parentElement
+      expect(box.className).toMatch(/\brelative\b/)
+      expect(box).toContainElement(screen.getByText('page content'))
+      // and never inside a top bar
+      expect(screen.queryByTestId('collections-top-bar')?.contains(floats) ?? false).toBe(false)
+      unmount()
+    }
+  })
+
+  it('the + menu opens upward from the floating button', async () => {
+    renderHeader()
+    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    expect(screen.getByRole('menu').className).toMatch(/\bbottom-full\b/)
   })
 
   it('renders a breadcrumb with every segment tappable', async () => {
@@ -92,8 +121,8 @@ describe('BrowserHeader', () => {
     expect(props.onManageFolders).toHaveBeenCalled()
   })
 
-  it('title is not forced to uppercase by the global h1 style', () => {
-    renderHeader()
-    expect(screen.getByRole('heading', { name: 'Collections' }).className).toContain('normal-case')
+  it('folder title is not forced to uppercase by the global h1 style', () => {
+    renderHeader({ path: PATH })
+    expect(screen.getByRole('heading', { name: '90s' }).className).toContain('normal-case')
   })
 })

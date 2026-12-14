@@ -220,7 +220,7 @@ describe('App layout', () => {
     render(<App />)
     const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
     await userEvent.click(collectionsTab)
-    await waitFor(() => screen.getByRole('heading', { name: 'Collections' }))
+    await waitFor(() => screen.getByTestId('collections-floating-controls'))
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …

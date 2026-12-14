@@ -62,42 +62,42 @@ export default function CollectionsPane({
         onCreateCollection={(name) => onCreateCollection?.(name, currentFolderId)}
         onCreateFolder={(name) => onCreateFolder?.(name, currentFolderId)}
         onManageFolders={onOpenTagManager}
-      />
-
-      <div
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain"
-        data-testid="collections-content"
       >
-        {effectiveViewMode === 'grid' ? (
-          <CollectionGrid
-            folders={folders}
-            collections={levelCollections}
-            albumsByCollection={albumsByCollection}
-            onOpen={onEnter}
-            onOpenFolder={navigate}
-            emptyMessage={emptyMessage}
-          />
-        ) : folders.length === 0 && levelCollections.length === 0 ? (
-          <p className="p-4 text-sm text-text-dim italic">{emptyMessage}</p>
-        ) : (
-          <div className="p-3">
-            {folders.map(folder => (
-              <FolderRow key={folder.id} folder={folder} onOpen={navigate} />
-            ))}
-            {levelCollections.length > 0 && (
-              <CollectionList
-                collections={levelCollections}
-                albumsByCollection={albumsByCollection}
-                onOpen={onEnter}
-                onRename={onRename}
-                onDelete={onDelete}
-                onReorder={onReorder}
-                onManageTags={onManageTags || onEnter}
-              />
-            )}
-          </div>
-        )}
-      </div>
+        <div
+          className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-16"
+          data-testid="collections-content"
+        >
+          {effectiveViewMode === 'grid' ? (
+            <CollectionGrid
+              folders={folders}
+              collections={levelCollections}
+              albumsByCollection={albumsByCollection}
+              onOpen={onEnter}
+              onOpenFolder={navigate}
+              emptyMessage={emptyMessage}
+            />
+          ) : folders.length === 0 && levelCollections.length === 0 ? (
+            <p className="p-4 text-sm text-text-dim italic">{emptyMessage}</p>
+          ) : (
+            <div className="p-3">
+              {folders.map(folder => (
+                <FolderRow key={folder.id} folder={folder} onOpen={navigate} />
+              ))}
+              {levelCollections.length > 0 && (
+                <CollectionList
+                  collections={levelCollections}
+                  albumsByCollection={albumsByCollection}
+                  onOpen={onEnter}
+                  onRename={onRename}
+                  onDelete={onDelete}
+                  onReorder={onReorder}
+                  onManageTags={onManageTags || onEnter}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </BrowserHeader>
 
       {isRoot && !flat && (
         <AlbumPromptBar
