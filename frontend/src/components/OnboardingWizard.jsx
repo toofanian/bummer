@@ -362,8 +362,8 @@ function RedirectStep({ onNext, onBack }) {
       <Text>In the same form, find <Strong>Redirect URIs</Strong>. Paste this, then click <Strong>Add</Strong>.</Text>
       <CopyField value={REDIRECT_URI} copyLabel="Copy redirect URI" />
       <Callout>
-        It has to match exactly, with no space or slash at the end. This is where most setups go wrong, so use the
-        copy button rather than typing it.
+        <div>It has to match exactly, with no space or slash at the end. This is where most setups go wrong, so use the
+        copy button rather than typing it.</div>
       </Callout>
       <Stuck>
         <li>Pasted it but nothing appeared in the list? Click <Strong>Add</Strong> next to the box.</li>
@@ -433,8 +433,10 @@ function ClientIdStep({ session, initialClientId, onDone, onBack }) {
         also paste the address of that page.
       </Text>
       <Callout>
-        Copy the Client ID, <span className="font-semibold">not the Client secret</span> (the one behind "View client
-        secret"). Bummer never needs the secret. If you shared it by accident, rotate it on that page.
+        <div>
+          Copy the Client ID, <span className="font-semibold">not the Client secret</span> (the one behind "View client
+          secret"). Bummer never needs the secret. If you shared it by accident, rotate it on that page.
+        </div>
       </Callout>
       <form
         className="flex flex-col gap-2"
@@ -553,7 +555,7 @@ function ConnectStep({ session, clientId, error, onBack, onChangeClientId }) {
       </ul>
       <Text>Bummer can't see your password, change your account, or post anything.</Text>
       {message && (
-        <Callout tone="error" role="alert">{message}</Callout>
+        <Callout tone="error" role="alert"><div>{message}</div></Callout>
       )}
       <Nav onBack={onBack}>
         <button type="button" onClick={connect} disabled={starting} className={PRIMARY}>
@@ -682,7 +684,7 @@ function ReconnectScreen({ session, clientId, onSwitch }) {
           Your Spotify connection expired. Spotify asks you to approve Bummer again from time to time; it takes one
           tap. Your library, tags and collections are all still here.
         </Text>
-        {error && <Callout tone="error" role="alert">{error}</Callout>}
+        {error && <Callout tone="error" role="alert"><div>{error}</div></Callout>}
         <button type="button" onClick={reconnect} disabled={busy} className={PRIMARY}>
           {busy ? 'Opening Spotify…' : 'Reconnect Spotify'}
         </button>
