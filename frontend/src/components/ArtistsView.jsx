@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from 'react'
 import AlbumTable from './AlbumTable'
 import AlbumArtStrip from './AlbumArtStrip'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useLazyRender } from '../hooks/useLazyRender'
+import VirtualList from './virtual/VirtualList'
 
 function groupByArtist(albums) {
   const map = {}
@@ -99,7 +99,6 @@ export default function ArtistsView({
 
   const allGroups = useMemo(() => groupByArtist(albums), [albums])
   const filteredGroups = useMemo(() => filterArtistGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, search)
 
   // Artist detail view
   if (selectedArtist) {
@@ -145,11 +144,17 @@ export default function ArtistsView({
     return <p className="p-4 text-sm text-text-dim italic">No artists found.</p>
   }
 
+  // Only the artists near the viewport are rendered (#248).
   return (
-    <div className="flex flex-col">
-      {lazyGroups.map(group => (
+    <VirtualList
+      className="flex flex-col"
+      items={filteredGroups}
+      getKey={group => group.name}
+      estimateSize={isMobile ? 125 : 63}
+      restoreKey="artists"
+      resetKey={search}
+      renderItem={group => (
         <div
-          key={group.name}
           data-testid={`artist-row-${group.name}`}
           className="border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover"
           style={{ minHeight: 62 }}
@@ -183,8 +188,7 @@ export default function ArtistsView({
             </div>
           )}
         </div>
-      ))}
-      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
-    </div>
+      )}
+    />
   )
 }
