@@ -80,3 +80,16 @@ describe('createDemoSupabase', () => {
     expect(reload).toHaveBeenCalled()
   })
 })
+
+describe('createDemoFetch: Spotify token exchange (#239)', () => {
+  it('answers the Spotify token endpoint with fake tokens so the wizard can finish', async () => {
+    const realFetch = vi.fn()
+    const f = createDemoFetch({ backend: createDemoBackend({ storage: memoryStorage() }), apiBase: '/api', realFetch, delayMs: 0 })
+    const res = await f('https://accounts.spotify.com/api/token', { method: 'POST', body: 'grant_type=authorization_code' })
+    expect(realFetch).not.toHaveBeenCalled()
+    const body = await res.json()
+    expect(body.access_token).toMatch(/^demo-/)
+    expect(body.refresh_token).toMatch(/^demo-/)
+    expect(body.expires_in).toBe(3600)
+  })
+})
