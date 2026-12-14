@@ -53,3 +53,10 @@ def test_function_keeps_what_the_runtime_imports():
         assert not pattern.startswith("backend/*"), pattern
         assert pattern not in ("**/*.py", "**/*.so", "**/*.dist-info/**"), pattern
         assert not pattern.startswith("api/index"), pattern
+
+
+def test_exclude_files_fits_vercel_schema():
+    """Vercel rejects the whole deployment ("Deployment failed", pointing at
+    project configuration) when excludeFiles is over 256 characters. Put
+    paths the build never needs in .vercelignore instead."""
+    assert len(FUNCTION["excludeFiles"]) <= 256

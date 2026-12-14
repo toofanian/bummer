@@ -43,7 +43,7 @@
     "api/index.py": {
       "runtime": "@vercel/python@4.3.0",
       "maxDuration": 60,
-      "excludeFiles": "{node_modules/**,frontend/**,.claude/**,.github/**,.vscode/**,.vercel/**,.mcp.json,**/__pycache__/**,bin/**,**/*.pyi,wrapt-stubs/**,scripts/**,backend/.venv/**,backend/tests/**,backend/scripts/**,backend/requirements.txt,backend/pyproject.toml,backend/.env.example,api/requirements.txt,vercel.json,.vercelignore,.gitignore,.worktreeinclude,Makefile,vitest.config.js}"
+      "excludeFiles": "{node_modules/**,frontend/**,.vercel/**,**/__pycache__/**,bin/**,**/*.pyi,wrapt-stubs/**,scripts/**,backend/.venv/**,backend/tests/**,api/requirements.txt,vercel.json,.vercelignore,.gitignore}"
     }
   }
 }
