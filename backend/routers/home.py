@@ -9,12 +9,13 @@ from supabase import Client
 from auth_middleware import get_authed_db, get_current_user
 from routers.library import get_album_cache
 from spotify_client import get_user_spotify
+from validation import ServiceId
 
 router = APIRouter(prefix="/home", tags=["home"])
 
 
 class LogPlayRequest(BaseModel):
-    album_id: str
+    album_id: ServiceId
 
 
 @router.post("/history/log", status_code=204)
