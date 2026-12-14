@@ -68,7 +68,7 @@ export default function ArtistsView({
     [albums, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterArtistGroups(allGroups, search), [allGroups, search])
-  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups)
+  const { visible: lazyGroups, hasMore, sentinelRef } = useLazyRender(filteredGroups, 30, 0, `${sort}:${search}`)
 
   const selectedGroup = selectedKey
     ? allGroups.find(g => g.key === selectedKey)

@@ -10,34 +10,39 @@ function flattenArtists(albums) {
   }))
 }
 
-import AlbumTable from './components/AlbumTable'
-import CollectionsPane from './components/CollectionsPane'
 import CollectionDetailHeader from './components/CollectionDetailHeader'
-import TagManagerPage from './components/TagManagerPage'
 import PlaybackBar from './components/PlaybackBar'
-import NowPlayingPane from './components/NowPlayingPane'
-import DigestView from './components/DigestView'
 import { filterAlbums } from './filterAlbums'
+import { syncLibrary } from './librarySync'
+import { cachedTracks } from './trackCache'
+import {
+  AlbumTable,
+  ArtistsView,
+  LabelsView,
+  CollectionsPane,
+  TagManagerPage,
+  DigestView,
+  SettingsPage,
+  OnboardingWizard,
+  SignupScreen,
+  SearchOverlay,
+  CollectionPicker,
+  FullScreenNowPlaying,
+  NowPlayingPane,
+  prefetchViews,
+} from './lazyViews'
 import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
-import FullScreenNowPlaying from './components/FullScreenNowPlaying'
-import ArtistsView from './components/ArtistsView'
-import LabelsView from './components/LabelsView'
 import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
-import SignupScreen from './components/SignupScreen'
-import OnboardingWizard from './components/OnboardingWizard'
 import BulkAddBar from './components/BulkAddBar'
-import SearchOverlay from './components/SearchOverlay'
-import CollectionPicker from './components/CollectionPicker'
-import SettingsPage from './components/SettingsPage'
 import TabBar from './components/TabBar'
 import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
 import supabase from './supabaseClient'
@@ -270,16 +275,16 @@ export default function App() {
       }
     })()
 
+    // Fire-and-forget: listen counts don't depend on the album list.
+    apiFetch('/library/listen-counts', {}, sessionRef.current)
+      .then(r => r.json())
+      .then(data => setListenCounts(data.counts || {}))
+      .catch(() => {})
+
     try {
       // 2. Fetch current Supabase cache state (fast, bounded)
       const cacheResp = await apiFetch('/library/albums', {}, sessionRef.current).then(r => r.json())
       const serverAlbums = cacheResp.albums ?? []
-
-      // Fire-and-forget: fetch listen counts in parallel (non-blocking)
-      apiFetch('/library/listen-counts', {}, sessionRef.current)
-        .then(r => r.json())
-        .then(data => setListenCounts(data.counts || {}))
-        .catch(() => {})
 
       if (serverAlbums.length > 0) {
         setAlbums(flattenArtists(serverAlbums))
@@ -293,34 +298,14 @@ export default function App() {
         } catch { /* storage full or unavailable */ }
       }
 
-      // 3. Drive the sync loop.
-      // Accumulate pages in memory, don't update display mid-loop.
+      // 3. Sync with Spotify. Skipped after one request when the library is
+      // unchanged since the last full sync on this device (#232).
       setSyncing(true)
-      let accumulated = []
-      let offset = 0
-      let progress = null
-      do {
-        const res = await apiFetch('/library/sync', {
-          method: 'POST',
-          body: JSON.stringify({ offset }),
-        }, sessionRef.current)
-        // An error body has no `done` flag — without this the loop never ends.
-        if (!res.ok) throw new Error(`Library sync failed (${res.status})`)
-        const resp = await res.json()
-        accumulated = accumulated.concat(resp.albums)
-        progress = resp
-        offset = progress.next_offset
-      } while (!progress.done)
-
-      // 4. Atomic commit — single write with all accumulated albums
-      await apiFetch('/library/sync-complete', {
-        method: 'POST',
-        body: JSON.stringify({ albums: accumulated }),
-      }, sessionRef.current)
-
-      // Re-fetch authoritative album list (server may have deduped)
-      const freshResp = await apiFetch('/library/albums', {}, sessionRef.current).then(r => r.json())
-      const freshAlbums = flattenArtists(freshResp.albums || accumulated)
+      const { albums: syncedAlbums } = await syncLibrary(
+        (path, options) => apiFetch(path, options, sessionRef.current),
+        { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
+      )
+      const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
       if (freshAlbums.length > 0) {
         setAlbums(freshAlbums)
         try {
@@ -487,11 +472,12 @@ export default function App() {
     setView(collection)
   }
 
-  const handleFetchTracks = useCallback(async (albumId) => {
-    const res = await apiFetch(`/library/albums/${albumId}/tracks`, {}, sessionRef.current)
+  // Track lists are cached for the session (#232).
+  const handleFetchTracks = useCallback((albumId) => cachedTracks(albumId, async (id) => {
+    const res = await apiFetch(`/library/albums/${id}/tracks`, {}, sessionRef.current)
     const data = await res.json()
     return data.tracks
-  }, [])
+  }), [])
 
   const playingIdRef = useRef(playingId)
   playingIdRef.current = playingId
@@ -1036,7 +1022,11 @@ export default function App() {
 
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
-    if (hasSession && onboardingCheckState === 'ready') loadData()
+    if (hasSession && onboardingCheckState === 'ready') {
+      loadData()
+      // Warm the other views' code once the first screen is up (#232).
+      prefetchViews()
+    }
   }, [loadData, hasSession, onboardingCheckState])
 
   if (authLoading) {

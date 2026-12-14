@@ -318,3 +318,13 @@ def test_spotify_client_does_not_retry_429():
     sp = get_spotify_for_user("user-123", db)
     assert 429 not in sp.status_forcelist
     assert 500 in sp.status_forcelist
+
+
+def test_get_user_spotify_runs_in_the_threadpool():
+    """It does blocking DB and HTTP calls, so it must be a plain function that
+    FastAPI runs in its threadpool, not a coroutine on the event loop (#232)."""
+    import inspect
+
+    from spotify_client import get_user_spotify
+
+    assert not inspect.iscoroutinefunction(get_user_spotify)

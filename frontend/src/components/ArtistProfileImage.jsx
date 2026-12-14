@@ -1,9 +1,13 @@
+import { albumArtProps } from '../lib/albumArt'
+
 // Round artist photo, or the artist's initial when there is no photo.
 export default function ArtistProfileImage({ name, imageUrl, size = 40 }) {
   if (imageUrl) {
     return (
       <img
-        src={imageUrl}
+        {...albumArtProps(imageUrl, size)}
+        loading="lazy"
+        decoding="async"
         alt={name}
         className="rounded-full object-cover flex-shrink-0"
         style={{ width: size, height: size }}
