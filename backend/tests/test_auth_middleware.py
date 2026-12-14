@@ -203,12 +203,11 @@ def test_get_authed_db_uses_the_callers_token(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
     fake = MagicMock()
-    with patch("auth_middleware.create_client", return_value=fake) as create:
+    with patch("auth_middleware.get_user_db", return_value=fake) as user_db:
         result = asyncio.run(
             auth_middleware.get_authed_db(user={"user_id": "u1", "token": "jwt-1"})
         )
-    create.assert_called_once_with("https://example.supabase.co", "anon")
-    fake.postgrest.auth.assert_called_once_with("jwt-1")
+    user_db.assert_called_once_with("jwt-1")
     assert result is fake
 
 
@@ -226,3 +225,57 @@ def test_get_authed_db_without_credentials_is_a_server_error(monkeypatch, missin
     with pytest.raises(HTTPException) as exc:
         asyncio.run(auth_middleware.get_authed_db(user={"user_id": "u", "token": "t"}))
     assert exc.value.status_code == 500
+
+
+# --- JWKS prefetch on cold start (#234) ---
+
+
+def test_prefetch_jwks_warms_the_key_cache_in_the_background():
+    import auth_middleware
+
+    jwks = MagicMock()
+    with (
+        patch.dict("os.environ", {"SUPABASE_URL": "https://x.supabase.co"}),
+        patch("auth_middleware._get_jwks_client", return_value=jwks),
+    ):
+        thread = auth_middleware.prefetch_jwks()
+        thread.join(timeout=5)
+    assert thread.daemon
+    jwks.get_jwk_set.assert_called_once_with()
+
+
+def test_prefetch_jwks_is_a_no_op_without_supabase_url():
+    import auth_middleware
+
+    with patch.dict("os.environ", {"SUPABASE_URL": ""}):
+        assert auth_middleware.prefetch_jwks() is None
+
+
+def test_prefetch_jwks_failure_is_silent():
+    """A failed prefetch just means the first request fetches the keys."""
+    import auth_middleware
+
+    jwks = MagicMock()
+    jwks.get_jwk_set.side_effect = RuntimeError("network down")
+    errors = []
+    import threading
+
+    previous = threading.excepthook
+    threading.excepthook = lambda args: errors.append(args.exc_value)
+    try:
+        with (
+            patch.dict("os.environ", {"SUPABASE_URL": "https://x.supabase.co"}),
+            patch("auth_middleware._get_jwks_client", return_value=jwks),
+        ):
+            auth_middleware.prefetch_jwks().join(timeout=5)
+    finally:
+        threading.excepthook = previous
+    assert errors == []
+
+
+def test_module_prefetches_jwks_at_import():
+    import inspect
+
+    import auth_middleware
+
+    assert "\nprefetch_jwks()\n" in inspect.getsource(auth_middleware)

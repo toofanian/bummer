@@ -44,10 +44,24 @@ import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
 import BulkAddBar from './components/BulkAddBar'
 import TabBar from './components/TabBar'
-import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT } from './api'
+import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
+import { errorFromResponse, errorKind, jsonOrThrow } from './errors'
+import { notify } from './notices'
+import Notices from './components/Notices'
+import StatusBanner from './components/StatusBanner'
+import ErrorState from './components/ErrorState'
+import { useOnlineStatus } from './hooks/useOnlineStatus'
 import supabase from './supabaseClient'
 import { useCollectionsViewMode } from './hooks/useCollectionsViewMode'
 const CACHE_KEY = 'bsi_albums_cache'
+// How long the "Spotify isn't responding" banner stays up after the last
+// spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
+const SPOTIFY_DOWN_BANNER_MS = 30_000
+const SAVE_FAILED = 'Try again in a moment.'
+
+const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
+const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
+const COLLECTION_EMPTY = 'No albums in this collection yet.'
 
 function coversFromIndex(index) {
   const out = {}
@@ -90,6 +104,7 @@ export default function App() {
   const [collectionsLoading, setCollectionsLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
+  const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
   const [focusAlbumRequest, setFocusAlbumRequest] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -133,6 +148,18 @@ export default function App() {
   const [connectingDeviceId, setConnectingDeviceId] = useState(null)
   // Picker is shown when: devicePickerOpen OR pendingPlayIntent !== null
   const isMobile = useIsMobile()
+  // Playback errors: desktop shows them in the playback bar, mobile (no room
+  // there) as a notice.
+  const showPlaybackError = useCallback((text) => {
+    if (isMobile) {
+      notify(text, { key: 'playback-error' })
+    } else {
+      setPlaybackMessage({ code: 'PLAY_FAILED', text })
+      setTimeout(() => setPlaybackMessage(null), 4000)
+    }
+  }, [isMobile])
+  const showPlaybackErrorRef = useRef(showPlaybackError)
+  showPlaybackErrorRef.current = showPlaybackError
   const [selectedAlbumIds, setSelectedAlbumIds] = useState([])
   const selectedAlbumIdSet = useMemo(() => new Set(selectedAlbumIds), [selectedAlbumIds])
   const [pickerAlbumIds, setPickerAlbumIds] = useState(null)
@@ -207,16 +234,16 @@ export default function App() {
     // sidebar empty rather than breaking the page).
     const tagsPromise = (async () => {
       try {
-        const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(r => r.json())
+        const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(jsonOrThrow)
         setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
       } catch {
-        // swallow — sidebar will just show "No tags yet"
+        // swallow — keep whatever tags we already have
       }
     })()
 
     // Label rename/merge aliases (#210). Non-fatal: labels group without them.
     apiFetch('/labels/aliases', {}, sessionRef.current)
-      .then(r => r.json())
+      .then(jsonOrThrow)
       .then(data => {
         if (data?.aliases && typeof data.aliases === 'object') setLabelAliases(data.aliases)
       })
@@ -247,9 +274,10 @@ export default function App() {
     // Start collections fetch immediately (parallel with sync)
     const collectionsPromise = (async () => {
       try {
-        const collectionsRaw = await apiFetch('/collections', {}, sessionRef.current).then(r => r.json())
+        const collectionsRaw = await apiFetch('/collections', {}, sessionRef.current).then(jsonOrThrow)
         const collectionsData = Array.isArray(collectionsRaw) ? collectionsRaw : []
         setCollections(collectionsData)
+        setCollectionsError(null)
         // One request for every collection's album ids + first covers. Builds
         // albumCollectionMap and the app-level mosaic cache, so the Collections
         // tab renders covers instantly on every visit (no per-collection
@@ -269,8 +297,11 @@ export default function App() {
           setCollectionCovers(coversFromIndex(index))
         }
         setCollectionsLoading(false)
-      } catch {
-        // Collections fetch failed — keep any existing state
+      } catch (err) {
+        // Collections fetch failed — keep any existing state. With nothing to
+        // show, the Collections tab shows an error state rather than "No
+        // collections yet".
+        setCollectionsError(err)
         setCollectionsLoading(false)
       }
     })()
@@ -283,7 +314,7 @@ export default function App() {
 
     try {
       // 2. Fetch current Supabase cache state (fast, bounded)
-      const cacheResp = await apiFetch('/library/albums', {}, sessionRef.current).then(r => r.json())
+      const cacheResp = await apiFetch('/library/albums', {}, sessionRef.current).then(jsonOrThrow)
       const serverAlbums = cacheResp.albums ?? []
 
       if (serverAlbums.length > 0) {
@@ -325,15 +356,27 @@ export default function App() {
       // failed background sync shouldn't wipe a warm UI. On cold start the
       // user has nothing to show, so surface the error so they can retry.
       if (isColdStart) {
-        setError(err.message)
+        setError(err)
       } else {
         console.warn('Background sync failed, keeping cached library:', err)
+        // Offline, rate limiting and Spotify outages have their own banner;
+        // anything else gets a notice so the stale library isn't a mystery.
+        const kind = errorKind(err)
+        if (!['offline', 'rate_limited', 'spotify_down', 'reauth'].includes(kind)) {
+          notify("Couldn't refresh your library. Showing your saved copy.", {
+            key: 'sync-failed',
+            action: { label: 'Retry', onClick: () => loadDataRef.current?.() },
+            durationMs: 8000,
+          })
+        }
       }
     } finally {
       setAlbumsLoading(false)
       setSyncing(false)
     }
   }, [])
+  const loadDataRef = useRef(loadData)
+  loadDataRef.current = loadData
 
   const hasSession = !!session
 
@@ -343,7 +386,7 @@ export default function App() {
     if (librarySubView === 'artists' && albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
       apiFetch('/library/artist-images', {}, sessionRef.current)
-        .then(r => r.json())
+        .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
     }
@@ -389,6 +432,7 @@ export default function App() {
     } catch {
       // Rollback: remove the optimistic entry
       setCollections(prev => prev.filter(c => c.id !== tmpId))
+      notify(`Couldn't create “${name}”. ${SAVE_FAILED}`)
       return null
     }
   }
@@ -407,6 +451,8 @@ export default function App() {
       if (!res.ok) throw new Error('Failed to rename collection')
     } catch {
       setCollections(prev)
+      setView(v => typeof v === 'object' && v.id === id ? { ...v, name: prev.find(c => c.id === id)?.name ?? v.name } : v)
+      notify(`Couldn't rename the collection. ${SAVE_FAILED}`)
     }
   }
 
@@ -432,6 +478,7 @@ export default function App() {
         setCollections(prev => [...prev, removedCollection])
       }
       setAlbumCollectionMap(prevAlbumCollectionMap)
+      notify(`Couldn't delete “${removedCollection?.name ?? 'that collection'}”. ${SAVE_FAILED}`)
     }
   }
 
@@ -463,8 +510,15 @@ export default function App() {
   }
 
   async function handleEnterCollection(collection) {
-    const res = await apiFetch(`/collections/${collection.id}/albums`, {}, sessionRef.current)
-    const data = await res.json()
+    let data
+    try {
+      data = await apiFetch(`/collections/${collection.id}/albums`, {}, sessionRef.current).then(jsonOrThrow)
+    } catch {
+      // Opening it anyway would show an empty collection, which reads as
+      // "your albums are gone". Stay put and say what happened.
+      notify(`Couldn't open “${collection.name}”. ${SAVE_FAILED}`, { key: 'open-collection' })
+      return
+    }
     setCollectionAlbums(flattenArtists(data.albums || []))
     if (data.albums) {
       addAlbumsToCollection(collection.id, data.albums.map(a => a.service_id))
@@ -472,12 +526,20 @@ export default function App() {
     setView(collection)
   }
 
-  // Track lists are cached for the session (#232).
-  const handleFetchTracks = useCallback((albumId) => cachedTracks(albumId, async (id) => {
-    const res = await apiFetch(`/library/albums/${id}/tracks`, {}, sessionRef.current)
-    const data = await res.json()
-    return data.tracks
-  }), [])
+  // Track lists are cached for the session (#232). Never throws: on failure
+  // the caller gets null (and the user a notice), so a track list spinner
+  // can't spin forever.
+  const handleFetchTracks = useCallback(async (albumId) => {
+    try {
+      return (await cachedTracks(albumId, async (id) => {
+        const data = await apiFetch(`/library/albums/${id}/tracks`, {}, sessionRef.current).then(jsonOrThrow)
+        return data.tracks ?? []
+      })) ?? []
+    } catch {
+      notify("Couldn't load the track list. Try again.", { key: 'tracks-failed' })
+      return null
+    }
+  }, [])
 
   const playingIdRef = useRef(playingId)
   playingIdRef.current = playingId
@@ -503,7 +565,8 @@ export default function App() {
 
     // Spotify: existing playback control via backend
     if (playingIdRef.current === albumId && isPlayingRef.current) {
-      await pause()
+      const err = await pause()
+      if (err === 'pause_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
       return null
     } else {
       const contextUri = `spotify:album:${albumId}`
@@ -519,8 +582,7 @@ export default function App() {
           setPlaybackMessage({ code: 'RESTRICTED', text: 'This device restricts API playback. Start playing in Spotify first, then control it here.' })
           setTimeout(() => setPlaybackMessage(null), 6000)
         } else {
-          setPlaybackMessage({ code: 'PLAY_FAILED', text: "Couldn't start playback. Try again." })
-          setTimeout(() => setPlaybackMessage(null), 4000)
+          showPlaybackErrorRef.current("Couldn't start playback. Try again.")
         }
       }
       if (!err) {
@@ -539,6 +601,21 @@ export default function App() {
   }, [play, pause, serviceType, albums, collectionAlbums])
 
   const handlePlayRef = useRef(handlePlay)
+  // Skip/pause/seek/volume failures: say so instead of silently doing nothing.
+  const guardedPause = useCallback(async () => {
+    const err = await pause()
+    if (err === 'pause_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
+    return err
+  }, [pause])
+  const guardControl = useCallback(fn => async (...args) => {
+    const err = await fn(...args)
+    if (err === 'control_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
+    return err
+  }, [])
+  const guardedPrevious = useMemo(() => guardControl(previousTrack), [guardControl, previousTrack])
+  const guardedNext = useMemo(() => guardControl(nextTrack), [guardControl, nextTrack])
+  const guardedSeek = useMemo(() => guardControl(seek), [guardControl, seek])
+  const guardedSetVolume = useMemo(() => guardControl(setVolume), [guardControl, setVolume])
   handlePlayRef.current = handlePlay
 
   async function handlePlayCollection() {
@@ -641,15 +718,21 @@ export default function App() {
    * add=false → remove album from collection
    */
   const handleToggleCollection = useCallback(async (albumId, collectionId, add) => {
-    if (add) {
-      await apiFetch(`/collections/${collectionId}/albums`, {
-        method: 'POST',
-        body: JSON.stringify({ service_id: albumId }),
-      }, sessionRef.current)
-      addAlbumsToCollection(collectionId, [albumId])
-    } else {
-      await apiFetch(`/collections/${collectionId}/albums/${albumId}`, { method: 'DELETE' }, sessionRef.current)
-      removeAlbumFromCollection(collectionId, albumId)
+    try {
+      if (add) {
+        const res = await apiFetch(`/collections/${collectionId}/albums`, {
+          method: 'POST',
+          body: JSON.stringify({ service_id: albumId }),
+        }, sessionRef.current)
+        if (!res.ok) throw await errorFromResponse(res)
+        addAlbumsToCollection(collectionId, [albumId])
+      } else {
+        const res = await apiFetch(`/collections/${collectionId}/albums/${albumId}`, { method: 'DELETE' }, sessionRef.current)
+        if (!res.ok) throw await errorFromResponse(res)
+        removeAlbumFromCollection(collectionId, albumId)
+      }
+    } catch {
+      notify(`Couldn't update the collection. ${SAVE_FAILED}`)
     }
   }, [addAlbumsToCollection, removeAlbumFromCollection])
 
@@ -665,10 +748,12 @@ export default function App() {
       }, sessionRef.current)
       if (!res.ok) throw new Error('Failed to reorder')
     } catch {
+      notify(`Couldn't save the new order. ${SAVE_FAILED}`, { key: 'reorder-failed' })
       // Re-fetch server order on failure
-      const res = await apiFetch(`/collections/${view.id}/albums`, {}, sessionRef.current)
-      const data = await res.json()
-      setCollectionAlbums(flattenArtists(data.albums || []))
+      try {
+        const data = await apiFetch(`/collections/${view.id}/albums`, {}, sessionRef.current).then(jsonOrThrow)
+        setCollectionAlbums(flattenArtists(data.albums || []))
+      } catch { /* still unreachable: keep the local order on screen */ }
     }
   }
 
@@ -684,18 +769,26 @@ export default function App() {
       }, sessionRef.current)
       if (!res.ok) throw new Error('Failed to reorder collections')
     } catch {
+      notify(`Couldn't save the new order. ${SAVE_FAILED}`, { key: 'reorder-failed' })
       // Re-fetch server order on failure
-      const res = await apiFetch('/collections', {}, sessionRef.current)
-      const data = await res.json()
-      setCollections(Array.isArray(data) ? data : [])
+      try {
+        const data = await apiFetch('/collections', {}, sessionRef.current).then(jsonOrThrow)
+        if (Array.isArray(data)) setCollections(data)
+      } catch { /* still unreachable: keep the local order on screen */ }
     }
   }
 
   async function handleUpdateCollectionDescription(collectionId, description) {
-    await apiFetch(`/collections/${collectionId}/description`, {
-      method: 'PUT',
-      body: JSON.stringify({ description }),
-    }, sessionRef.current)
+    try {
+      const res = await apiFetch(`/collections/${collectionId}/description`, {
+        method: 'PUT',
+        body: JSON.stringify({ description }),
+      }, sessionRef.current)
+      if (!res.ok) throw await errorFromResponse(res)
+    } catch {
+      notify(`Couldn't save the description. ${SAVE_FAILED}`)
+      return
+    }
     setCollections(prev => prev.map(c =>
       c.id === collectionId ? { ...c, description } : c
     ))
@@ -708,7 +801,7 @@ export default function App() {
    // sidebar / tag manager / picker all reflect the new state.
   const refreshTags = useCallback(async () => {
     try {
-      const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(r => r.json())
+      const tagsRaw = await apiFetch('/tags', {}, sessionRef.current).then(jsonOrThrow)
       setTags(Array.isArray(tagsRaw) ? tagsRaw : [])
     } catch {
       // non-fatal — leave existing tag state
@@ -734,45 +827,58 @@ export default function App() {
     }
   }, [])
 
+  // Folder (tag) writes: true on success; on failure a notice, and the tree
+  // is re-read so the UI matches the server either way.
+  async function tagWrite(path, options, failure) {
+    try {
+      const res = await apiFetch(path, options, sessionRef.current)
+      if (!res.ok) throw await errorFromResponse(res)
+      return res
+    } catch {
+      notify(`${failure} ${SAVE_FAILED}`)
+      return null
+    }
+  }
+
   async function handleCreateTag({ name, parent_tag_id }) {
-    const res = await apiFetch('/tags', {
+    const res = await tagWrite('/tags', {
       method: 'POST',
       body: JSON.stringify({ name, parent_tag_id: parent_tag_id ?? null }),
-    }, sessionRef.current)
-    if (!res.ok) return null
-    const created = await res.json()
+    }, `Couldn't create “${name}”.`)
+    if (!res) return null
+    const created = await res.json().catch(() => null)
     await refreshTags()
     return created
   }
 
   async function handleRenameTag(tagId, name) {
-    await apiFetch(`/tags/${tagId}`, {
+    await tagWrite(`/tags/${tagId}`, {
       method: 'PATCH',
       body: JSON.stringify({ name }),
-    }, sessionRef.current)
+    }, "Couldn't rename the folder.")
     await refreshTags()
   }
 
   async function handleDeleteTag(tagId) {
-    await apiFetch(`/tags/${tagId}`, { method: 'DELETE' }, sessionRef.current)
+    const res = await tagWrite(`/tags/${tagId}`, { method: 'DELETE' }, "Couldn't delete the folder.")
     // Children cascade-delete on the server, which can free collection_tag rows.
     await Promise.all([refreshTags(), refreshCollectionTagsMap()])
-    if (selectedTagId === tagId) setSelectedTagId(null)
+    if (res && selectedTagId === tagId) setSelectedTagId(null)
   }
 
   async function handleMoveTag(tagId, { parent_tag_id, position }) {
-    await apiFetch(`/tags/${tagId}/move`, {
+    await tagWrite(`/tags/${tagId}/move`, {
       method: 'PUT',
       body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, position }),
-    }, sessionRef.current)
+    }, "Couldn't move the folder.")
     await refreshTags()
   }
 
   async function handleReorderTags(parent_tag_id, tagIds) {
-    await apiFetch('/tags/reorder', {
+    await tagWrite('/tags/reorder', {
       method: 'PUT',
       body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, tag_ids: tagIds }),
-    }, sessionRef.current)
+    }, "Couldn't save the new order.")
     await refreshTags()
   }
 
@@ -785,7 +891,10 @@ export default function App() {
       previous = prev[collectionId]
       return { ...prev, [collectionId]: nextIds }
     })
-    const rollback = () => setCollectionTagsMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
+    const rollback = () => {
+      setCollectionTagsMap(prev => ({ ...prev, [collectionId]: previous ?? [] }))
+      notify(`Couldn't move the collection. ${SAVE_FAILED}`)
+    }
     try {
       const res = await apiFetch(`/collections/${collectionId}/tags`, {
         method: 'PUT',
@@ -852,6 +961,8 @@ export default function App() {
       setSelectedAlbumIds([])
     } catch (err) {
       console.error('Bulk add failed:', err)
+      const name = collections.find(c => c.id === collectionId)?.name
+      notify(`Couldn't add ${ids.length === 1 ? 'the album' : `${ids.length} albums`}${name ? ` to “${name}”` : ''}. ${SAVE_FAILED}`)
     }
   }
 
@@ -867,6 +978,7 @@ export default function App() {
       if (!res.ok) throw new Error('Failed to save label alias')
     } catch {
       setLabelAliases(prev)
+      notify(`Couldn't save the label change. ${SAVE_FAILED}`)
     }
   }
 
@@ -882,6 +994,7 @@ export default function App() {
       if (!res.ok && res.status !== 404) throw new Error('Failed to delete label alias')
     } catch {
       setLabelAliases(prev)
+      notify(`Couldn't save the label change. ${SAVE_FAILED}`)
     }
   }
 
@@ -901,6 +1014,7 @@ export default function App() {
       ))
       return created
     } catch {
+      notify(`Created “${name}”, but couldn't add its albums. ${SAVE_FAILED}`)
       return null
     }
   }
@@ -942,7 +1056,8 @@ export default function App() {
   // Auth gate
   const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback'
   const hasLocalClientId = !!localStorage.getItem('spotify_client_id')
-  // Onboarding check state: 'idle' | 'checking' | 'needs_onboarding' | 'reconnecting' | 'ready'
+  // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'reconnecting' | 'ready'
+  const [connectionCheckError, setConnectionCheckError] = useState(null)
   const [onboardingCheckState, setOnboardingCheckState] = useState(() => {
     if (!session) return 'idle'
     if (isSpotifyCallback) return 'needs_onboarding' // OnboardingWizard handles callback
@@ -969,6 +1084,12 @@ export default function App() {
       try {
         const res = await apiFetch('/auth/spotify-status', {}, session)
         if (cancelled) return
+        if (res.status >= 500) {
+          // Bummer itself is down: the connect flow wouldn't help.
+          setConnectionCheckError(await errorFromResponse(res))
+          setOnboardingCheckState('check_failed')
+          return
+        }
         if (!res.ok) {
           setOnboardingCheckState('needs_onboarding')
           return
@@ -985,8 +1106,12 @@ export default function App() {
         } else {
           setOnboardingCheckState('needs_onboarding')
         }
-      } catch {
-        if (!cancelled) setOnboardingCheckState('needs_onboarding')
+      } catch (err) {
+        if (cancelled) return
+        // Couldn't reach the backend at all. Don't send the user through the
+        // connect flow for a network blip: offer a retry instead.
+        setConnectionCheckError(err)
+        setOnboardingCheckState('check_failed')
       }
     })()
     return () => { cancelled = true }
@@ -1023,13 +1148,40 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [spotifyRateLimitedUntil])
   const spotifyRateLimited = spotifyRateLimitedUntil > 0
-  const rateLimitNotice = spotifyRateLimited && (
-    <div
-      role="status"
-      className="px-4 py-2 bg-surface-2 border-b border-border text-sm text-text-dim text-center"
-    >
-      Spotify is rate-limiting us. Try again in a few minutes.
-    </div>
+
+  // Backend says Spotify itself is down or timing out.
+  const [spotifyDownUntil, setSpotifyDownUntil] = useState(0)
+  useEffect(() => {
+    const onDown = () => setSpotifyDownUntil(Date.now() + SPOTIFY_DOWN_BANNER_MS)
+    window.addEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
+    return () => window.removeEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
+  }, [])
+  useEffect(() => {
+    if (!spotifyDownUntil) return
+    const timer = setTimeout(() => setSpotifyDownUntil(0), Math.max(0, spotifyDownUntil - Date.now()))
+    return () => clearTimeout(timer)
+  }, [spotifyDownUntil])
+
+  // Offline: keep the saved library on screen, then re-sync on reconnect.
+  const online = useOnlineStatus()
+  const wasOffline = useRef(!online)
+  useEffect(() => {
+    if (!online) {
+      wasOffline.current = true
+      return
+    }
+    if (wasOffline.current && hasSession && onboardingCheckState === 'ready') {
+      wasOffline.current = false
+      loadData()
+    }
+  }, [online, hasSession, onboardingCheckState, loadData])
+
+  const rateLimitNotice = (
+    <StatusBanner
+      offline={!online}
+      rateLimited={spotifyRateLimited}
+      spotifyDown={spotifyDownUntil > 0}
+    />
   )
 
   // Re-run when session becomes available AND onboarding is complete
@@ -1053,6 +1205,16 @@ export default function App() {
     return <SignupScreen />
   }
 
+  if (onboardingCheckState === 'check_failed') {
+    return (
+      <ErrorState
+        error={connectionCheckError}
+        onRetry={() => { setConnectionCheckError(null); setOnboardingCheckState('checking') }}
+        secondaryAction={{ label: 'Sign out', onClick: handleLogout }}
+      />
+    )
+  }
+
   if (onboardingCheckState === 'checking' || onboardingCheckState === 'reconnecting') {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -1072,18 +1234,12 @@ export default function App() {
   }
 
   if (error) return (
-    <div className="p-8">
-      {spotifyRateLimited
-        ? <p className="text-text-dim">Spotify is rate-limiting us. Try again in a few minutes.</p>
-        : <p className="text-[#f88]">Error: {error}</p>}
-      <button
-        onClick={loadData}
-        disabled={albumsLoading}
-        className="mt-4 px-5 py-2 bg-surface-2 text-text border border-border rounded-lg text-base disabled:text-text-dim disabled:cursor-default transition-colors duration-150 hover:bg-hover"
-      >
-        {albumsLoading ? 'Loading…' : 'Retry'}
-      </button>
-    </div>
+    <ErrorState
+      error={error}
+      kind={spotifyRateLimited ? 'rate_limited' : (!online ? 'offline' : undefined)}
+      onRetry={loadData}
+      retrying={albumsLoading}
+    />
   )
 
   // Mobile layout
@@ -1146,6 +1302,7 @@ export default function App() {
                   <AlbumTable
                     albums={albums}
                     loading={albumsLoading}
+                    emptyMessage={LIBRARY_EMPTY}
                     onFetchTracks={handleFetchTracks}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
@@ -1214,6 +1371,8 @@ export default function App() {
                 <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                   <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
                 </div>
+              ) : collectionsError && collections.length === 0 ? (
+                <ErrorState error={collectionsError} onRetry={loadData} retrying={collectionsLoading} fullScreen={false} />
               ) : (
               <CollectionsPane
                 collections={collections}
@@ -1293,6 +1452,7 @@ export default function App() {
                 <AlbumTable
                   albums={collectionAlbums}
                   loading={false}
+                  emptyMessage={COLLECTION_EMPTY}
                   onFetchTracks={handleFetchTracks}
                   onPlay={handlePlay}
                   onPlayTrack={handlePlayTrack}
@@ -1347,10 +1507,10 @@ export default function App() {
           onClose={() => setNowPlayingOpen(false)}
           state={playback}
           onPlay={play}
-          onPause={pause}
-          onPrevious={previousTrack}
-          onNext={nextTrack}
-          onSetVolume={setVolume}
+          onPause={guardedPause}
+          onPrevious={guardedPrevious}
+          onNext={guardedNext}
+          onSetVolume={guardedSetVolume}
           onFetchTracks={handleFetchTracks}
           onPlayTrack={handlePlayTrack}
           albumSpotifyId={nowPlayingServiceId}
@@ -1358,7 +1518,7 @@ export default function App() {
           onFetchDevices={fetchDevices}
           onTransferPlayback={transferPlayback}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
-          onSeek={seek}
+          onSeek={guardedSeek}
         />
 
         <MiniPlaybackBar
@@ -1409,6 +1569,7 @@ export default function App() {
             bottom="calc(114px + env(safe-area-inset-bottom, 0px))"
           />
         )}
+        <Notices bottom="calc(120px + env(safe-area-inset-bottom, 0px))" />
       </div>
     )
   }
@@ -1501,6 +1662,7 @@ export default function App() {
               <AlbumTable
                 albums={filterAlbums(albums, search)}
                 loading={albumsLoading}
+                emptyMessage={albums.length === 0 ? LIBRARY_EMPTY : `No albums match “${search}”.`}
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
@@ -1569,6 +1731,8 @@ export default function App() {
               <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
                 <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
               </div>
+            ) : collectionsError && collections.length === 0 ? (
+              <ErrorState error={collectionsError} onRetry={loadData} retrying={collectionsLoading} fullScreen={false} />
             ) : (
             <CollectionsPane
               flat={!!search}
@@ -1657,6 +1821,7 @@ export default function App() {
               <AlbumTable
                 albums={filterAlbums(collectionAlbums, search)}
                 loading={false}
+                emptyMessage={collectionAlbums.length === 0 ? COLLECTION_EMPTY : `No albums match “${search}”.`}
                 onFetchTracks={handleFetchTracks}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
@@ -1715,11 +1880,11 @@ export default function App() {
       <PlaybackBar
         state={playback}
         onPlay={play}
-        onPause={pause}
-        onPrevious={previousTrack}
-        onNext={nextTrack}
-        onSetVolume={setVolume}
-        onSeek={seek}
+        onPause={guardedPause}
+        onPrevious={guardedPrevious}
+        onNext={guardedNext}
+        onSetVolume={guardedSetVolume}
+        onSeek={guardedSeek}
         paneOpen={paneOpen}
         onTogglePane={() => setPaneOpen(p => !p)}
         albumImageUrl={nowPlayingImageUrl}
@@ -1737,6 +1902,7 @@ export default function App() {
           connectingDeviceId={connectingDeviceId}
         />
       )}
+      <Notices bottom="88px" />
     </div>
   )
 }

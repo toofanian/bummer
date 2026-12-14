@@ -697,7 +697,7 @@ def test_unhandled_spotify_exception_returns_502_generic_message():
     response = client.put("/playback/pause")
 
     assert response.status_code == 502
-    assert response.json()["detail"] == "Spotify API error"
+    assert response.json()["code"] == "spotify_unavailable"
     # Must NOT contain the raw Spotify error message
     assert "sensitive" not in response.text.lower()
 
@@ -731,7 +731,7 @@ def test_unhandled_spotify_exception_on_next_returns_502():
     response = client.post("/playback/next")
 
     assert response.status_code == 502
-    assert response.json()["detail"] == "Spotify API error"
+    assert response.json()["code"] == "spotify_unavailable"
 
     clear_overrides()
 
@@ -933,7 +933,7 @@ def test_other_spotify_errors_return_502_on_every_endpoint(
     response = getattr(client, http_method)(path, **kwargs)
 
     assert response.status_code == 502
-    assert response.json()["detail"] == "Spotify API error"
+    assert response.json()["code"] == "spotify_unavailable"
     assert "sensitive" not in response.text.lower()
 
     clear_overrides()

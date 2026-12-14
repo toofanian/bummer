@@ -1,4 +1,4 @@
-import { render, screen, act, fireEvent } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumTable from './AlbumTable'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -1127,6 +1127,20 @@ describe('AlbumTable — remembered sort (#7)', () => {
   })
 })
 
+describe('AlbumTable failure and empty states (#236)', () => {
+  it('collapses the row again when the track list fails to load', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue(null)
+    render(<AlbumTable albums={ALBUMS} onFetchTracks={onFetchTracks} />)
+    await userEvent.click(screen.getAllByRole('button', { name: /expand/i })[0])
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /expand/i })).toHaveLength(ALBUMS.length))
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a custom empty message', () => {
+    render(<AlbumTable albums={[]} onFetchTracks={() => {}} emptyMessage="Nothing in here yet." />)
+    expect(screen.getByText('Nothing in here yet.')).toBeInTheDocument()
+  })
+})
 
 describe('AlbumTable — virtualized rows (#248)', () => {
   // added_at descending is the default sort, so alb0 is first.

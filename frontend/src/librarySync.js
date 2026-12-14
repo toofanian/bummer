@@ -8,6 +8,8 @@
 // both match, and that sync is under a day old (to pick up metadata changes
 // such as labels or covers), the cached library is current and we stop there.
 
+import { jsonOrThrow } from './errors'
+
 export const SYNC_FINGERPRINT_KEY = 'bsi_sync_fingerprint'
 export const FULL_SYNC_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
@@ -36,11 +38,14 @@ function sameIds(a, b) {
   return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
+// Sync pages and the final commit can run long on big libraries (#236).
+export const SYNC_TIMEOUT_MS = 90_000
+
 async function fetchPage(api, offset) {
-  const res = await api('/library/sync', { method: 'POST', body: JSON.stringify({ offset }) })
+  const res = await api('/library/sync', { method: 'POST', body: JSON.stringify({ offset }), timeoutMs: SYNC_TIMEOUT_MS })
   // An error body has no `done` flag; without this the loop never ends.
-  if (!res.ok) throw new Error(`Library sync failed (${res.status})`)
-  return res.json()
+  // jsonOrThrow keeps the backend's error code for the friendly message.
+  return jsonOrThrow(res)
 }
 
 /**
@@ -73,6 +78,7 @@ export async function syncLibrary(api, { userId, hasServerCache, now = Date.now(
   const commit = await api('/library/sync-complete', {
     method: 'POST',
     body: JSON.stringify({ albums: accumulated }),
+    timeoutMs: SYNC_TIMEOUT_MS,
   })
 
   // Re-read the authoritative list (the server dedupes).
