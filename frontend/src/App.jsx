@@ -14,6 +14,7 @@ import CollectionDetailHeader from './components/CollectionDetailHeader'
 import PlaybackBar from './components/PlaybackBar'
 import { filterAlbums } from './filterAlbums'
 import { syncLibrary } from './librarySync'
+import { cachedTracks } from './trackCache'
 import {
   AlbumTable,
   ArtistsView,
@@ -471,11 +472,12 @@ export default function App() {
     setView(collection)
   }
 
-  const handleFetchTracks = useCallback(async (albumId) => {
-    const res = await apiFetch(`/library/albums/${albumId}/tracks`, {}, sessionRef.current)
+  // Track lists are cached for the session (#232).
+  const handleFetchTracks = useCallback((albumId) => cachedTracks(albumId, async (id) => {
+    const res = await apiFetch(`/library/albums/${id}/tracks`, {}, sessionRef.current)
     const data = await res.json()
     return data.tracks
-  }, [])
+  }), [])
 
   const playingIdRef = useRef(playingId)
   playingIdRef.current = playingId

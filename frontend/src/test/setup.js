@@ -53,3 +53,11 @@ Object.defineProperty(window, 'matchMedia', {
     get() { return impl },
   })
 })()
+
+// Module-level caches outlive a single test (#232).
+import { resetHomeCache } from '../homeCache'
+import { resetTrackCache } from '../trackCache'
+beforeEach(() => {
+  resetHomeCache()
+  resetTrackCache()
+})

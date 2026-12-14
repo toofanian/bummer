@@ -5,6 +5,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
+import { readHomeCache, writeHomeCache } from '../homeCache'
 
 function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums)
@@ -49,15 +50,23 @@ const TABS = [
 
 export default function HomePage({ onPlay, session, playingId = null, playbackPaused = false }) {
   const isMobile = useIsMobile()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const userId = session?.user?.id ?? null
+  // Last Home data, shown at once while it refreshes in the background (#232).
+  const [data, setData] = useState(() => readHomeCache(userId))
+  const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('played')
 
   useEffect(() => {
+    let cancelled = false
     apiFetch('/home', {}, session)
       .then(r => r.json())
-      .then(d => { setData(d); setLoading(false) })
-      .catch(() => setLoading(false))
+      .then(d => {
+        if (cancelled) return
+        setData(writeHomeCache(userId, d))
+        setLoading(false)
+      })
+      .catch(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
   }, [])
 
   if (loading) return <p className="p-6 text-text-dim">Loading...</p>
