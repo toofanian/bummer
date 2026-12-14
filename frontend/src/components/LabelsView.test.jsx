@@ -46,6 +46,13 @@ describe('LabelsView — label list', () => {
     expect(localStorage.getItem('bummer.labelsSingletons')).toBe('false')
   })
 
+  it('keeps all five sorts, including Era (#250 removes Era from Artists only)', () => {
+    render(<LabelsView {...defaultProps} />)
+    const group = screen.getByRole('group', { name: /sort labels/i })
+    expect(within(group).getAllByRole('button').map(b => b.textContent))
+      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z', 'Era'])
+  })
+
   it('sorts A–Z and persists the sort', async () => {
     localStorage.setItem('bummer.labelsSingletons', 'false')
     render(<LabelsView {...defaultProps} />)
