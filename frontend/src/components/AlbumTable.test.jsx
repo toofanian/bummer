@@ -1197,3 +1197,25 @@ describe('AlbumTable — remembered sort (#7)', () => {
     expect(rows[1]).toHaveTextContent('Room On Fire')
   })
 })
+
+describe('AlbumTable lazy rows on background refresh (#232)', () => {
+  it('keeps the rows the user scrolled to when listen counts or the library refresh', () => {
+    let cb
+    const Original = global.IntersectionObserver
+    global.IntersectionObserver = vi.fn(function (callback) { cb = callback; return { observe() {}, disconnect() {}, unobserve() {} } })
+    try {
+      const many = Array.from({ length: 80 }, (_, i) => ({
+        service_id: `m${i}`, name: `Album ${i}`, artists: ['A'],
+        added_at: new Date(Date.UTC(2020, 0, 1 + i)).toISOString(),
+      }))
+      const { rerender } = render(<AlbumTable albums={many} listenCounts={{}} />)
+      act(() => { cb([{ isIntersecting: true }]) })
+      expect(screen.getAllByRole('row')).toHaveLength(60 + 1 + 1) // rows + header + sentinel
+
+      rerender(<AlbumTable albums={[...many]} listenCounts={{ m3: 2 }} />)
+      expect(screen.getAllByRole('row')).toHaveLength(60 + 1 + 1)
+    } finally {
+      global.IntersectionObserver = Original
+    }
+  })
+})

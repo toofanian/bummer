@@ -343,7 +343,7 @@ export default function AlbumTable({
   const [highlight, setHighlight] = useState(null)
   const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
 
-  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1)
+  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1, `${sortKey}:${sortDir}`)
   const displayItems = reorderable ? sorted : lazyVisible
 
   const navigateRow = useCallback((currentId, direction) => {

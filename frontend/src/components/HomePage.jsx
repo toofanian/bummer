@@ -8,7 +8,7 @@ import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 
 function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
-  const { visible, hasMore, sentinelRef } = useLazyRender(albums)
+  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
 
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
@@ -97,7 +97,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
+          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
         </div>
       </div>
     )

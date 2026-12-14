@@ -166,3 +166,32 @@ describe('useLazyRender — minVisible', () => {
     expect(result.current.visible).toHaveLength(75)
   })
 })
+
+describe('useLazyRender resetKey (#232)', () => {
+  const make = n => Array.from({ length: n }, (_, i) => ({ id: i }))
+
+  it('keeps the rows already shown when the list refreshes with the same resetKey', () => {
+    const { result, rerender } = renderHook(
+      ({ items, key }) => useLazyRender(items, 30, 0, key),
+      { initialProps: { items: make(100), key: 'added_at:desc' } },
+    )
+    mountSentinel(result)
+    act(() => { intersectionCallback([{ isIntersecting: true }]) })
+    expect(result.current.visible).toHaveLength(60)
+
+    // Background refresh (new array, same sort): stays at 60
+    rerender({ items: make(101), key: 'added_at:desc' })
+    expect(result.current.visible).toHaveLength(60)
+  })
+
+  it('goes back to the first batch when the resetKey changes', () => {
+    const { result, rerender } = renderHook(
+      ({ items, key }) => useLazyRender(items, 30, 0, key),
+      { initialProps: { items: make(100), key: 'a' } },
+    )
+    mountSentinel(result)
+    act(() => { intersectionCallback([{ isIntersecting: true }]) })
+    rerender({ items: make(100), key: 'b' })
+    expect(result.current.visible).toHaveLength(30)
+  })
+})
