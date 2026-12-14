@@ -33,7 +33,7 @@ No rename/merge: Spotify artist names are already clean.
 - `lib/libraryGroups.js`: sorts, era, plays, random pick, year/artist sections (moved from `labels.js`, which re-exports them).
 - `GroupPage.jsx`: header, stats, actions, view switch, sections. Used by `LabelPage` and `ArtistPage`.
 - `GroupGrid.jsx`, `GroupBrowseToolbar.jsx`, `hooks/useStoredState.js`.
-- Labels gets the same list/grid toggle (`bummer.labelsViewMode`), which the Labels v2 spec called for.
+- The Labels list/grid toggle and grid from #214 now render through the shared `GroupBrowseToolbar` and `GroupGrid`.
 
 ## Data
 

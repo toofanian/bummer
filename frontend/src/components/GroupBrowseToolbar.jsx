@@ -32,7 +32,7 @@ export default function GroupBrowseToolbar({
         <span className="truncate">{singletonsLabel}</span>
       </label>
       <div className="ml-auto">
-        <ViewToggle value={viewMode} onChange={onViewModeChange} ariaLabel={`${noun} view mode`} />
+        <ViewToggle value={viewMode} onChange={onViewModeChange} label={`${noun[0].toUpperCase()}${noun.slice(1)} view mode`} />
       </div>
     </div>
   )

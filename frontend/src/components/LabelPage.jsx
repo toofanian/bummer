@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import GroupPage from './GroupPage'
 import LabelActionsMenu from './LabelActionsMenu'
+import CoverMosaic from './CoverMosaic'
 import { useStoredState } from '../hooks/useStoredState'
 import {
   labelStats,
@@ -65,6 +66,11 @@ export default function LabelPage({
     <GroupPage
       name={group.name}
       italic={group.kind !== 'label'}
+      art={(
+        <div className="w-10 h-10 rounded overflow-hidden flex-shrink-0">
+          <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
+        </div>
+      )}
       menu={group.kind === 'label' && (
         <LabelActionsMenu
           group={group}

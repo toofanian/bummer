@@ -20,7 +20,7 @@ import { artistNames } from '../lib/libraryGroups'
 const EMPTY = {}
 const SORT_KEY = 'bummer.labelsSort'
 const SINGLETONS_KEY = 'bummer.labelsSingletons'
-const VIEW_MODE_KEY = 'bummer.labelsViewMode'
+const VIEW_MODE_KEY = 'bummer.labelsView'
 
 function filterLabelGroups(groups, search) {
   if (!search) return groups
@@ -158,10 +158,9 @@ export default function LabelsView({
           groups={lazyGroups}
           testIdPrefix="label"
           isSpecial={g => g.kind !== 'label'}
+          card
           renderArt={g => (
-            <div className="w-full h-full rounded-md overflow-hidden">
-              <CoverMosaic covers={g.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
-            </div>
+            <CoverMosaic covers={g.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
           )}
           statLine={statLine}
           onOpen={g => setSelectedKey(g.key)}

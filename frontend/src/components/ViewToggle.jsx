@@ -16,7 +16,7 @@ const ITEM_CLASS =
   'bg-transparent border-none text-text-dim hover:bg-surface-2 hover:text-text ' +
   'aria-pressed:bg-text aria-pressed:text-bg aria-pressed:hover:bg-text aria-pressed:hover:text-bg'
 
-export function ViewToggle({ value, onChange, ariaLabel = 'Collections view mode' }) {
+export function ViewToggle({ value, onChange, label = 'Collections view mode' }) {
   const handleValueChange = (groupValue) => {
     // Base UI ToggleGroup (multiple=false) emits an array; with one item
     // pressed, that array has one element. If the user clicks the active
@@ -30,7 +30,7 @@ export function ViewToggle({ value, onChange, ariaLabel = 'Collections view mode
     <ToggleGroup
       value={[value]}
       onValueChange={handleValueChange}
-      aria-label={ariaLabel}
+      aria-label={label}
       className="border border-border rounded-lg overflow-hidden flex-shrink-0"
     >
       <ToggleGroupItem value="list" aria-label="List view" className={ITEM_CLASS}>
