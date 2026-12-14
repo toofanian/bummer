@@ -29,7 +29,8 @@ from slowapi.util import get_remote_address
 
 from auth_middleware import get_current_user
 from db import get_service_db
-from spotify_client import SCOPES, get_spotify_for_user, is_spotify_rate_limit
+from routers.auth_proxy import _SPOTIFY_SCOPES
+from spotify_client import get_spotify_for_user, is_spotify_rate_limit
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +122,7 @@ def check_client_id(
                 "client_id": body.client_id,
                 "response_type": "code",
                 "redirect_uri": body.redirect_uri,
-                "scope": " ".join(SCOPES),
+                "scope": _SPOTIFY_SCOPES,
                 "code_challenge_method": "S256",
                 "code_challenge": _DUMMY_CHALLENGE,
             },
