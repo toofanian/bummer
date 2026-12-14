@@ -1,8 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import LabelsView from './LabelsView'
-import { groupByLabel } from '../lib/labels'
 
 const ALBUMS = [
   { service_id: 'a1', name: 'OK Computer', artists: ['Radiohead'], label: 'Parlophone', image_url: '/rc1.jpg', release_date: '1997', added_at: '2024-01-01', total_tracks: 12 },
@@ -23,33 +22,54 @@ const defaultProps = {
   albumCollectionMap: {},
 }
 
-describe('groupByLabel', () => {
-  it('sorts labels alphabetically with Unknown last', () => {
-    const groups = groupByLabel(ALBUMS)
-    expect(groups.map(g => g.name)).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
-  })
-
-  it('puts albums with null, missing or blank label under Unknown', () => {
-    const groups = groupByLabel([...ALBUMS, { service_id: 'a6', name: 'Blank', artists: [], label: '   ' }])
-    const unknown = groups.find(g => g.name === 'Unknown')
-    expect(unknown.albums.map(a => a.service_id)).toEqual(['a4', 'a5', 'a6'])
-  })
-
-  it('omits Unknown when every album has a label', () => {
-    const groups = groupByLabel(ALBUMS.slice(0, 3))
-    expect(groups.map(g => g.name)).toEqual(['Blue Note', 'Parlophone'])
-  })
+beforeEach(() => {
+  localStorage.clear()
 })
 
+const rowNames = () =>
+  screen.getAllByTestId(/^label-row-/).map(el => within(el).getByTestId('label-name').textContent)
+
 describe('LabelsView — label list', () => {
-  it('renders one row per label with Unknown last', () => {
+  it('renders labels by most albums, with Singletons then Unknown last', () => {
     render(<LabelsView {...defaultProps} />)
-    const rows = screen.getAllByTestId(/^label-row-/)
-    const names = rows.map(el => within(el).getByTestId('label-name').textContent)
-    expect(names).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
+    expect(rowNames()).toEqual(['Parlophone', 'Singletons', 'Unknown'])
+  })
+
+  it('shows one-album labels as rows when singletons are turned off, and persists it', async () => {
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.click(screen.getByRole('checkbox', { name: /show single-album labels/i }))
+    expect(rowNames()).toEqual(['Parlophone', 'Blue Note', 'Unknown'])
+    expect(localStorage.getItem('bummer.labelsSingletons')).toBe('false')
+  })
+
+  it('sorts A–Z and persists the sort', async () => {
+    localStorage.setItem('bummer.labelsSingletons', 'false')
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort labels/i }), 'az')
+    expect(rowNames()).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
+    expect(localStorage.getItem('bummer.labelsSort')).toBe('az')
+  })
+
+  it('sorts by most played', async () => {
+    localStorage.setItem('bummer.labelsSingletons', 'false')
+    render(<LabelsView {...defaultProps} listenCounts={{ a3: 9 }} />)
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /sort labels/i }), 'plays')
+    expect(rowNames()).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
+  })
+
+  it('shows an era span in the stat line', () => {
+    render(<LabelsView {...defaultProps} />)
+    expect(screen.getByTestId('label-row-Parlophone')).toHaveTextContent('2 albums · 1997–2000')
+  })
+
+  it('applies aliases to grouping', () => {
+    render(<LabelsView {...defaultProps} aliases={{ 'blue note': 'Parlophone' }} />)
+    expect(rowNames()).toEqual(['Parlophone', 'Unknown'])
+    expect(screen.getByTestId('label-row-Parlophone')).toHaveTextContent('3 albums')
   })
 
   it('shows album count per label', () => {
+    localStorage.setItem('bummer.labelsSingletons', 'false')
     render(<LabelsView {...defaultProps} />)
     expect(screen.getByTestId('label-row-Parlophone')).toHaveTextContent('2 albums')
     expect(screen.getByTestId('label-row-Blue Note')).toHaveTextContent('1 album')
@@ -63,6 +83,7 @@ describe('LabelsView — label list', () => {
   })
 
   it('filters by label name', () => {
+    localStorage.setItem('bummer.labelsSingletons', 'false')
     render(<LabelsView {...defaultProps} search="blue" />)
     const rows = screen.getAllByTestId(/^label-row-/)
     expect(rows).toHaveLength(1)
@@ -96,6 +117,29 @@ describe('LabelsView — label detail', () => {
     expect(screen.getAllByTestId(/^label-row-/)).toHaveLength(3)
   })
 
+  it('renames a label through the page and follows it to the new name', async () => {
+    const onSetAlias = vi.fn()
+    const { rerender } = render(<LabelsView {...defaultProps} onSetAlias={onSetAlias} />)
+    await userEvent.click(screen.getByTestId('label-row-Parlophone'))
+    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
+    const input = screen.getByRole('textbox', { name: /new label name/i })
+    await userEvent.clear(input)
+    await userEvent.type(input, 'EMI{Enter}')
+    expect(onSetAlias).toHaveBeenCalledWith('parlophone', 'EMI')
+    rerender(<LabelsView {...defaultProps} onSetAlias={onSetAlias} aliases={{ parlophone: 'EMI' }} />)
+    expect(screen.getByRole('heading', { name: 'EMI' })).toBeInTheDocument()
+  })
+
+  it('undoes a merge via onDeleteAlias', async () => {
+    const onDeleteAlias = vi.fn()
+    render(<LabelsView {...defaultProps} aliases={{ 'blue note': 'Parlophone' }} onDeleteAlias={onDeleteAlias} />)
+    await userEvent.click(screen.getByTestId('label-row-Parlophone'))
+    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
+    await userEvent.click(screen.getByRole('menuitem', { name: /undo merge of blue note/i }))
+    expect(onDeleteAlias).toHaveBeenCalledWith('blue note')
+  })
+
   it('opens Unknown with albums lacking a label', async () => {
     render(<LabelsView {...defaultProps} />)
     await userEvent.click(screen.getByTestId('label-row-Unknown'))
@@ -105,12 +149,32 @@ describe('LabelsView — label detail', () => {
   })
 })
 
+describe('LabelsView — grid', () => {
+  it('toggles to a grid of mosaic tiles and persists it', async () => {
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.click(screen.getByRole('button', { name: /grid view/i }))
+    const tile = screen.getByTestId('label-tile-Parlophone')
+    expect(within(tile).getByTestId('cover-mosaic')).toBeInTheDocument()
+    expect(tile).toHaveTextContent('Parlophone')
+    expect(tile).toHaveTextContent('2 albums')
+    expect(screen.queryAllByTestId(/^label-row-/)).toHaveLength(0)
+    expect(localStorage.getItem('bummer.labelsView')).toBe('grid')
+  })
+
+  it('restores grid mode and opens a label from a tile', async () => {
+    localStorage.setItem('bummer.labelsView', 'grid')
+    render(<LabelsView {...defaultProps} />)
+    await userEvent.click(screen.getByTestId('label-tile-Parlophone'))
+    expect(screen.getByRole('heading', { name: 'Parlophone' })).toBeInTheDocument()
+  })
+})
+
 describe('LabelsView — album page', () => {
-  it('forwards onOpenAlbum to the label album list', async () => {
+  it('clicking an album on a label page opens the album page', async () => {
     const onOpenAlbum = vi.fn()
     render(<LabelsView {...defaultProps} onOpenAlbum={onOpenAlbum} />)
-    await userEvent.click(screen.getByTestId('label-row-Blue Note'))
-    await userEvent.click(screen.getByText('Blue Train'))
-    expect(onOpenAlbum).toHaveBeenCalledWith('a3', expect.objectContaining({ name: 'Blue Train' }))
+    await userEvent.click(screen.getByTestId('label-row-Parlophone'))
+    await userEvent.click(screen.getByText('Kid A'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a2', expect.objectContaining({ name: 'Kid A' }))
   })
 })
