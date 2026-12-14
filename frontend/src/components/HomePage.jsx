@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { jsonOrThrow } from '../errors'
@@ -6,9 +7,10 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
+import { readHomeCache, writeHomeCache } from '../homeCache'
 
 function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
-  const { visible, hasMore, sentinelRef } = useLazyRender(albums)
+  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
 
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
@@ -27,7 +29,7 @@ function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
         >
           <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
             {album.image_url ? (
-              <img src={album.image_url} alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
+              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
             ) : (
               <div className="w-full aspect-square rounded-md bg-surface-2" />
             )}
@@ -50,19 +52,24 @@ const TABS = [
 
 export default function HomePage({ onPlay, session, playingId = null, playbackPaused = false }) {
   const isMobile = useIsMobile()
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const userId = session?.user?.id ?? null
+  // Last Home data, shown at once while it refreshes in the background (#232).
+  const [data, setData] = useState(() => readHomeCache(userId))
+  const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('played')
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
     setError(null)
     apiFetch('/home', {}, session)
       .then(jsonOrThrow)
-      .then(d => { if (!cancelled) { setData(d); setLoading(false) } })
+      .then(d => {
+        if (cancelled) return
+        setData(writeHomeCache(userId, d))
+        setLoading(false)
+      })
       .catch(err => { if (!cancelled) { setError(err); setLoading(false) } })
     return () => { cancelled = true }
   }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,7 +104,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
+          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
         </div>
       </div>
     )

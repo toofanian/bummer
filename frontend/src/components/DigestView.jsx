@@ -1,3 +1,4 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useEffect, useState, useMemo } from 'react'
 import { apiFetch } from '../api'
 import { errorFromResponse } from '../errors'
@@ -80,7 +81,7 @@ function ChangesSection({ onPlay, session }) {
               className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
               style={dimStyle}>
               <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
-              {event.album.image_url && <img src={event.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -159,7 +160,7 @@ function HistorySection({ onPlay, session }) {
             )}
             <div onClick={() => onPlay(play.album.service_id)}
               className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
-              {play.album.image_url && <img src={play.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {play.album.image_url && <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{play.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -214,7 +215,7 @@ function StatsSection({ onPlay, session }) {
         <div key={item.album.service_id} onClick={() => onPlay(item.album.service_id)}
           className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
-          {item.album.image_url && <img src={item.album.image_url} alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+          {item.album.image_url && <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium text-text truncate">{item.album.name ?? 'Unknown album'}</div>
             <div className="text-xs text-text-dim truncate">{item.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -229,7 +230,9 @@ function StatsSection({ onPlay, session }) {
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.image_url ? (
             <img
-              src={item.image_url}
+              {...albumArtProps(item.image_url, 32)}
+              loading="lazy"
+              decoding="async"
               alt={item.artist}
               className="w-8 h-8 rounded-full object-cover flex-shrink-0"
             />

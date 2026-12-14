@@ -82,15 +82,6 @@ describe('cold start failures', () => {
     expect(screen.queryByText(/502/)).not.toBeInTheDocument()
   })
 
-  it('treats a failed sync-complete as a failure, not a success', async () => {
-    mockBackend([
-      [is('/library/albums'), () => json(200, { albums: [] })],
-      [is('/library/sync-complete'), () => json(500, { code: 'server_error' })],
-    ])
-    render(<App />)
-    expect(await screen.findByRole('heading', { name: /our end/i })).toBeInTheDocument()
-  })
-
   it('Try again reloads and recovers', async () => {
     let fail = true
     mockBackend([[is('/library/albums'), () => (fail ? networkDown() : json(200, { albums: CACHED_ALBUMS }))]])
@@ -156,16 +147,15 @@ describe('offline', () => {
   it('shows a banner while offline and re-syncs when back online', async () => {
     mockBackend()
     render(<App />)
-    await waitFor(() => expect(global.fetch.mock.calls.some(([u]) => u.includes('/library/sync-complete'))).toBe(true))
+    const syncCalls = () => global.fetch.mock.calls.filter(([u, o]) => u.endsWith('/library/sync') && o?.method === 'POST').length
+    await waitFor(() => expect(syncCalls()).toBeGreaterThan(0))
     act(() => { setOnline(false); window.dispatchEvent(new Event('offline')) })
     expect(screen.getByText(/you.re offline/i)).toBeInTheDocument()
 
-    const syncsBefore = global.fetch.mock.calls.filter(([u]) => u.includes('/library/sync-complete')).length
+    const syncsBefore = syncCalls()
     act(() => { setOnline(true); window.dispatchEvent(new Event('online')) })
     expect(screen.queryByText(/you.re offline/i)).not.toBeInTheDocument()
-    await waitFor(() =>
-      expect(global.fetch.mock.calls.filter(([u]) => u.includes('/library/sync-complete')).length).toBeGreaterThan(syncsBefore),
-    )
+    await waitFor(() => expect(syncCalls()).toBeGreaterThan(syncsBefore))
   })
 
   it('does not nag about the failed refresh while offline', async () => {
@@ -187,7 +177,7 @@ describe('failed saves are reported', () => {
     mockBackend([[is('/collections', 'POST'), () => json(500, { code: 'server_error' })]])
     render(<App />)
     await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
     await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
     expect(await screen.findByText(/couldn.t create .road trip./i)).toBeInTheDocument()

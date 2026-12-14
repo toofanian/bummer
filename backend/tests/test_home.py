@@ -261,3 +261,28 @@ def test_home_returns_recently_added(mock_cache):
         assert ids == ["album2", "album1", "album3"]
     finally:
         clear_overrides()
+
+
+def _spotify_unavailable():
+    raise AssertionError("Spotify credentials should not be loaded")
+
+
+def test_home_does_not_load_spotify_credentials():
+    """/home reads only the cache and play history (#232): no token lookup."""
+    setup_overrides(db=mock_db_with_play_history([]))
+    app.dependency_overrides[get_user_spotify] = _spotify_unavailable
+    try:
+        res = client.get("/home")
+        assert res.status_code == 200
+    finally:
+        clear_overrides()
+
+
+def test_log_play_does_not_load_spotify_credentials():
+    setup_overrides()
+    app.dependency_overrides[get_user_spotify] = _spotify_unavailable
+    try:
+        res = client.post("/home/history/log", json={"album_id": "abc123"})
+        assert res.status_code == 204
+    finally:
+        clear_overrides()

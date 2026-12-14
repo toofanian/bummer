@@ -806,3 +806,28 @@ describe('usePlayback failures (#236)', () => {
     await expect(result.current.fetchQueue()).resolves.toEqual({ currently_playing: null, queue: [] })
   })
 })
+
+describe('polling while the page is hidden (#232)', () => {
+  function setHidden(hidden) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  afterEach(() => setHidden(false))
+
+  it('skips polls while hidden and polls at once when the page is shown again', async () => {
+    vi.useFakeTimers()
+    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => IDLE_STATE })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => { setHidden(true) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(9000) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => { setHidden(false) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
