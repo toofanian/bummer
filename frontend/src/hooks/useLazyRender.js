@@ -1,7 +1,9 @@
 import { useState, useRef, useCallback } from 'react'
 
-export function useLazyRender(items, batchSize = 30) {
-  const [visibleCount, setVisibleCount] = useState(batchSize)
+// minVisible: reveal at least this many items now (e.g. to bring a row that
+// must be scrolled to into the DOM). Items revealed this way stay visible.
+export function useLazyRender(items, batchSize = 30, minVisible = 0) {
+  const [visibleCount, setVisibleCount] = useState(Math.max(batchSize, minVisible))
   const [prevInputs, setPrevInputs] = useState({ items, batchSize })
   const observerRef = useRef(null)
 
@@ -13,7 +15,9 @@ export function useLazyRender(items, batchSize = 30) {
   // fire again while the sentinel stays visible, so the list gets stuck.
   if (prevInputs.items !== items || prevInputs.batchSize !== batchSize) {
     setPrevInputs({ items, batchSize })
-    setVisibleCount(batchSize)
+    setVisibleCount(Math.max(batchSize, minVisible))
+  } else if (minVisible > visibleCount) {
+    setVisibleCount(minVisible)
   }
 
   const handleIntersect = useCallback((entries) => {

@@ -1027,6 +1027,69 @@ describe('AlbumTable — lazy rendering (desktop)', () => {
   })
 })
 
+describe('AlbumTable — focus album request (#218)', () => {
+  // added_at descending is the default sort, so alb0 is first and alb59 last.
+  const manyAlbums = Array.from({ length: 60 }, (_, i) => ({
+    service_id: `alb${i}`,
+    name: `Album ${i}`,
+    artists: ['Artist'],
+    image_url: `https://img/${i}.jpg`,
+    release_date: '2024-01-01',
+    added_at: new Date(Date.UTC(2024, 0, 60 - i)).toISOString(),
+  }))
+  let scrollSpy
+
+  beforeEach(() => {
+    scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    scrollSpy.mockRestore()
+    useIsMobile.mockReturnValue(false)
+    vi.useRealTimers()
+  })
+
+  it('reveals a row beyond the first lazy batch, scrolls it to center and highlights it', () => {
+    render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb55' }} />)
+    const row = document.getElementById('row-album-alb55')
+    expect(row).toBeInTheDocument()
+    expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ block: 'center' }))
+    expect(scrollSpy.mock.contexts.at(-1)).toBe(row)
+    expect(row).toHaveClass('focus-highlight')
+  })
+
+  it('removes the highlight after about two seconds', () => {
+    vi.useFakeTimers()
+    render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb3' }} />)
+    const row = document.getElementById('row-album-alb3')
+    expect(row).toHaveClass('focus-highlight')
+    act(() => { vi.advanceTimersByTime(2500) })
+    expect(row).not.toHaveClass('focus-highlight')
+  })
+
+  it('finds and highlights the mobile card', () => {
+    useIsMobile.mockReturnValue(true)
+    render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb50' }} />)
+    const card = screen.getByTestId('album-card-alb50')
+    expect(card).toHaveAttribute('id', 'row-album-alb50')
+    expect(card).toHaveClass('focus-highlight')
+    expect(scrollSpy.mock.contexts.at(-1)).toBe(card)
+  })
+
+  it('handles a new request for the same album again', () => {
+    const { rerender } = render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb5' }} />)
+    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    rerender(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb5' }} />)
+    expect(scrollSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('does nothing when the album is not in the list', () => {
+    render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'missing' }} />)
+    expect(scrollSpy).not.toHaveBeenCalled()
+    expect(document.querySelectorAll('.album-row')).toHaveLength(30)
+  })
+})
+
 describe('AlbumTable details button', () => {
   afterEach(() => useIsMobile.mockReturnValue(false))
 

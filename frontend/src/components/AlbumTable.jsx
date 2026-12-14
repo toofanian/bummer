@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, memo } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react'
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -63,7 +63,9 @@ function buildNavList(sorted, expanded) {
 }
 
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPlaying, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onShowDetails }) {
+const HIGHLIGHT_MS = 2000
+
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onShowDetails }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -91,7 +93,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isExpanded, isPla
       ref={sortableRef}
       style={sortableStyle}
       id={`row-album-${album.service_id}`}
-      className={`album-row border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}`}
+      className={`album-row border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
       tabIndex={0}
       onKeyDown={handleAlbumKeyDown}
       onDoubleClick={() => onPlay && onPlay(album.service_id)}
@@ -293,6 +295,8 @@ export default function AlbumTable({
   onArtistClick,
   listenCounts,
   onShowDetails,
+  focusRequest = null,
+  onFocusRequestHandled,
 }) {
   const [sortKey, setSortKey] = useState('added_at')
   const [sortDir, setSortDir] = useState('desc')
@@ -337,7 +341,19 @@ export default function AlbumTable({
 
   const sortableIds = useMemo(() => sorted.map(a => a.service_id), [sorted])
 
-  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted)
+  // focusRequest ({ id }) asks to scroll to an album and highlight it. A new
+  // object re-runs it, even for the same id. It stays pending until the row is
+  // in the DOM, so it also works when it arrives before the albums load.
+  const [prevFocusRequest, setPrevFocusRequest] = useState(focusRequest)
+  const [pendingFocusId, setPendingFocusId] = useState(focusRequest?.id ?? null)
+  if (focusRequest !== prevFocusRequest) {
+    setPrevFocusRequest(focusRequest)
+    setPendingFocusId(focusRequest?.id ?? null)
+  }
+  const [highlight, setHighlight] = useState(null)
+  const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
+
+  const { visible: lazyVisible, hasMore: lazyHasMore, sentinelRef: lazySentinelRef } = useLazyRender(sorted, 30, focusIndex + 1)
   const displayItems = reorderable ? sorted : lazyVisible
 
   const navigateRow = useCallback((currentId, direction) => {
@@ -348,6 +364,31 @@ export default function AlbumTable({
     if (nextIdx < 0 || nextIdx >= navList.length) return
     document.getElementById(navList[nextIdx].id)?.focus()
   }, [sorted])
+
+  useEffect(() => {
+    if (!pendingFocusId) return
+    if (focusIndex === -1) {
+      // Keep waiting while the list is empty (still loading); give up otherwise.
+      if (sortableIds.length) {
+        setPendingFocusId(null)
+        onFocusRequestHandled?.()
+      }
+      return
+    }
+    const el = document.getElementById(`row-album-${pendingFocusId}`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center' })
+    el.focus?.({ preventScroll: true })
+    setHighlight({ id: pendingFocusId })
+    setPendingFocusId(null)
+    onFocusRequestHandled?.()
+  }, [pendingFocusId, focusIndex, sortableIds, displayItems, loading, onFocusRequestHandled])
+
+  useEffect(() => {
+    if (!highlight) return
+    const timer = setTimeout(() => setHighlight(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [highlight])
 
   if (loading) return <p>Loading...</p>
   if (!albums.length) return <p>No albums found.</p>
@@ -365,6 +406,7 @@ export default function AlbumTable({
     const isPlaying = playingId === album.service_id
     const commonProps = {
       album,
+      isHighlighted: highlight?.id === album.service_id,
       isPlaying,
       onPlay,
       isSelected: selectedIds?.has(album.service_id),
@@ -385,6 +427,7 @@ export default function AlbumTable({
     const isPlaying = playingId === album.service_id
     const commonProps = {
       album,
+      isHighlighted: highlight?.id === album.service_id,
       isExpanded,
       isPlaying,
       expandedEntry: expanded[album.service_id],

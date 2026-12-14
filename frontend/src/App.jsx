@@ -86,6 +86,7 @@ export default function App() {
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
+  const [focusAlbumRequest, setFocusAlbumRequest] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [librarySubView, setLibrarySubViewRaw] = useState(() => {
     try {
@@ -643,7 +644,13 @@ export default function App() {
     setTargetArtist(artistName)
   }
 
+  const clearFocusAlbumRequest = useCallback(() => setFocusAlbumRequest(null), [])
+
   function handleFocusAlbum(albumId) {
+    // AlbumTable reveals, scrolls to and highlights the album. Clear the
+    // search so it cannot filter the album out. A new object every tap.
+    setSearch('')
+    setFocusAlbumRequest({ id: albumId })
     // If playback started from a collection, navigate back to that collection
     if (playbackOrigin && typeof playbackOrigin === 'object' && playbackOrigin.id) {
       setView(playbackOrigin)
@@ -654,11 +661,6 @@ export default function App() {
       setView('library')
     }
     setLibrarySubView('albums')
-    setTimeout(() => {
-      const el = document.getElementById(`row-album-${albumId}`)
-      el?.focus()
-      el?.scrollIntoView({ block: 'center' })
-    }, 0)
   }
 
   /**
@@ -1147,6 +1149,8 @@ export default function App() {
                     onToggleSelect={handleToggleSelect}
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
+                    focusRequest={focusAlbumRequest}
+                    onFocusRequestHandled={clearFocusAlbumRequest}
                   />
                 ) : librarySubView === 'artists' ? (
                   <ArtistsView
@@ -1286,6 +1290,8 @@ export default function App() {
                   onReorder={handleReorderCollectionAlbums}
                   onArtistClick={handleArtistClick}
                   listenCounts={listenCounts}
+                  focusRequest={focusAlbumRequest}
+                  onFocusRequestHandled={clearFocusAlbumRequest}
                 />
               </div>
             </div>
@@ -1489,6 +1495,8 @@ export default function App() {
                 onToggleSelect={handleToggleSelect}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
+                focusRequest={focusAlbumRequest}
+                onFocusRequestHandled={clearFocusAlbumRequest}
               />
             ) : librarySubView === 'artists' ? (
               <ArtistsView
@@ -1635,6 +1643,8 @@ export default function App() {
                 onReorder={handleReorderCollectionAlbums}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
+                focusRequest={focusAlbumRequest}
+                onFocusRequestHandled={clearFocusAlbumRequest}
               />
             </div>
           </div>
