@@ -942,7 +942,9 @@ export default function App() {
   }, [view])
 
   // Auth gate
-  const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback'
+  // Back from Spotify: the callback path, or the preview proxy's error redirect.
+  const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback' ||
+    new URLSearchParams(window.location.search).has('spotify_error')
   const hasLocalClientId = !!localStorage.getItem('spotify_client_id')
   // Onboarding check state: 'idle' | 'checking' | 'needs_onboarding' | 'reconnecting' | 'ready'
   const [onboardingCheckState, setOnboardingCheckState] = useState(() => {
