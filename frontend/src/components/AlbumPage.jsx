@@ -1,4 +1,4 @@
-import { ChevronLeftIcon, PlayIcon } from 'lucide-react'
+import { PlayIcon } from 'lucide-react'
 import { ArtistLinks } from './MobileAlbumCard'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
@@ -73,12 +73,25 @@ export default function AlbumPage({
   return (
     <div
       data-testid="album-page"
-      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain"
+      className="album-page absolute inset-0 z-[50] bg-bg text-text flex flex-col overflow-hidden"
     >
-      <div data-testid="album-page-content" className="max-w-[1200px] mx-auto px-4 md:px-6 lg:px-10 pt-3 lg:pt-6 pb-40 md:pb-10">
+      {/* Same top bar as the artist and label pages: Back, then the name. */}
+      <div data-testid="album-page-bar" className="flex items-center gap-3 px-4 py-2 border-b border-border bg-surface flex-shrink-0">
+        <button
+          type="button"
+          aria-label="Back"
+          className="text-sm text-text-dim transition-colors duration-150 hover:text-text bg-transparent border-none cursor-pointer"
+          onClick={onBack}
+        >
+          ← Back
+        </button>
+        <span className="text-base font-semibold flex-1 min-w-0 truncate">{album.name}</span>
+      </div>
+      <div data-testid="album-page-scroll" className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
+      <div data-testid="album-page-content" className="max-w-[1200px] mx-auto px-4 md:px-6 lg:px-10 pt-3 lg:pt-6 pb-40 md:pb-8">
         {/*
-          Header: art beside a column with Back on top and the title,
-          artists and Play at the bottom, level with the art's bottom edge.
+          Header: art beside the title, artists and Play, which sit level
+          with the art's bottom edge.
           Body: tracks, then About / Your library. From md (tablets and up) the details sit
           in a narrow column beside the tracks, and the page width is capped
           so durations stay close to the titles.
@@ -87,16 +100,8 @@ export default function AlbumPage({
           {album.image_url
             ? <img src={album.image_url} alt={album.name} className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 xl:w-56 xl:h-56 rounded-lg object-cover flex-shrink-0 shadow-lg" />
             : <div className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 xl:w-56 xl:h-56 rounded-lg bg-surface-2 flex-shrink-0" />}
-          <div className="flex flex-col min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={onBack}
-              className="self-start flex items-center gap-1 -ml-2 -mt-1 px-2 py-1 min-h-9 bg-transparent border-none text-text-dim hover:text-text cursor-pointer text-sm"
-            >
-              <ChevronLeftIcon size={18} aria-hidden="true" />
-              Back
-            </button>
-            <div className="mt-auto pt-2">
+          <div className="flex flex-col justify-end min-w-0 flex-1">
+            <div>
               <h2 className="text-xl md:text-3xl xl:text-4xl font-bold leading-tight text-text break-words">{album.name}</h2>
               <p className="text-sm md:text-base text-text-dim mt-1">
                 <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
@@ -174,6 +179,7 @@ export default function AlbumPage({
               </section>
             </div>
         </div>
+      </div>
       </div>
     </div>
   )

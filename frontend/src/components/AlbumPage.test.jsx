@@ -155,10 +155,19 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
 
-  it('puts Back in the header beside the art, with the title and Play', () => {
+  it('puts Back in a top bar like the artist and label pages, outside the scrolling content', () => {
+    renderPage()
+    const bar = screen.getByTestId('album-page-bar')
+    expect(bar).toContainElement(screen.getByRole('button', { name: 'Back' }))
+    expect(bar).toHaveTextContent('OK Computer')
+    expect(bar).toHaveClass('border-b', 'bg-surface', 'flex-shrink-0')
+    expect(screen.getByTestId('album-page-header')).not.toContainElement(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByTestId('album-page-scroll')).not.toContainElement(bar)
+  })
+
+  it('header has the art beside the title and Play', () => {
     renderPage()
     const header = screen.getByTestId('album-page-header')
-    expect(header).toContainElement(screen.getByRole('button', { name: 'Back' }))
     expect(header).toContainElement(screen.getByRole('heading', { name: 'OK Computer' }))
     expect(header).toContainElement(screen.getByRole('button', { name: 'Play' }))
     expect(header).toContainElement(screen.getByRole('img'))
