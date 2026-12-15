@@ -1294,7 +1294,7 @@ export default function App() {
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
-      <div className="app flex flex-col h-dvh">
+      <div className="app flex flex-col h-[var(--app-height)]">
         {rateLimitNotice}
         <header className="sticky top-0 z-[100] bg-bar border-b-2 border-accent flex items-center px-4 pb-2 pt-[env(safe-area-inset-top,0px)]">
           <h1 className="app-logo flex-1 text-[26px]">Bummer</h1>
@@ -1488,7 +1488,7 @@ export default function App() {
 
   // Desktop layout
   return (
-    <div className="app flex flex-col h-dvh">
+    <div className="app flex flex-col h-[var(--app-height)]">
       {rateLimitNotice}
       <header className="h-14 bg-bar border-b-2 border-accent flex items-center px-5 gap-6">
         <h1 className="app-logo text-[30px]">Bummer</h1>

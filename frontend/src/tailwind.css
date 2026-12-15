@@ -104,8 +104,19 @@
      add overscroll-behavior (or overflow-x) to html/body: on iOS home-screen
      (standalone) apps it sizes the page shorter than the screen, leaving a
      gap under the bottom tab bar (#201). */
+  /* iOS 26 home-screen apps (black-translucent status bar + viewport-fit=cover)
+     start with the viewport short by the status-bar height, so fixed bars and
+     100dvh stop above the screen bottom until the page is dragged (WebKit bug
+     301108). In standalone mode, size the page to the screen: the min() keeps
+     it from growing past the full screen once iOS gets it right. */
+  :root { --app-height: 100dvh; }
+  @media (display-mode: standalone) {
+    :root { --app-height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))); }
+    html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+  }
+
   #root {
-    height: 100dvh;
+    height: var(--app-height);
     display: flex;
     flex-direction: column;
     overscroll-behavior: none;

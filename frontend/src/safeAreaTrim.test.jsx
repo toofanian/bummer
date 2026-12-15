@@ -41,3 +41,11 @@ describe('demo badge on iPhone (#266)', () => {
     expect(src).not.toMatch(/position:fixed;top:0;/)
   })
 })
+
+describe('iOS 26 home-screen launch gap', () => {
+  it('sizes the page to the full screen in standalone mode', () => {
+    expect(css).toMatch(/@media \(display-mode: standalone\)[\s\S]*--app-height:\s*min\(100lvh,\s*calc\(100dvh \+ env\(safe-area-inset-top, 0px\)\)\)/)
+    expect(css).toMatch(/html \{ min-height: min\(100lvh, calc\(100% \+ env\(safe-area-inset-top, 0px\)\)\); \}/)
+    expect(css).toMatch(/#root \{\s*height: var\(--app-height\);/)
+  })
+})
