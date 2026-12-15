@@ -128,22 +128,25 @@ export default function LibraryFilter({
     )
   }
 
-  function cell(filter, label, compact = false) {
+  // Genres and Decades (#284): wrapping chips with album counts.
+  const chipRow = `flex flex-wrap ${sheet ? 'gap-2 px-4 pt-1' : 'gap-1.5 px-0.5 pt-0.5'}`
+  function chip(filter, label, count) {
     const isSelected = sameFilter(selected, filter)
     return (
       <button
         key={`${filter.kind}-${filter.id}`}
         type="button"
+        data-chip
         aria-pressed={isSelected}
-        className={`relative flex items-center min-w-0 bg-transparent border-none text-left text-text truncate hover:bg-hover ${
-          sheet
-            ? `min-h-11 rounded-lg text-[15px] ${compact ? 'justify-center px-1 mx-0.5' : 'px-4 mx-2'}`
-            : `h-[28px] rounded text-[13px] ${compact ? 'justify-center px-0.5' : 'px-2'}`
-        } ${isSelected ? '!bg-selected font-semibold' : ''}`}
+        className={`inline-flex items-baseline gap-1.5 rounded-full border whitespace-nowrap ${
+          sheet ? 'min-h-9 px-3.5 py-1.5 text-[14px]' : 'px-2.5 py-[3px] text-[12px]'
+        } ${isSelected
+          ? 'bg-accent border-accent text-on-accent font-semibold hover:bg-accent'
+          : 'bg-transparent border-border text-text hover:bg-hover'}`}
         onClick={() => onSelect(isSelected && !sheet ? null : filter)}
       >
-        {isSelected && !sheet && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
-        <span className={compact ? 'whitespace-nowrap' : 'truncate'}>{label}</span>
+        <span>{label}</span>
+        <span aria-hidden="true" className={`tabular-nums text-[0.85em] ${isSelected ? 'opacity-80' : 'text-text-dim'}`}>{count}</span>
       </button>
     )
   }
@@ -280,8 +283,8 @@ export default function LibraryFilter({
         open: genresOpen,
         setOpen: setGenresOpen,
         children: (
-          <div role="group" aria-label="Genres" className={sheet ? 'flex flex-col' : 'grid grid-cols-2 gap-x-1 gap-y-px'}>
-            {builtIn.genres.map(g => cell({ kind: 'genre', id: g.id }, g.name))}
+          <div role="group" aria-label="Genres" className={chipRow}>
+            {builtIn.genres.map(g => chip({ kind: 'genre', id: g.id }, g.name, g.count))}
           </div>
         ),
       })}
@@ -292,8 +295,8 @@ export default function LibraryFilter({
         open: decadesOpen,
         setOpen: setDecadesOpen,
         children: (
-          <div role="group" aria-label="Decades" className={sheet ? 'grid grid-cols-4 px-2' : 'grid grid-cols-4 gap-x-0.5 gap-y-px'}>
-            {builtIn.decades.map(d => cell({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, true))}
+          <div role="group" aria-label="Decades" className={chipRow}>
+            {builtIn.decades.map(d => chip({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, d.count))}
           </div>
         ),
       })}
