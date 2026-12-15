@@ -24,7 +24,7 @@ export default function LabelPage({
             : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />}
         </div>
       )}
-      related={{ label: artists.length === 1 ? 'Artist' : 'Artists', names: artists }}
+      related={{ label: artists.length === 1 ? 'Artist' : 'Artists', names: artists, onClick: tableProps.onArtistClick }}
       metaTestId="label-meta"
       albums={group.albums}
       listenCounts={listenCounts}
