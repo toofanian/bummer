@@ -4,7 +4,7 @@
  * the artist links on the album page.
  */
 // Text that opens another page: underlined so it reads as a link (#279).
-export const LINK_CLASS = 'cursor-pointer underline decoration-text-dim underline-offset-[3px] hover:decoration-current'
+export const LINK_CLASS = 'cursor-pointer underline decoration-text-dim underline-offset-[3px] transition-colors hover:text-accent hover:decoration-accent active:text-accent active:decoration-accent active:opacity-70'
 
 export default function NameLinks({ names, onClick }) {
   if (!onClick) return names.join(', ')
