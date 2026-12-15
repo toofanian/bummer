@@ -907,3 +907,99 @@ def test_artist_images_does_not_cache_failed_lookups():
         db.table.return_value.update.assert_not_called()
     finally:
         clear_overrides()
+
+
+# --- library_cache reads fetch only the columns they use (#234) ---
+
+
+def _selected_columns(db):
+    return [c.args[0] for c in db.table.return_value.select.call_args_list]
+
+
+def test_get_albums_does_not_fetch_artist_images():
+    """The row also holds artist_images (every artist's photo URL), which
+    /library/albums never returns."""
+    db = mock_db_with_cache([{"service_id": "abc"}], 1)
+    app.dependency_overrides[get_authed_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: {
+        "user_id": "u1",
+        "token": "t",
+    }
+    try:
+        client.get("/library/albums")
+    finally:
+        app.dependency_overrides.clear()
+    assert _selected_columns(db) == ["albums, synced_at"]
+
+
+def test_get_album_cache_fetches_only_albums():
+    from routers.library import get_album_cache
+
+    db = mock_db_with_cache([{"service_id": "abc"}], 1)
+    assert get_album_cache(db, user_id="u1") == [{"service_id": "abc"}]
+    assert _selected_columns(db) == ["albums"]
+
+
+def test_no_library_cache_read_selects_every_column():
+    import ast
+    from pathlib import Path
+
+    routers = Path(__file__).resolve().parent.parent / "routers"
+    offenders = []
+    for path in routers.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", None) == "_get_supabase_cache"
+                and not any(k.arg == "columns" for k in node.keywords)
+            ):
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert offenders == []
+
+
+def test_library_cache_reads_select_every_column_they_use():
+    """A mock db returns whatever the test seeds, so a missing column would
+    only show up in production. Check statically: each function that reads a
+    library_cache field via .get("<field>") or ["<field>"] selects it."""
+    import ast
+    from pathlib import Path
+
+    fields = {"albums", "artist_images", "synced_at", "total"}
+    routers = Path(__file__).resolve().parent.parent / "routers"
+    problems = []
+    for path in routers.glob("*.py"):
+        for fn in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(fn, ast.FunctionDef):
+                continue
+            calls = [
+                n
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Call)
+                and getattr(n.func, "id", None) == "_get_supabase_cache"
+            ]
+            if not calls:
+                continue
+            selected = set()
+            for call in calls:
+                for k in call.keywords:
+                    if k.arg == "columns":
+                        selected |= {
+                            c.strip() for c in ast.literal_eval(k.value).split(",")
+                        }
+            used = set()
+            for n in ast.walk(fn):
+                key = None
+                if isinstance(n, ast.Subscript):
+                    key = n.slice
+                elif (
+                    isinstance(n, ast.Call)
+                    and isinstance(n.func, ast.Attribute)
+                    and n.func.attr == "get"
+                    and n.args
+                ):
+                    key = n.args[0]
+                if isinstance(key, ast.Constant) and key.value in fields:
+                    used.add(key.value)
+            if used - selected:
+                problems.append(f"{path.name}:{fn.name} misses {used - selected}")
+    assert problems == []

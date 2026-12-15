@@ -1,6 +1,6 @@
 // Per-environment app identity (issue #15).
 //
-// Production, the `rc` staging deploy and other previews get their own
+// Production, the beta staging deploy (the `rc` branch) and other previews get their own
 // name and icon so they are easy to tell apart on the iPhone home screen.
 // The environment is picked at build time from Vercel's system env vars.
 // Icons live in public/icons/<env>/ and are made by scripts/generate-icons.mjs.
@@ -15,13 +15,13 @@ export const ICON_FILES = {
 
 const IDENTITIES = {
   production: { name: 'Bummer', iconDir: '/icons/production' },
-  rc: { name: 'Bummer RC', iconDir: '/icons/rc' },
+  beta: { name: 'Bummer Beta', iconDir: '/icons/beta' },
   preview: { name: 'Bummer Preview', iconDir: '/icons/preview' },
 }
 
 export function resolveAppEnv(env) {
   if (env.VERCEL_ENV === 'production') return 'production'
-  if (env.VERCEL_GIT_COMMIT_REF === 'rc') return 'rc'
+  if (env.VERCEL_GIT_COMMIT_REF === 'rc') return 'beta'
   return 'preview'
 }
 

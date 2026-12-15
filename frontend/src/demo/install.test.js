@@ -61,15 +61,6 @@ describe('createDemoSupabase', () => {
     expect(typeof subscription.unsubscribe).toBe('function')
   })
 
-  it('reads collection_tags from the fake backend', async () => {
-    const backend = createDemoBackend({ storage: memoryStorage() })
-    const sb = createDemoSupabase({ backend })
-    const { data, error } = await sb.from('collection_tags').select('collection_id, tag_id')
-    expect(error).toBeNull()
-    expect(data).toEqual(backend.collectionTags())
-    expect(data.length).toBeGreaterThan(10)
-  })
-
   it('sign out resets the demo data and reloads', async () => {
     const backend = createDemoBackend({ storage: memoryStorage() })
     const reload = vi.fn()
@@ -78,5 +69,18 @@ describe('createDemoSupabase', () => {
     await sb.auth.signOut()
     expect(backend.handle('GET', '/collections').body.some(c => c.name === 'Temp')).toBe(false)
     expect(reload).toHaveBeenCalled()
+  })
+})
+
+describe('createDemoFetch: Spotify token exchange (#239)', () => {
+  it('answers the Spotify token endpoint with fake tokens so the wizard can finish', async () => {
+    const realFetch = vi.fn()
+    const f = createDemoFetch({ backend: createDemoBackend({ storage: memoryStorage() }), apiBase: '/api', realFetch, delayMs: 0 })
+    const res = await f('https://accounts.spotify.com/api/token', { method: 'POST', body: 'grant_type=authorization_code' })
+    expect(realFetch).not.toHaveBeenCalled()
+    const body = await res.json()
+    expect(body.access_token).toMatch(/^demo-/)
+    expect(body.refresh_token).toMatch(/^demo-/)
+    expect(body.expires_in).toBe(3600)
   })
 })

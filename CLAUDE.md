@@ -8,6 +8,7 @@ A personal music library management app that syncs with Spotify and adds custom 
 - **Frontend**: React (Vite, JavaScript) — album grid UI, sorting/filtering, playback controls
 - **Database**: Supabase (managed Postgres) — stores only user-added metadata; Spotify is source of truth for library data
 - **Hosting**: Single Vercel project (monorepo). Backend FastAPI runs via `api/index.py` ASGI shim on Vercel Python 3.12; frontend is the Vite build from `frontend/dist/`. Supabase provides Postgres + Auth + branching.
+- **Function region**: `pdx1` (Portland, `regions` in `vercel.json`), next to the Supabase project in AWS `us-west-2`. Vercel's default `iad1` added ~250 ms to every DB query (#234). Keep them in the same region.
 - **Playback**: Spotify Connect API (controls the native Spotify client on phone/Mac)
 
 ## Project Structure
@@ -115,6 +116,8 @@ These must run outside the Bash sandbox (it fails them with TLS, port or `/tmp` 
 ### Release flow (rc + production)
 
 Three long-lived branches: `main` (integration), `rc` (release candidate, deploys to `staging.thedeathofshuffle.com`), `production` (live).
+
+**Naming:** the `rc` stage is called **beta** in conversation and in the app ("Bummer Beta", red BETA icon). "Ship to beta" or "promote to beta" means snapshotting `main` to the `rc` branch (step 2). The branch, Vercel settings and domain keep the `rc` name.
 
 1. Feature work merges to `main` via PR (current behavior).
 2. When a batch is ready to ship, snapshot `rc` from current `main` HEAD: `git fetch origin && git push origin origin/main:rc`. This is the code freeze. If `rc` got an rc-only fix during the last soak, this push is rejected as non-fast-forward (the backport on `main` is a different commit). Check that every commit in `git log origin/main..origin/rc` has its backport on `main`, backport any that don't, then snapshot with `git push --force-with-lease=rc:origin/rc origin origin/main:rc`.

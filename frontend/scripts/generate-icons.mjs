@@ -14,10 +14,10 @@ import { chromium } from '@playwright/test'
 const outRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../public/icons')
 
 // production: the app's own monochrome look.
-// rc (staging): red with an "RC" badge. preview: blue with a "PR" badge.
+// beta (staging, the rc branch): red with a "BETA" badge. preview: blue with a "PR" badge.
 const VARIANTS = {
   production: { bg: '#111111', fg: '#e8e8e8', badge: null },
-  rc: { bg: '#dc2626', fg: '#ffffff', badge: 'RC' },
+  beta: { bg: '#dc2626', fg: '#ffffff', badge: 'BETA' },
   preview: { bg: '#2563eb', fg: '#ffffff', badge: 'PR' },
 }
 

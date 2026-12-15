@@ -278,9 +278,32 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
 
     // auth
-    ['GET', '/auth/spotify-status', () => ok({ has_credentials: true, client_id: 'demo-client-id' })],
+    ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false
+      ? ok({ has_credentials: false, client_id: null })
+      : ok({ has_credentials: true, client_id: state.spotifyClientId ?? 'demo-client-id' }))],
     ['POST', '/auth/refresh-spotify-token', () => ok({ access_token: `demo-${now()}`, expires_at: iso(now() + 3600000) })],
-    ['POST', '/auth/spotify-token', () => ok({ status: 'ok' })],
+    ['POST', '/auth/spotify-token', (_, body) => {
+      state.spotifyConnected = true
+      state.spotifyClientId = body?.client_id ?? 'demo-client-id'
+      return ok({ status: 'ok' })
+    }],
+
+    // onboarding wizard (#239). Client IDs starting 0000 / ffff show the
+    // "unknown Client ID" and "redirect URI missing" errors.
+    ['POST', '/onboarding/check-client-id', (_, body) => {
+      const id = body?.client_id ?? ''
+      if (!/^[0-9a-f]{32}$/.test(id)) return error(422, 'Client ID must be 32 lowercase hex characters')
+      if (id.startsWith('0000')) return ok({ status: 'invalid_client' })
+      if (id.startsWith('ffff')) return ok({ status: 'redirect_mismatch' })
+      return ok({ status: 'ok' })
+    }],
+    ['GET', '/onboarding/test-connection', () => ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length })],
+    ['GET', '/onboarding/progress', () => ok(state.onboardingProgress ?? { step: null, client_id: null, updated_at: null })],
+    ['PUT', '/onboarding/progress', (_, body) => {
+      state.onboardingProgress = { step: body?.step ?? null, client_id: body?.client_id ?? null, updated_at: iso(now()) }
+      return ok({ saved: true })
+    }],
+    ['DELETE', '/onboarding/progress', () => { state.onboardingProgress = null; return ok({ status: 'ok' }) }],
     ['DELETE', '/auth/spotify-token', () => ok({ status: 'ok' })],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],
     ['GET', '/auth/apple-music/status', () => ok({ has_credentials: false })],
@@ -425,30 +448,27 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/collections/:id/albums', ({ id }) => ok({
       albums: (state.collectionAlbums[id] || []).map(albumById).filter(Boolean).map(flatArtists),
     })],
-    ['GET', '/collections/:id/tags', ({ id }) => {
-      if (!collectionById(id)) return error(404, 'Collection not found')
-      return ok(state.collectionTags
-        .filter(r => r.collection_id === id)
-        .map(r => tagById(r.tag_id))
-        .filter(Boolean)
-        .map(({ id: tid, name, parent_tag_id, position }) => ({ id: tid, name, parent_tag_id, position })))
+    ['GET', '/collection-folders', () => {
+      const map = {}
+      for (const r of state.collectionTags) (map[r.collection_id] ||= []).push(r.tag_id)
+      return ok(map)
     }],
-    ['PUT', '/collections/:id/tags', ({ id }, body) => {
+    ['PUT', '/collections/:id/folders', ({ id }, body) => {
       if (!collectionById(id)) return error(404, 'Collection not found')
-      const tagIds = body?.tag_ids || []
-      if (tagIds.some(t => !tagById(t))) return error(400, 'Unknown tag')
+      const folderIds = body?.folder_ids || []
+      if (folderIds.some(t => !tagById(t))) return error(400, 'Unknown folder')
       state.collectionTags = state.collectionTags
         .filter(r => r.collection_id !== id)
-        .concat(tagIds.map(tag_id => ({ collection_id: id, tag_id })))
+        .concat(folderIds.map(tag_id => ({ collection_id: id, tag_id })))
       return ok({ ok: true })
     }],
 
-    // tags (folders)
-    ['GET', '/tags', () => ok([...state.tags].sort((a, b) => a.position - b.position))],
-    ['POST', '/tags', (_, body) => {
+    // folders (stored like the DB: state.tags rows, state.collectionTags links)
+    ['GET', '/folders', () => ok([...state.tags].sort((a, b) => a.position - b.position))],
+    ['POST', '/folders', (_, body) => {
       const parent = body?.parent_tag_id ?? null
       if (!body?.name) return error(422, 'name is required')
-      if (siblings(parent).some(t => t.name === body.name)) return error(409, 'Tag with that name already exists at this level')
+      if (siblings(parent).some(t => t.name === body.name)) return error(409, 'Folder with that name already exists at this level')
       const tag = {
         id: randomId(),
         name: body.name,
@@ -459,28 +479,24 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       state.tags.push(tag)
       return created(tag)
     }],
-    ['PUT', '/tags/reorder', (_, body) => {
-      ;(body?.tag_ids || []).forEach((id, i) => { const t = tagById(id); if (t) t.position = i })
+    ['PUT', '/folders/reorder', (_, body) => {
+      ;(body?.folder_ids || []).forEach((id, i) => { const t = tagById(id); if (t) t.position = i })
       return ok({ ok: true })
     }],
-    ['GET', '/tags/:id/collections', ({ id }) => {
-      if (!tagById(id)) return error(404, 'Tag not found')
-      return ok(state.collectionTags.filter(r => r.tag_id === id).map(r => ({ collection_id: r.collection_id })))
-    }],
-    ['PATCH', '/tags/:id', ({ id }, body) => {
+    ['PATCH', '/folders/:id', ({ id }, body) => {
       const t = tagById(id)
-      if (!t) return error(404, 'Tag not found')
+      if (!t) return error(404, 'Folder not found')
       t.name = body?.name ?? t.name
       return ok(t)
     }],
-    ['DELETE', '/tags/:id', ({ id }) => {
-      if (!tagById(id)) return error(404, 'Tag not found')
+    ['DELETE', '/folders/:id', ({ id }) => {
+      if (!tagById(id)) return error(404, 'Folder not found')
       deleteTag(id)
       return noContent()
     }],
-    ['PUT', '/tags/:id/move', ({ id }, body) => {
+    ['PUT', '/folders/:id/move', ({ id }, body) => {
       const t = tagById(id)
-      if (!t) return error(404, 'Tag not found')
+      if (!t) return error(404, 'Folder not found')
       t.parent_tag_id = body?.parent_tag_id ?? null
       t.position = body?.position ?? 0
       return ok(t)
@@ -544,9 +560,18 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     state = createSeed(new Date(now()))
   }
 
+  // Show the onboarding wizard: forget the Spotify connection and progress.
+  function startOnboarding() {
+    state.spotifyConnected = false
+    state.spotifyClientId = null
+    state.onboardingProgress = null
+    save()
+  }
+
   return {
     handle,
     reset,
+    startOnboarding,
     get state() { return state },
     collectionTags: () => state.collectionTags,
   }

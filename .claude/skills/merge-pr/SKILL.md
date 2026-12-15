@@ -64,6 +64,8 @@ After successful merge:
 
 ## Shipping a release (`rc` → `production`)
 
+The `rc` stage is called **beta** in conversation and in the app; "promote to beta" means the `rc` snapshot in step 1. The branch keeps the name `rc`.
+
 This is the only step that deploys to live users. Full flow and rationale: CLAUDE.md "Release flow". Each numbered step needs the user's go-ahead; one approval to "ship" covers steps 2–5 for that release only.
 
 1. **Snapshot** (code freeze, when the user says a batch is ready to soak):

@@ -16,8 +16,8 @@ describe('resolveAppEnv', () => {
     expect(resolveAppEnv({ VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'production' })).toBe('production')
   })
 
-  it('is rc for the rc branch deploy', () => {
-    expect(resolveAppEnv({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'rc' })).toBe('rc')
+  it('is beta for the rc branch deploy (the beta stage)', () => {
+    expect(resolveAppEnv({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'rc' })).toBe('beta')
   })
 
   it('is preview for any other branch deploy', () => {
@@ -32,18 +32,18 @@ describe('resolveAppEnv', () => {
 describe('getAppIdentity', () => {
   it.each([
     ['production', 'Bummer'],
-    ['rc', 'Bummer RC'],
+    ['beta', 'Bummer Beta'],
     ['preview', 'Bummer Preview'],
   ])('%s is named %s', (env, name) => {
     expect(getAppIdentity(env).name).toBe(name)
   })
 
   it('gives each environment its own icon folder', () => {
-    const dirs = ['production', 'rc', 'preview'].map((e) => getAppIdentity(e).iconDir)
+    const dirs = ['production', 'beta', 'preview'].map((e) => getAppIdentity(e).iconDir)
     expect(new Set(dirs).size).toBe(3)
   })
 
-  it.each(['production', 'rc', 'preview'])('has every icon file on disk for %s', (env) => {
+  it.each(['production', 'beta', 'preview'])('has every icon file on disk for %s', (env) => {
     const { iconDir } = getAppIdentity(env)
     for (const file of Object.values(ICON_FILES)) {
       expect(existsSync(resolve(publicDir, iconDir.replace(/^\//, ''), file))).toBe(true)
@@ -52,18 +52,18 @@ describe('getAppIdentity', () => {
 })
 
 describe('buildManifest', () => {
-  const manifest = buildManifest(getAppIdentity('rc'))
+  const manifest = buildManifest(getAppIdentity('beta'))
 
   it('uses the environment name for name and short_name', () => {
-    expect(manifest.name).toBe('Bummer RC')
-    expect(manifest.short_name).toBe('Bummer RC')
+    expect(manifest.name).toBe('Bummer Beta')
+    expect(manifest.short_name).toBe('Bummer Beta')
   })
 
   it('lists 192, 512 and maskable 512 icons from the environment folder', () => {
     expect(manifest.icons).toEqual([
-      { src: '/icons/rc/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/rc/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/rc/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icons/beta/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/beta/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/beta/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ])
   })
 

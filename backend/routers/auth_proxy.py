@@ -23,6 +23,7 @@ from slowapi.util import get_remote_address
 
 from crypto import encrypt_token
 from db import get_service_db
+from spotify_client import forget_spotify_token
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -347,6 +348,7 @@ async def callback_proxy(
             "updated_at": now.isoformat(),
         }
     ).execute()
+    forget_spotify_token(payload["user_id"])
 
     # Redirect back to preview
     return _redirect(f"{origin}/auth/spotify/callback?proxy_success=true")

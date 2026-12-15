@@ -37,11 +37,11 @@ const rowNames = () =>
 const sortButton = name => within(screen.getByRole('group', { name: /sort artists/i })).getByRole('button', { name })
 
 describe('ArtistsView — sort', () => {
-  it('defaults to A–Z and offers the same sorts as Labels, as tab-style buttons', () => {
+  it('defaults to A–Z and offers every Labels sort except Era, as tab-style buttons', () => {
     render(<ArtistsView {...defaultProps} />)
     const group = screen.getByRole('group', { name: /sort artists/i })
     expect(within(group).getAllByRole('button').map(b => b.textContent))
-      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z', 'Era'])
+      .toEqual(['Albums', 'Plays', 'Recent', 'A–Z'])
     expect(sortButton('A–Z')).toHaveAttribute('aria-pressed', 'true')
     expect(sortButton('Albums')).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
@@ -61,9 +61,10 @@ describe('ArtistsView — sort', () => {
     expect(rowNames()[0]).toBe('Portishead')
   })
 
-  it('sorts by oldest era', async () => {
+  it('falls back to A–Z when the stored sort is Era (#250)', () => {
+    localStorage.setItem('bummer.artistsSort', 'era')
     render(<ArtistsView {...defaultProps} />)
-    await userEvent.click(sortButton('Era'))
+    expect(sortButton('A–Z')).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toEqual(['John Coltrane', 'Portishead', 'Radiohead'])
   })
 

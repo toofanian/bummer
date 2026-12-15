@@ -1,6 +1,8 @@
 import { albumArtProps } from '../lib/albumArt'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../api'
+import { jsonOrThrow } from '../errors'
+import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
@@ -55,21 +57,26 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
   const [data, setData] = useState(() => readHomeCache(userId))
   const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('played')
+  const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
+    setError(null)
     apiFetch('/home', {}, session)
-      .then(r => r.json())
+      .then(jsonOrThrow)
       .then(d => {
         if (cancelled) return
         setData(writeHomeCache(userId, d))
         setLoading(false)
       })
-      .catch(() => { if (!cancelled) setLoading(false) })
+      .catch(err => { if (!cancelled) { setError(err); setLoading(false) } })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <p className="p-6 text-text-dim">Loading...</p>
+  // A failed load is not an empty history: don't tell the user to start playing.
+  if (error && !data) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
 
   const sections = data ? {
     played: data.recently_played ?? [],

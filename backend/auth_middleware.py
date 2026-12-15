@@ -1,9 +1,11 @@
 import os
+import threading
 
 import jwt as pyjwt
 from fastapi import Depends, Header, HTTPException
 from jwt import PyJWKClient
-from supabase import Client, create_client
+
+from db import Client, get_user_db
 
 # Cache the JWKS client (fetches public keys from Supabase)
 _jwks_client = None
@@ -22,6 +24,28 @@ def _get_jwks_client():
         _jwks_client = PyJWKClient(jwks_url, cache_keys=True, lifespan=3600)
         _jwks_url = jwks_url
     return _jwks_client
+
+
+def prefetch_jwks() -> threading.Thread | None:
+    """Fetch Supabase's signing keys in the background at cold start.
+
+    The first authenticated request otherwise fetches them itself (a blocking
+    HTTPS call inside an async dependency). Started at import, the fetch
+    overlaps with loading the rest of the app. Failure is harmless: the first
+    request fetches the keys as before.
+    """
+    if not os.getenv("SUPABASE_URL"):
+        return None
+
+    def _fetch():
+        try:
+            _get_jwks_client().get_jwk_set()
+        except Exception:  # noqa: BLE001
+            pass
+
+    thread = threading.Thread(target=_fetch, name="jwks-prefetch", daemon=True)
+    thread.start()
+    return thread
 
 
 async def get_current_user(authorization: str | None = Header(default=None)) -> dict:
@@ -52,14 +76,18 @@ async def get_current_user(authorization: str | None = Header(default=None)) -> 
 
 
 async def get_authed_db(user: dict = Depends(get_current_user)) -> Client:
-    """Returns a Supabase client authenticated as the requesting user (RLS applies)."""
-    url = os.getenv("SUPABASE_URL")
-    anon_key = os.getenv("SUPABASE_ANON_KEY")
-    if not url or not anon_key:
+    """Returns a database client authenticated as the requesting user (RLS applies).
+
+    Cheap per request: it shares the process-wide connection pool (see db.py)."""
+    if not os.getenv("SUPABASE_URL") or not os.getenv("SUPABASE_ANON_KEY"):
         raise HTTPException(
             status_code=500,
             detail="Server misconfigured: missing Supabase credentials",
         )
-    client = create_client(url, anon_key)
-    client.postgrest.auth(user["token"])
-    return client
+    return get_user_db(user["token"])
+
+
+# Start at import: auth_middleware is one of the first modules the app loads,
+# so the fetch overlaps with importing the rest. Env vars come from Vercel
+# (local dev loads .env later, so this is a no-op there).
+prefetch_jwks()

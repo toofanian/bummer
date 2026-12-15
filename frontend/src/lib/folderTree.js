@@ -1,6 +1,6 @@
-export function buildTagTree(flatTags) {
+export function buildFolderTree(flatFolders) {
   const byId = new Map();
-  for (const t of flatTags) byId.set(t.id, { ...t, children: [] });
+  for (const t of flatFolders) byId.set(t.id, { ...t, children: [] });
   const roots = [];
   for (const node of byId.values()) {
     if (node.parent_tag_id && byId.has(node.parent_tag_id)) {
@@ -17,18 +17,18 @@ export function buildTagTree(flatTags) {
   return roots;
 }
 
-export function findNode(tree, tagId) {
+export function findNode(tree, folderId) {
   for (const node of tree) {
-    if (node.id === tagId) return node;
-    const sub = findNode(node.children, tagId);
+    if (node.id === folderId) return node;
+    const sub = findNode(node.children, folderId);
     if (sub) return sub;
   }
   return null;
 }
 
-export function getDescendantIds(tree, tagId) {
+export function getDescendantIds(tree, folderId) {
   const result = new Set();
-  const node = findNode(tree, tagId);
+  const node = findNode(tree, folderId);
   if (!node) return result;
   const walk = (n) => {
     result.add(n.id);

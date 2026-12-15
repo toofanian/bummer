@@ -176,7 +176,7 @@ describe('App — onboarding auth gate', () => {
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
   })
 
-  it('falls back to OnboardingWizard when spotify-status fetch fails', async () => {
+  it('offers a retry, not the OnboardingWizard, when spotify-status fetch fails (#236)', async () => {
     global.fetch = vi.fn().mockImplementation((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
@@ -198,8 +198,22 @@ describe('App — onboarding auth gate', () => {
 
     render(<App />)
     await waitFor(() =>
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/choose your music service/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('App — Spotify sign-in error from the preview proxy (#239)', () => {
+  it('shows the wizard with the error instead of the library', async () => {
+    window.history.replaceState({}, '', '/?spotify_error=access_denied')
+    localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: '0123456789abcdef0123456789abcdef', updatedAt: Date.now() }))
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    render(<App />)
+    expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/you cancelled/i)
+    localStorage.removeItem('bummer_onboarding')
+    window.history.replaceState({}, '', '/')
   })
 })
 
@@ -228,11 +242,9 @@ describe('App — Spotify re-auth', () => {
     })
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('heading', { name: /connect spotify/i })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/client id/i)).toHaveValue('test-client-id')
+    // One-tap reconnect with the Client ID the user already set up (#239).
+    expect(await screen.findByRole('button', { name: /^reconnect spotify$/i })).toBeInTheDocument()
+    expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument()
     expect(localStorage.getItem('spotify_access_token')).toBeNull()
   })
 
@@ -263,13 +275,13 @@ describe('App — load failure handling', () => {
 
     render(<App />)
 
-    // Wait for the error state to render
+    // Wait for the error state to render (friendly copy, not the raw message)
     await waitFor(() => {
-      expect(screen.getByText(/network error/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: /something went wrong/i })).toBeInTheDocument()
     })
 
-    // A Retry button must be present
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    // A retry button must be present
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 
   // ----------------------------------------------------------------
@@ -307,15 +319,15 @@ describe('App — load failure handling', () => {
 
     // Wait for error state — library/albums failed so Retry button appears
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
     })
 
-    // Click Retry — this time library/albums succeeds
-    await userEvent.click(screen.getByRole('button', { name: /retry/i }))
+    // Click Try again — this time library/albums succeeds
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    // After retry succeeds, the error screen (and Retry button) should be gone
+    // After retry succeeds, the error screen (and its button) should be gone
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
     })
   })
 
@@ -2071,10 +2083,10 @@ function setupBrowserFetch({ tags = [] } = {}) {
     if (url.includes('/library/albums') && !url.includes('/tracks')) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
     }
-    if (url.endsWith('/tags') && !url.includes('/collections')) {
+    if (url.endsWith('/folders') && !url.includes('/collections')) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(tags) })
     }
-    if (url.includes('/collections') && url.endsWith('/tags') && options?.method === 'PUT') {
+    if (url.includes('/collections') && url.endsWith('/folders') && options?.method === 'PUT') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
     }
     if (url.includes('/collections') && options?.method === 'POST' && !url.includes('/albums')) {
@@ -2118,8 +2130,8 @@ describe('App — collections browser "+" menu', () => {
     await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
     await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
     expect(JSON.parse(createCollectionCalls()[0][1].body)).toEqual({ name: 'Road trip' })
-    const tagPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/tags') && o?.method === 'PUT')
-    expect(tagPuts).toHaveLength(0)
+    const folderPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/folders') && o?.method === 'PUT')
+    expect(folderPuts).toHaveLength(0)
     clearLocalStorageCache()
   })
 
@@ -2146,9 +2158,9 @@ describe('App — collections browser "+" menu', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
     await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
     await waitFor(() => {
-      const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/tags') && o?.method === 'PUT')
+      const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/folders') && o?.method === 'PUT')
       expect(put).toBeTruthy()
-      expect(JSON.parse(put[1].body)).toEqual({ tag_ids: ['tag-1'] })
+      expect(JSON.parse(put[1].body)).toEqual({ folder_ids: ['tag-1'] })
     })
     clearLocalStorageCache()
   })
@@ -2163,7 +2175,7 @@ describe('App — collections browser "+" menu', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
     await userEvent.type(screen.getByPlaceholderText(/folder name/i), 'Chill{Enter}')
     await waitFor(() => {
-      const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/tags') && o?.method === 'POST')
+      const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/folders') && o?.method === 'POST')
       expect(post).toBeTruthy()
       expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: 'tag-1' })
     })
@@ -2185,10 +2197,10 @@ describe('App — collection folder membership', () => {
       if (url.includes('/library/albums') && !url.includes('/tracks')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
       }
-      if (url.endsWith('/tags') && !url.includes('/collections')) {
+      if (url.endsWith('/folders') && !url.includes('/collections')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'rock', name: 'Rock', parent_tag_id: null, position: 0 }]) })
       }
-      if (url.endsWith('/collections/c1/tags') && options?.method === 'PUT') {
+      if (url.endsWith('/collections/c1/folders') && options?.method === 'PUT') {
         return putPromise.then(() => putResult)
       }
       if (url.includes('/collections') && url.includes('/albums')) {
@@ -2217,9 +2229,31 @@ describe('App — collection folder membership', () => {
     seedLocalStorageCache()
     const resolvePut = setup({ ok: true, json: () => Promise.resolve({}) })
     await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
+    expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock')
     resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock'))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock'))
+    clearLocalStorageCache()
+  })
+
+  it('loads folder membership from GET /collection-folders', async () => {
+    seedLocalStorageCache()
+    const base = global.fetch
+    setup({ ok: true, json: () => Promise.resolve({}) })
+    const inner = global.fetch
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.endsWith('/collection-folders')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ c1: ['rock'] }) })
+      }
+      return inner(url, options)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    // Mix is filed under Rock, so it shows inside that folder, not at the root.
+    await userEvent.click(await screen.findByRole('button', { name: 'Open folder Rock' }))
+    await userEvent.click(await screen.findByText('Mix'))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock'))
+    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/collection-folders'))).toBe(true)
+    global.fetch = base
     clearLocalStorageCache()
   })
 
@@ -2227,9 +2261,9 @@ describe('App — collection folder membership', () => {
     seedLocalStorageCache()
     const resolvePut = setup({ ok: false, json: () => Promise.resolve({}) })
     await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
+    expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock')
     resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('Not in a folder'))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('Not in a folder'))
     clearLocalStorageCache()
   })
 })
@@ -2265,7 +2299,7 @@ describe('App — collection mosaics cache', () => {
       if (url.includes('/collections') && url.includes('/albums')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
       }
-      if (url.endsWith('/tags')) {
+      if (url.endsWith('/folders')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
       }
       if (url.includes('/collections')) {
@@ -2338,7 +2372,7 @@ describe('App — collection mosaics cache', () => {
 })
 
 describe('App — tag manager routing', () => {
-  it('"Manage folders" in the + menu opens the TagManagerPage view', async () => {
+  it('"Manage folders" in the + menu opens the FolderManagerPage view', async () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)

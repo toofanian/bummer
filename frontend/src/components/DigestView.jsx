@@ -1,6 +1,8 @@
 import { albumArtProps } from '../lib/albumArt'
 import { useEffect, useState, useMemo } from 'react'
 import { apiFetch } from '../api'
+import { errorFromResponse } from '../errors'
+import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
@@ -19,6 +21,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -27,7 +30,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
     apiFetch('/digest/changelog', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load changes')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -37,11 +40,11 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -59,7 +62,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   }, [days])
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading changes...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
 
   const badgeMap = {
@@ -103,6 +106,7 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -111,7 +115,7 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
     apiFetch('/digest/history', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load history')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -121,11 +125,11 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -143,7 +147,7 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
   }, [days])
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading history...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
 
   // Only the plays near the viewport are rendered (#248).
@@ -178,6 +182,7 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -186,7 +191,7 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
     apiFetch('/digest/stats', {}, session)
       .then(res => {
         if (cancelled) return null
-        if (!res.ok) throw new Error('Failed to load stats')
+        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
         return res.json()
       })
       .then(json => {
@@ -196,14 +201,14 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
       })
       .catch(err => {
         if (cancelled) return
-        setError(err.message)
+        setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [])
+  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading stats...</div>
-  if (error) return <div className="px-4 py-6 text-[#f88] text-sm">Error: {error}</div>
+  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
   if (!stats) return null
 
   return (

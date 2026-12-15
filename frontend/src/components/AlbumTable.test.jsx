@@ -1,4 +1,4 @@
-import { render, screen, act, fireEvent } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumTable from './AlbumTable'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -1036,6 +1036,17 @@ describe('AlbumTable — focus album request (#218)', () => {
     expect(scrollSpy).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the revealed row when the album list refreshes afterwards', () => {
+    // A background sync or a listen-count update hands the table a new
+    // array with the same albums; the focused row must not vanish.
+    const { rerender } = render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'alb55' }} />)
+    expect(document.getElementById('row-album-alb55')).toBeInTheDocument()
+    // The app clears the request once it is handled.
+    rerender(<AlbumTable albums={manyAlbums} loading={false} focusRequest={null} />)
+    rerender(<AlbumTable albums={[...manyAlbums]} loading={false} focusRequest={null} />)
+    expect(document.getElementById('row-album-alb55')).toBeInTheDocument()
+  })
+
   it('does nothing when the album is not in the list', () => {
     render(<AlbumTable albums={manyAlbums} loading={false} focusRequest={{ id: 'missing' }} />)
     expect(scrollSpy).not.toHaveBeenCalled()
@@ -1136,6 +1147,20 @@ describe('AlbumTable — remembered sort (#7)', () => {
   })
 })
 
+describe('AlbumTable failure and empty states (#236)', () => {
+  it('collapses the row again when the track list fails to load', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue(null)
+    render(<AlbumTable albums={ALBUMS} onFetchTracks={onFetchTracks} />)
+    await userEvent.click(screen.getAllByRole('button', { name: /expand/i })[0])
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /expand/i })).toHaveLength(ALBUMS.length))
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a custom empty message', () => {
+    render(<AlbumTable albums={[]} onFetchTracks={() => {}} emptyMessage="Nothing in here yet." />)
+    expect(screen.getByText('Nothing in here yet.')).toBeInTheDocument()
+  })
+})
 
 describe('AlbumTable — virtualized rows (#248)', () => {
   // added_at descending is the default sort, so alb0 is first.

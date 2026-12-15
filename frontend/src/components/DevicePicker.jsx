@@ -111,7 +111,7 @@ export default function DevicePicker({
           <span className="text-sm font-semibold text-text">Connect to a device</span>
           <button
             aria-label="Close device picker"
-            className="bg-transparent border-none cursor-pointer text-text-dim hover:text-text p-0 leading-none text-base flex items-center justify-center"
+            className="tap-target bg-transparent border-none cursor-pointer text-text-dim hover:text-text p-0 w-6 h-6 leading-none text-lg flex items-center justify-center"
             onClick={onClose}
           >
             ×
@@ -147,7 +147,7 @@ export default function DevicePicker({
             data-testid={`device-row-${d.id}`}
             role="option"
             aria-selected={d.is_active}
-            className={`flex items-center gap-2.5 py-2 px-3 text-sm select-none cursor-pointer hover:bg-surface-2 ${
+            className={`flex items-center gap-2.5 py-2 px-3 max-md:min-h-11 text-sm select-none cursor-pointer hover:bg-surface-2 ${
               d.is_active ? 'text-accent' : 'text-text'
             }${connectingDeviceId === d.id ? ' animate-pulse' : ''}`}
             onClick={() => handleDeviceClick(d.id)}

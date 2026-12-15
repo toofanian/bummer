@@ -14,9 +14,9 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { buildTagTree } from '@/lib/tagTree'
+import { buildFolderTree } from '@/lib/folderTree'
 
-function TagRow({
+function FolderRow({
   node,
   depth,
   renamingId,
@@ -46,17 +46,17 @@ function TagRow({
     <div
       ref={sortableRef}
       style={sortableStyle}
-      data-testid={`tag-row-${node.id}`}
+      data-testid={`folder-row-${node.id}`}
       className="border-b border-border"
     >
       <div
-        className="flex items-center gap-2 px-2 py-1.5 hover:bg-bg-elevated group"
+        className="flex items-center gap-2 px-2 py-1.5 max-md:min-h-11 hover:bg-bg-elevated group"
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
       >
         {dragHandleProps && (
           <button
             aria-label="Drag to reorder"
-            className="bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none"
+            className="tap-target bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none"
             onClick={(e) => e.stopPropagation()}
             {...dragHandleProps}
           >
@@ -85,9 +85,9 @@ function TagRow({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-1 opacity-50 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 flex-shrink-0 opacity-50 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity">
           <button
-            className="bg-transparent border border-border text-text-dim text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+            className="tap-target bg-transparent border border-border text-text-dim text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated whitespace-nowrap"
             onClick={() => startAddChild(node)}
             aria-label="Add subfolder"
           >
@@ -96,14 +96,14 @@ function TagRow({
           {isConfirming ? (
             <>
               <button
-                className="bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-2 py-0.5 rounded"
+                className="tap-target bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-2 py-0.5 rounded"
                 aria-label="Confirm delete"
                 onClick={() => onDeleteConfirm(node.id)}
               >
                 Delete
               </button>
               <button
-                className="bg-transparent border border-border text-text-dim cursor-pointer text-xs px-2 py-0.5 rounded"
+                className="tap-target bg-transparent border border-border text-text-dim cursor-pointer text-xs px-2 py-0.5 rounded"
                 aria-label="Cancel"
                 onClick={() => setConfirmingId(null)}
               >
@@ -112,7 +112,7 @@ function TagRow({
             </>
           ) : (
             <button
-              className="bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+              className="tap-target bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               aria-label="Delete"
               onClick={() => setConfirmingId(node.id)}
             >
@@ -144,12 +144,12 @@ function TagRow({
   )
 }
 
-function SortableTagRow(props) {
+function SortableFolderRow(props) {
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({ id: props.node.id })
   const style = { transform: CSS.Transform.toString(transform), transition }
   return (
-    <TagRow
+    <FolderRow
       {...props}
       sortableRef={setNodeRef}
       sortableStyle={style}
@@ -158,7 +158,7 @@ function SortableTagRow(props) {
   )
 }
 
-function TagBranch({
+function FolderBranch({
   nodes,
   depth,
   parentId,
@@ -183,9 +183,9 @@ function TagBranch({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         {nodes.map((node) => (
           <div key={node.id}>
-            <SortableTagRow node={node} depth={depth} {...rowProps} />
+            <SortableFolderRow node={node} depth={depth} {...rowProps} />
             {node.children.length > 0 && (
-              <TagBranch
+              <FolderBranch
                 nodes={node.children}
                 depth={depth + 1}
                 parentId={node.id}
@@ -200,8 +200,8 @@ function TagBranch({
   )
 }
 
-export default function TagManagerPage({
-  tags,
+export default function FolderManagerPage({
+  allFolders,
   onRename,
   onDelete,
   onCreate,
@@ -217,7 +217,7 @@ export default function TagManagerPage({
   const [showRootCreate, setShowRootCreate] = useState(false)
   const [rootCreateName, setRootCreateName] = useState('')
 
-  const tree = useMemo(() => buildTagTree(tags), [tags])
+  const tree = useMemo(() => buildFolderTree(allFolders), [allFolders])
 
   function startRename(node) {
     setRenamingId(node.id)
@@ -236,8 +236,8 @@ export default function TagManagerPage({
     setRenamingId(null)
   }
 
-  function handleDeleteConfirm(tagId) {
-    onDelete(tagId)
+  function handleDeleteConfirm(folderId) {
+    onDelete(folderId)
     setConfirmingId(null)
   }
 
@@ -269,21 +269,21 @@ export default function TagManagerPage({
     setRootCreateName('')
   }
 
-  function handleReorder(parentId, tagIds) {
-    onReorder?.(parentId, tagIds)
+  function handleReorder(parentId, folderIds) {
+    onReorder?.(parentId, folderIds)
   }
 
-  function handleMove(tagId, payload) {
-    onMove?.(tagId, payload)
+  function handleMove(folderId, payload) {
+    onMove?.(folderId, payload)
   }
 
   // Expose handlers for tests since simulating dnd-kit drag in jsdom is unreliable.
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      window.__tagManagerTestHandlers = { handleReorder, handleMove }
+      window.__folderManagerTestHandlers = { handleReorder, handleMove }
       return () => {
-        if (window.__tagManagerTestHandlers) {
-          delete window.__tagManagerTestHandlers
+        if (window.__folderManagerTestHandlers) {
+          delete window.__folderManagerTestHandlers
         }
       }
     }
@@ -312,7 +312,7 @@ export default function TagManagerPage({
       <div className="flex items-center justify-between px-3 py-2 border-b border-border flex-shrink-0">
         <div className="flex items-center gap-2">
           <button
-            className="bg-transparent border border-border text-text-dim text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
+            className="tap-target bg-transparent border border-border text-text-dim text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
             onClick={onClose}
             aria-label="Back"
           >
@@ -321,7 +321,7 @@ export default function TagManagerPage({
           <h1 className="text-base font-medium text-text">Folders</h1>
         </div>
         <button
-          className="bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
+          className="tap-target bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"
           onClick={() => {
             setShowRootCreate(true)
             setRootCreateName('')
@@ -353,12 +353,12 @@ export default function TagManagerPage({
         </div>
       )}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        {tags.length === 0 ? (
+        {allFolders.length === 0 ? (
           <p className="p-4 text-sm text-text-dim italic">
             No folders yet — create one to organize collections.
           </p>
         ) : (
-          <TagBranch
+          <FolderBranch
             nodes={tree}
             depth={0}
             parentId={null}

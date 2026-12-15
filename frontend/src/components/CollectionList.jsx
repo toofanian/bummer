@@ -36,7 +36,7 @@ function CollectionRow({
   handleConfirmDelete,
   handleCancelDelete,
   onOpen,
-  onManageTags,
+  onEditFolders,
   dragHandleProps,
   sortableRef,
   sortableStyle,
@@ -63,7 +63,7 @@ function CollectionRow({
       {dragHandleProps && (
         <button
           aria-label="Drag to reorder"
-          className="drag-handle bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none flex-shrink-0"
+          className="drag-handle tap-target bg-transparent border-none text-text-dim cursor-grab p-0 text-base touch-none flex-shrink-0"
           onClick={(e) => e.stopPropagation()}
           {...dragHandleProps}
         >
@@ -98,14 +98,14 @@ function CollectionRow({
         {isRenaming ? null : isConfirming ? (
           <div className="flex items-center gap-0.5">
             <button
-              className="bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-1.5 py-0.5 rounded whitespace-nowrap"
+              className="tap-target bg-delete-red border-none text-white cursor-pointer text-xs font-semibold px-1.5 py-0.5 rounded whitespace-nowrap"
               aria-label="Confirm delete"
               onClick={(e) => handleConfirmDelete(e, col.id)}
             >
               Delete
             </button>
             <button
-              className="bg-transparent border border-border text-text-dim cursor-pointer text-xs px-1.5 py-0.5 rounded whitespace-nowrap"
+              className="tap-target bg-transparent border border-border text-text-dim cursor-pointer text-xs px-1.5 py-0.5 rounded whitespace-nowrap"
               aria-label="Cancel"
               onClick={handleCancelDelete}
             >
@@ -115,7 +115,7 @@ function CollectionRow({
         ) : isMenuOpen ? (
           <div className="flex items-center gap-1">
             <button
-              className="bg-transparent border border-border text-text text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+              className="tap-target bg-transparent border border-border text-text text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               onClick={() => {
                 setMenuOpenId(null)
                 setRenamingId(col.id)
@@ -125,16 +125,16 @@ function CollectionRow({
               Rename
             </button>
             <button
-              className="bg-transparent border border-border text-text text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+              className="tap-target bg-transparent border border-border text-text text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               onClick={() => {
                 setMenuOpenId(null)
-                onManageTags?.(col)
+                onEditFolders?.(col)
               }}
             >
               Folders
             </button>
             <button
-              className="bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
+              className="tap-target bg-transparent border border-border text-delete-red text-xs px-2 py-0.5 rounded cursor-pointer hover:bg-bg-elevated"
               onClick={(e) => {
                 setMenuOpenId(null)
                 handleDeleteClick(e, col.id)
@@ -145,7 +145,7 @@ function CollectionRow({
           </div>
         ) : (
           <button
-            className="bg-transparent border-none text-text-dim cursor-pointer text-base p-1 rounded opacity-0 group-hover:opacity-50 hover:!opacity-100 hover:text-text-hover transition-opacity duration-150"
+            className="tap-target bg-transparent border-none text-text-dim cursor-pointer text-base p-1 rounded opacity-0 group-hover:opacity-50 pointer-coarse:opacity-50 hover:!opacity-100 hover:text-text-hover transition-opacity duration-150"
             aria-label="More options"
             onClick={() => setMenuOpenId(col.id)}
           >
@@ -178,7 +178,7 @@ export default function CollectionList({
   onRename,
   onDelete,
   onReorder,
-  onManageTags,
+  onEditFolders,
 }) {
   const [confirmingId, setConfirmingId] = useState(null)
   const [menuOpenId, setMenuOpenId] = useState(null)
@@ -252,7 +252,7 @@ export default function CollectionList({
     handleConfirmDelete,
     handleCancelDelete,
     onOpen,
-    onManageTags,
+    onEditFolders,
   }
 
   function renderRow(col) {
