@@ -40,6 +40,7 @@ import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
+import SideRail from './components/SideRail'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import AlbumPage from './components/AlbumPage'
 import { groupByLabel, normalizeLabel, splitLabels } from './lib/labels'
@@ -1246,6 +1247,8 @@ export default function App() {
         artistImages={artistImages}
         labelLogos={labelLogos}
         search={mobile ? '' : search}
+        onSearch={mobile ? () => setSearchOpen(true) : undefined}
+        onSearchChange={mobile ? undefined : setSearch}
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
@@ -1269,35 +1272,8 @@ export default function App() {
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
-      <div className="app flex flex-col h-[var(--app-height)]">
+      <div className="app flex flex-col h-[var(--app-height)] pt-[env(safe-area-inset-top,0px)]">
         {rateLimitNotice}
-        <header className="sticky top-0 z-[100] bg-bar border-b-2 border-accent flex items-center px-4 pb-2 pt-[env(safe-area-inset-top,0px)]">
-          <h1 className="app-logo flex-1 text-[26px]">Bummer</h1>
-          <button
-            onClick={() => setSearchOpen(true)}
-            aria-label="Search"
-            className="w-11 h-11 -my-2.5 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 text-text-dim hover:text-text"
-            title="Search"
-            style={{ visibility: view === 'library' ? 'visible' : 'hidden' }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-          </button>
-          <button
-            onClick={() => { closeAlbum(); setView('settings') }}
-            aria-label="Settings"
-            className={`w-11 h-11 -my-2.5 -mr-2 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
-            title="Settings"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </button>
-        </header>
-
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
           {view === 'home' && (
@@ -1418,7 +1394,7 @@ export default function App() {
         />
 
         <BottomTabBar
-          activeTab={view === 'home' || view === 'digest' ? view : view === 'settings' ? null : 'library'}
+          activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
           onTabChange={(tab) => {
             closeAlbum()
             setView(tab)
@@ -1465,59 +1441,19 @@ export default function App() {
   return (
     <div className="app flex flex-col h-[var(--app-height)]">
       {rateLimitNotice}
-      <header className="h-14 bg-bar border-b-2 border-accent flex items-center px-5 gap-6">
-        <h1 className="app-logo text-[30px]">Bummer</h1>
-        <nav className="flex items-center gap-1">
-          <button
-            className={`bg-transparent border-none font-display text-[17px] uppercase tracking-[0.04em] leading-none cursor-pointer px-3 py-2 rounded transition-colors duration-150 hover:text-text hover:bg-hover${view === 'home' ? ' active text-text bg-surface-2' : ' text-text-dim'}`}
-            onClick={() => { closeAlbum(); setView('home'); setSearch('') }}
-          >
-            Home
-          </button>
-          <button
-            className={`bg-transparent border-none font-display text-[17px] uppercase tracking-[0.04em] leading-none cursor-pointer px-3 py-2 rounded transition-colors duration-150 hover:text-text hover:bg-hover${view === 'library' ? ' active text-text bg-surface-2' : ' text-text-dim'}`}
-            onClick={() => { closeAlbum(); setView('library'); setLibraryPage(null); setSearch('') }}
-          >
-            <span className={(albumsLoading || syncing) ? 'animate-pulse' : undefined}>Library</span>
-          </button>
-        </nav>
-        {(view === 'library' || isInCollection) ? (
-          <input
-            className="ml-auto w-56 bg-surface text-text border border-border rounded px-2.5 py-1 text-sm"
-            placeholder="Search…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        ) : (
-          <div className="ml-auto" />
-        )}
-        <button
-          onClick={() => { closeAlbum(); setView('digest'); setSearch('') }}
-          aria-label="Library digest"
-          className={`bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 ${view === 'digest' ? 'text-text' : 'text-text-dim hover:text-text'}`}
-          title="Library Digest"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <rect x="2" y="1" width="12" height="14" rx="1" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            <line x1="5" y1="5" x2="11" y2="5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <line x1="5" y1="8" x2="11" y2="8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <line x1="5" y1="11" x2="9" y2="11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-          </svg>
-        </button>
-        <button
-          onClick={() => { closeAlbum(); setView('settings') }}
-          aria-label="Settings"
-          className={`bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
-          title="Settings"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </button>
-      </header>
 
-      <div className="relative flex-1 overflow-hidden flex flex-col">
+      <div className="flex-1 flex min-h-0">
+      <SideRail
+        active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
+        syncing={albumsLoading || syncing}
+        onChange={id => {
+          closeAlbum()
+          setView(id)
+          if (id === 'library') setLibraryPage(null)
+          setSearch('')
+        }}
+      />
+      <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
         {view === 'home' && (
           <div className="flex-1 overflow-y-auto pb-20">
@@ -1561,6 +1497,8 @@ export default function App() {
               selectedFolderIds={collectionFoldersMap[view.id] ?? []}
               onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
               onCreateFolder={handleCreateFolder}
+              search={search}
+              onSearchChange={setSearch}
             />
             <div className="flex-1 overflow-y-auto pb-20">
               <AlbumTable
@@ -1590,6 +1528,7 @@ export default function App() {
         {view === 'settings' && (
           <SettingsPage onLogout={handleLogout} session={session} />
         )}
+      </div>
       </div>
       {tagPicker && (
         <TagPicker

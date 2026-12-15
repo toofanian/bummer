@@ -4,6 +4,20 @@ import { describe, it, expect, vi } from 'vitest'
 import CollectionDetailHeader from './CollectionDetailHeader'
 
 describe('CollectionDetailHeader', () => {
+  it('has a search box next to the album count when onSearchChange is given (#281)', async () => {
+    const onSearchChange = vi.fn()
+    render(
+      <CollectionDetailHeader name="Late Night" albumCount={5} onBack={() => {}} onDescriptionChange={() => {}} search="" onSearchChange={onSearchChange} />
+    )
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search…' }), 'q')
+    expect(onSearchChange).toHaveBeenCalledWith('q')
+  })
+
+  it('has no search box without onSearchChange (#281)', () => {
+    render(<CollectionDetailHeader name="Late Night" albumCount={5} onBack={() => {}} onDescriptionChange={() => {}} />)
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+  })
+
   it('shows collection name and description', () => {
     render(
       <CollectionDetailHeader

@@ -2,7 +2,7 @@ import { test, expect, openApp } from './fixtures'
 
 test('the library digest shows changes, history and stats', async ({ page }) => {
   await openApp(page)
-  await page.getByRole('button', { name: 'Library digest' }).click()
+  await page.getByRole('button', { name: 'Digest', exact: true }).click()
   for (const heading of ['Library Changes', 'Listening History', 'Monthly Stats']) {
     await expect(page.getByText(heading, { exact: true })).toBeVisible()
   }
