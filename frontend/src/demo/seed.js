@@ -134,6 +134,74 @@ const CATALOG = [
   ['Kwame Asante Big Band', 'Blue Lantern', [['Swing Kumasi', 2013], ['Brass Republic', 2018]]],
 ]
 
+// Spotify-style artist genres, for the built-in Genres view (#260). A few
+// artists have none (they aren't filed), some mix sections, and one uses
+// genres no store section matches.
+const ARTIST_GENRES = {
+  'Marlowe Vance': ['indie folk', 'chamber folk'],
+  'Ines Okafor': ['afropop', 'neo soul'],
+  'Kenji Morita': ['japanese jazz', 'jazz fusion'],
+  'Sólveig Dís': ['icelandic indie', 'ambient folk'],
+  'DJ Parallax': ['deep house', 'techno'],
+  'The Hollow Pines': ['indie folk', 'americana'],
+  'Celeste Arbour': ['dream pop', 'art pop'],
+  'Tomás Ferreira Quartet': ['contemporary jazz', 'bossa nova'],
+  'Nadia Kurt': ['techno', 'minimal techno'],
+  'Oak & Ember': ['folk rock', 'americana'],
+  'Ruben Achterberg': ['ambient', 'modern classical'],
+  'Velvet Undertow': ['shoegaze', 'dream pop', 'noise rock'],
+  'Pharaoh Lumen': ['spiritual jazz', 'free jazz'],
+  'Lila Moreau': ['chanson', 'french pop'],
+  'Ghost Orchard': ['slowcore', 'indie rock'],
+  'Arlo Feld': ['singer-songwriter', 'indie folk'],
+  'Mira Castell': ['synthpop', 'electropop'],
+  'Static Choir': ['experimental', 'drone'],
+  'Bertrand Ilunga': ['rumba congolaise', 'soukous'],
+  'Juniper Wren': ['indie folk'],
+  'Coastal Drift': ['chillwave', 'downtempo'],
+  'Hassan Raouf': ['arabic jazz', 'oud'],
+  'Pale Monarch': ['post-punk', 'darkwave'],
+  'Eastside Brass Union': ['brass band', 'new orleans jazz'],
+  'Annika Solberg': ['nordic folk'],
+  'Neon Cartography': ['synthwave', 'electronica'],
+  'Dorothea Kane': ['vocal jazz', 'torch song'],
+  'The Quiet Hours': ['indie pop', 'twee pop'],
+  'Malik Osei': ['highlife', 'afrobeat'],
+  'Sora Hayashi': ['ambient', 'japanese ambient'],
+  'Grayson Polk': ['alt-country', 'americana'],
+  'Lumen Drive': ['synthwave'],
+  'Esperanza Vidal': ['cumbia', 'latin alternative'],
+  'Hollis & the Weathervanes': ['garage rock', 'indie rock'],
+  'Orla Brennan': ['celtic folk', 'irish folk'],
+  'Pixel Monastery': ['chiptune', '8-bit'],
+  'Viktor Halloran Trio': ['jazz piano', 'hard bop'],
+  'Sable Rivers': ['neo soul', 'r&b'],
+  'Cosmo Delgado': ['rumba', 'latin funk'],
+  'Agnes Thorne': ['field recordings', 'british folk'],
+  'Midnight Transit Authority': ['post-rock'],
+  'Yusuf Demir': ['turkish psych', 'anatolian rock'],
+  'Clementine Hart': ['indie pop', 'bedroom pop'],
+  'Basalt': ['stoner metal', 'doom metal'],
+  'Priya Raman': ['indian classical', 'carnatic'],
+  'The Lamplighters': ['indie rock'],
+  'Odile Marchetti': ['neoclassical', 'modern classical', 'classical piano'],
+  'Tundra Radio': ['ambient', 'drone'],
+  'Kwame Asante Big Band': ['big band', 'afro-jazz'],
+  'The Extraordinarily Long-Named Midnight Collective Orchestra & Friends': ['jazz', 'big band'],
+}
+
+/** Artist name -> genres for every artist in `albums` ([] when unknown). */
+export function artistGenresFor(albums) {
+  const out = {}
+  for (const album of albums) {
+    for (const artist of album.artists || []) {
+      const name = typeof artist === 'string' ? artist : artist.name
+      out[name] = ARTIST_GENRES[name] ?? []
+    }
+  }
+  return out
+}
+
 const LONG_ARTIST = 'The Extraordinarily Long-Named Midnight Collective Orchestra & Friends'
 const LONG_TITLE = 'Live at the Corner of Fifth and Nowhere: The Complete Unedited 1979 Midnight Sessions (Remastered Deluxe Anniversary Edition)'
 
