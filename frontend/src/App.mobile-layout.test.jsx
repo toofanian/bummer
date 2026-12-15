@@ -195,7 +195,8 @@ describe('App layout', () => {
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …
-    const scrollers = contentArea.querySelectorAll('.overflow-y-auto')
+    // (Screens of other tabs stay mounted but hidden, #295.)
+    const scrollers = [...contentArea.querySelectorAll('.overflow-y-auto')].filter(el => !el.closest('[aria-hidden="true"]'))
     expect(scrollers.length).toBe(1)
     // … and it must not hand its overscroll to its ancestors.
     expect(scrollers[0].className).toContain('overscroll-y-contain')
@@ -215,4 +216,43 @@ describe('App layout', () => {
       expect(el.className).toContain('overflow-x-hidden')
     })
   })
+
+  // Switching tabs used to rebuild the screen every time, which flashed on
+  // the phone (#295): a loading line, covers repainting, the sub-tab reset.
+  it('keeps a tab screen as it was when switching away and back on the phone (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await userEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Digest' })))
+    const changes = await screen.findByText('No changes recorded yet.')
+    const changelogCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length
+    await waitFor(() => expect(changelogCalls()).toBe(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Digest' }))
+    // Same screen, no loading line in between.
+    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.getByText('No changes recorded yet.')).toBe(changes)
+  })
+
+  it('refreshes a tab quietly in the background when going back to it (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    const homeCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/home')).length
+    await waitFor(() => expect(homeCalls()).toBe(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    await waitFor(() => expect(homeCalls()).toBe(2))
+  })
+
+  it('hides the screens of other tabs instead of removing them (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
+    const home = screen.getByText('Start playing albums to see your listening history here.')
+    expect(home.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(home.closest('[inert]')).not.toBeNull()
+  })
 })
+

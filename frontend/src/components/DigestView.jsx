@@ -1,11 +1,12 @@
 import { albumArtProps } from '../lib/albumArt'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { apiFetch } from '../api'
 import { errorFromResponse } from '../errors'
 import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
+import { TabStack, TabPane } from './TabPanes'
 // A Digest album row: tap opens the album page.
 function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
@@ -17,17 +18,21 @@ function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   )
 }
 
-function ChangesSection({ onPlay, session, onOpenAlbum }) {
-  const [days, setDays] = useState([])
+// One Digest section's data. Fetched when the section is first shown, and
+// again each time its tab is opened (#295): the screen stays mounted, so a
+// refresh replaces what is shown without a loading line in between, and a
+// failed refresh keeps the last data.
+function useDigestData(path, session, active) {
+  const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
+  const hasData = useRef(false)
 
   useEffect(() => {
+    if (!active) return
     let cancelled = false
-    setLoading(true)
-    setError(null)
-    apiFetch('/digest/changelog', {}, session)
+    apiFetch(path, {}, session)
       .then(res => {
         if (cancelled) return null
         if (!res.ok) return errorFromResponse(res).then(e => { throw e })
@@ -35,16 +40,32 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
       })
       .then(json => {
         if (cancelled || !json) return
-        setDays(json.days)
+        hasData.current = true
+        setData(json)
+        setError(null)
         setLoading(false)
       })
       .catch(err => {
-        if (cancelled) return
+        if (cancelled || hasData.current) return
         setError(err)
         setLoading(false)
       })
     return () => { cancelled = true }
-  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [attempt, active])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  const retry = () => {
+    setError(null)
+    setLoading(true)
+    setAttempt(a => a + 1)
+  }
+  return { data, loading, error, retry }
+}
+
+const EMPTY = []
+
+function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
+  const { data, loading, error, retry } = useDigestData('/digest/changelog', session, active)
+  const days = data?.days ?? EMPTY
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -62,7 +83,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   }, [days])
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading changes...</div>
-  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
+  if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
 
   const badgeMap = {
@@ -103,34 +124,9 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   )
 }
 
-function HistorySection({ onPlay, session, onOpenAlbum }) {
-  const [days, setDays] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    apiFetch('/digest/history', {}, session)
-      .then(res => {
-        if (cancelled) return null
-        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
-        return res.json()
-      })
-      .then(json => {
-        if (cancelled || !json) return
-        setDays(json.days)
-        setLoading(false)
-      })
-      .catch(err => {
-        if (cancelled) return
-        setError(err)
-        setLoading(false)
-      })
-    return () => { cancelled = true }
-  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
+function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
+  const { data, loading, error, retry } = useDigestData('/digest/history', session, active)
+  const days = data?.days ?? EMPTY
 
   function formatTime(isoString) {
     const d = new Date(isoString)
@@ -148,7 +144,7 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
   }, [days])
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading history...</div>
-  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
+  if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
 
   // Only the plays near the viewport are rendered (#248).
@@ -179,37 +175,12 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
   )
 }
 
-function StatsSection({ onPlay, session, onOpenAlbum }) {
-  const [stats, setStats] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    setError(null)
-    apiFetch('/digest/stats', {}, session)
-      .then(res => {
-        if (cancelled) return null
-        if (!res.ok) return errorFromResponse(res).then(e => { throw e })
-        return res.json()
-      })
-      .then(json => {
-        if (cancelled || !json) return
-        setStats(json)
-        setLoading(false)
-      })
-      .catch(err => {
-        if (cancelled) return
-        setError(err)
-        setLoading(false)
-      })
-    return () => { cancelled = true }
-  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
+function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
+  const { data, loading, error, retry } = useDigestData('/digest/stats', session, active)
+  const stats = data
 
   if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading stats...</div>
-  if (error) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
+  if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (!stats) return null
 
   return (
@@ -254,7 +225,13 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
   )
 }
 
-export default function DigestView({ onPlay, session, onOpenAlbum }) {
+const SUB_TABS = [
+  { id: 'changes', title: 'Library Changes', Section: ChangesSection },
+  { id: 'history', title: 'Listening History', Section: HistorySection },
+  { id: 'stats', title: 'Monthly Stats', Section: StatsSection },
+]
+
+export default function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
 
@@ -268,13 +245,13 @@ export default function DigestView({ onPlay, session, onOpenAlbum }) {
         </div>
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
+            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
+            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </div>
         </div>
       </div>
@@ -292,26 +269,15 @@ export default function DigestView({ onPlay, session, onOpenAlbum }) {
         activeTab={activeTab}
         onTabChange={setActiveTab}
       />
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        {activeTab === 'changes' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Library Changes</div>
-            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
-        )}
-        {activeTab === 'history' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Listening History</div>
-            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
-        )}
-        {activeTab === 'stats' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Monthly Stats</div>
-            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
-        )}
-      </div>
+      {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
+      <TabStack className="flex-1">
+        {SUB_TABS.map(({ id, title, Section }) => (
+          <TabPane key={id} active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">{title}</div>
+            <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
+          </TabPane>
+        ))}
+      </TabStack>
     </div>
   )
 }

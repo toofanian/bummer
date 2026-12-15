@@ -130,7 +130,8 @@ describe('HomePage', () => {
     await user.click(screen.getByRole('tab', { name: /lost/i }))
     await waitFor(() => {
       expect(screen.getByAltText('Old Gem')).toBeInTheDocument()
-      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
+      // The Played list stays mounted but hidden (#295).
+      expect(screen.queryByRole('img', { name: 'Today Album' })).not.toBeInTheDocument()
     })
   })
 
@@ -356,3 +357,33 @@ describe('HomePage cache (#232)', () => {
     expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
   })
 })
+
+describe('HomePage tab switching (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+  })
+
+  it('keeps each phone sub-tab list as it was when switching back', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<HomePage onPlay={() => {}} />)
+    const tile = await screen.findByTestId('album-item-a1')
+    await user.click(screen.getByRole('tab', { name: 'Added' }))
+    await user.click(screen.getByRole('tab', { name: 'Played' }))
+    expect(screen.getByTestId('album-item-a1')).toBe(tile)
+  })
+
+  it('refreshes quietly when its tab is opened again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<HomePage onPlay={() => {}} active />)
+    await screen.findByTestId('album-item-a1')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    rerender(<HomePage onPlay={() => {}} active={false} />)
+    rerender(<HomePage onPlay={() => {}} active />)
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2))
+  })
+})
+

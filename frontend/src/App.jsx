@@ -36,6 +36,7 @@ import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
+import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import AlbumPage from './components/AlbumPage'
@@ -1199,41 +1200,35 @@ export default function App() {
         {rateLimitNotice}
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
-          {view === 'home' && (
-            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'library' && (
-            <div className="flex-1 flex flex-col overflow-hidden">
+          {/* The tab screens stay built once opened; switching tabs only
+              hides and shows them, so nothing reloads or flashes (#295). */}
+          <TabStack className="flex-1">
+            <TabPane active={view === 'home'} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+            </TabPane>
+            <TabPane active={view === 'library'} className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
-            </div>
-          )}
-
-          {view === 'digest' && (
-            <div className="flex-1 overflow-hidden">
-              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'folder-manager' && (
-            <div className="flex-1 overflow-hidden">
-              <FolderManagerPage
-                allFolders={folders}
-                onCreate={createFolder}
-                onRename={handleRenameFolder}
-                onDelete={handleDeleteFolder}
-                onMove={handleMoveFolder}
-                onReorder={handleReorderFolders}
-                onClose={() => setView('library')}
-              />
-            </div>
-          )}
-
-          {view === 'settings' && (
-            <SettingsPage onLogout={handleLogout} session={session} />
-          )}
+            </TabPane>
+            <TabPane active={view === 'digest'} className="overflow-hidden">
+              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+            </TabPane>
+            <TabPane active={view === 'settings'} className="flex flex-col">
+              <SettingsPage onLogout={handleLogout} session={session} />
+            </TabPane>
+            {view === 'folder-manager' && (
+              <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+                <FolderManagerPage
+                  allFolders={folders}
+                  onCreate={createFolder}
+                  onRename={handleRenameFolder}
+                  onDelete={handleDeleteFolder}
+                  onMove={handleMoveFolder}
+                  onReorder={handleReorderFolders}
+                  onClose={() => setView('library')}
+                />
+              </div>
+            )}
+          </TabStack>
         </div>
 
         {tagPicker && (
@@ -1339,37 +1334,35 @@ export default function App() {
       />
       <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
-        {view === 'home' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-          </div>
-        )}
+        {/* Tab screens stay built once opened, only hidden (#295). */}
+        <TabStack className="flex-1">
+          <TabPane active={view === 'home'} className="overflow-y-auto pb-20">
+            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+          </TabPane>
+          <TabPane active={view === 'library'} className="flex flex-col">
+            {renderLibrary(false)}
+          </TabPane>
+          <TabPane active={view === 'digest'} className="overflow-y-auto pb-20">
+            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+          </TabPane>
+          <TabPane active={view === 'settings'} className="flex flex-col">
+            <SettingsPage onLogout={handleLogout} session={session} />
+          </TabPane>
+          {view === 'folder-manager' && (
+            <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+              <FolderManagerPage
+                allFolders={folders}
+                onCreate={createFolder}
+                onRename={handleRenameFolder}
+                onDelete={handleDeleteFolder}
+                onMove={handleMoveFolder}
+                onReorder={handleReorderFolders}
+                onClose={() => setView('library')}
+              />
+            </div>
+          )}
+        </TabStack>
 
-        {view === 'library' && renderLibrary(false)}
-
-        {view === 'digest' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-          </div>
-        )}
-
-        {view === 'folder-manager' && (
-          <div className="flex-1 overflow-hidden">
-            <FolderManagerPage
-              allFolders={folders}
-              onCreate={createFolder}
-              onRename={handleRenameFolder}
-              onDelete={handleDeleteFolder}
-              onMove={handleMoveFolder}
-              onReorder={handleReorderFolders}
-              onClose={() => setView('library')}
-            />
-          </div>
-        )}
-
-        {view === 'settings' && (
-          <SettingsPage onLogout={handleLogout} session={session} />
-        )}
       </div>
       </div>
       {tagPicker && (

@@ -28,7 +28,7 @@ test('home sections switch with the tabs', async ({ page }) => {
   for (const name of ['Added', 'Related', 'Lost', 'Played']) {
     await page.getByRole('tab', { name }).tap()
     await expect(page.getByRole('tab', { name, selected: true })).toBeVisible()
-    await expect(page.locator('[data-testid^="album-item-"]').first()).toBeVisible()
+    await expect(page.locator('[data-testid^="album-item-"]:visible').first()).toBeVisible()
   }
 })
 

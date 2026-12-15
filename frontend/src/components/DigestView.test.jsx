@@ -315,3 +315,35 @@ describe('DigestView failures (#236)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument())
   })
 })
+
+describe('DigestView tab switching (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mockFetchForAllEndpoints()
+  })
+
+  it('keeps each phone sub-tab as it was when switching back, without loading again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<DigestView onPlay={() => {}} />)
+    const firstRow = await screen.findByText(changelogData.days[0].events[0].album.name)
+    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await screen.findByText('Listening History')
+    await user.click(screen.getByRole('tab', { name: /changes/i }))
+    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBe(firstRow)
+    expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(1)
+  })
+
+  it('refreshes quietly when its tab is opened again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<DigestView onPlay={() => {}} active />)
+    await screen.findByText(changelogData.days[0].events[0].album.name)
+    rerender(<DigestView onPlay={() => {}} active={false} />)
+    rerender(<DigestView onPlay={() => {}} active />)
+    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBeInTheDocument()
+    await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(2))
+  })
+})
+

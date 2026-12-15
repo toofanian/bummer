@@ -8,6 +8,7 @@ import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
+import { TabStack, TabPane } from './TabPanes'
 
 function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
@@ -50,7 +51,7 @@ const TABS = [
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
 
-export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false }) {
+export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
   const isMobile = useIsMobile()
   const userId = session?.user?.id ?? null
   // Last Home data, shown at once while it refreshes in the background (#232).
@@ -60,7 +61,10 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
+  // Fetched when Home opens, and again (quietly, over what is shown) each time
+  // its tab is opened again: the screen itself stays mounted (#295).
   useEffect(() => {
+    if (!active) return
     let cancelled = false
     setError(null)
     apiFetch('/home', {}, session)
@@ -72,7 +76,7 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
       })
       .catch(err => { if (!cancelled) { setError(err); setLoading(false) } })
     return () => { cancelled = true }
-  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [attempt, active])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <p className="p-6 text-text-dim">Loading...</p>
   // A failed load is not an empty history: don't tell the user to start playing.
@@ -103,9 +107,14 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
           activeTab={activeTab}
           onTabChange={setActiveTab}
         />
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
-        </div>
+        {/* Each list stays built once opened; switching only hides it (#295). */}
+        <TabStack className="flex-1">
+          {TABS.map(tab => (
+            <TabPane key={tab.id} active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
+              <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+            </TabPane>
+          ))}
+        </TabStack>
       </div>
     )
   }

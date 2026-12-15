@@ -1,0 +1,59 @@
+import { describe, it, expect } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { TabStack, TabPane } from './TabPanes'
+
+// Tab screens stay mounted after their first visit and are only hidden when
+// another tab is open, so switching back never rebuilds the screen (#295).
+function Stack({ active, visits }) {
+  return (
+    <TabStack>
+      {['a', 'b'].map(id => (
+        <TabPane key={id} active={active === id}>
+          <p data-testid={`pane-${id}`} onClick={() => visits?.push(id)}>{id}</p>
+        </TabPane>
+      ))}
+    </TabStack>
+  )
+}
+
+describe('TabPane (#295)', () => {
+  it('does not mount a tab that has never been opened', () => {
+    render(<Stack active="a" />)
+    expect(screen.getByTestId('pane-a')).toBeInTheDocument()
+    expect(screen.queryByTestId('pane-b')).not.toBeInTheDocument()
+  })
+
+  it('keeps the same screen mounted when switching away and back', () => {
+    const { rerender } = render(<Stack active="a" />)
+    const first = screen.getByTestId('pane-a')
+    rerender(<Stack active="b" />)
+    rerender(<Stack active="a" />)
+    expect(screen.getByTestId('pane-a')).toBe(first)
+  })
+
+  it('hides an inactive tab without removing it, and takes it out of reach', () => {
+    const { rerender } = render(<Stack active="a" />)
+    rerender(<Stack active="b" />)
+    const hidden = screen.getByTestId('pane-a').parentElement
+    expect(hidden.className).toContain('opacity-0')
+    expect(hidden.className).toContain('pointer-events-none')
+    // Not visibility: it is inherited, so transitions inside would animate it
+    // and leave a blank frame on each switch.
+    expect(hidden.className).not.toContain('invisible')
+    expect(hidden).toHaveAttribute('inert')
+    expect(hidden).toHaveAttribute('aria-hidden', 'true')
+    const shown = screen.getByTestId('pane-b').parentElement
+    expect(shown.className).not.toContain('opacity-0')
+    expect(shown).not.toHaveAttribute('inert')
+    expect(shown).not.toHaveAttribute('aria-hidden')
+  })
+
+  it('stacks every pane in one grid cell, so a hidden one keeps its size and scroll', () => {
+    const { container, rerender } = render(<Stack active="a" />)
+    rerender(<Stack active="b" />)
+    expect(container.firstChild.className).toMatch(/\bgrid\b/)
+    for (const id of ['a', 'b']) {
+      expect(screen.getByTestId(`pane-${id}`).parentElement.className).toContain('[grid-area:1/1]')
+    }
+  })
+})
