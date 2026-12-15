@@ -56,3 +56,16 @@ describe('LibraryFilter Edit mode (#275)', () => {
     expect(screen.getByRole('button', { name: 'Drag Calm' })).toBeInTheDocument()
   })
 })
+
+describe('folder rows show open or closed (#275 follow-up)', () => {
+  it('has no chevron: the folder icon opens and closes it and is drawn open when open', () => {
+    renderFilter()
+    const toggle = screen.getByRole('button', { name: 'Expand Moods' })
+    expect(toggle.querySelector('svg[data-open]')).toBeNull()
+    expect(document.querySelectorAll('[data-testid="tree-row-folder-f-moods"] svg').length).toBe(1)
+    fireEvent.click(toggle)
+    const open = screen.getByRole('button', { name: 'Collapse Moods' })
+    expect(open.querySelector('svg[data-open="true"]')).not.toBeNull()
+    expect(screen.getByText('Calm')).toBeInTheDocument()
+  })
+})

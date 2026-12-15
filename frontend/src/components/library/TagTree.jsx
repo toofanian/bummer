@@ -12,7 +12,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import { ChevronIcon, FolderIcon, GripIcon, TagIcon } from '../icons'
+import { FolderIcon, GripIcon, TagIcon } from '../icons'
 import { sameFilter } from '../../lib/libraryFilter'
 import { dropPosition } from '../../lib/tagTreeDrop'
 
@@ -41,14 +41,16 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
   const target = useDroppable({ id: key, data, disabled: !editing })
   const setRef = el => { drag.setNodeRef(el); target.setNodeRef(el) }
 
-  const chevron = folder && (
+  // A folder's icon shows whether it is open, and opens or closes it.
+  const folderToggle = folder && (
     <button
       type="button"
       aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${label}`}
-      className={`tap-target flex-shrink-0 flex items-center justify-center bg-transparent border-none p-0 rounded-none text-text-dim hover:text-text hover:bg-transparent ${sheet ? 'w-8 h-8' : 'w-5 h-[27px] -ml-1'}`}
+      aria-expanded={!!isOpen}
+      className={`tap-target flex-shrink-0 flex items-center justify-center bg-transparent border-none p-0 rounded-none hover:text-text hover:bg-transparent ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}
       onClick={e => { e.stopPropagation(); onToggle(folder.id) }}
     >
-      <ChevronIcon size={sheet ? 14 : 10} direction={isOpen ? 'down' : 'right'} />
+      <FolderIcon size={sheet ? 17 : 14} open={!!isOpen} />
     </button>
   )
   const indent = sheet ? 16 + depth * 18 : 6 + depth * 14
@@ -79,10 +81,8 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
       {drop === 'before' && <span aria-hidden="true" className="absolute left-1 right-1 -top-px h-[2px] rounded-full bg-accent" />}
       {drop === 'after' && <span aria-hidden="true" className="absolute left-1 right-1 -bottom-px h-[2px] rounded-full bg-accent" />}
       {isSelected && !sheet && !editing && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
-      {!sheet && (chevron || <span className="w-4 flex-shrink-0" />)}
-      <span className={`flex-shrink-0 flex ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>
+      {folderToggle || <span className={`flex-shrink-0 flex ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>}
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {sheet && chevron}
       {!editing && renderExtra?.(node)}
       {editing && (
         <button
@@ -106,7 +106,7 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
  * variant 'sidebar' (desktop, compact) or 'sheet' (phone, big touch rows).
  * Picking a row calls onSelect(filter). Picking a folder also opens it, so its
  * tags show right away; picking the selected folder again closes it. The
- * chevron only opens or closes.
+ * folder icon (drawn open or closed) only opens or closes it.
  * renderExtra(node) adds a control at the end of a row (the tag menu).
  *
  * editing (#275): rows get a drag handle instead of the menu and no longer
@@ -184,7 +184,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
       if (node.kind === 'tag') {
         rows.push({ key, label: node.name, icon: <TagIcon size={iconSize} />, depth, filter, node, parentId })
       } else {
-        rows.push({ key, label: node.name, icon: <FolderIcon size={iconSize} filled={sheet} />, depth, filter, folder: node, node, parentId })
+        rows.push({ key, label: node.name, icon: <FolderIcon size={iconSize} />, depth, filter, folder: node, node, parentId })
         // The dragged folder's own contents hide while it moves.
         if (open.has(node.id) && active?.key !== key) collect(node.children, depth + 1, key, node.id)
       }
