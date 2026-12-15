@@ -119,3 +119,18 @@ describe('LabelPage — artist links (#279)', () => {
     expect(onArtistClick).toHaveBeenCalledWith('Coldplay')
   })
 })
+
+describe('LabelPage — "+N more" artists (#279)', () => {
+  it('shows every artist when "+N more" is tapped', async () => {
+    const many = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'].map((artist, i) => (
+      { service_id: `m${i}`, name: `Record ${i}`, artists: [artist], label: 'Big Label', image_url: '/x.jpg', release_date: '2000', added_at: '2024-01-01' }
+    ))
+    const group = groupByLabel(many).find(g => g.key === 'big label')
+    setup({ group, onArtistClick: vi.fn() })
+    const row = screen.getByTestId('group-related')
+    expect(within(row).queryByRole('button', { name: 'A7' })).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: '+2 more' }))
+    expect(within(row).getByRole('button', { name: 'A7' })).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /more/ })).not.toBeInTheDocument()
+  })
+})

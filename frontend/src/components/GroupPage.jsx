@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import PageBar from './PageBar'
 import NameLinks from './NameLinks'
 import AlbumTable from './AlbumTable'
@@ -48,6 +49,7 @@ export default function GroupPage({
   onPlay,
   tableProps = {},
 }) {
+  const [showAllRelated, setShowAllRelated] = useState(false)
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
@@ -71,8 +73,15 @@ export default function GroupPage({
                 {latest && <Row label="Last added">{formatDay(latest)}</Row>}
                 {related?.names?.length > 0 && (
                   <Row label={related.label} testId="group-related">
-                    <NameLinks names={related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
-                    {related.names.length > RELATED_MAX && <span className="text-text-dim">{` +${related.names.length - RELATED_MAX} more`}</span>}
+                    <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
+                    {!showAllRelated && related.names.length > RELATED_MAX && (
+                      <>
+                        {' '}
+                        <button type="button" className="text-text-dim cursor-pointer hover:underline" onClick={() => setShowAllRelated(true)}>
+                          {`+${related.names.length - RELATED_MAX} more`}
+                        </button>
+                      </>
+                    )}
                   </Row>
                 )}
               </dl>
