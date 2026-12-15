@@ -278,9 +278,32 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
 
     // auth
-    ['GET', '/auth/spotify-status', () => ok({ has_credentials: true, client_id: 'demo-client-id' })],
+    ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false
+      ? ok({ has_credentials: false, client_id: null })
+      : ok({ has_credentials: true, client_id: state.spotifyClientId ?? 'demo-client-id' }))],
     ['POST', '/auth/refresh-spotify-token', () => ok({ access_token: `demo-${now()}`, expires_at: iso(now() + 3600000) })],
-    ['POST', '/auth/spotify-token', () => ok({ status: 'ok' })],
+    ['POST', '/auth/spotify-token', (_, body) => {
+      state.spotifyConnected = true
+      state.spotifyClientId = body?.client_id ?? 'demo-client-id'
+      return ok({ status: 'ok' })
+    }],
+
+    // onboarding wizard (#239). Client IDs starting 0000 / ffff show the
+    // "unknown Client ID" and "redirect URI missing" errors.
+    ['POST', '/onboarding/check-client-id', (_, body) => {
+      const id = body?.client_id ?? ''
+      if (!/^[0-9a-f]{32}$/.test(id)) return error(422, 'Client ID must be 32 lowercase hex characters')
+      if (id.startsWith('0000')) return ok({ status: 'invalid_client' })
+      if (id.startsWith('ffff')) return ok({ status: 'redirect_mismatch' })
+      return ok({ status: 'ok' })
+    }],
+    ['GET', '/onboarding/test-connection', () => ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length })],
+    ['GET', '/onboarding/progress', () => ok(state.onboardingProgress ?? { step: null, client_id: null, updated_at: null })],
+    ['PUT', '/onboarding/progress', (_, body) => {
+      state.onboardingProgress = { step: body?.step ?? null, client_id: body?.client_id ?? null, updated_at: iso(now()) }
+      return ok({ saved: true })
+    }],
+    ['DELETE', '/onboarding/progress', () => { state.onboardingProgress = null; return ok({ status: 'ok' }) }],
     ['DELETE', '/auth/spotify-token', () => ok({ status: 'ok' })],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],
     ['GET', '/auth/apple-music/status', () => ok({ has_credentials: false })],
@@ -314,9 +337,15 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
           track_number: t.track_number,
           name: t.name,
           duration: formatDuration(t.duration_ms),
+          duration_ms: t.duration_ms,
           artists: t.artists,
         })),
       })
+    }],
+    ['GET', '/library/albums/:id/stats', ({ id }) => {
+      // playHistory is kept newest first.
+      const plays = state.playHistory.filter(p => p.album_id === id)
+      return ok({ play_count: plays.length, last_played_at: plays[0]?.played_at ?? null })
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],
@@ -531,9 +560,18 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     state = createSeed(new Date(now()))
   }
 
+  // Show the onboarding wizard: forget the Spotify connection and progress.
+  function startOnboarding() {
+    state.spotifyConnected = false
+    state.spotifyClientId = null
+    state.onboardingProgress = null
+    save()
+  }
+
   return {
     handle,
     reset,
+    startOnboarding,
     get state() { return state },
     collectionTags: () => state.collectionTags,
   }

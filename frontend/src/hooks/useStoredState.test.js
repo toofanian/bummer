@@ -40,4 +40,18 @@ describe('useStoredState', () => {
     rerender()
     expect(result.current[1]).toBe(first)
   })
+
+  it('still works when storage throws', () => {
+    const real = globalThis.localStorage
+    const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('full') } }
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => broken })
+    try {
+      const { result } = renderHook(() => useStoredState(KEY, isAB, 'a'))
+      expect(result.current[0]).toBe('a')
+      act(() => result.current[1]('b'))
+      expect(result.current[0]).toBe('b')
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => real })
+    }
+  })
 })

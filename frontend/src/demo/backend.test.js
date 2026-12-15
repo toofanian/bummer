@@ -72,9 +72,27 @@ describe('library', () => {
       track_number: 1,
       name: expect.any(String),
       duration: expect.stringMatching(/^\d+:\d\d$/),
+      duration_ms: expect.any(Number),
       artists: expect.any(Array),
     })
     expect(call('GET', '/library/albums/nope/tracks').status).toBe(404)
+  })
+
+  it('returns album play stats for the album page', () => {
+    const counts = call('GET', '/library/listen-counts').body.counts
+    const [playedId, count] = Object.entries(counts)[0]
+    const stats = call('GET', `/library/albums/${playedId}/stats`).body
+    expect(stats.play_count).toBe(count)
+    expect(stats.last_played_at).toEqual(expect.any(String))
+    const unplayed = call('GET', '/library/albums').body.albums.find(a => !counts[a.service_id])
+    expect(call('GET', `/library/albums/${unplayed.service_id}/stats`).body).toEqual({ play_count: 0, last_played_at: null })
+  })
+
+  it('albums carry the album page fields', () => {
+    const album = call('GET', '/library/albums').body.albums[0]
+    expect(['year', 'month', 'day']).toContain(album.release_date_precision)
+    expect(['album', 'single']).toContain(album.album_type)
+    expect(album.copyright === null || typeof album.copyright === 'string').toBe(true)
   })
 
   it('counts listens from play history', () => {
@@ -321,5 +339,38 @@ describe('persistence and misc', () => {
 
   it('reports health', () => {
     expect(call('GET', '/health').body.status).toBe('ok')
+  })
+})
+
+describe('onboarding (#239)', () => {
+  const ID = '0123456789abcdef0123456789abcdef'
+
+  it('can restart onboarding: no stored credentials until the wizard connects again', () => {
+    backend.startOnboarding()
+    expect(call('GET', '/auth/spotify-status').body).toEqual({ has_credentials: false, client_id: null })
+    call('POST', '/auth/spotify-token', { client_id: ID, access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    expect(call('GET', '/auth/spotify-status').body).toEqual({ has_credentials: true, client_id: ID })
+  })
+
+  it('checks a Client ID, with prefixes that show the error states', () => {
+    expect(call('POST', '/onboarding/check-client-id', { client_id: ID, redirect_uri: 'x' }).body).toEqual({ status: 'ok' })
+    expect(call('POST', '/onboarding/check-client-id', { client_id: '0000' + ID.slice(4) }).body).toEqual({ status: 'invalid_client' })
+    expect(call('POST', '/onboarding/check-client-id', { client_id: 'ffff' + ID.slice(4) }).body).toEqual({ status: 'redirect_mismatch' })
+    expect(call('POST', '/onboarding/check-client-id', { client_id: 'nope' }).status).toBe(422)
+  })
+
+  it('passes the connection test with the seeded library size', () => {
+    const res = call('GET', '/onboarding/test-connection').body
+    expect(res.ok).toBe(true)
+    expect(res.display_name).toBe('Demo Listener')
+    expect(res.saved_albums).toBe(backend.state.albums.length)
+  })
+
+  it('saves, returns and clears wizard progress', () => {
+    expect(call('GET', '/onboarding/progress').body).toEqual({ step: null, client_id: null, updated_at: null })
+    call('PUT', '/onboarding/progress', { step: 'redirect', client_id: null })
+    expect(call('GET', '/onboarding/progress').body).toEqual({ step: 'redirect', client_id: null, updated_at: new Date(NOW).toISOString() })
+    call('DELETE', '/onboarding/progress')
+    expect(call('GET', '/onboarding/progress').body.step).toBeNull()
   })
 })

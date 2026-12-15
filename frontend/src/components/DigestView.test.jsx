@@ -262,6 +262,34 @@ describe('DigestView — lazy rendering', () => {
   })
 })
 
+describe('DigestView — album details entry points', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    useIsMobile.mockReturnValue(false)
+    mockFetchForAllEndpoints()
+  })
+  afterEach(() => { delete global.fetch })
+
+  it.each([
+    ['Changes', 'New Album', 'a1'],
+    ['History', 'Played Album', 'h1'],
+    ['Top albums', 'Top Album One', 's1'],
+  ])('%s row: tapping opens the album page without playing', async (_section, name, id) => {
+    const onPlay = vi.fn()
+    const onOpenAlbum = vi.fn()
+    render(<DigestView onPlay={onPlay} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(await screen.findByText(name))
+    expect(onOpenAlbum).toHaveBeenCalledWith(id, expect.objectContaining({ name }))
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('rows have no ⓘ button', async () => {
+    render(<DigestView onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
+    await screen.findByText('Played Album')
+    expect(screen.queryByText('ⓘ')).toBeNull()
+  })
+})
+
 describe('DigestView failures (#236)', () => {
   it('shows friendly errors with a retry per section', async () => {
     let fail = true

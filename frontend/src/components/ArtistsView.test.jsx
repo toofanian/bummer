@@ -265,3 +265,13 @@ describe('ArtistsView — virtualized list (#248)', () => {
     expect(screen.getByTestId('artist-row-Artist 302')).toBeInTheDocument()
   })
 })
+
+describe('ArtistsView — album page', () => {
+  it('forwards onOpenAlbum to the artist album list', async () => {
+    const onOpenAlbum = vi.fn()
+    render(<ArtistsView {...defaultProps} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(screen.getByTestId('artist-row-John Coltrane'))
+    await userEvent.click(screen.getByText('Blue Train'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a3', expect.objectContaining({ name: 'Blue Train' }))
+  })
+})

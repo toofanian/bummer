@@ -204,6 +204,19 @@ describe('App — onboarding auth gate', () => {
   })
 })
 
+describe('App — Spotify sign-in error from the preview proxy (#239)', () => {
+  it('shows the wizard with the error instead of the library', async () => {
+    window.history.replaceState({}, '', '/?spotify_error=access_denied')
+    localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: '0123456789abcdef0123456789abcdef', updatedAt: Date.now() }))
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    render(<App />)
+    expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/you cancelled/i)
+    localStorage.removeItem('bummer_onboarding')
+    window.history.replaceState({}, '', '/')
+  })
+})
+
 describe('App — Spotify re-auth', () => {
   afterEach(() => {
     localStorage.removeItem('spotify_access_token')
@@ -229,11 +242,9 @@ describe('App — Spotify re-auth', () => {
     })
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('heading', { name: /connect spotify/i })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/client id/i)).toHaveValue('test-client-id')
+    // One-tap reconnect with the Client ID the user already set up (#239).
+    expect(await screen.findByRole('button', { name: /^reconnect spotify$/i })).toBeInTheDocument()
+    expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument()
     expect(localStorage.getItem('spotify_access_token')).toBeNull()
   })
 
@@ -1041,14 +1052,13 @@ describe('App — playback state persistence on reload', () => {
     clearLocalStorageCache()
   })
 
-  it('tapping the now-playing bar clears search, then scrolls to and highlights the album (#218)', async () => {
+  it('tapping the now-playing bar opens the album page; Back returns to the list', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }))
-    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
 
     seedLocalStorageCache(PLAYING_ALBUMS)
     setupFetchWithPlayback(PLAYBACK_STATE_PLAYING)
@@ -1056,25 +1066,14 @@ describe('App — playback state persistence on reload', () => {
     render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
-    await userEvent.type(screen.getByPlaceholderText('Search…'), 'Other')
-    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeNull())
-
     await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
 
-    await waitFor(() => {
-      const row = document.getElementById('row-album-album-1')
-      expect(row).toBeTruthy()
-      expect(row).toHaveClass('focus-highlight')
-    })
-    expect(screen.getByPlaceholderText('Search…')).toHaveValue('')
-    expect(scrollSpy.mock.contexts).toContain(document.getElementById('row-album-album-1'))
+    const page = await screen.findByTestId('album-page')
+    expect(within(page).getByRole('heading', { name: PLAYING_ALBUMS[0].name })).toBeInTheDocument()
 
-    // Leaving and re-entering Library must not jump to the album again.
-    const scrollsAfterTap = scrollSpy.mock.calls.length
-    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
-    await waitFor(() => expect(document.getElementById('row-album-album-1')).toBeTruthy())
-    expect(scrollSpy.mock.calls.length).toBe(scrollsAfterTap)
+    await userEvent.click(within(page).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    expect(document.getElementById('row-album-album-1')).toBeTruthy()
 
     clearLocalStorageCache()
   })
@@ -1831,9 +1830,11 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    // Double-click the album row to trigger play
-    const albumRow = document.getElementById('row-album-play-test-1')
-    await userEvent.dblClick(albumRow)
+    // Open the album page and press Play
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     // After playing, the listen count should increment from 3 to 4
     await waitFor(() => {
@@ -1905,7 +1906,10 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    await userEvent.dblClick(document.getElementById('row-album-play-test-1'))
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     await waitFor(() => expect(playCalled).toBe(true))
     expect(await screen.findByText(/couldn.t start playback/i)).toBeInTheDocument()
@@ -2429,5 +2433,194 @@ describe('App — Spotify rate limit', () => {
       expect(screen.getAllByText(/spotify is rate-limiting us/i).length).toBeGreaterThan(0),
     )
     expect(screen.queryByText(/library sync failed/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('App — album page', () => {
+  it('clicking an album in the library opens its page with tracks, stats and collections', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', album_type: 'album', release_date: '2020-05-01', release_date_precision: 'day', image_url: null, total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums/abc123/stats')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 4, last_played_at: null }) })
+      }
+      if (url.includes('/library/albums/abc123/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [
+          { service_id: 't1', track_number: 1, name: 'First Song', duration: '3:00', duration_ms: 180000 },
+          { service_id: 't2', track_number: 2, name: 'Second Song', duration: '2:00', duration_ms: 120000 },
+        ] }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections/album-index')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ collections: { c1: { album_ids: ['abc123'], covers: [] } } }) })
+      }
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Rainy Days', album_count: 1 }]) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
+
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    expect(await within(sheet).findByText('Second Song')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 5 min')
+    expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
+    expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Back' })).toHaveTextContent('Library')
+
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+
+  it('switching tabs leaves the album page', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 1, added_at: '2021-01-01T00:00:00Z' }]
+    seedLocalStorageCache(albums)
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
+    await screen.findByTestId('album-page')
+    // Same tab again still leaves the page
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+})
+
+describe('App — album page from Home tiles', () => {
+  it('a Home tile opens the album page, using the library copy when the album is in the library', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+    const home = {
+      recently_played: [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null }],
+      recently_added: [],
+      recommended: [{ service_id: 'zzz999', name: 'Not In Library', artists: ['Someone'], image_url: null }],
+      rediscover: [],
+    }
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 1, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(home) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click((await screen.findAllByTestId('album-item-abc123'))[0])
+    let sheet = await screen.findByTestId('album-page')
+    // Label comes from the library cache, not the /home payload
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getAllByTestId('album-item-zzz999')[0])
+    sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Not In Library' })).toBeInTheDocument()
+
+    clearLocalStorageCache()
+  })
+})
+
+describe('App — album page from now playing', () => {
+  function setup(playbackState, albums) {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    seedLocalStorageCache(albums)
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: () => Promise.resolve(playbackState) })
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: albums.length }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+  }
+
+  it('the playback bar opens the page for the library album', async () => {
+    const albums = [{ service_id: 'album-1', name: 'Currently Playing Album', artists: ['Artist A'], label: 'Warp', image_url: null, release_date: '2023', total_tracks: 12, added_at: '2023-01-01T00:00:00Z' }]
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Currently Playing Album', album_service_id: 'album-1', artists: ['Artist A'] }, device: { name: 'Mac' } }, albums)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('falls back to the playback track when the album is not in the library', async () => {
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Stranger Album', album_service_id: 'ext-1', artists: ['Someone'] }, device: { name: 'Mac' } }, [])
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Stranger Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Someone')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('Digest rows open the album page', async () => {
+    setup({ is_playing: false, track: null, device: null }, [])
+    const digest = { days: [{ date: '2026-04-16', plays: [{ album: { service_id: 'h1', name: 'Played Album', artists: ['A'], image_url: null }, played_at: '2026-04-16T15:30:00Z' }] }], has_more: false, next_cursor: null }
+    const base = global.fetch
+    global.fetch = vi.fn().mockImplementation((url, options) => {
+      if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(digest) })
+      if (url.includes('/digest/')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ days: [], top_albums: [], top_artists: [] }) })
+      return base(url, options)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /digest/i }))
+    await userEvent.click(await screen.findByText('Played Album'))
+    expect(await screen.findByTestId('album-page')).toBeInTheDocument()
+    clearLocalStorageCache()
   })
 })

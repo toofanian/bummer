@@ -1,0 +1,332 @@
+// Collections and folders, end to end through the real App and the demo
+// backend: create, rename, describe, delete, add albums, reorder and file in
+// folders, including what the UI does when the server refuses a change.
+import { configure, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
+import { installDemoFetch } from './test/demoHarness'
+
+const demo = vi.hoisted(() => ({ backend: null }))
+
+vi.mock('./supabaseClient', async () => {
+  const { createDemoBackend } = await import('./demo/backend')
+  const { createDemoSupabase } = await import('./demo/install')
+  demo.backend = createDemoBackend({ storage: null })
+  return { default: createDemoSupabase({ backend: demo.backend, reload: () => {} }) }
+})
+
+import App from './App'
+
+// Each test drives the whole App. On a busy CI runner one can take several
+// seconds, so give them room instead of failing at the 5 s / 1 s defaults.
+vi.setConfig({ testTimeout: 20_000 })
+configure({ asyncUtilTimeout: 3000 })
+
+let harness
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  localStorage.clear()
+  localStorage.setItem('spotify_client_id', 'demo-client-id')
+  harness = installDemoFetch(demo.backend)
+})
+
+afterEach(() => {
+  harness.restore()
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+const state = () => demo.backend.state
+const collectionNamed = name => state().collections.find(c => c.name === name)
+const albumNamed = name => state().albums.find(a => a.name === name)
+const membersOf = name => {
+  const c = collectionNamed(name)
+  return c ? (state().collectionAlbums[c.id] || []) : []
+}
+
+async function goTo(tab) {
+  const user = userEvent.setup()
+  await user.click((await screen.findAllByRole('button', { name: tab }, { timeout: 3000 }))[0])
+  return user
+}
+
+async function openLibraryAndFind(title) {
+  const user = await goTo('Library')
+  await user.type(screen.getByPlaceholderText('Search…'), title)
+  const cell = await screen.findByRole('cell', { name: title }, { timeout: 3000 })
+  return { user, row: cell.closest('tr') }
+}
+
+async function openCollections() {
+  const user = await goTo('Collections')
+  await screen.findByRole('button', { name: 'Open folder Moods' }, { timeout: 3000 })
+  return user
+}
+
+function card(name) {
+  const re = new RegExp(`(^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+  return within(screen.getByTestId('collections-content')).queryByRole('button', { name: re })
+}
+
+describe('collection picker', () => {
+  it('"Create" in the picker makes the collection and adds the selected album to it', async () => {
+    render(<App />)
+    const { user, row } = await openLibraryAndFind('Bootleg')
+    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
+    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
+    const picker = await screen.findByRole('listbox', { name: 'Collection picker' })
+    await user.type(within(picker).getByPlaceholderText('Search or create collection...'), 'Late night drives')
+    await user.click(within(picker).getByRole('option', { name: 'Create "Late night drives"' }))
+
+    await waitFor(() => expect(collectionNamed('Late night drives')).toBeTruthy())
+    await waitFor(() => expect(membersOf('Late night drives')).toEqual([albumNamed('Bootleg').service_id]))
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Collection picker' })).not.toBeInTheDocument())
+    expect(within(row).getByRole('button', { name: '1 collections' })).toBeInTheDocument()
+  })
+})
+
+async function newFromMenu(user, kind, name) {
+  await user.click(screen.getByRole('button', { name: 'New' }))
+  await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New collection' }))
+  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'Folder name…' : 'Collection name…'), `${name}{Enter}`)
+}
+
+describe('creating collections', () => {
+  it('creates a collection at the root', async () => {
+    render(<App />)
+    const user = await openCollections()
+    await newFromMenu(user, 'collection', 'Sunday morning')
+    await waitFor(() => expect(card('Sunday morning')).toBeInTheDocument())
+    await waitFor(() => expect(collectionNamed('Sunday morning')).toBeTruthy())
+    expect(harness.callsTo('PUT', '/collections/[^/]+/folders')).toHaveLength(0)
+  })
+
+  it('creating inside a folder files the new collection in that folder', async () => {
+    render(<App />)
+    const user = await openCollections()
+    await user.click(screen.getByRole('button', { name: 'Open folder Moods' }))
+    await newFromMenu(user, 'collection', 'Rainy day')
+    await waitFor(() => expect(card('Rainy day')).toBeInTheDocument())
+    const moods = state().tags.find(t => t.name === 'Moods')
+    await waitFor(() => {
+      const created = collectionNamed('Rainy day')
+      expect(state().collectionTags).toContainEqual({ collection_id: created.id, tag_id: moods.id })
+    })
+  })
+
+  it('takes the new collection back out when the server refuses it', async () => {
+    harness.fail('POST', '/collections')
+    render(<App />)
+    const user = await openCollections()
+    await newFromMenu(user, 'collection', 'Doomed')
+    await waitFor(() => expect(harness.callsTo('POST', '/collections')).toHaveLength(1))
+    await waitFor(() => expect(card('Doomed')).not.toBeInTheDocument())
+    expect(collectionNamed('Doomed')).toBeUndefined()
+  })
+
+  it('takes it back out when the network is down', async () => {
+    harness.fail('POST', '/collections', 'network')
+    render(<App />)
+    const user = await openCollections()
+    await newFromMenu(user, 'collection', 'Offline')
+    await waitFor(() => expect(harness.callsTo('POST', '/collections')).toHaveLength(1))
+    await waitFor(() => expect(card('Offline')).not.toBeInTheDocument())
+  })
+})
+
+describe('editing a collection', () => {
+  async function openCollection(name) {
+    const user = await openCollections()
+    await user.click(card(name))
+    await screen.findByDisplayValue(name)
+    return user
+  }
+
+  it('renames it from the detail header', async () => {
+    render(<App />)
+    const user = await openCollection('Car')
+    const input = screen.getByPlaceholderText('Collection name')
+    await user.clear(input)
+    await user.type(input, 'Road trip{Enter}')
+    await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    expect(card('Road trip')).toBeInTheDocument()
+  })
+
+  it('puts the old name back when the rename fails', async () => {
+    harness.fail('PATCH', '/collections/[^/]+')
+    render(<App />)
+    const user = await openCollection('Car')
+    const input = screen.getByPlaceholderText('Collection name')
+    await user.clear(input)
+    await user.type(input, 'Road trip{Enter}')
+    await waitFor(() => expect(harness.callsTo('PATCH', '/collections/[^/]+')).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: '← Back' }))
+    await waitFor(() => expect(card('Car')).toBeInTheDocument())
+    expect(card('Road trip')).not.toBeInTheDocument()
+    expect(collectionNamed('Car')).toBeTruthy()
+  })
+
+  it('saves and clears the description', async () => {
+    render(<App />)
+    const user = await openCollection('Car')
+    const desc = screen.getByPlaceholderText('Add a description…')
+    await user.type(desc, 'For long drives{Enter}')
+    await waitFor(() => expect(collectionNamed('Car').description).toBe('For long drives'))
+    await user.clear(desc)
+    await user.type(desc, '{Enter}')
+    await waitFor(() => expect(collectionNamed('Car').description ?? null).toBeNull())
+  })
+
+  it('files the collection in a folder and takes it out again', async () => {
+    render(<App />)
+    const user = await openCollection('Empty for now')
+    expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder')
+    await user.click(screen.getByRole('button', { name: 'Add to folder' }))
+    const archive = state().tags.find(t => t.name === 'Archive')
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('In: Archive'))
+    await waitFor(() => expect(state().collectionTags).toContainEqual({ collection_id: collectionNamed('Empty for now').id, tag_id: archive.id }))
+
+    await user.click(screen.getByRole('button', { name: 'Archive (in folder)' }))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
+    await waitFor(() => expect(state().collectionTags.filter(r => r.collection_id === collectionNamed('Empty for now').id)).toEqual([]))
+  })
+
+  it('rolls back the folder change when saving it fails', async () => {
+    harness.fail('PUT', '/collections/[^/]+/folders')
+    render(<App />)
+    const user = await openCollection('Empty for now')
+    await user.click(screen.getByRole('button', { name: 'Add to folder' }))
+    await user.click(screen.getByRole('button', { name: 'Archive' }))
+    await waitFor(() => expect(harness.callsTo('PUT', '/collections/[^/]+/folders')).toHaveLength(1))
+    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
+  })
+})
+
+describe('deleting a collection', () => {
+  async function deleteFromList(user, name) {
+    await user.click(screen.getByRole('button', { name: 'List view' }))
+    const label = await screen.findByText(name)
+    const row = label.closest('.group')
+    await user.click(within(row).getByRole('button', { name: 'More options' }))
+    await user.click(within(row).getByRole('button', { name: 'Delete' }))
+    await user.click(within(row).getByRole('button', { name: 'Confirm delete' }))
+  }
+
+  it('removes it and its album memberships', async () => {
+    render(<App />)
+    const user = await openCollections()
+    const members = membersOf('Gifts to buy on vinyl')
+    expect(members.length).toBeGreaterThan(0)
+    await deleteFromList(user, 'Gifts to buy on vinyl')
+    await waitFor(() => expect(screen.queryByText('Gifts to buy on vinyl')).not.toBeInTheDocument())
+    await waitFor(() => expect(collectionNamed('Gifts to buy on vinyl')).toBeUndefined())
+  })
+
+  it('brings it back when the delete fails', async () => {
+    harness.fail('DELETE', '/collections/[^/]+')
+    render(<App />)
+    const user = await openCollections()
+    await deleteFromList(user, 'Gifts to buy on vinyl')
+    await waitFor(() => expect(harness.callsTo('DELETE', '/collections/[^/]+')).toHaveLength(1))
+    expect(await screen.findByText('Gifts to buy on vinyl')).toBeInTheDocument()
+    expect(collectionNamed('Gifts to buy on vinyl')).toBeTruthy()
+  })
+})
+
+describe('adding albums', () => {
+  it('adds a selected album to an existing collection', async () => {
+    render(<App />)
+    const { user, row } = await openLibraryAndFind('Bootleg')
+    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
+    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
+    await user.click(within(await screen.findByRole('listbox', { name: 'Collection picker' })).getByRole('option', { name: 'Car' }))
+    await waitFor(() => expect(membersOf('Car')).toContain(albumNamed('Bootleg').service_id))
+    expect(within(row).getByRole('button', { name: '1 collections' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the selection when the bulk add fails', async () => {
+    harness.fail('POST', '/collections/[^/]+/albums/bulk')
+    render(<App />)
+    const { user, row } = await openLibraryAndFind('Bootleg')
+    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
+    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
+    await user.click(within(await screen.findByRole('listbox', { name: 'Collection picker' })).getByRole('option', { name: 'Car' }))
+    await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums/bulk')).toHaveLength(1))
+    expect(membersOf('Car')).not.toContain(albumNamed('Bootleg').service_id)
+    expect(within(row).getByRole('button', { name: 'Selected' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument()
+  })
+
+  it('Escape clears the selection', async () => {
+    render(<App />)
+    const { user, row } = await openLibraryAndFind('Bootleg')
+    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
+    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(within(row).getByRole('button', { name: 'Add to collection' })).toBeInTheDocument()
+  })
+})
+
+describe('folders (tag manager)', () => {
+  async function openFolderManager(user) {
+    await user.click(screen.getByRole('button', { name: 'New' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
+    await screen.findByRole('heading', { name: 'Folders' })
+  }
+  const tagNamed = name => state().tags.find(t => t.name === name)
+
+  it('creates a root folder from the browser menu', async () => {
+    render(<App />)
+    const user = await openCollections()
+    await newFromMenu(user, 'folder', 'Seasonal')
+    expect(await screen.findByRole('button', { name: 'Open folder Seasonal' })).toBeInTheDocument()
+    expect(tagNamed('Seasonal').parent_tag_id ?? null).toBeNull()
+  })
+
+  it('creates, renames and deletes folders in the folder manager', async () => {
+    render(<App />)
+    const user = await openCollections()
+    await openFolderManager(user)
+
+    await user.click(screen.getByRole('button', { name: '+ New Folder' }))
+    await user.type(screen.getByPlaceholderText('New folder name'), 'Decades{Enter}')
+    await waitFor(() => expect(tagNamed('Decades')).toBeTruthy())
+
+    const row = await screen.findByTestId(`folder-row-${tagNamed('Decades').id}`)
+    await user.click(within(row).getAllByRole('button', { name: 'Add subfolder' })[0])
+    await user.type(screen.getByPlaceholderText('New subfolder name'), '1970s{Enter}')
+    await waitFor(() => expect(tagNamed('1970s')?.parent_tag_id).toBe(tagNamed('Decades').id))
+
+    await user.click(await screen.findByText('1970s'))
+    const renameInput = screen.getByDisplayValue('1970s')
+    await user.clear(renameInput)
+    await user.type(renameInput, 'Seventies{Enter}')
+    await waitFor(() => expect(tagNamed('Seventies')).toBeTruthy())
+
+    const decadesRow = screen.getByTestId(`folder-row-${tagNamed('Decades').id}`)
+    await user.click(within(decadesRow).getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(decadesRow).getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() => expect(tagNamed('Decades')).toBeUndefined())
+    // Children go with their parent.
+    expect(tagNamed('Seventies')).toBeUndefined()
+    await waitFor(() => expect(screen.queryByText('Decades')).not.toBeInTheDocument())
+  })
+
+  it('deleting a folder frees its collections back to the root', async () => {
+    render(<App />)
+    const user = await openCollections()
+    const archive = tagNamed('Archive')
+    const filed = state().collectionTags.filter(r => r.tag_id === archive.id).map(r => r.collection_id)
+    expect(filed.length).toBeGreaterThan(0)
+    await openFolderManager(user)
+    const row = screen.getByTestId(`folder-row-${archive.id}`)
+    await user.click(within(row).getAllByRole('button', { name: 'Delete' })[0])
+    await user.click(within(row).getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() => expect(tagNamed('Archive')).toBeUndefined())
+    expect(state().collectionTags.filter(r => r.tag_id === archive.id)).toEqual([])
+  })
+})

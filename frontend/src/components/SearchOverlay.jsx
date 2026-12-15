@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { filterAlbums } from '../filterAlbums'
 import MobileAlbumCard from './MobileAlbumCard'
 import AlbumArtStrip from './AlbumArtStrip'
@@ -43,8 +43,6 @@ export default function SearchOverlay({
   collections,
   onClose,
   onPlay,
-  onPlayTrack,
-  onFetchTracks,
   playback,
   // album selection props (albums mode)
   albumCollectionMap,
@@ -57,9 +55,9 @@ export default function SearchOverlay({
   onEnterCollection,
   // positioning
   bottomOffset = 0,
+  onOpenAlbum,
 }) {
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState({})
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -96,26 +94,6 @@ export default function SearchOverlay({
     () => mode === 'collections' ? filterCollections(collections || [], query) : [],
     [mode, collections, query]
   )
-
-  const handleExpand = useCallback((albumId) => {
-    setExpanded(prev => {
-      if (prev[albumId]) {
-        const next = { ...prev }
-        delete next[albumId]
-        return next
-      }
-      const entry = { loading: true, tracks: [] }
-      if (onFetchTracks) {
-        onFetchTracks(albumId).then(tracks => {
-          setExpanded(p => ({
-            ...p,
-            [albumId]: { loading: false, tracks: tracks || [] },
-          }))
-        })
-      }
-      return { ...prev, [albumId]: entry }
-    })
-  }, [onFetchTracks])
 
   const hasResults = query && (
     (mode === 'albums' && filteredAlbums.length > 0) ||
@@ -174,18 +152,15 @@ export default function SearchOverlay({
           <MobileAlbumCard
             key={album.service_id}
             album={album}
-            isExpanded={!!expanded[album.service_id]}
             isPlaying={playingId === album.service_id}
             playbackPaused={playbackPaused}
-            exp={expanded[album.service_id]}
             playingTrackName={playingTrackName}
             onPlay={onPlay}
-            onPlayTrack={onPlayTrack}
-            onExpand={handleExpand}
             isSelected={selectedIds?.has(album.service_id)}
             onToggleSelect={onToggleSelect}
             collectionCount={(albumCollectionMap?.[album.service_id] || []).length}
             onArtistClick={onArtistClick}
+            onOpenAlbum={onOpenAlbum}
           />
         ))}
 

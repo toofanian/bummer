@@ -25,6 +25,12 @@ SAVED_ALBUM = {
         "release_date": "2020-05-01",
         "total_tracks": 10,
         "label": "Dummy Records",
+        "release_date_precision": "day",
+        "album_type": "album",
+        "copyrights": [
+            {"text": "(C) 2020 Dummy Records", "type": "C"},
+            {"text": "(P) 2020 Dummy Records", "type": "P"},
+        ],
         "images": [
             {"url": "https://example.com/large.jpg", "height": 640, "width": 640},
             {"url": "https://example.com/small.jpg", "height": 64, "width": 64},
@@ -524,6 +530,32 @@ def test_normalize_album_label_none_when_missing():
 
     empty = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"], "label": ""}}
     assert _normalize_album(empty)["label"] is None
+
+
+def test_normalize_album_captures_details_fields():
+    """_normalize_album stores precision, album type and first copyright line."""
+    from routers.library import _normalize_album
+
+    result = _normalize_album(SAVED_ALBUM)
+    assert result["release_date_precision"] == "day"
+    assert result["album_type"] == "album"
+    assert result["copyright"] == "(C) 2020 Dummy Records"
+
+
+def test_normalize_album_details_fields_none_when_missing():
+    """Missing or empty details fields normalize to None."""
+    from routers.library import _normalize_album
+
+    bare = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"]}}
+    for key in ("release_date_precision", "album_type", "copyrights"):
+        del bare["album"][key]
+    result = _normalize_album(bare)
+    assert result["release_date_precision"] is None
+    assert result["album_type"] is None
+    assert result["copyright"] is None
+
+    empty = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"], "copyrights": []}}
+    assert _normalize_album(empty)["copyright"] is None
 
 
 def test_sync_returns_label_on_albums():

@@ -258,6 +258,11 @@ export function createSeed(now = new Date()) {
       added_at: iso(addedAt ?? nowMs - Math.floor(20 + rng() * 2400) * DAY - Math.floor(rng() * DAY)),
       label,
     }
+    // Album page fields (#208), derived without rng() so the rest of the
+    // seed stays the same.
+    album.release_date_precision = ['year', 'month', 'day'][album.release_date.split('-').length - 1]
+    album.album_type = album.total_tracks <= 3 ? 'single' : 'album'
+    album.copyright = label ? `℗ ${year} ${label}` : null
     albums.push(album)
     return album
   }

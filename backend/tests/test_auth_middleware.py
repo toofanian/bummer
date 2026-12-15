@@ -160,6 +160,73 @@ def test_get_current_user_validates_jwt_even_in_preview_env(monkeypatch):
     assert exc_info.value.status_code == 401
 
 
+def test_missing_supabase_url_is_a_server_error(monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    import auth_middleware
+
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            auth_middleware.get_current_user(authorization=f"Bearer {make_token()}")
+        )
+    assert exc.value.status_code == 500
+    assert "SUPABASE_URL" in exc.value.detail
+
+
+def test_token_without_subject_is_rejected():
+    import asyncio
+
+    from fastapi import HTTPException
+
+    token = pyjwt.encode(
+        {"exp": int(time.time()) + 3600, "aud": "authenticated"},
+        _private_key,
+        algorithm="ES256",
+    )
+    with patch("auth_middleware._get_jwks_client", return_value=_mock_jwks_client()):
+        from auth_middleware import get_current_user
+
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(get_current_user(authorization=f"Bearer {token}"))
+    assert exc.value.status_code == 401
+    assert exc.value.detail == "Token missing subject"
+
+
+def test_get_authed_db_uses_the_callers_token(monkeypatch):
+    import asyncio
+
+    import auth_middleware
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
+    fake = MagicMock()
+    with patch("auth_middleware.get_user_db", return_value=fake) as user_db:
+        result = asyncio.run(
+            auth_middleware.get_authed_db(user={"user_id": "u1", "token": "jwt-1"})
+        )
+    user_db.assert_called_once_with("jwt-1")
+    assert result is fake
+
+
+@pytest.mark.parametrize("missing", ["SUPABASE_URL", "SUPABASE_ANON_KEY"])
+def test_get_authed_db_without_credentials_is_a_server_error(monkeypatch, missing):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    import auth_middleware
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "anon")
+    monkeypatch.delenv(missing)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(auth_middleware.get_authed_db(user={"user_id": "u", "token": "t"}))
+    assert exc.value.status_code == 500
+
+
 # --- JWKS prefetch on cold start (#234) ---
 
 

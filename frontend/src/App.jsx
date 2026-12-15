@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
 // cache state. This ensures the frontend always sees strings.
+// The album page's Back link is named after the screen it returns to.
+const VIEW_LABELS = { home: 'Home', library: 'Library', collections: 'Collections', digest: 'Digest' }
+function albumBackLabel(view) {
+  if (typeof view === 'string') return VIEW_LABELS[view] || 'Back'
+  return view?.name || 'Back'
+}
+
 function flattenArtists(albums) {
   return albums.map(a => ({
     ...a,
@@ -36,6 +43,7 @@ import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
+import AlbumPage from './components/AlbumPage'
 import { groupByLabel } from './lib/labels'
 import LibraryViewToggle from './components/LibraryViewToggle'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -110,7 +118,6 @@ export default function App() {
   const [error, setError] = useState(null)
   const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
-  const [focusAlbumRequest, setFocusAlbumRequest] = useState(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [librarySubView, setLibrarySubViewRaw] = useState(() => {
     try {
@@ -173,10 +180,6 @@ export default function App() {
   const [collectionPlayback, setCollectionPlayback] = useState(null)
   const collectionPlaybackRef = useRef(null)
   collectionPlaybackRef.current = collectionPlayback
-  // Track which view the user was on when they started playback
-  const [playbackOrigin, setPlaybackOrigin] = useState(null)
-  const viewRef = useRef(view)
-  viewRef.current = view
   const isInCollection = view !== 'home' && view !== 'library' && view !== 'collections' && view !== 'digest' && view !== 'settings' && view !== 'folder-manager'
   const artistCount = useMemo(() => {
     const artists = new Set()
@@ -198,6 +201,18 @@ export default function App() {
   }, [albums, playback.track?.album_service_id, playback.track?.album])
   const nowPlayingServiceId = nowPlayingAlbum?.service_id ?? playback.track?.album_service_id ?? null
   const nowPlayingImageUrl = nowPlayingAlbum?.image_url ?? playback.track?.image_url ?? null
+  // Album for the album page from the now-playing views: the library copy,
+  // or a minimal album built from the playback track when it isn't saved.
+  const nowPlayingDetailsAlbum = useMemo(() => {
+    if (!nowPlayingServiceId) return null
+    if (nowPlayingAlbum) return nowPlayingAlbum
+    return {
+      service_id: nowPlayingServiceId,
+      name: playback.track?.album ?? '',
+      artists: playback.track?.artists ?? [],
+      image_url: nowPlayingImageUrl,
+    }
+  }, [nowPlayingServiceId, nowPlayingAlbum, playback.track?.album, playback.track?.artists, nowPlayingImageUrl])
 
   // Album that gets the now-playing marker (#220). Shown while playing and
   // while paused (static badge); hidden once Spotify reports no track.
@@ -528,6 +543,40 @@ export default function App() {
     }
   }, [])
 
+  // Album page (#208). Clicking an album anywhere opens it over the current
+  // view; Back returns to that view as it was. Library-cache fields render at
+  // once; tracks and play stats load when the page opens.
+  const [detailsAlbumId, setDetailsAlbumId] = useState(null)
+  // Album object from the caller, used when the album is not in the library
+  // cache (e.g. a Home "Related" tile).
+  const [detailsFallback, setDetailsFallback] = useState(null)
+  const [detailsTracks, setDetailsTracks] = useState(null)
+  const [detailsStats, setDetailsStats] = useState(null)
+  const openAlbum = useCallback((albumId, album = null) => {
+    setDetailsFallback(album)
+    setDetailsAlbumId(albumId)
+    setSearchOpen(false)
+    setNowPlayingOpen(false)
+  }, [])
+  const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
+  // Navigating to another view (tab, artist, collection) leaves the album page.
+  useEffect(() => { setDetailsAlbumId(null) }, [view])
+
+  useEffect(() => {
+    setDetailsTracks(null)
+    setDetailsStats(null)
+    if (!detailsAlbumId) return
+    let cancelled = false
+    handleFetchTracks(detailsAlbumId)
+      .then(tracks => { if (!cancelled) setDetailsTracks(tracks || []) })
+      .catch(() => { if (!cancelled) setDetailsTracks([]) })
+    apiFetch(`/library/albums/${detailsAlbumId}/stats`, {}, sessionRef.current)
+      .then(r => r.json())
+      .then(stats => { if (!cancelled) setDetailsStats(stats) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [detailsAlbumId, handleFetchTracks])
+
   const playingIdRef = useRef(playingId)
   playingIdRef.current = playingId
   const isPlayingRef = useRef(playback.is_playing)
@@ -573,7 +622,6 @@ export default function App() {
         }
       }
       if (!err) {
-        setPlaybackOrigin(viewRef.current)
         apiFetch('/home/history/log', {
           method: 'POST',
           body: JSON.stringify({ album_id: albumId }),
@@ -680,25 +728,6 @@ export default function App() {
     setTargetArtist(artistName)
   }
 
-  const clearFocusAlbumRequest = useCallback(() => setFocusAlbumRequest(null), [])
-
-  function handleFocusAlbum(albumId) {
-    // AlbumTable reveals, scrolls to and highlights the album. Clear the
-    // search so it cannot filter the album out. A new object every tap.
-    setSearch('')
-    setFocusAlbumRequest({ id: albumId })
-    // If playback started from a collection, navigate back to that collection
-    if (playbackOrigin && typeof playbackOrigin === 'object' && playbackOrigin.id) {
-      setView(playbackOrigin)
-      return
-    }
-    // Otherwise navigate to library albums view
-    if (view !== 'library') {
-      setView('library')
-    }
-    setLibrarySubView('albums')
-  }
-
   /**
    * Toggle an album into/out of a collection.
    * add=true  → add album to collection
@@ -779,6 +808,9 @@ export default function App() {
     setCollections(prev => prev.map(c =>
       c.id === collectionId ? { ...c, description } : c
     ))
+    // Keep the open collection in step, like rename does, so the header
+    // compares the next edit against what was just saved.
+    setView(v => typeof v === 'object' && v.id === collectionId ? { ...v, description } : v)
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -906,6 +938,15 @@ export default function App() {
     setPickerAlbumIds(null)
   }
 
+  // "Create" in the collection picker: make the collection, then add the
+  // selected albums to it, like picking an existing one.
+  async function handleCreateFromPicker(name) {
+    const created = await handleCreateCollection(name)
+    if (!created) return
+    setPickerAlbumIds(null)
+    await handleBulkAdd(created.id)
+  }
+
   async function handleBulkAdd(collectionId) {
     const ids = [...selectedAlbumIds]
     try {
@@ -998,7 +1039,9 @@ export default function App() {
   }, [view])
 
   // Auth gate
-  const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback'
+  // Back from Spotify: the callback path, or the preview proxy's error redirect.
+  const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback' ||
+    new URLSearchParams(window.location.search).has('spotify_error')
   const hasLocalClientId = !!localStorage.getItem('spotify_client_id')
   // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'reconnecting' | 'ready'
   const [connectionCheckError, setConnectionCheckError] = useState(null)
@@ -1186,6 +1229,39 @@ export default function App() {
     />
   )
 
+  const detailsAlbum = detailsAlbumId
+    ? albums.find(a => a.service_id === detailsAlbumId)
+      || collectionAlbums.find(a => a.service_id === detailsAlbumId)
+      || (detailsFallback?.service_id === detailsAlbumId ? detailsFallback : null)
+    : null
+  let albumPage = null
+  if (detailsAlbum) {
+    const memberIds = albumCollectionMap[detailsAlbumId] || []
+    const detailsCollections = collections.filter(c => memberIds.includes(c.id))
+    const folderIds = new Set(memberIds.flatMap(cid => collectionFoldersMap[cid] || []))
+    albumPage = (
+      <AlbumPage
+        key={detailsAlbumId}
+        album={detailsAlbum}
+        tracks={detailsTracks}
+        stats={detailsStats}
+        collections={detailsCollections}
+        folders={folders.filter(f => folderIds.has(f.id))}
+        playingTrackName={nowPlayingServiceId === detailsAlbumId ? (playback.track?.name ?? null) : null}
+        backLabel={albumBackLabel(view)}
+        onBack={closeAlbum}
+        onPlay={handlePlay}
+        onPlayTrack={handlePlayTrack}
+        onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
+        onOpenCollection={(id) => {
+          const collection = collections.find(c => c.id === id)
+          closeAlbum()
+          if (collection) handleEnterCollection(collection)
+        }}
+      />
+    )
+  }
+
   // Mobile layout
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
@@ -1207,7 +1283,7 @@ export default function App() {
             </svg>
           </button>
           <button
-            onClick={() => setView('settings')}
+            onClick={() => { closeAlbum(); setView('settings') }}
             aria-label="Settings"
             className={`w-11 h-11 -my-1.5 -mr-2 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
             title="Settings"
@@ -1219,10 +1295,11 @@ export default function App() {
           </button>
         </header>
 
-        <div data-testid="mobile-content-area" className="flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
+        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
+          {albumPage}
           {view === 'home' && (
             <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} />
+              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
             </div>
           )}
 
@@ -1248,6 +1325,7 @@ export default function App() {
                     loading={albumsLoading}
                     emptyMessage={LIBRARY_EMPTY}
                     onFetchTracks={handleFetchTracks}
+                    onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={indicatorAlbumId}
@@ -1258,8 +1336,6 @@ export default function App() {
                     onToggleSelect={handleToggleSelect}
                     onArtistClick={handleArtistClick}
                     listenCounts={listenCounts}
-                    focusRequest={focusAlbumRequest}
-                    onFocusRequestHandled={clearFocusAlbumRequest}
                     scrollKey="library-albums"
                   />
                 ) : librarySubView === 'artists' ? (
@@ -1267,6 +1343,7 @@ export default function App() {
                     albums={albums}
                     search=""
                     onFetchTracks={handleFetchTracks}
+                    onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={indicatorAlbumId}
@@ -1285,6 +1362,7 @@ export default function App() {
                     albums={albums}
                     search=""
                     onFetchTracks={handleFetchTracks}
+                    onOpenAlbum={openAlbum}
                     onPlay={handlePlay}
                     onPlayTrack={handlePlayTrack}
                     playingId={indicatorAlbumId}
@@ -1354,7 +1432,7 @@ export default function App() {
 
           {view === 'digest' && (
             <div className="flex-1 overflow-hidden">
-              <DigestView onPlay={handlePlay} session={session} />
+              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
             </div>
           )}
 
@@ -1393,6 +1471,7 @@ export default function App() {
                   loading={false}
                   emptyMessage={COLLECTION_EMPTY}
                   onFetchTracks={handleFetchTracks}
+                  onOpenAlbum={openAlbum}
                   onPlay={handlePlay}
                   onPlayTrack={handlePlayTrack}
                   playingId={indicatorAlbumId}
@@ -1405,8 +1484,6 @@ export default function App() {
                   onReorder={handleReorderCollectionAlbums}
                   onArtistClick={handleArtistClick}
                   listenCounts={listenCounts}
-                  focusRequest={focusAlbumRequest}
-                  onFocusRequestHandled={clearFocusAlbumRequest}
                   scrollKey={`collection:${view.id}`}
                 />
               </div>
@@ -1436,12 +1513,14 @@ export default function App() {
               handleBulkAdd(collectionId)
               setPickerAlbumIds(null)
             }}
-            onCreate={handleCreateCollection}
+            onCreate={handleCreateFromPicker}
             onClose={handleClosePicker}
           />
         )}
 
         <FullScreenNowPlaying
+          detailsAlbum={nowPlayingDetailsAlbum}
+          onOpenAlbum={openAlbum}
           open={nowPlayingOpen}
           onClose={() => setNowPlayingOpen(false)}
           state={playback}
@@ -1471,6 +1550,7 @@ export default function App() {
         <BottomTabBar
           activeTab={view === 'home' || view === 'library' || view === 'collections' || view === 'digest' ? view : view === 'settings' ? null : 'collections'}
           onTabChange={(tab) => {
+            closeAlbum()
             setView(tab)
             setSearch('')
             setSearchOpen(false)
@@ -1486,8 +1566,7 @@ export default function App() {
             collections={collections}
             onClose={() => { setSearchOpen(false); setSearch('') }}
             onPlay={handlePlay}
-            onPlayTrack={handlePlayTrack}
-            onFetchTracks={handleFetchTracks}
+            onOpenAlbum={openAlbum}
             playback={playback}
             albumCollectionMap={albumCollectionMap}
             selectedIds={selectedAlbumIdSet}
@@ -1522,20 +1601,20 @@ export default function App() {
         <nav className="flex gap-1">
           <button
             className={`bg-transparent border-none text-sm cursor-pointer px-3 py-1.5 rounded transition-colors duration-150 hover:text-text hover:bg-hover${view === 'home' ? ' active text-text border-b-2 border-accent' : ' text-text-dim'}`}
-            onClick={() => { setView('home'); setSearch('') }}
+            onClick={() => { closeAlbum(); setView('home'); setSearch('') }}
           >
             Home
           </button>
           <button
             className={`bg-transparent border-none text-sm cursor-pointer px-3 py-1.5 rounded transition-colors duration-150 hover:text-text hover:bg-hover${view === 'library' ? ' active text-text border-b-2 border-accent' : ' text-text-dim'}`}
-            onClick={() => { setView('library'); setSearch('') }}
+            onClick={() => { closeAlbum(); setView('library'); setSearch('') }}
           >
             <span className={(albumsLoading || syncing) ? 'animate-pulse' : undefined}>Library</span>
           </button>
           {view === 'library' && (
             <LibraryViewToggle
               activeView={librarySubView}
-              onViewChange={setLibrarySubView}
+              onViewChange={(v) => { closeAlbum(); setLibrarySubView(v) }}
               albumCount={albums.length}
               artistCount={artistCount}
               labelCount={labelCount}
@@ -1543,7 +1622,7 @@ export default function App() {
           )}
           <button
             className={`bg-transparent border-none text-sm cursor-pointer px-3 py-1.5 rounded transition-colors duration-150 hover:text-text hover:bg-hover${view === 'collections' || isInCollection ? ' active text-text border-b-2 border-accent' : ' text-text-dim'}`}
-            onClick={() => { setView('collections'); setSearch('') }}
+            onClick={() => { closeAlbum(); setView('collections'); setSearch('') }}
           >
             <span className={collectionsLoading ? 'animate-pulse' : undefined}>Collections</span>
           </button>
@@ -1559,7 +1638,7 @@ export default function App() {
           <div className="ml-auto" />
         )}
         <button
-          onClick={() => { setView('digest'); setSearch('') }}
+          onClick={() => { closeAlbum(); setView('digest'); setSearch('') }}
           aria-label="Library digest"
           className={`bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 ${view === 'digest' ? 'text-text' : 'text-text-dim hover:text-text'}`}
           title="Library Digest"
@@ -1572,7 +1651,7 @@ export default function App() {
           </svg>
         </button>
         <button
-          onClick={() => setView('settings')}
+          onClick={() => { closeAlbum(); setView('settings') }}
           aria-label="Settings"
           className={`bg-transparent border-none p-1.5 cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
           title="Settings"
@@ -1584,10 +1663,11 @@ export default function App() {
         </button>
       </header>
 
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className="relative flex-1 overflow-hidden flex flex-col">
+        {albumPage}
         {view === 'home' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} />
+            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
           </div>
         )}
 
@@ -1603,6 +1683,7 @@ export default function App() {
                 loading={albumsLoading}
                 emptyMessage={albums.length === 0 ? LIBRARY_EMPTY : `No albums match “${search}”.`}
                 onFetchTracks={handleFetchTracks}
+                onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={indicatorAlbumId}
@@ -1613,8 +1694,6 @@ export default function App() {
                 onToggleSelect={handleToggleSelect}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
-                focusRequest={focusAlbumRequest}
-                onFocusRequestHandled={clearFocusAlbumRequest}
                 scrollKey="library-albums"
                 filterKey={search}
               />
@@ -1623,6 +1702,7 @@ export default function App() {
                 albums={albums}
                 search={search}
                 onFetchTracks={handleFetchTracks}
+                onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={indicatorAlbumId}
@@ -1641,6 +1721,7 @@ export default function App() {
                 albums={albums}
                 search={search}
                 onFetchTracks={handleFetchTracks}
+                onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={indicatorAlbumId}
@@ -1718,7 +1799,7 @@ export default function App() {
 
         {view === 'digest' && (
           <div className="flex-1 overflow-y-auto pb-20">
-            <DigestView onPlay={handlePlay} session={session} />
+            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
           </div>
         )}
 
@@ -1757,6 +1838,7 @@ export default function App() {
                 loading={false}
                 emptyMessage={collectionAlbums.length === 0 ? COLLECTION_EMPTY : `No albums match “${search}”.`}
                 onFetchTracks={handleFetchTracks}
+                onOpenAlbum={openAlbum}
                 onPlay={handlePlay}
                 onPlayTrack={handlePlayTrack}
                 playingId={indicatorAlbumId}
@@ -1768,8 +1850,6 @@ export default function App() {
                 onReorder={handleReorderCollectionAlbums}
                 onArtistClick={handleArtistClick}
                 listenCounts={listenCounts}
-                focusRequest={focusAlbumRequest}
-                onFocusRequestHandled={clearFocusAlbumRequest}
                 scrollKey={`collection:${view.id}`}
                 filterKey={search}
               />
@@ -1798,11 +1878,13 @@ export default function App() {
             handleBulkAdd(collectionId)
             setPickerAlbumIds(null)
           }}
-          onCreate={handleCreateCollection}
+          onCreate={handleCreateFromPicker}
           onClose={handleClosePicker}
         />
       )}
       <NowPlayingPane
+        detailsAlbum={nowPlayingDetailsAlbum}
+        onOpenAlbum={openAlbum}
         state={playback}
         open={paneOpen}
         onClose={() => setPaneOpen(false)}
@@ -1824,7 +1906,7 @@ export default function App() {
         albumImageUrl={nowPlayingImageUrl}
         message={playbackMessage}
         nowPlayingServiceId={nowPlayingServiceId}
-        onFocusAlbum={handleFocusAlbum}
+        onFocusAlbum={(id) => openAlbum(id, nowPlayingDetailsAlbum)}
         onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
       />
       {(devicePickerOpen || pendingPlayIntent) && (

@@ -6,8 +6,18 @@ import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
+// A Digest album row: tap opens the album page.
+function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
+  return (
+    <div onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
+      className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
+      style={style}>
+      {children}
+    </div>
+  )
+}
 
-function ChangesSection({ onPlay, session }) {
+function ChangesSection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -76,9 +86,7 @@ function ChangesSection({ onPlay, session }) {
             {event._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{event._date}</div>
             )}
-            <div onClick={() => onPlay(event.album.service_id)}
-              className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
-              style={dimStyle}>
+            <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
               <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
               {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
@@ -86,7 +94,7 @@ function ChangesSection({ onPlay, session }) {
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
               </div>
               <span className="text-xs text-text-dim flex-shrink-0">{formatTime(event.changed_at)}</span>
-            </div>
+            </DigestAlbumRow>
           </div>
         )
       }}
@@ -94,7 +102,7 @@ function ChangesSection({ onPlay, session }) {
   )
 }
 
-function HistorySection({ onPlay, session }) {
+function HistorySection({ onPlay, session, onOpenAlbum }) {
   const [days, setDays] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -155,15 +163,14 @@ function HistorySection({ onPlay, session }) {
             {play._showDate && (
               <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{play._date}</div>
             )}
-            <div onClick={() => onPlay(play.album.service_id)}
-              className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
+            <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
               {play.album.image_url && <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{play.album.artists?.join(', ') ?? 'Unknown artist'}</div>
               </div>
               <span className="text-xs text-text-dim flex-shrink-0">{formatTime(play.played_at)}</span>
-            </div>
+            </DigestAlbumRow>
           </div>
         )
       }}
@@ -171,7 +178,7 @@ function HistorySection({ onPlay, session }) {
   )
 }
 
-function StatsSection({ onPlay, session }) {
+function StatsSection({ onPlay, session, onOpenAlbum }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -208,8 +215,7 @@ function StatsSection({ onPlay, session }) {
     <div>
       <div className="px-4 pt-2 pb-1 text-xs font-bold tracking-wider uppercase text-text-dim">Top Albums</div>
       {stats.top_albums.map((item, i) => (
-        <div key={item.album.service_id} onClick={() => onPlay(item.album.service_id)}
-          className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2">
+        <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.album.image_url && <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
           <div className="flex-1 min-w-0">
@@ -217,7 +223,7 @@ function StatsSection({ onPlay, session }) {
             <div className="text-xs text-text-dim truncate">{item.album.artists?.join(', ') ?? 'Unknown artist'}</div>
           </div>
           <span className="text-xs font-semibold text-text-dim bg-border rounded-full py-0.5 px-[7px] flex-shrink-0">{item.play_count}</span>
-        </div>
+        </DigestAlbumRow>
       ))}
 
       <div className="px-4 pt-4 pb-1 text-xs font-bold tracking-wider uppercase text-text-dim">Top Artists</div>
@@ -247,7 +253,7 @@ function StatsSection({ onPlay, session }) {
   )
 }
 
-export default function DigestView({ onPlay, session }) {
+export default function DigestView({ onPlay, session, onOpenAlbum }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
 
@@ -261,13 +267,13 @@ export default function DigestView({ onPlay, session }) {
         </div>
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <ChangesSection onPlay={onPlay} session={session} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <HistorySection onPlay={onPlay} session={session} />
+            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <StatsSection onPlay={onPlay} session={session} />
+            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </div>
         </div>
       </div>
@@ -289,19 +295,19 @@ export default function DigestView({ onPlay, session }) {
         {activeTab === 'changes' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Library Changes</div>
-            <ChangesSection onPlay={onPlay} session={session} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'history' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Listening History</div>
-            <HistorySection onPlay={onPlay} session={session} />
+            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'stats' && (
           <>
             <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Monthly Stats</div>
-            <StatsSection onPlay={onPlay} session={session} />
+            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
       </div>
