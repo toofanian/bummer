@@ -5,10 +5,7 @@ const years = async page => (await albumRows(page).getByTestId('album-year').all
 
 test('lists the whole seeded library, newest first, with no groups', async ({ page }) => {
   await openLibrary(page)
-  const tab = page.getByRole('tab', { name: /^Albums \([1-9]\d*\)$/ })
-  const count = Number((await tab.innerText()).match(/\d+/)[0])
-  expect(count).toBeGreaterThan(100)
-  await expect(page.getByTestId('library-title')).toContainText('All albums')
+  await expect(page.getByRole('button', { name: 'All albums', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
   // One slim bar with the column names, no group titles.
   await expect(groupBars(page)).toHaveCount(1)
@@ -60,7 +57,6 @@ test('the tag tree filters the list', async ({ page }) => {
   await openLibrary(page)
   const tree = page.getByRole('tree', { name: 'Tags' })
   await tree.getByText('Just one', { exact: true }).click()
-  await expect(page.getByTestId('library-title')).toContainText('Just one')
   await expect(albumRows(page)).toHaveCount(1)
   await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
 
@@ -69,7 +65,7 @@ test('the tag tree filters the list', async ({ page }) => {
   await tree.getByText('Moods', { exact: true }).click()
   expect(await albumRows(page).count()).toBeGreaterThan(1)
 
-  await tree.getByText('All albums', { exact: true }).click()
+  await page.getByRole('button', { name: 'All albums', exact: true }).click()
   expect(await albumRows(page).count()).toBeGreaterThan(20)
 })
 
@@ -84,28 +80,42 @@ test('the label link opens the label page', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Blue Lantern' }).click()
-  await expect(page.getByRole('tab', { name: /^Labels/, selected: true })).toBeVisible()
-  await expect(page.getByText('Blue Lantern').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
+  await expect(page.getByTestId('label-meta')).toBeVisible()
+  // Back lands on the Labels tab.
+  await page.getByRole('button', { name: '← Back' }).click()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
 })
 
 test('clicking an artist opens the Artists view on that artist', async ({ page }) => {
   await openLibrary(page)
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Kwame Asante Big Band' }).click()
-  await expect(page.getByRole('tab', { name: /^Artists/, selected: true })).toBeVisible()
-  await expect(page.getByText('Kwame Asante Big Band').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Kwame Asante Big Band', level: 2 })).toBeVisible()
   await expect(page.getByTestId('artist-meta')).toHaveText(/^\d+ albums?$/)
   await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
 })
 
 test('Artists and Labels tabs list the library', async ({ page }) => {
   await openLibrary(page)
-  await page.getByRole('tab', { name: /^Artists \(\d+\)$/ }).click()
-  await expect(page.getByRole('tab', { name: /^Artists/, selected: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Sort artists' })).toBeVisible()
-  await expect(page.getByText('Agnes Thorne', { exact: true }).first()).toBeVisible()
+  await page.getByRole('tab', { name: 'Artists' }).click()
+  await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('library-group-A')).toContainText('artists')
+  await expect(page.getByTestId('artist-row-Agnes Thorne')).toBeVisible()
 
-  await page.getByRole('tab', { name: /^Labels \(\d+\)$/ }).click()
-  await expect(page.getByRole('tab', { name: /^Labels/, selected: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Sort labels' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Labels' }).click()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
   await expect(page.getByTestId('label-row-SUBFRAME (UK)')).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Plays' }).click()
+  await expect(page.locator('[data-testid^="library-group-"]').first()).toContainText('plays')
+})
+
+test('a tag filter carries over to artists, with matching / total counts', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('tree', { name: 'Tags' }).getByText('Everything I love', { exact: true }).click()
+  await page.getByRole('tab', { name: 'Artists' }).click()
+  await expect(page.locator('[data-testid^="artist-row-"]').first().getByTestId('group-albums')).toHaveText(/^\d+ \/ \d+$/)
+  await page.locator('[data-testid^="artist-row-"]').first().click()
+  await expect(page.getByTestId('artist-meta')).toBeVisible()
 })

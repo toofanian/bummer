@@ -13,9 +13,8 @@ test('the bottom tab bar switches between every view', async ({ page }) => {
   await openApp(page)
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
   await tab(page, 'Library')
-  await expect(page.getByRole('tab', { name: /^Albums/, selected: true })).toBeVisible()
-  await tab(page, 'Tags')
-  await expect(page.getByRole('button', { name: 'Open folder Moods' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await expect(tabBar(page).getByRole('button')).toHaveCount(3)
   await tab(page, 'Digest')
   await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
   await tab(page, 'Home')
@@ -88,15 +87,16 @@ test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
   })
 })
 
-test('the tag button filters the library from a sheet', async ({ page }) => {
+test('the filter button filters the library from a sheet', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
-  await page.getByRole('button', { name: /All albums/ }).tap()
-  const sheet = page.getByRole('dialog', { name: 'Tags' })
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
   await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('group', { name: 'Decades' })).toBeVisible()
   await sheet.getByText('Just one', { exact: true }).tap()
   await expect(sheet).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Just one/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
   await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
 })
 
@@ -110,9 +110,18 @@ test('Organize by groups the library from a sheet', async ({ page }) => {
   await expect(page.locator('[data-testid^="library-group-"]').first()).toHaveText(/^\d{4}s/)
 })
 
+test('the Artists and Labels tabs span the width and open their pages', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+  await page.getByTestId('label-row-Blue Lantern').tap()
+  await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
+})
+
 test('the page never scrolls sideways', async ({ page }) => {
   await openApp(page)
-  for (const name of ['Home', 'Library', 'Tags', 'Digest']) {
+  for (const name of ['Home', 'Library', 'Digest']) {
     await tab(page, name)
     await page.waitForTimeout(300)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

@@ -13,7 +13,7 @@ test('settings shows its sections and the nav leaves it', async ({ page }) => {
   }
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Account' })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: /^Albums/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
 })
 
 test('export reports a failure instead of breaking (export is off in the demo)', async ({ page, errors }) => {

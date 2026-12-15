@@ -13,7 +13,6 @@ import DevicePicker from './components/DevicePicker'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import FolderManagerPage from './components/FolderManagerPage'
 import CollectionDetailHeader from './components/CollectionDetailHeader'
-import { useIsMobile } from './hooks/useIsMobile'
 
 vi.mock('./hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
 
