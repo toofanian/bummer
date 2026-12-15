@@ -318,7 +318,7 @@ export default function FolderManagerPage({
           >
             ← Back
           </button>
-          <h1 className="text-base font-medium text-text">Folders</h1>
+          <h1 className="font-display font-normal text-[22px] uppercase tracking-[0.03em] text-text">Folders</h1>
         </div>
         <button
           className="tap-target bg-transparent border border-border text-text text-sm px-2 py-1 rounded cursor-pointer hover:bg-bg-elevated"

@@ -28,7 +28,7 @@ export default function GroupPage({
         </button>
         {art}
         <div className="flex-1 min-w-0">
-          <h2 className={`text-base font-semibold truncate ${italic ? 'italic' : ''}`}>{name}</h2>
+          <h2 className={`font-display font-normal text-[24px] uppercase tracking-[0.02em] leading-none truncate ${italic ? 'italic' : ''}`}>{name}</h2>
           <div data-testid={metaTestId} className="text-xs text-text-dim">{plural(albums.length, 'album')}</div>
         </div>
         {menu}

@@ -1599,6 +1599,7 @@ export default function App() {
                 playingId={indicatorAlbumId}
                     playbackPaused={!playback.is_playing}
                 playingTrackName={playback.track?.name ?? null}
+                albumCollectionMap={albumCollectionMap}
                 onEditTags={handleEditTags}
                 reorderable
                 onReorder={handleReorderCollectionAlbums}

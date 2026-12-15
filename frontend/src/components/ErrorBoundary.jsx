@@ -31,10 +31,10 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.error) return this.props.children
-    const button = 'px-5 py-2 border border-border rounded-lg font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150'
+    const button = 'px-5 py-2 border border-border rounded-[3px] font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150'
     return (
       <div role="alert" className="flex flex-col items-center justify-center text-center gap-3 px-6 min-h-dvh bg-bg">
-        <h2 className="font-mono text-sm font-bold tracking-widest uppercase text-text">Something went wrong</h2>
+        <h2 className="font-display font-normal text-[22px] tracking-[0.03em] uppercase text-text">Something went wrong</h2>
         <p className="max-w-xs text-sm text-text-dim">
           Bummer hit a snag drawing this screen. Reloading usually fixes it. Your tags and folders are safe.
         </p>

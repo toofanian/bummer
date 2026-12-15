@@ -120,7 +120,7 @@ export default function SearchOverlay({
       <div className="flex items-center gap-3 px-4 py-2 border-b border-border">
         <input
           ref={inputRef}
-          className="flex-1 bg-surface-2 text-text border border-border rounded-lg px-4 py-3 text-base focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className="flex-1 bg-surface-2 text-text border border-border rounded-[3px] px-4 py-3 text-base focus:ring-2 focus:ring-accent/40 focus:outline-none"
           placeholder={placeholder}
           value={query}
           onChange={e => setQuery(e.target.value)}

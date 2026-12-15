@@ -46,7 +46,7 @@ export default function Notices({ bottom = '88px' }) {
         <div
           key={n.id}
           role="status"
-          className="pointer-events-auto flex items-center gap-3 px-3 py-2.5 bg-surface-2 border border-border rounded-lg shadow-lg text-sm text-text"
+          className="pointer-events-auto flex items-center gap-3 px-3 py-2.5 bg-surface-2 border border-border rounded-[3px] shadow-lg text-sm text-text"
         >
           <span className="flex-1 min-w-0">{n.text}</span>
           {n.action && (

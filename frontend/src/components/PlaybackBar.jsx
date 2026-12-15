@@ -196,7 +196,7 @@ export default function PlaybackBar({
       {/* LEFT ZONE: album art + track info */}
       <div data-testid="playback-left" className="flex items-center gap-2.5 min-w-0 overflow-hidden">
         <div
-          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-lg p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
+          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-[3px] p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
           onClick={track && nowPlayingServiceId ? () => onFocusAlbum(nowPlayingServiceId) : undefined}
           role={track && nowPlayingServiceId ? 'button' : undefined}
           aria-label={track && nowPlayingServiceId ? 'Go to now playing album' : undefined}

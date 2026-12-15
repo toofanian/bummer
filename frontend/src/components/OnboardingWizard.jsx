@@ -33,11 +33,11 @@ const NUMBERED = STEPS.slice(1)
 // ---------------------------------------------------------------------------
 
 const PRIMARY =
-  'w-full min-h-11 px-4 rounded-lg border border-text bg-text text-bg hover:bg-text hover:border-text hover:opacity-90 ' +
+  'w-full min-h-11 px-4 rounded-[3px] border border-accent bg-accent text-on-accent font-semibold hover:bg-accent hover:border-accent hover:opacity-90 ' +
   'font-mono text-xs font-bold tracking-[0.14em] uppercase disabled:opacity-40 disabled:cursor-default text-center ' +
   'inline-flex items-center justify-center no-underline'
 const SECONDARY =
-  'min-h-11 px-4 rounded-lg border border-border bg-transparent text-text hover:bg-surface-2 ' +
+  'min-h-11 px-4 rounded-[3px] border border-border bg-transparent text-text hover:bg-surface-2 ' +
   'font-mono text-xs font-bold tracking-[0.14em] uppercase inline-flex items-center justify-center no-underline'
 const QUIET =
   'bg-transparent border-none p-0 text-text-dim underline underline-offset-2 hover:bg-transparent hover:text-text text-sm'
@@ -60,7 +60,7 @@ function Shell({ step, children, banner }) {
               </div>
               <div className="flex gap-1" aria-hidden="true">
                 {NUMBERED.map((s, i) => (
-                  <div key={s} className={`h-[3px] flex-1 rounded-full ${i <= index ? 'bg-text' : 'bg-border'}`} />
+                  <div key={s} className={`h-[3px] flex-1 rounded-full ${i <= index ? 'bg-accent' : 'bg-border'}`} />
                 ))}
               </div>
             </div>
@@ -74,7 +74,7 @@ function Shell({ step, children, banner }) {
 }
 
 function Title({ children }) {
-  return <h1 className="text-2xl leading-tight">{children}</h1>
+  return <h1 className="font-display font-normal text-[30px] uppercase tracking-[0.02em] leading-[1.05]">{children}</h1>
 }
 
 function Text({ children, className = '' }) {
@@ -106,7 +106,7 @@ function ExternalLink({ href, children, className = SECONDARY + ' w-full' }) {
 function Callout({ children, tone = 'plain', role }) {
   const border = tone === 'error' ? 'border-l-[#c0392b]' : tone === 'ok' ? 'border-l-spotify-green' : 'border-l-text-dim'
   return (
-    <div role={role} className={`border border-border border-l-4 ${border} rounded-lg bg-surface px-4 py-3 text-sm text-text flex flex-col gap-2`}>
+    <div role={role} className={`border border-border border-l-4 ${border} rounded-[3px] bg-surface px-4 py-3 text-sm text-text flex flex-col gap-2`}>
       {children}
     </div>
   )
@@ -143,14 +143,14 @@ function CopyField({ label, value, copyLabel }) {
     <div className="flex flex-col gap-1.5">
       {label && <Eyebrow>{label}</Eyebrow>}
       <div className="flex items-stretch gap-2">
-        <code className="flex-1 min-w-0 select-text bg-surface-2 border border-border rounded-lg px-3 py-2.5 font-mono text-[13px] text-text break-all">
+        <code className="flex-1 min-w-0 select-text bg-surface-2 border border-border rounded-[3px] px-3 py-2.5 font-mono text-[13px] text-text break-all">
           {value}
         </code>
         <button
           type="button"
           onClick={copy}
           aria-label={copyLabel}
-          className="shrink-0 min-w-[84px] rounded-lg border border-border bg-surface-2 font-mono text-[11px] font-bold tracking-[0.14em] uppercase"
+          className="shrink-0 min-w-[84px] rounded-[3px] border border-border bg-surface-2 font-mono text-[11px] font-bold tracking-[0.14em] uppercase"
         >
           {status === 'copied' ? '✓ Copied' : 'Copy'}
         </button>
@@ -181,9 +181,9 @@ function ServiceButton({ onClick, color, icon, name, note }) {
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-4 bg-surface-2 border border-border rounded-xl px-5 py-4 text-left hover:bg-hover transition-colors duration-150"
+      className="flex items-center gap-4 bg-surface-2 border border-border rounded-[3px] px-5 py-4 text-left hover:bg-hover transition-colors duration-150"
     >
-      <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: color }}>
+      <div className="w-10 h-10 rounded-[3px] flex items-center justify-center flex-shrink-0" style={{ background: color }}>
         {icon}
       </div>
       <div>
@@ -460,7 +460,7 @@ function ClientIdStep({ session, initialClientId, onDone, onBack }) {
           onChange={e => { setRaw(e.target.value); setResult(null) }}
           onBlur={() => raw && setTouched(true)}
           onPaste={() => setTouched(true)}
-          className="w-full min-h-11 font-mono text-[15px] tracking-wide rounded-lg px-3"
+          className="w-full min-h-11 font-mono text-[15px] tracking-wide rounded-[3px] px-3"
         />
         <div id="client-id-help" className="min-h-5 text-xs">
           {showError ? (
@@ -861,12 +861,12 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
   const forward = () => goTo(STEPS[STEPS.indexOf(step) + 1])
 
   const banner = resumed ? (
-    <div className="flex items-center justify-between gap-3 text-xs text-text-dim border border-border rounded-lg px-3 py-2">
+    <div className="flex items-center justify-between gap-3 text-xs text-text-dim border border-border rounded-[3px] px-3 py-2">
       <span>Welcome back: picking up where you left off.</span>
       <button type="button" onClick={() => goTo('why', null)} className={QUIET + ' text-xs'}>Start over</button>
     </div>
   ) : reauth && step !== 'test' ? (
-    <div role="status" className="text-xs text-text-dim border border-border rounded-lg px-3 py-2">
+    <div role="status" className="text-xs text-text-dim border border-border rounded-[3px] px-3 py-2">
       Your Spotify connection expired. Reconnect to continue.
     </div>
   ) : null

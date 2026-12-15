@@ -16,7 +16,7 @@ export default function ErrorState({ error, kind, onRetry, retrying = false, sec
       role="alert"
       className={`flex flex-col items-center justify-center text-center gap-3 px-6 ${fullScreen ? 'min-h-dvh' : 'py-16'}`}
     >
-      <h2 className="font-mono text-sm font-bold tracking-widest uppercase text-text">{title}</h2>
+      <h2 className="font-display font-normal text-[22px] tracking-[0.03em] uppercase text-text">{title}</h2>
       <p className="max-w-xs text-sm text-text-dim">{message}</p>
       <div className="flex items-center gap-3 mt-2">
         {onRetry && (
@@ -24,7 +24,7 @@ export default function ErrorState({ error, kind, onRetry, retrying = false, sec
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className="px-5 py-2 bg-surface-2 text-text border border-border rounded-lg font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150 hover:bg-hover disabled:text-text-dim disabled:cursor-default"
+            className="px-5 py-2 bg-surface-2 text-text border border-border rounded-[3px] font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150 hover:bg-hover disabled:text-text-dim disabled:cursor-default"
           >
             {retrying ? 'Trying…' : 'Try again'}
           </button>

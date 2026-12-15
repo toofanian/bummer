@@ -126,7 +126,7 @@ export default function LibraryFilter({
     )
   }
 
-  function cell(filter, label) {
+  function cell(filter, label, compact = false) {
     const isSelected = sameFilter(selected, filter)
     return (
       <button
@@ -134,12 +134,14 @@ export default function LibraryFilter({
         type="button"
         aria-pressed={isSelected}
         className={`relative flex items-center min-w-0 bg-transparent border-none text-left text-text truncate hover:bg-hover ${
-          sheet ? 'min-h-11 px-4 mx-2 rounded-lg text-[15px]' : 'h-[28px] px-2.5 rounded text-[13px]'
+          sheet
+            ? `min-h-11 rounded-lg text-[15px] ${compact ? 'justify-center px-1 mx-0.5' : 'px-4 mx-2'}`
+            : `h-[28px] rounded text-[13px] ${compact ? 'justify-center px-0.5' : 'px-2'}`
         } ${isSelected ? '!bg-selected font-semibold' : ''}`}
         onClick={() => onSelect(isSelected && !sheet ? null : filter)}
       >
         {isSelected && !sheet && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
-        <span className="truncate">{label}</span>
+        <span className={compact ? 'whitespace-nowrap' : 'truncate'}>{label}</span>
       </button>
     )
   }
@@ -265,7 +267,7 @@ export default function LibraryFilter({
         setOpen: setDecadesOpen,
         children: (
           <div role="group" aria-label="Decades" className={sheet ? 'grid grid-cols-4 px-2' : 'grid grid-cols-4 gap-x-0.5 gap-y-px'}>
-            {builtIn.decades.map(d => cell({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />))}
+            {builtIn.decades.map(d => cell({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, true))}
           </div>
         ),
       })}

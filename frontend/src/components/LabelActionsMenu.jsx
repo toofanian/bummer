@@ -39,7 +39,7 @@ export default function LabelActionsMenu({ group, allGroups, onRename, onMerge, 
         ⋯
       </button>
       {mode && (
-        <div className="absolute right-0 top-9 z-20 w-64 bg-surface border border-border rounded-lg shadow-lg overflow-hidden">
+        <div className="absolute right-0 top-9 z-20 w-64 bg-surface border border-border rounded-[3px] shadow-lg overflow-hidden">
           {mode === 'menu' && (
             <div role="menu">
               <button role="menuitem" className={itemClass} onClick={() => { setName(group.name); setMode('rename') }}>

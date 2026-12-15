@@ -132,7 +132,7 @@
 
   input:not([type="checkbox"]):focus { border-color: var(--color-focus-border); }
 
-  h1 { font-size: 1.2rem; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; }
+  h1 { font-size: 1.2rem; font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase; }
   /* The logo: condensed display type in amber. */
   .app-logo { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
   /* Plain decade labels ("2020s"): the s sits small next to the digits. */

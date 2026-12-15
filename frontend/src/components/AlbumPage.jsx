@@ -19,7 +19,7 @@ function Row({ label, children, testId }) {
 }
 
 function SectionTitle({ children }) {
-  return <h3 className="text-xs font-semibold tracking-wider uppercase text-text-dim mt-6 mb-1">{children}</h3>
+  return <h3 className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim mt-6 mb-1 pb-1 border-b border-accent">{children}</h3>
 }
 
 /**
@@ -95,17 +95,17 @@ export default function AlbumPage({
               {backLabel}
             </button>
             {album.image_url
-              ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-lg object-cover flex-shrink-0 shadow-lg" />
-              : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-lg flex-shrink-0 bg-surface-2" />}
+              ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
+              : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-[3px] flex-shrink-0 bg-surface-2" />}
             <div className="text-center md:text-left">
-              <h2 className="text-2xl font-bold leading-tight mt-4 text-text break-words">{album.name}</h2>
+              <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
               <p className="text-base text-text-dim mt-1">
                 <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
               </p>
               <button
                 type="button"
                 onClick={() => onPlay(album.service_id)}
-                className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-bg font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
+                className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
               >
                 <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
                 Play
