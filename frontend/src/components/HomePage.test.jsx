@@ -110,12 +110,27 @@ describe('HomePage', () => {
     })
   })
 
-  it('defaults to Recently Played tab on mobile', async () => {
+  it('orders the mobile tabs Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await screen.findByRole('tab', { name: /added/i })
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Added', 'Played', 'Related', 'Lost'])
+  })
+
+  it('orders the desktop columns Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(false)
+    render(<HomePage onPlay={() => {}} />)
+    const added = await screen.findByText('Recently Added')
+    const played = screen.getByText('Recently Played')
+    expect(added.compareDocumentPosition(played) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('defaults to Recently Added tab on mobile (#303)', async () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
-      expect(screen.queryByAltText('Old Gem')).not.toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
+      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
     })
   })
 
@@ -124,13 +139,13 @@ describe('HomePage', () => {
     const user = userEvent.setup()
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('tab', { name: /lost/i }))
     await waitFor(() => {
       expect(screen.getByAltText('Old Gem')).toBeInTheDocument()
-      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
+      expect(screen.queryByAltText('New Album')).not.toBeInTheDocument()
     })
   })
 
@@ -173,7 +188,7 @@ describe('HomePage', () => {
   it('renders only first 30 albums initially when section has more', async () => {
     const largeData = {
       ...HOME_DATA,
-      recently_played: LARGE_SECTION,
+      recently_added: LARGE_SECTION,
     }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
@@ -190,7 +205,7 @@ describe('HomePage', () => {
   it('renders remaining albums when sentinel becomes visible', async () => {
     const largeData = {
       ...HOME_DATA,
-      recently_played: LARGE_SECTION,
+      recently_added: LARGE_SECTION,
     }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
@@ -215,7 +230,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+      expect(screen.getByTestId('album-item-a5')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
@@ -254,7 +269,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     const { container } = render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
     const scrollContainers = container.querySelectorAll('.overflow-y-auto')
     expect(scrollContainers).toHaveLength(1)

@@ -44,8 +44,8 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
 }
 
 const TABS = [
-  { id: 'played', label: 'Recently Played', shortLabel: 'Played' },
   { id: 'added', label: 'Recently Added', shortLabel: 'Added' },
+  { id: 'played', label: 'Recently Played', shortLabel: 'Played' },
   { id: 'recommended', label: 'Related', shortLabel: 'Related' },
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
@@ -56,7 +56,7 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
   // Last Home data, shown at once while it refreshes in the background (#232).
   const [data, setData] = useState(() => readHomeCache(userId))
   const [loading, setLoading] = useState(() => data === null)
-  const [activeTab, setActiveTab] = useState('played')
+  const [activeTab, setActiveTab] = useState('added')
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
