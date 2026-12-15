@@ -1,7 +1,7 @@
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
-import NameLinks from './NameLinks'
+import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
@@ -96,7 +96,7 @@ export default function AlbumPage({
             <div className="text-center md:text-left">
               <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
               <p className="text-base text-text-dim mt-1">
-                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
+                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
               </p>
               <button
                 type="button"

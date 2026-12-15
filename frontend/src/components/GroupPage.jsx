@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import PageBar from './PageBar'
-import NameLinks from './NameLinks'
+import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
 
@@ -77,7 +77,7 @@ export default function GroupPage({
                     {!showAllRelated && related.names.length > RELATED_MAX && (
                       <>
                         {' '}
-                        <span role="button" tabIndex={0} className="text-text-dim cursor-pointer hover:underline" onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
+                        <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
                           {`+${related.names.length - RELATED_MAX} more`}
                         </span>
                       </>
