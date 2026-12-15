@@ -17,6 +17,11 @@ describe('SettingsPage', () => {
     vi.clearAllMocks()
   })
 
+  it('has no Demo data section outside demo builds (#281)', () => {
+    render(<SettingsPage onLogout={vi.fn()} session={null} />)
+    expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
+  })
+
   it('shows install app section', () => {
     render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
     expect(screen.getByText(/install app/i)).toBeInTheDocument()

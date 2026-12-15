@@ -1,6 +1,6 @@
 // App.mobile-layout.test.jsx (separate file to avoid conflicting with existing App.test.jsx)
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('./hooks/useAuth', () => ({
@@ -80,67 +80,47 @@ describe('App layout', () => {
     expect(() => render(<App />)).not.toThrow()
   })
 
-  it('shows Bummer branding in mobile header', async () => {
+  it('has no top bar or Bummer name on the phone (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const header = await waitFor(() => document.querySelector('header'))
-    expect(header.textContent).toContain('Bummer')
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bummer' })).not.toBeInTheDocument()
   })
 
-  it('does not show dynamic view title in mobile header', async () => {
+  it('starts the phone page right under the status bar (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const header = await waitFor(() => document.querySelector('header'))
-    expect(header.textContent).not.toContain('Home')
-    expect(header.textContent).not.toContain('Library')
-    expect(header.textContent).not.toContain('Digest')
+    const content = await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(content.parentElement.className).toMatch(/pt-\[env\(safe-area-inset-top,0px\)\]/)
   })
 
-  it('shows settings button in mobile header', async () => {
+  it('opens Settings from the bottom bar on the phone (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    expect(screen.getByLabelText('Settings')).toBeInTheDocument()
+    const settings = await waitFor(() => screen.getByRole('button', { name: 'Settings' }))
+    await userEvent.click(settings)
+    expect(await screen.findByText('Install App')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Settings' }).className).toContain('text-accent')
   })
 
-  it('mobile header starts right below the status bar, with no extra padding (#266)', async () => {
+  it('has a search icon in the Library row on the phone, not on Home (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const header = await waitFor(() => document.querySelector('header'))
-    // The safe-area inset already leaves room under the status bar; adding
-    // padding on top of it was dead space.
-    expect(header.className).toMatch(/pt-\[env\(safe-area-inset-top,0px\)\]/)
-    expect(header.className).not.toMatch(/0\.5rem/)
-    expect(header.getAttribute('style') ?? '').not.toMatch(/padding-top/)
-    // The 44px buttons overhang a 24px row instead of making it 32px tall.
-    for (const name of ['Search', 'Settings']) {
-      expect(screen.getByLabelText(name).className).toMatch(/-my-2\.5/)
-    }
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
+    expect(await screen.findByPlaceholderText(/search/i)).toBeInTheDocument()
   })
 
-  it('mobile header buttons are 44px tap targets', async () => {
-    mockMatchMedia(true)
+  it('has no top bar on desktop: a left rail with Home, Library, Digest and Settings (#281)', async () => {
+    mockMatchMedia(false)
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    for (const name of ['Search', 'Settings']) {
-      const btn = screen.getByLabelText(name)
-      expect(btn.className).toMatch(/\bw-11\b/)
-      expect(btn.className).toMatch(/\bh-11\b/)
-    }
-  })
-
-  it('shows search button in mobile header on all views', async () => {
-    mockMatchMedia(true)
-    render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    expect(screen.getByLabelText('Search')).toBeInTheDocument()
-  })
-
-  it('hides search button visually on views without search', async () => {
-    mockMatchMedia(true)
-    render(<App />)
-    const searchBtn = await waitFor(() => screen.getByLabelText('Search'))
-    expect(searchBtn).toHaveStyle({ visibility: 'hidden' })
+    const rail = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bummer' })).not.toBeInTheDocument()
+    expect(within(rail).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
   })
 
   it('shows Albums/Artists tabs in library content area on mobile', async () => {
@@ -154,9 +134,6 @@ describe('App layout', () => {
     const artistsTab = screen.getByRole('tab', { name: /artists/i })
     expect(albumsTab).toBeInTheDocument()
     expect(artistsTab).toBeInTheDocument()
-    // Tabs should NOT be inside the header
-    const header = document.querySelector('header')
-    expect(header).not.toContainElement(albumsTab)
   })
 
   it('shows a Labels tab in the mobile library tab bar', async () => {
@@ -171,7 +148,7 @@ describe('App layout', () => {
     mockMatchMedia(false) // desktop
     render(<App />)
     // Navigate to digest view via sidebar
-    const digestBtn = await waitFor(() => screen.getByLabelText('Library digest'))
+    const digestBtn = await waitFor(() => screen.getByRole('button', { name: 'Digest' }))
     await userEvent.click(digestBtn)
     // Wait for digest content to render
     await waitFor(() => {
@@ -185,26 +162,16 @@ describe('App layout', () => {
   it('hides desktop search input on home page', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
+    await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
     // Home is the default view — search input should not be rendered
     expect(screen.queryByPlaceholderText('Search…')).not.toBeInTheDocument()
   })
 
-  it('shows desktop search input on library page', async () => {
+  it('shows the desktop search box in the Library tab row (#281)', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    // Navigate to library
-    const libraryBtn = screen.getByRole('button', { name: /^library$/i })
-    await userEvent.click(libraryBtn)
-    expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
-  })
-
-  it('shows desktop search input on the library page', async () => {
-    mockMatchMedia(false) // desktop
-    render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
+    await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 

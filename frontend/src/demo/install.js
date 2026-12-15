@@ -1,6 +1,7 @@
 // Wires demo mode into the app: a fake signed-in Supabase client, a fetch
 // wrapper that answers backend calls from the in-browser fake backend, and a
-// small "Demo" badge. Only reached when __DEMO_MODE__ is true (see gate.js);
+// "Demo data" section in Settings (DemoSettings.jsx; a floating badge only
+// during the onboarding demo, where Settings can't be reached). Only reached when __DEMO_MODE__ is true (see gate.js);
 // in every other build these imports are dead code and dropped.
 
 import { resolveDemoActive } from './gate'
@@ -22,7 +23,7 @@ export const DEMO_SESSION = Object.freeze({
 
 const ALBUMS_CACHE_KEY = 'bsi_albums_cache'
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token'
-// Set by ?demo=onboarding (or the badge's Onboarding link): show the Spotify
+// Set by ?demo=onboarding (or the Onboarding button in Settings): show the Spotify
 // setup wizard instead of skipping it. Lasts for the tab.
 const ONBOARDING_KEY = 'bummer_demo_onboarding'
 const SPOTIFY_KEYS = [
@@ -134,6 +135,28 @@ function fakeOffline() {
   } catch { /* navigator locked down: requests still fail */ }
 }
 
+function setSimulation(value) {
+  try {
+    if (value === 'none') window.sessionStorage.removeItem(SIMULATE_KEY)
+    else window.sessionStorage.setItem(SIMULATE_KEY, value)
+  } catch { /* blocked */ }
+  // Reload without ?simulate= so the stored choice wins.
+  const url = new URL(window.location.href)
+  url.searchParams.delete('simulate')
+  window.location.replace(url.toString())
+}
+
+// What the Settings "Demo data" section runs (#281).
+export function demoActions() {
+  return {
+    reset: () => resetAndReload(getBackend(), defaultReload),
+    onboarding: () => window.location.assign('/?demo=onboarding'),
+    realLogin: () => { window.location.search = '?demo=off' },
+    simulation: currentSimulation(),
+    setSimulation,
+  }
+}
+
 function simulateSelect(current) {
   const select = document.createElement('select')
   select.title = 'Preview an error, offline or slow state'
@@ -146,16 +169,7 @@ function simulateSelect(current) {
     if (s.id === current) opt.selected = true
     select.append(opt)
   }
-  select.addEventListener('change', () => {
-    try {
-      if (select.value === 'none') window.sessionStorage.removeItem(SIMULATE_KEY)
-      else window.sessionStorage.setItem(SIMULATE_KEY, select.value)
-    } catch { /* blocked */ }
-    // Reload without ?simulate= so the stored choice wins.
-    const url = new URL(window.location.href)
-    url.searchParams.delete('simulate')
-    window.location.replace(url.toString())
-  })
+  select.addEventListener('change', () => setSimulation(select.value))
   return select
 }
 
@@ -239,7 +253,9 @@ export function activateDemo() {
   const mode = currentSimulation()
   window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window), simulate: () => mode })
   if (mode === 'offline') fakeOffline()
-  addBadge(backend)
-  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Pick "Simulate…" in the demo badge to turn it off.`)
+  // Settings holds the demo controls (#281); the onboarding wizard has no way
+  // to Settings, so it keeps the floating badge.
+  if (onboarding) addBadge(backend)
+  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Pick "Simulate" in Settings > Demo data to turn it off.`)
   console.info('[demo] Demo mode is on: fake account, seeded data, no real login. Add ?demo=off to use the real login.')
 }
