@@ -50,6 +50,7 @@ import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
+import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
 import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { errorFromResponse, errorKind, jsonOrThrow } from './errors'
@@ -710,11 +711,12 @@ export default function App() {
     setLibraryPage({ kind: 'artist', key: artistName })
   }
 
-  // The label link under an album opens that label's page in the Library.
+  // A label link (album row, album page, artist page) opens that label's page
+  // in the Library.
   function handleLabelClick(label, album) {
     const groups = groupByLabel(albums, labelAliases)
     const wanted = normalizeLabel(splitLabels(label)[0] ?? '').key
-    const group = groups.find(g => g.key === wanted)
+    const group = groups.find(g => g.key === wanted || g.aliasedFrom?.some(f => f.rawKey === wanted))
       ?? groups.find(g => g.albums.some(a => a.service_id === album?.service_id))
     setView('library')
     setLibrarySubView('labels')
@@ -841,6 +843,44 @@ export default function App() {
       body: JSON.stringify({ parent_tag_id: parent_tag_id ?? null, folder_ids: folderIds }),
     }, "Couldn't save the new order.")
     await refreshFolders()
+  }
+
+  // Edit mode in the Library filter (#275): a dragged tag or folder was
+  // dropped. Shown at once; put back with a notice if the save fails.
+  async function handleTagTreeDrop(drag, target) {
+    const plan = planTreeDrop({ folders, collections, collectionFoldersMap }, drag, target)
+    if (!plan) return
+    if (plan.kind === 'folder') {
+      const previous = folders
+      setFolders(applyFolderPlan(folders, plan))
+      const index = plan.siblingIds.indexOf(plan.id)
+      const moved = !plan.moved || await folderWrite(`/folders/${plan.id}/move`, {
+        method: 'PUT',
+        body: JSON.stringify({ parent_tag_id: plan.parentId, position: index }),
+      }, "Couldn't move the folder.")
+      const ordered = moved && await folderWrite('/folders/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ parent_tag_id: plan.parentId, folder_ids: plan.siblingIds }),
+      }, "Couldn't save the new order.")
+      if (!ordered) setFolders(previous)
+      await refreshFolders()
+      return
+    }
+    if (plan.folderIds) handleSetCollectionFolders(plan.id, plan.folderIds)
+    if (plan.order) {
+      const previous = collections
+      setCollections(applyTagOrder(collections, plan.order))
+      try {
+        const res = await apiFetch('/collections/reorder', {
+          method: 'PUT',
+          body: JSON.stringify({ collection_ids: plan.order }),
+        }, sessionRef.current)
+        if (!res.ok) throw new Error('reorder failed')
+      } catch {
+        setCollections(previous)
+        notify(`Couldn't save the new order. ${SAVE_FAILED}`)
+      }
+    }
   }
 
   // Folder membership for a collection. Applied
@@ -1169,6 +1209,7 @@ export default function App() {
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
+        onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
         onOpenCollection={(id) => {
           const collection = collections.find(c => c.id === id)
           closeAlbum()
@@ -1207,7 +1248,7 @@ export default function App() {
       if (group) {
         return (
           <div className={scroller}>
-            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} {...pageProps} />
+            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={handleLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
       }
@@ -1263,6 +1304,7 @@ export default function App() {
         onManageFolders={() => setView('folder-manager')}
         onOpenTag={handleOpenTag}
         onDeleteTag={handleDeleteCollection}
+        onTreeDrop={handleTagTreeDrop}
       />
     )
     return mobile ? view : <div className="flex-1 flex min-h-0 pb-20">{view}</div>

@@ -210,3 +210,27 @@ describe('AlbumPage', () => {
     expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
   })
 })
+
+describe('AlbumPage — label link (#279)', () => {
+  it('opens the label page when the label is tapped', async () => {
+    const onLabelClick = vi.fn()
+    renderPage({ onLabelClick })
+    await userEvent.click(screen.getByRole('button', { name: 'Parlophone' }))
+    expect(onLabelClick).toHaveBeenCalledWith('Parlophone')
+  })
+
+  it('links each label of an album released on several labels', async () => {
+    const onLabelClick = vi.fn()
+    renderPage({ onLabelClick, album: { ...ALBUM, label: 'Warp / Bleep' } })
+    expect(screen.getByRole('button', { name: 'Warp' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Bleep' }))
+    expect(onLabelClick).toHaveBeenCalledWith('Bleep')
+  })
+
+  it('links each artist of a multi-artist album', async () => {
+    const onArtistClick = vi.fn()
+    renderPage({ onArtistClick, album: { ...ALBUM, artists: ['Jay-Z', 'Kanye West'] } })
+    await userEvent.click(screen.getByTestId('artist-link-Kanye West'))
+    expect(onArtistClick).toHaveBeenCalledWith('Kanye West')
+  })
+})

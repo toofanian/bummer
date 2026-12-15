@@ -3,14 +3,14 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps } from '../lib/albumArt'
 import { TagBadge } from './library/LibraryAlbumList'
 
-export function ArtistLinks({ artists, onArtistClick }) {
+export function ArtistLinks({ artists, onArtistClick, linkClassName = 'cursor-pointer hover:underline' }) {
   if (!onArtistClick) return artists.join(', ')
   return artists.map((artist, i) => (
     <span key={artist}>
       {i > 0 && ', '}
       <span
         data-testid={`artist-link-${artist}`}
-        className="cursor-pointer hover:underline"
+        className={linkClassName}
         role="button"
         onClick={(e) => { e.stopPropagation(); onArtistClick(artist) }}
       >

@@ -81,3 +81,14 @@ describe('ArtistPage — albums', () => {
     expect(order(['OK Computer', 'Kid A', 'In Rainbows'])).toEqual(['In Rainbows', 'Kid A', 'OK Computer'])
   })
 })
+
+describe('ArtistPage — label links (#279)', () => {
+  it('lists each label once and opens a label page when one is tapped', async () => {
+    const onLabelClick = vi.fn()
+    setup({ onLabelClick })
+    const row = screen.getByTestId('group-related')
+    expect(row).toHaveTextContent(/^Parlophone, XL Recordings$/)
+    await userEvent.click(screen.getByRole('button', { name: 'XL Recordings' }))
+    expect(onLabelClick).toHaveBeenCalledWith('XL Recordings')
+  })
+})
