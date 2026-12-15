@@ -314,7 +314,7 @@ export default function LibraryView({
           </button>
           <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
         </div>
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
           {list}
         </div>
         {sheet === 'filter' && (

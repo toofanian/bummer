@@ -68,7 +68,8 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   const badgeMap = {
     added: { symbol: '+', color: 'text-green-400' },
     removed: { symbol: '\u2212', color: 'text-red-400' },
-    bounced: { symbol: '\u2195', color: 'text-amber-400' },
+    // ± for removed and added back: a plain glyph (↕ shows as an emoji on iOS).
+    bounced: { symbol: '\u00b1', color: 'text-accent' },
   }
 
   // Only the events near the viewport are rendered (#248).
@@ -87,7 +88,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
               <div className="mx-4 mt-2 pt-1 pb-1 border-b border-accent font-mono text-[12px] font-semibold tracking-[0.1em] text-text">{event._date}</div>
             )}
             <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
-              <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
+              <span aria-hidden="true" className={`${badge.color} w-3 text-center text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
               {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>

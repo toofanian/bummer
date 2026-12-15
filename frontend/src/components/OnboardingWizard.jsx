@@ -98,7 +98,7 @@ function ExternalLink({ href, children, className = SECONDARY + ' w-full' }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
-      <span aria-hidden="true" className="ml-2">↗</span>
+      <span aria-hidden="true" className="ml-2">{"\u2197\ufe0e"}</span>
     </a>
   )
 }
