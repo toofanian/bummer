@@ -175,9 +175,10 @@ test('a folder made while a folder is picked goes inside it', async ({ page }) =
   await openCollections(page)
   await tagRow(page, 'Moods').click()
   await newFromFilter(page, 'folder', 'Rainy days')
-  await expect(filterTree(page).getByRole('button', { name: 'Expand Rainy days' })).toHaveCount(0)
-  await filterTree(page).getByRole('button', { name: 'Expand Moods' }).click()
+  // Picking Moods opened it, so the new folder shows inside it.
   await expect(filterTree(page).getByRole('button', { name: 'Expand Rainy days' })).toBeVisible()
+  await filterTree(page).getByRole('button', { name: 'Collapse Moods' }).click()
+  await expect(filterTree(page).getByRole('button', { name: 'Expand Rainy days' })).toHaveCount(0)
 })
 
 test('Genres and Decades filter the list and every tab', async ({ page }) => {

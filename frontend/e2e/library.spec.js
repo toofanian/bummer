@@ -3,14 +3,16 @@ import { test, expect, openLibrary, albumRows, albumRow } from './fixtures'
 const groupBars = page => page.locator('[data-testid^="library-group-"]')
 const years = async page => (await albumRows(page).getByTestId('album-year').allInnerTexts()).map(Number)
 
-test('lists the whole seeded library, newest first, with no groups', async ({ page }) => {
+test('lists the whole seeded library A to Z by title, with no groups', async ({ page }) => {
   await openLibrary(page)
   await expect(page.getByRole('button', { name: 'All albums', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
   // One slim bar with the column names, no group titles.
   await expect(groupBars(page)).toHaveCount(1)
   await expect(groupBars(page).first()).toContainText('Added')
-  await expect(albumRows(page).first()).toContainText('Brass Republic')
+  const titles = await albumRows(page).locator('div.min-w-0 > div.truncate.font-semibold').allInnerTexts()
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+  expect(titles.slice(0, 12)).toEqual([...titles.slice(0, 12)].sort(collator.compare))
 })
 
 test('search filters albums by title and artist', async ({ page }) => {
@@ -30,10 +32,11 @@ test('search filters albums by title and artist', async ({ page }) => {
   expect(await albumRows(page).count()).toBeGreaterThan(20)
 })
 
-test('Organize by Year groups by decade, newest first, and survives a reload', async ({ page }) => {
+test('Organize by Year sorts newest first, with no groups, and survives a reload', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('radio', { name: 'Year' }).click()
-  await expect(groupBars(page).first()).toHaveText(/^\d{3}0s/)
+  await expect(page.getByRole('radio', { name: 'Year' })).toHaveAttribute('aria-checked', 'true')
+  await expect(groupBars(page)).toHaveCount(1)
   let ys = (await years(page)).slice(0, 15)
   expect(ys).toEqual([...ys].sort((a, b) => b - a))
 
@@ -44,13 +47,12 @@ test('Organize by Year groups by decade, newest first, and survives a reload', a
   expect(after).toEqual(ys)
 })
 
-test('Organize by Artist groups A to Z by letter', async ({ page }) => {
+test('Organize by Artist sorts A to Z by artist, with no groups', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('radio', { name: 'Artist' }).click()
-  await expect(groupBars(page).first()).toHaveText(/^A/)
-  const letters = (await groupBars(page).allInnerTexts()).map(t => t.trim()[0])
-  const real = letters.filter(l => l !== '#')
-  expect(real).toEqual([...real].sort())
+  await expect(page.getByRole('radio', { name: 'Artist' })).toHaveAttribute('aria-checked', 'true')
+  await expect(groupBars(page)).toHaveCount(1)
+  await expect(page.getByRole('radio', { name: 'Title' })).toHaveCount(0)
 })
 
 test('the tag tree filters the list', async ({ page }) => {
@@ -99,8 +101,9 @@ test('Artists and Labels tabs list the library', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('tab', { name: 'Artists' }).click()
   await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByTestId('library-group-A')).toContainText('artists')
+  await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('radio', { name: 'Name' })).toHaveCount(0)
+  await expect(page.getByTestId('library-group-all')).toContainText('artists')
   await expect(page.getByTestId('artist-row-Agnes Thorne')).toBeVisible()
 
   await page.getByRole('tab', { name: 'Labels' }).click()
@@ -108,7 +111,8 @@ test('Artists and Labels tabs list the library', async ({ page }) => {
   await expect(page.getByTestId('label-row-SUBFRAME (UK)')).toBeVisible()
 
   await page.getByRole('radio', { name: 'Plays' }).click()
-  await expect(page.locator('[data-testid^="library-group-"]').first()).toContainText('plays')
+  await expect(page.getByRole('radio', { name: 'Plays' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-testid^="library-group-"]')).toHaveCount(1)
 })
 
 test('a tag filter carries over to artists, with matching / total counts', async ({ page }) => {

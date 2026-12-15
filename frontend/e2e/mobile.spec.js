@@ -67,7 +67,7 @@ test('search finds an album from the header', async ({ page }) => {
   expect(await overlay.locator('[data-testid^="album-card-"]').count()).toBeGreaterThan(1)
   await page.getByRole('button', { name: 'Cancel' }).tap()
   await expect(input).toHaveCount(0)
-  await expect(card(page, 'Crossings')).toBeVisible()
+  await expect(card(page, '1999')).toBeVisible()
 })
 
 test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
@@ -94,20 +94,25 @@ test('the filter button filters the library from a sheet', async ({ page }) => {
   const sheet = page.getByRole('dialog', { name: 'Filter' })
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole('group', { name: 'Decades' })).toBeVisible()
+  // A folder opens and keeps the sheet up, so a tag inside it can be picked.
+  await sheet.getByText('Moods', { exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: Moods' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Collapse Moods' })).toBeVisible()
   await sheet.getByText('Just one', { exact: true }).tap()
   await expect(sheet).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
   await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
 })
 
-test('Organize by groups the library from a sheet', async ({ page }) => {
+test('Organize by sorts the library from a sheet, with no groups', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await page.getByRole('button', { name: /Organize by/ }).tap()
   const sheet = page.getByRole('dialog', { name: 'Organize by' })
   await sheet.getByText('Year', { exact: true }).tap()
   await expect(sheet).toHaveCount(0)
-  await expect(page.locator('[data-testid^="library-group-"]').first()).toHaveText(/^\d{4}s/)
+  await expect(page.getByRole('button', { name: /Organize by/ })).toContainText('Year')
+  await expect(page.locator('[data-testid^="library-group-"]')).toHaveCount(0)
 })
 
 test('the Artists and Labels tabs span the width and open their pages', async ({ page }) => {
