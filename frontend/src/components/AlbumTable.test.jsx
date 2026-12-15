@@ -1136,6 +1136,20 @@ describe('AlbumTable — remembered sort (#7)', () => {
     expect(screen.getByRole('columnheader', { name: /date added ↓/i })).toBeInTheDocument()
   })
 
+  it('can keep its own sort under another key, with its own default', async () => {
+    localStorage.setItem('album_sort_key', 'name')
+    localStorage.setItem('album_sort_dir', 'desc')
+    render(<AlbumTable albums={ALBUMS} sortStorageKey="group_album_sort" defaultSort={{ key: 'release_date', dir: 'desc' }} />)
+
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('Room On Fire') // 2003 before 1992
+    expect(screen.getByRole('columnheader', { name: /year ↓/i })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('columnheader', { name: /album/i }))
+    expect(localStorage.getItem('group_album_sort_key')).toBe('name')
+    expect(localStorage.getItem('album_sort_dir')).toBe('desc')
+  })
+
   it('ignores the saved sort in reorderable mode', () => {
     localStorage.setItem('album_sort_key', 'name')
     localStorage.setItem('album_sort_dir', 'desc')

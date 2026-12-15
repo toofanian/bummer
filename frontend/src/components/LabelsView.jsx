@@ -10,12 +10,10 @@ import VirtualList from './virtual/VirtualList'
 import {
   groupByLabel,
   sortLabelGroups,
-  labelStats,
-  formatEra,
   normalizeLabel,
   LABEL_SORTS,
 } from '../lib/labels'
-import { artistNames } from '../lib/libraryGroups'
+import { artistNames, plural } from '../lib/libraryGroups'
 
 const EMPTY = {}
 const SORT_KEY = 'bummer.labelsSort'
@@ -45,14 +43,8 @@ function LabelInitial({ group, size = 40 }) {
   )
 }
 
-function albumCountText(n) {
-  return `${n} ${n === 1 ? 'album' : 'albums'}`
-}
-
 function statLine(group) {
-  const { eraStart, eraEnd } = labelStats(group)
-  const era = formatEra(eraStart, eraEnd)
-  return era ? `${albumCountText(group.albums.length)} · ${era}` : albumCountText(group.albums.length)
+  return plural(group.albums.length, 'album')
 }
 
 export default function LabelsView({
@@ -72,8 +64,6 @@ export default function LabelsView({
   aliases = EMPTY,
   onSetAlias,
   onDeleteAlias,
-  onMakeCollection,
-  onOpenCollection,
   onOpenAlbum,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
@@ -114,8 +104,6 @@ export default function LabelsView({
           setSelectedKey(normalizeLabel(target).key)
         }}
         onUndoAlias={rawKey => onDeleteAlias?.(rawKey)}
-        onMakeCollection={onMakeCollection}
-        onOpenCollection={onOpenCollection}
         onFetchTracks={onFetchTracks}
         onPlayTrack={onPlayTrack}
         onOpenAlbum={onOpenAlbum}

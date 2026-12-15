@@ -68,9 +68,11 @@ describe('LabelsView — label list', () => {
     expect(rowNames()).toEqual(['Blue Note', 'Parlophone', 'Unknown'])
   })
 
-  it('shows an era span in the stat line', () => {
+  it('shows only the album count in the stat line, no date range', () => {
     render(<LabelsView {...defaultProps} />)
-    expect(screen.getByTestId('label-row-Parlophone')).toHaveTextContent('2 albums · 1997–2000')
+    const row = screen.getByTestId('label-row-Parlophone')
+    expect(row).toHaveTextContent('2 albums')
+    expect(row).not.toHaveTextContent('1997')
   })
 
   it('applies aliases to grouping', () => {

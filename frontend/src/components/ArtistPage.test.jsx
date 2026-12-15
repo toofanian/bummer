@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ArtistPage from './ArtistPage'
@@ -18,8 +18,6 @@ function setup(props = {}) {
   const handlers = {
     onBack: vi.fn(),
     onPlay: vi.fn(),
-    onMakeCollection: vi.fn().mockResolvedValue({ id: 'c1', name: 'Radiohead' }),
-    onOpenCollection: vi.fn(),
     onFetchTracks: vi.fn().mockResolvedValue([]),
     onPlayTrack: vi.fn(),
   }
@@ -39,19 +37,28 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-const headers = () => screen.getAllByTestId('artist-section-header').map(h => h.firstChild.textContent)
+function order(names) {
+  const text = document.body.textContent
+  return [...names].sort((a, b) => text.indexOf(a) - text.indexOf(b))
+}
 
 describe('ArtistPage — header', () => {
-  it('shows name, profile image and stats', () => {
+  it('shows back, name, profile image and only the album count', () => {
     setup({ imageUrl: '/rh.jpg' })
     expect(screen.getByRole('heading', { name: 'Radiohead' })).toBeInTheDocument()
     expect(screen.getByAltText('Radiohead').src).toContain('/rh.jpg')
-    const stats = screen.getByTestId('artist-stats')
-    expect(stats).toHaveTextContent('3 albums')
-    expect(stats).toHaveTextContent('2 labels')
-    expect(stats).toHaveTextContent('1997–2007')
-    expect(stats).toHaveTextContent('5 plays')
-    expect(stats).toHaveTextContent('Top label: Parlophone')
+    expect(screen.getByTestId('artist-meta')).toHaveTextContent(/^3 albums$/)
+  })
+
+  it('has no stats, actions or view switch', () => {
+    setup()
+    expect(screen.queryByText(/\d+ labels?|Top label/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\d+ plays?/)).not.toBeInTheDocument()
+    expect(screen.queryByText('1997–2007')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /random album/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /make a collection/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /artist page view/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Timeline' })).not.toBeInTheDocument()
   })
 
   it('goes back', async () => {
@@ -59,53 +66,18 @@ describe('ArtistPage — header', () => {
     await userEvent.click(screen.getByRole('button', { name: /back/i }))
     expect(h.onBack).toHaveBeenCalled()
   })
-
-  it('plays a random album by the artist', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /play a random album/i }))
-    expect(['a1', 'a2', 'a3']).toContain(h.onPlay.mock.calls[0][0])
-  })
-
-  it('makes a collection named after the artist and offers to open it', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    expect(h.onMakeCollection).toHaveBeenCalledWith('Radiohead', ['a1', 'a2', 'a3'])
-    await userEvent.click(await screen.findByRole('button', { name: /open collection/i }))
-    expect(h.onOpenCollection).toHaveBeenCalledWith({ id: 'c1', name: 'Radiohead' })
-  })
-
-  it('shows an error when making the collection fails', async () => {
-    setup({ onMakeCollection: vi.fn().mockResolvedValue(null) })
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    expect(await screen.findByText(/couldn’t create collection/i)).toBeInTheDocument()
-  })
 })
 
-describe('ArtistPage — body views', () => {
-  it('defaults to Timeline with year headers oldest first', () => {
+describe('ArtistPage — albums', () => {
+  it('lists the albums in one list, newest release first', () => {
     setup()
-    expect(screen.getByRole('button', { name: 'Timeline' })).toHaveAttribute('aria-pressed', 'true')
-    expect(headers()).toEqual(['1997', '2000', '2007'])
+    expect(order(['OK Computer', 'Kid A', 'In Rainbows'])).toEqual(['In Rainbows', 'Kid A', 'OK Computer'])
   })
 
-  it('switches to By label using cleaned label names, and persists it', async () => {
+  it('keeps newest first even when the library is sorted another way', () => {
+    localStorage.setItem('album_sort_key', 'name')
+    localStorage.setItem('album_sort_dir', 'asc')
     setup()
-    await userEvent.click(screen.getByRole('button', { name: 'By label' }))
-    expect(headers()).toEqual(['Parlophone', 'XL Recordings'])
-    expect(localStorage.getItem('bummer.artistPageView')).toBe('label')
-  })
-
-  it('applies label aliases in By label', async () => {
-    setup({ aliases: { xl: 'Parlophone' } })
-    await userEvent.click(screen.getByRole('button', { name: 'By label' }))
-    expect(headers()).toEqual(['Parlophone'])
-  })
-
-  it('All shows a single album table without section headers', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'All' }))
-    expect(screen.queryAllByTestId('artist-section-header')).toHaveLength(0)
-    expect(screen.getByText('OK Computer')).toBeInTheDocument()
-    expect(screen.getByText('In Rainbows')).toBeInTheDocument()
+    expect(order(['OK Computer', 'Kid A', 'In Rainbows'])).toEqual(['In Rainbows', 'Kid A', 'OK Computer'])
   })
 })

@@ -1,5 +1,5 @@
 // Labels, end to end through the real App and the demo backend: rename and
-// merge (saved as aliases), undo, "Make a collection", and failures.
+// merge (saved as aliases), undo, and failures.
 import { configure, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
@@ -90,12 +90,12 @@ describe('label aliases', () => {
     if (screen.queryByRole('button', { name: '← Back' })) await user.click(screen.getByRole('button', { name: '← Back' }))
     expect(screen.queryByTestId('label-row-Driftwood Records')).not.toBeInTheDocument()
     await user.click(await screen.findByTestId('label-row-Blue Lantern'))
-    expect(screen.getByTestId('label-stats')).toHaveTextContent('26 albums')
+    expect(screen.getByTestId('label-meta')).toHaveTextContent('26 albums')
 
     await user.click(screen.getByRole('button', { name: 'Label options' }))
     await user.click(screen.getByRole('menuitem', { name: /Undo merge/ }))
     await waitFor(() => expect(Object.values(state().labelAliases)).not.toContain('Blue Lantern'))
-    await waitFor(() => expect(screen.getByTestId('label-stats')).toHaveTextContent('14 albums'))
+    await waitFor(() => expect(screen.getByTestId('label-meta')).toHaveTextContent('14 albums'))
   })
 
   it('an undo the server refuses keeps the merge', async () => {
@@ -113,28 +113,6 @@ describe('label aliases', () => {
     await user.click(screen.getByRole('button', { name: 'Label options' }))
     await user.click(screen.getByRole('menuitem', { name: /Undo merge/ }))
     await waitFor(() => expect(harness.callsTo('DELETE', '/labels/aliases/.+')).toHaveLength(1))
-    await waitFor(() => expect(screen.getByTestId('label-stats')).toHaveTextContent('26 albums'))
-  })
-})
-
-describe('make a collection from a label', () => {
-  it('creates a collection holding every album on the label', async () => {
-    render(<App />)
-    const user = await openLabel('Blue Lantern')
-    await user.click(screen.getByRole('button', { name: 'Make a collection' }))
-    expect(await screen.findByText(/Created “Blue Lantern”/)).toBeInTheDocument()
-    const created = state().collections.find(c => c.name === 'Blue Lantern')
-    expect(state().collectionAlbums[created.id]).toHaveLength(14)
-    await user.click(screen.getByRole('button', { name: 'Open collection' }))
-    expect(await screen.findByDisplayValue('Blue Lantern')).toBeInTheDocument()
-    expect(screen.getByText('14 albums')).toBeInTheDocument()
-  })
-
-  it('says so when it fails', async () => {
-    harness.fail('POST', '/collections/[^/]+/albums/bulk')
-    render(<App />)
-    const user = await openLabel('Blue Lantern')
-    await user.click(screen.getByRole('button', { name: 'Make a collection' }))
-    expect(await screen.findByText('Couldn’t create collection')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('label-meta')).toHaveTextContent('26 albums'))
   })
 })

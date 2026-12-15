@@ -7,7 +7,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import { useStoredState } from '../hooks/useStoredState'
 import { groupByArtist } from '../lib/artists'
-import { ARTIST_SORTS, sortGroups, eraOf, formatEra } from '../lib/libraryGroups'
+import { ARTIST_SORTS, sortGroups, plural } from '../lib/libraryGroups'
 
 const EMPTY = {}
 const SORT_KEY = 'bummer.artistsSort'
@@ -21,14 +21,8 @@ function filterArtistGroups(groups, search) {
   )
 }
 
-function albumCountText(n) {
-  return `${n} ${n === 1 ? 'album' : 'albums'}`
-}
-
 function statLine(group) {
-  const { eraStart, eraEnd } = eraOf(group.albums)
-  const era = formatEra(eraStart, eraEnd)
-  return era ? `${albumCountText(group.albums.length)} · ${era}` : albumCountText(group.albums.length)
+  return plural(group.albums.length, 'album')
 }
 
 export default function ArtistsView({
@@ -47,9 +41,6 @@ export default function ArtistsView({
   onClearTargetArtist,
   listenCounts = EMPTY,
   artistImages = EMPTY,
-  aliases = EMPTY,
-  onMakeCollection,
-  onOpenCollection,
   onOpenAlbum,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
@@ -79,12 +70,9 @@ export default function ArtistsView({
       <ArtistPage
         group={selectedGroup}
         imageUrl={artistImages[selectedGroup.name] ?? null}
-        aliases={aliases}
         listenCounts={listenCounts}
         onBack={() => setSelectedKey(null)}
         onPlay={onPlay}
-        onMakeCollection={onMakeCollection}
-        onOpenCollection={onOpenCollection}
         onFetchTracks={onFetchTracks}
         onPlayTrack={onPlayTrack}
         playingId={playingId}

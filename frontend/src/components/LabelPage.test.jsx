@@ -20,8 +20,6 @@ function setup(props = {}, { aliases = {}, singletons = false } = {}) {
     onRename: vi.fn(),
     onMerge: vi.fn(),
     onUndoAlias: vi.fn(),
-    onMakeCollection: vi.fn().mockResolvedValue({ id: 'c1', name: 'Parlophone' }),
-    onOpenCollection: vi.fn(),
     onFetchTracks: vi.fn().mockResolvedValue([]),
     onPlayTrack: vi.fn(),
   }
@@ -42,16 +40,28 @@ beforeEach(() => {
   localStorage.clear()
 })
 
+function order(names) {
+  const text = document.body.textContent
+  return [...names].sort((x, y) => text.indexOf(x) - text.indexOf(y))
+}
+
 describe('LabelPage — header', () => {
-  it('shows name and stats', () => {
+  it('shows name and only the album count', () => {
     setup()
     expect(screen.getByRole('heading', { name: 'Parlophone' })).toBeInTheDocument()
-    const stats = screen.getByTestId('label-stats')
-    expect(stats).toHaveTextContent('3 albums')
-    expect(stats).toHaveTextContent('2 artists')
-    expect(stats).toHaveTextContent('1997–2000')
-    expect(stats).toHaveTextContent('5 plays')
-    expect(stats).toHaveTextContent('Top: Radiohead')
+    expect(screen.getByTestId('label-meta')).toHaveTextContent(/^3 albums$/)
+  })
+
+  it('has no stats, actions or view switch', () => {
+    setup()
+    expect(screen.queryByText(/\d+ artists?/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\d+ plays?/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Top/)).not.toBeInTheDocument()
+    expect(screen.queryByText('1997–2000')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /random album/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /make a collection/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /label page view/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'By artist' })).not.toBeInTheDocument()
   })
 
   it('shows a cover mosaic of the label albums', () => {
@@ -67,52 +77,11 @@ describe('LabelPage — header', () => {
   })
 })
 
-describe('LabelPage — actions', () => {
-  it('plays a random album from the label', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /play a random album/i }))
-    expect(h.onPlay).toHaveBeenCalledTimes(1)
-    expect(['a1', 'a2', 'a3']).toContain(h.onPlay.mock.calls[0][0])
-  })
-
-  it('makes a collection with all the label albums and offers to open it', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    expect(h.onMakeCollection).toHaveBeenCalledWith('Parlophone', ['a1', 'a2', 'a3'])
-    await userEvent.click(await screen.findByRole('button', { name: /open collection/i }))
-    expect(h.onOpenCollection).toHaveBeenCalledWith({ id: 'c1', name: 'Parlophone' })
-  })
-
-  it('shows an error when making the collection fails', async () => {
-    setup({ onMakeCollection: vi.fn().mockResolvedValue(null) })
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    expect(await screen.findByText(/couldn.t create collection/i)).toBeInTheDocument()
-  })
-})
-
-describe('LabelPage — body views', () => {
-  it('defaults to By artist with artist headers sorted by album count', () => {
+describe('LabelPage — albums', () => {
+  it('lists the albums in one list, newest release first', () => {
     setup()
-    const headers = screen.getAllByTestId('label-section-header').map(h => h.textContent)
-    expect(headers[0]).toMatch(/Radiohead/)
-    expect(headers[1]).toMatch(/Coldplay/)
-  })
-
-  it('switches to Timeline with year headers oldest first, and persists it', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'Timeline' }))
-    const headers = screen.getAllByTestId('label-section-header').map(h => h.textContent)
-    expect(headers[0]).toMatch(/1997/)
-    expect(headers[1]).toMatch(/2000/)
-    expect(localStorage.getItem('bummer.labelPageView')).toBe('timeline')
-  })
-
-  it('All shows a single album table without section headers', async () => {
-    setup()
-    await userEvent.click(screen.getByRole('button', { name: 'All' }))
     expect(screen.queryAllByTestId('label-section-header')).toHaveLength(0)
-    expect(screen.getByText('Kid A')).toBeInTheDocument()
-    expect(screen.getByText('Parachutes')).toBeInTheDocument()
+    expect(order(['OK Computer', 'Kid A', 'Parachutes'])).toEqual(['Parachutes', 'Kid A', 'OK Computer'])
   })
 })
 
@@ -156,12 +125,11 @@ describe('LabelPage — rename / merge / undo', () => {
 })
 
 describe('LabelPage — singletons', () => {
-  it('lists albums under their label names', () => {
+  it('lists the singleton albums with no section headers', () => {
     const groups = groupByLabel(ALBUMS, {}, { singletons: true })
     const group = groups.find(g => g.kind === 'singletons')
     setup({ group, allGroups: groups })
-    const headers = screen.getAllByTestId('label-section-header').map(h => h.textContent)
-    expect(headers[0]).toMatch(/Blue Note/)
+    expect(screen.queryAllByTestId('label-section-header')).toHaveLength(0)
     expect(screen.getByText('Blue Train')).toBeInTheDocument()
   })
 })
