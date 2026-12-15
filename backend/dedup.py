@@ -1,6 +1,9 @@
 from collections import defaultdict
 
-from db import Client
+try:
+    from supabase import Client
+except ImportError:
+    Client = object  # type: ignore[assignment,misc]
 
 
 def _normalize_for_matching(s: str) -> str:

@@ -27,16 +27,6 @@ const TRACKS = [
 ]
 
 describe('NowPlayingPane', () => {
-  it('clicking the album name opens the album page', async () => {
-    const onOpenAlbum = vi.fn()
-    const album = { service_id: 'abc123', name: 'Test Album' }
-    render(
-      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue([])} albumServiceId="abc123" detailsAlbum={album} onOpenAlbum={onOpenAlbum} />
-    )
-    await userEvent.click(screen.getByRole('button', { name: `Open album: ${PLAYING_STATE.track.album}` }))
-    expect(onOpenAlbum).toHaveBeenCalledWith('abc123', album)
-  })
-
   // --- Visibility ---
 
   it('is not visible in the DOM when open is false', () => {
@@ -321,7 +311,7 @@ describe('NowPlayingPane', () => {
     )
     const trackName = await screen.findByText('Feel No Pain')
     await userEvent.click(trackName.closest('.now-playing-track-row'))
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid2', 'spotify:album:abc123')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid2')
   })
 
   it('clicking the active track row also calls onPlayTrack', async () => {
@@ -338,7 +328,7 @@ describe('NowPlayingPane', () => {
     )
     const trackName = await screen.findByText('No Ordinary Love')
     await userEvent.click(trackName.closest('.now-playing-track-row'))
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1', 'spotify:album:abc123')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1')
   })
 
   it('track rows have pointer cursor when onPlayTrack is provided', async () => {
@@ -378,23 +368,4 @@ describe('NowPlayingPane', () => {
     })
   })
 
-
-  // --- Press feedback (#287) ---
-
-  it('tints a playable track row on hover and while pressed', async () => {
-    render(
-      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue(TRACKS)} albumServiceId="abc123" onPlayTrack={vi.fn()} />
-    )
-    const row = (await screen.findByText('Feel No Pain')).closest('.now-playing-track-row')
-    expect(row.className).toContain('hover:bg-hover')
-    expect(row.className).toContain('active:bg-selected')
-  })
-
-  it('gives no press tint to track rows that cannot be played', async () => {
-    render(
-      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue(TRACKS)} albumServiceId="abc123" />
-    )
-    const row = (await screen.findByText('Feel No Pain')).closest('.now-playing-track-row')
-    expect(row.className).not.toContain('active:')
-  })
 })

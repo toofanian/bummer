@@ -279,19 +279,6 @@ describe('usePlayback', () => {
     }))
   })
 
-  it('playTrack() with an album URI plays the album from that track (#264)', async () => {
-    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
-
-    await act(async () => {
-      await result.current.playTrack('spotify:track:xyz789', 'spotify:album:abc123')
-    })
-
-    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8000/playback/play', expect.objectContaining({
-      method: 'PUT',
-      body: JSON.stringify({ track_uri: 'spotify:track:xyz789', context_uri: 'spotify:album:abc123' }),
-    }))
-  })
-
   it('playTrack() returns "no_device" when backend returns 409', async () => {
     fetchMock = vi.fn().mockImplementation((url) => {
       if (url.includes('/playback/state')) {
@@ -561,7 +548,7 @@ describe('transferPlayback', () => {
       device: { id: 'device-id-abc', name: 'My Mac', type: 'Computer', volume_percent: 72 },
     }
 
-    fetchMock = vi.fn().mockImplementation((url) => {
+    fetchMock = vi.fn().mockImplementation((url, opts) => {
       if (url.includes('/playback/transfer')) {
         return Promise.resolve({ ok: true, json: async () => ({}) })
       }
@@ -740,107 +727,5 @@ describe('fetchQueue', () => {
       expect(returnValue).toBe('play_failed')
       expect(result.current.state.is_playing).toBe(false)
     })
-  })
-})
-
-describe('usePlayback failures (#236)', () => {
-  function failing(pathPart, how) {
-    fetchMock.mockImplementation((url) => {
-      if (url.includes(pathPart)) {
-        if (how === 'network') return Promise.reject(new TypeError('Failed to fetch'))
-        return Promise.resolve(new Response(JSON.stringify({ code: 'spotify_unavailable' }), { status: 502 }))
-      }
-      if (url.includes('/playback/state')) {
-        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
-      }
-      return Promise.resolve({ ok: true, status: 204 })
-    })
-  }
-
-  it.each(['network', 'http'])('play() returns play_failed on a %s failure instead of throwing', async (how) => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    failing('/playback/play', how)
-    let err
-    await act(async () => { err = await result.current.play('spotify:album:x') })
-    expect(err).toBe('play_failed')
-  })
-
-  it('playTrack() returns play_failed on a network failure', async () => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    failing('/playback/play', 'network')
-    let err
-    await act(async () => { err = await result.current.playTrack('spotify:track:x') })
-    expect(err).toBe('play_failed')
-  })
-
-  it.each(['network', 'http'])('pause() rolls back is_playing and returns pause_failed on a %s failure', async (how) => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    expect(result.current.state.is_playing).toBe(true)
-    failing('/playback/pause', how)
-    let err
-    await act(async () => { err = await result.current.pause() })
-    expect(err).toBe('pause_failed')
-    expect(result.current.state.is_playing).toBe(true)
-  })
-
-  it.each([
-    ['previousTrack', '/playback/previous', []],
-    ['nextTrack', '/playback/next', []],
-    ['seek', '/playback/seek', [1000]],
-    ['setVolume', '/playback/volume', [50]],
-  ])('%s() returns control_failed instead of throwing', async (fn, path, args) => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    for (const how of ['network', 'http']) {
-      failing(path, how)
-      let err
-      await act(async () => { err = await result.current[fn](...args) })
-      expect(err).toBe('control_failed')
-    }
-  })
-
-  it('transferPlayback() returns transfer_failed on a network failure', async () => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    failing('/playback/transfer', 'network')
-    let err
-    await act(async () => { err = await result.current.transferPlayback('dev') })
-    expect(err).toBe('transfer_failed')
-  })
-
-  it('fetchDevices() and fetchQueue() fall back to empty results on a network failure', async () => {
-    const { result } = renderHook(() => usePlayback({ access_token: 't' }))
-    await act(async () => {})
-    fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
-    await expect(result.current.fetchDevices()).resolves.toEqual([])
-    await expect(result.current.fetchQueue()).resolves.toEqual({ currently_playing: null, queue: [] })
-  })
-})
-
-describe('polling while the page is hidden (#232)', () => {
-  function setHidden(hidden) {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') })
-    document.dispatchEvent(new Event('visibilitychange'))
-  }
-  afterEach(() => setHidden(false))
-
-  it('skips polls while hidden and polls at once when the page is shown again', async () => {
-    vi.useFakeTimers()
-    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => IDLE_STATE })
-    vi.stubGlobal('fetch', fetchMock)
-
-    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
-    await act(async () => {})
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    await act(async () => { setHidden(true) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(9000) })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    await act(async () => { setHidden(false) })
-    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

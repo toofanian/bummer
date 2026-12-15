@@ -1,6 +1,4 @@
 import { useState, useCallback } from 'react'
-import { demoActive } from '../demo/install'
-
 const IS_PREVIEW = import.meta.env.VITE_VERCEL_ENV === 'preview'
 
 const SCOPES = [
@@ -45,20 +43,9 @@ async function exchangeCode(code, verifier, clientId) {
       code_verifier: verifier,
     }).toString(),
   })
-  if (!res.ok) throw authError('Spotify token exchange failed', 'exchange_failed')
+  if (!res.ok) throw new Error('Spotify token exchange failed')
   return res.json()
 }
-
-function authError(message, code) {
-  const err = new Error(message)
-  err.code = code
-  return err
-}
-
-// The client id of a sign-in in progress. It only becomes `spotify_client_id`
-// (which the app reads as "connected") once Spotify sends the user back.
-const PENDING_CLIENT_ID = 'spotify_pending_client_id'
-const OAUTH_STATE = 'spotify_oauth_state'
 
 function getStoredToken() {
   const token = localStorage.getItem('spotify_access_token')
@@ -78,22 +65,9 @@ export function useSpotifyAuth() {
   const [accessToken, setAccessToken] = useState(() => getStoredToken())
 
   // M1: Preview login now uses POST to keep supabase_token out of URLs
-  const initiateLogin = useCallback(async (supabaseToken, options = {}) => {
-    const clientId = options.clientId ?? localStorage.getItem('spotify_client_id')
+  const initiateLogin = useCallback(async (supabaseToken) => {
+    const clientId = localStorage.getItem('spotify_client_id')
     if (!clientId) throw new Error('No Spotify client_id set')
-    localStorage.setItem(PENDING_CLIENT_ID, clientId)
-    // CSRF protection: the callback is only accepted if it returns this value.
-    const state = generateCodeVerifier()
-    localStorage.setItem(OAUTH_STATE, state)
-
-    if (__DEMO_MODE__ && demoActive()) {
-      // Demo (preview deploys): pretend Spotify approved and sent us back.
-      // The demo fetch wrapper answers the token exchange.
-      const verifier = generateCodeVerifier()
-      localStorage.setItem('spotify_pkce_verifier', verifier)
-      window.location.assign(`/auth/spotify/callback?code=demo-code&state=${encodeURIComponent(state)}`)
-      return
-    }
 
     if (IS_PREVIEW && supabaseToken) {
       // Preview mode: hidden form POST to prod's proxy endpoint.
@@ -130,35 +104,18 @@ export function useSpotifyAuth() {
       scope: SCOPES,
       code_challenge_method: 'S256',
       code_challenge: challenge,
-      state,
     })
     window.location.assign(`https://accounts.spotify.com/authorize?${params}`)
   }, [])
 
-  const handleCallback = useCallback(async (code, state) => {
-    const expectedState = localStorage.getItem(OAUTH_STATE)
-    localStorage.removeItem(OAUTH_STATE)
-    if (!expectedState || state !== expectedState) {
-      throw authError('Sign-in state did not match', 'state_mismatch')
-    }
+  const handleCallback = useCallback(async (code) => {
     const verifier = localStorage.getItem('spotify_pkce_verifier')
-    const clientId = localStorage.getItem(PENDING_CLIENT_ID) ?? localStorage.getItem('spotify_client_id')
+    const clientId = localStorage.getItem('spotify_client_id')
     const tokens = await exchangeCode(code, verifier, clientId)
     storeTokens(tokens)
     localStorage.removeItem('spotify_pkce_verifier')
-    localStorage.setItem('spotify_client_id', clientId)
-    localStorage.removeItem(PENDING_CLIENT_ID)
     setAccessToken(tokens.access_token)
-    return { ...tokens, client_id: clientId }
-  }, [])
-
-  // Preview deploys: the prod proxy finished the exchange and stored the
-  // tokens; only the local "connected" marker is left to set.
-  const finishProxyLogin = useCallback(() => {
-    const pending = localStorage.getItem(PENDING_CLIENT_ID)
-    if (pending) localStorage.setItem('spotify_client_id', pending)
-    localStorage.removeItem(PENDING_CLIENT_ID)
-    localStorage.removeItem(OAUTH_STATE)
+    return tokens
   }, [])
 
   // M2: Refresh tokens via backend instead of calling Spotify directly
@@ -183,10 +140,9 @@ export function useSpotifyAuth() {
 
   const logout = useCallback(() => {
     ['spotify_access_token', 'spotify_expires_at',
-     'spotify_expires_in', 'spotify_client_id', 'spotify_pkce_verifier',
-     PENDING_CLIENT_ID, OAUTH_STATE].forEach(k => localStorage.removeItem(k))
+     'spotify_expires_in', 'spotify_client_id', 'spotify_pkce_verifier'].forEach(k => localStorage.removeItem(k))
     setAccessToken(null)
   }, [])
 
-  return { accessToken, initiateLogin, handleCallback, finishProxyLogin, getAccessToken, logout }
+  return { accessToken, initiateLogin, handleCallback, getAccessToken, logout }
 }

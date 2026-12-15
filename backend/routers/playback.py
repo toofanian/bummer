@@ -4,14 +4,13 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from spotify_client import get_user_spotify, is_spotify_rate_limit
-from validation import DeviceId, SpotifyContextUri, SpotifyTrackUri
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 
 
 class PlayRequest(BaseModel):
-    context_uri: SpotifyContextUri | None = None
-    track_uri: SpotifyTrackUri | None = None
+    context_uri: str | None = None
+    track_uri: str | None = None
 
 
 class VolumeRequest(BaseModel):
@@ -23,7 +22,7 @@ class SeekRequest(BaseModel):
 
 
 class TransferRequest(BaseModel):
-    device_id: DeviceId
+    device_id: str
 
 
 def _is_no_active_device(exc: spotipy.exceptions.SpotifyException) -> bool:
@@ -98,13 +97,7 @@ def pause_playback(sp: spotipy.Spotify = Depends(get_user_spotify)):
 @router.put("/play")
 def play_playback(body: PlayRequest, sp: spotipy.Spotify = Depends(get_user_spotify)):
     def _start():
-        if body.track_uri and body.context_uri:
-            # Play the album (or other context) starting at the picked track,
-            # so playback carries on through the rest of it (#264).
-            sp.start_playback(
-                context_uri=body.context_uri, offset={"uri": body.track_uri}
-            )
-        elif body.track_uri:
+        if body.track_uri:
             sp.start_playback(uris=[body.track_uri])
         else:
             sp.start_playback(context_uri=body.context_uri)

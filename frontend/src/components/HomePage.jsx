@@ -1,43 +1,32 @@
-import { albumArtProps } from '../lib/albumArt'
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../api'
-import { jsonOrThrow } from '../errors'
-import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
-import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
-import { readHomeCache, writeHomeCache } from '../homeCache'
 
-function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
-  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
+function AlbumList({ albums, onPlay }) {
+  const { visible, hasMore, sentinelRef } = useLazyRender(albums)
 
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
   }
 
   return (
-    <div className="grid grid-cols-3 gap-1 p-2">
-      {visible.map(album => {
-        const isPlaying = playingId != null && album.service_id === playingId
-        return (
+    <div className="grid grid-cols-3 gap-1 pt-0 px-2 pb-2">
+      {visible.map(album => (
         <div
           key={album.service_id}
           data-testid={`album-item-${album.service_id}`}
-          onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
-          className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
+          onClick={() => onPlay(album.service_id)}
+          className="cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
         >
-          <div className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
-            {album.image_url ? (
-              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-[3px] object-cover block" />
-            ) : (
-              <div className="w-full aspect-square rounded-[3px] bg-surface-2" />
-            )}
-            {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
-          </div>
+          {album.image_url ? (
+            <img src={album.image_url} alt={album.name} className="w-full aspect-square rounded-md object-cover block" />
+          ) : (
+            <div className="w-full aspect-square rounded-md bg-surface-2" />
+          )}
         </div>
-        )
-      })}
+      ))}
       {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
     </div>
   )
@@ -50,33 +39,20 @@ const TABS = [
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
 
-export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false }) {
+export default function HomePage({ onPlay, session }) {
   const isMobile = useIsMobile()
-  const userId = session?.user?.id ?? null
-  // Last Home data, shown at once while it refreshes in the background (#232).
-  const [data, setData] = useState(() => readHomeCache(userId))
-  const [loading, setLoading] = useState(() => data === null)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState('played')
-  const [error, setError] = useState(null)
-  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    let cancelled = false
-    setError(null)
     apiFetch('/home', {}, session)
-      .then(jsonOrThrow)
-      .then(d => {
-        if (cancelled) return
-        setData(writeHomeCache(userId, d))
-        setLoading(false)
-      })
-      .catch(err => { if (!cancelled) { setError(err); setLoading(false) } })
-    return () => { cancelled = true }
-  }, [attempt])  // eslint-disable-line react-hooks/exhaustive-deps
+      .then(r => r.json())
+      .then(d => { setData(d); setLoading(false) })
+      .catch(() => setLoading(false))
+  }, [])
 
   if (loading) return <p className="p-6 text-text-dim">Loading...</p>
-  // A failed load is not an empty history: don't tell the user to start playing.
-  if (error && !data) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
 
   const sections = data ? {
     played: data.recently_played ?? [],
@@ -104,7 +80,7 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+          <AlbumList albums={sections[activeTab]} onPlay={onPlay} />
         </div>
       </div>
     )
@@ -114,9 +90,9 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
     <div className="flex h-full">
       {TABS.map((tab, i) => (
         <div key={tab.id} className="flex-1 flex flex-col">
-          <div className="px-4 py-2 font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 44 }}>{tab.label}</div>
+          <div className="px-4 py-2 text-base font-bold font-mono tracking-widest uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+            <AlbumList albums={sections[tab.id]} onPlay={onPlay} />
           </div>
         </div>
       ))}

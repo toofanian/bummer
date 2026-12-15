@@ -30,17 +30,3 @@ describe('TabBar', () => {
     expect(onChange).toHaveBeenCalledWith('three')
   })
 })
-
-describe('TabBar — labels', () => {
-  it('shows just the label, with no count', () => {
-    render(
-      <TabBar
-        tabs={[{ id: 'albums', label: 'Albums' }, { id: 'x', label: 'X' }]}
-        activeTab="albums"
-        onTabChange={() => {}}
-      />,
-    )
-    expect(screen.getByRole('tab', { name: /albums/i }).textContent).toBe('Albums')
-    expect(document.querySelector('[data-testid="tab-count"]')).toBeNull()
-  })
-})

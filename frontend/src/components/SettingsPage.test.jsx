@@ -17,11 +17,6 @@ describe('SettingsPage', () => {
     vi.clearAllMocks()
   })
 
-  it('has no Demo data section outside demo builds (#281)', () => {
-    render(<SettingsPage onLogout={vi.fn()} session={null} />)
-    expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
-  })
-
   it('shows install app section', () => {
     render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
     expect(screen.getByText(/install app/i)).toBeInTheDocument()
@@ -113,7 +108,7 @@ describe('SettingsPage', () => {
 
     it('renders export description', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText(/download your library and tags/i)).toBeInTheDocument()
+      expect(screen.getByText(/download your library and collections/i)).toBeInTheDocument()
     })
 
     it('calls GET /export and triggers download on click', async () => {

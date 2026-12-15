@@ -1,4 +1,3 @@
-import { albumArtProps } from '../lib/albumArt'
 import { useRef } from 'react'
 
 export default function AlbumRow({ title, albums, onPlay }) {
@@ -36,9 +35,7 @@ export default function AlbumRow({ title, albums, onPlay }) {
             {album.image_url ? (
               <img
                 className="w-[110px] h-[110px] md:w-full md:h-auto md:aspect-square rounded-md object-cover block"
-                {...albumArtProps(album.image_url, '(max-width: 768px) 110px, 20vw')}
-                loading="lazy"
-                decoding="async"
+                src={album.image_url}
                 alt={album.name}
               />
             ) : (

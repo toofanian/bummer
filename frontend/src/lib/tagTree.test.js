@@ -1,66 +1,71 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName } from './tagTree'
+import { buildTagTree, getDescendantIds, findNode } from './tagTree'
 
-const folders = [
-  { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
-  { id: 'f-calm', name: 'Calm', parent_tag_id: 'f-moods', position: 0 },
-  { id: 'f-archive', name: 'Archive', parent_tag_id: null, position: 1 },
+const FLAT = [
+  { id: 'a', name: 'Genre', parent_tag_id: null, position: 0 },
+  { id: 'b', name: 'Rock', parent_tag_id: 'a', position: 1 },
+  { id: 'c', name: 'Jazz', parent_tag_id: 'a', position: 0 },
+  { id: 'd', name: 'Mood', parent_tag_id: null, position: 1 },
+  { id: 'e', name: 'Bebop', parent_tag_id: 'c', position: 0 },
 ]
-const collections = [
-  { id: 't-love', name: 'Everything I love' },
-  { id: 't-coffee', name: 'Sunday coffee' },
-  { id: 't-dinner', name: 'Dinner party' },
-  { id: 't-stale', name: 'Stale' },
-]
-const map = {
-  't-coffee': ['f-calm'],
-  't-dinner': ['f-moods', 'f-archive'],
-  't-stale': ['f-gone'],
-}
 
 describe('buildTagTree', () => {
-  it('nests folders by parent and position, with their tags after subfolders', () => {
-    const { folders: roots } = buildTagTree(folders, collections, map)
-    expect(roots.map(n => n.name)).toEqual(['Moods', 'Archive'])
-    const moods = roots[0]
-    expect(moods.children.map(n => `${n.kind}:${n.name}`)).toEqual(['folder:Calm', 'tag:Dinner party'])
-    expect(moods.children[0].children.map(n => n.name)).toEqual(['Sunday coffee'])
-    // A tag in two folders shows in both.
-    expect(roots[1].children.map(n => n.name)).toEqual(['Dinner party'])
+  it('returns empty array for empty input', () => {
+    expect(buildTagTree([])).toEqual([])
   })
 
-  it('lists tags in no (existing) folder as loose tags', () => {
-    const { tags } = buildTagTree(folders, collections, map)
-    expect(tags.map(t => t.name)).toEqual(['Everything I love', 'Stale'])
+  it('nests children under parents', () => {
+    const tree = buildTagTree(FLAT)
+    expect(tree).toHaveLength(2)
+    const genre = tree.find((n) => n.id === 'a')
+    expect(genre.children.map((n) => n.id)).toEqual(['c', 'b'])
+  })
+
+  it('sorts siblings by position recursively', () => {
+    const tree = buildTagTree(FLAT)
+    expect(tree.map((n) => n.id)).toEqual(['a', 'd'])
+    const jazz = tree[0].children.find((n) => n.id === 'c')
+    expect(jazz.children.map((n) => n.id)).toEqual(['e'])
+  })
+
+  it('treats orphans (missing parent) as roots', () => {
+    const orphans = [{ id: 'x', name: 'X', parent_tag_id: 'missing', position: 0 }]
+    const tree = buildTagTree(orphans)
+    expect(tree).toHaveLength(1)
+    expect(tree[0].id).toBe('x')
   })
 })
 
-describe('tagIdsForFilter', () => {
-  it('a tag filter is just that tag', () => {
-    expect([...tagIdsForFilter({ kind: 'tag', id: 't-love' }, folders, map)]).toEqual(['t-love'])
+describe('findNode', () => {
+  it('finds a root node', () => {
+    const tree = buildTagTree(FLAT)
+    expect(findNode(tree, 'a').name).toBe('Genre')
   })
-  it('a folder filter takes every tag inside it, nested folders included', () => {
-    expect([...tagIdsForFilter({ kind: 'folder', id: 'f-moods' }, folders, map)].sort()).toEqual(['t-coffee', 't-dinner'])
+
+  it('finds a deeply nested node', () => {
+    const tree = buildTagTree(FLAT)
+    expect(findNode(tree, 'e').name).toBe('Bebop')
+  })
+
+  it('returns null for missing id', () => {
+    expect(findNode(buildTagTree(FLAT), 'zzz')).toBeNull()
   })
 })
 
-describe('filterAlbumsByTag', () => {
-  const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }]
-  const membership = { a: ['t-coffee'], b: ['t-love'] }
-  it('returns every album with no filter', () => {
-    expect(filterAlbumsByTag(albums, null, folders, map, membership)).toBe(albums)
+describe('getDescendantIds', () => {
+  it('returns set with the node and all descendants', () => {
+    const tree = buildTagTree(FLAT)
+    const ids = getDescendantIds(tree, 'a')
+    expect(ids).toEqual(new Set(['a', 'b', 'c', 'e']))
   })
-  it('keeps albums in any tag the filter covers', () => {
-    expect(filterAlbumsByTag(albums, { kind: 'folder', id: 'f-moods' }, folders, map, membership).map(a => a.service_id)).toEqual(['a'])
-    expect(filterAlbumsByTag(albums, { kind: 'tag', id: 't-love' }, folders, map, membership).map(a => a.service_id)).toEqual(['b'])
-  })
-})
 
-describe('filterName', () => {
-  it('names the selected folder or tag, or All albums', () => {
-    expect(filterName(null, folders, collections)).toBe('All albums')
-    expect(filterName({ kind: 'folder', id: 'f-calm' }, folders, collections)).toBe('Calm')
-    expect(filterName({ kind: 'tag', id: 't-love' }, folders, collections)).toBe('Everything I love')
-    expect(filterName({ kind: 'tag', id: 'gone' }, folders, collections)).toBe('All albums')
+  it('returns just the node id when leaf', () => {
+    const tree = buildTagTree(FLAT)
+    expect(getDescendantIds(tree, 'e')).toEqual(new Set(['e']))
+  })
+
+  it('returns empty set for missing id', () => {
+    const tree = buildTagTree(FLAT)
+    expect(getDescendantIds(tree, 'zzz')).toEqual(new Set())
   })
 })

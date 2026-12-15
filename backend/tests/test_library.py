@@ -24,13 +24,6 @@ SAVED_ALBUM = {
         ],
         "release_date": "2020-05-01",
         "total_tracks": 10,
-        "label": "Dummy Records",
-        "release_date_precision": "day",
-        "album_type": "album",
-        "copyrights": [
-            {"text": "(C) 2020 Dummy Records", "type": "C"},
-            {"text": "(P) 2020 Dummy Records", "type": "P"},
-        ],
         "images": [
             {"url": "https://example.com/large.jpg", "height": 640, "width": 640},
             {"url": "https://example.com/small.jpg", "height": 64, "width": 64},
@@ -244,6 +237,45 @@ def test_save_supabase_cache_keeps_artist_images():
     _save_supabase_cache(db, [{"service_id": "abc", "name": "Test"}], 1, FAKE_USER_ID)
     call_args = db.table.return_value.upsert.call_args[0][0]
     assert "artist_images" not in call_args
+
+
+def test_dedupe_empty_list_returns_empty():
+    from routers.library import _dedupe_albums_by_service_id
+
+    assert _dedupe_albums_by_service_id([]) == []
+
+
+def test_dedupe_single_album_returns_unchanged():
+    from routers.library import _dedupe_albums_by_service_id
+
+    album = {"service_id": "abc", "name": "A"}
+    assert _dedupe_albums_by_service_id([album]) == [album]
+
+
+def test_dedupe_removes_duplicate_service_ids_last_wins():
+    from routers.library import _dedupe_albums_by_service_id
+
+    a_old = {"service_id": "abc", "name": "Old"}
+    b = {"service_id": "xyz", "name": "B"}
+    a_new = {"service_id": "abc", "name": "New"}
+
+    result = _dedupe_albums_by_service_id([a_old, b, a_new])
+
+    # "abc" keeps its first-seen position (0), but value is from a_new
+    assert len(result) == 2
+    assert result[0] == {"service_id": "abc", "name": "New"}
+    assert result[1] == b
+
+
+def test_dedupe_preserves_order_for_unique_ids():
+    from routers.library import _dedupe_albums_by_service_id
+
+    albums = [
+        {"service_id": "a", "name": "A"},
+        {"service_id": "b", "name": "B"},
+        {"service_id": "c", "name": "C"},
+    ]
+    assert _dedupe_albums_by_service_id(albums) == albums
 
 
 def test_sync_page_returns_albums_in_response():
@@ -510,66 +542,6 @@ def test_normalize_album_stores_artist_objects():
         {"name": "Artist One", "id": "art1"},
         {"name": "Artist Two", "id": "art2"},
     ]
-
-
-def test_normalize_album_captures_label():
-    """_normalize_album stores the album's record label (restored Dec 2026)."""
-    from routers.library import _normalize_album
-
-    result = _normalize_album(SAVED_ALBUM)
-    assert result["label"] == "Dummy Records"
-
-
-def test_normalize_album_label_none_when_missing():
-    """Albums without a label (or an empty one) normalize to label=None."""
-    from routers.library import _normalize_album
-
-    missing = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"]}}
-    del missing["album"]["label"]
-    assert _normalize_album(missing)["label"] is None
-
-    empty = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"], "label": ""}}
-    assert _normalize_album(empty)["label"] is None
-
-
-def test_normalize_album_captures_details_fields():
-    """_normalize_album stores precision, album type and first copyright line."""
-    from routers.library import _normalize_album
-
-    result = _normalize_album(SAVED_ALBUM)
-    assert result["release_date_precision"] == "day"
-    assert result["album_type"] == "album"
-    assert result["copyright"] == "(C) 2020 Dummy Records"
-
-
-def test_normalize_album_details_fields_none_when_missing():
-    """Missing or empty details fields normalize to None."""
-    from routers.library import _normalize_album
-
-    bare = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"]}}
-    for key in ("release_date_precision", "album_type", "copyrights"):
-        del bare["album"][key]
-    result = _normalize_album(bare)
-    assert result["release_date_precision"] is None
-    assert result["album_type"] is None
-    assert result["copyright"] is None
-
-    empty = {**SAVED_ALBUM, "album": {**SAVED_ALBUM["album"], "copyrights": []}}
-    assert _normalize_album(empty)["copyright"] is None
-
-
-def test_sync_returns_label_on_albums():
-    """POST /library/sync includes label on each returned album."""
-    db = mock_db_empty()
-    override_db(db)
-    sp = make_spotify_mock([{"items": [SAVED_ALBUM], "total": 1, "next": None}])
-    override_spotify(sp)
-
-    response = client.post("/library/sync", json={"offset": 0})
-
-    assert response.status_code == 200
-    assert response.json()["albums"][0]["label"] == "Dummy Records"
-    clear_overrides()
 
 
 def test_sync_handles_empty_library():
@@ -907,99 +879,3 @@ def test_artist_images_does_not_cache_failed_lookups():
         db.table.return_value.update.assert_not_called()
     finally:
         clear_overrides()
-
-
-# --- library_cache reads fetch only the columns they use (#234) ---
-
-
-def _selected_columns(db):
-    return [c.args[0] for c in db.table.return_value.select.call_args_list]
-
-
-def test_get_albums_does_not_fetch_artist_images():
-    """The row also holds artist_images (every artist's photo URL), which
-    /library/albums never returns."""
-    db = mock_db_with_cache([{"service_id": "abc"}], 1)
-    app.dependency_overrides[get_authed_db] = lambda: db
-    app.dependency_overrides[get_current_user] = lambda: {
-        "user_id": "u1",
-        "token": "t",
-    }
-    try:
-        client.get("/library/albums")
-    finally:
-        app.dependency_overrides.clear()
-    assert _selected_columns(db) == ["albums, synced_at"]
-
-
-def test_get_album_cache_fetches_only_albums():
-    from routers.library import get_album_cache
-
-    db = mock_db_with_cache([{"service_id": "abc"}], 1)
-    assert get_album_cache(db, user_id="u1") == [{"service_id": "abc"}]
-    assert _selected_columns(db) == ["albums"]
-
-
-def test_no_library_cache_read_selects_every_column():
-    import ast
-    from pathlib import Path
-
-    routers = Path(__file__).resolve().parent.parent / "routers"
-    offenders = []
-    for path in routers.glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if (
-                isinstance(node, ast.Call)
-                and getattr(node.func, "id", None) == "_get_supabase_cache"
-                and not any(k.arg == "columns" for k in node.keywords)
-            ):
-                offenders.append(f"{path.name}:{node.lineno}")
-    assert offenders == []
-
-
-def test_library_cache_reads_select_every_column_they_use():
-    """A mock db returns whatever the test seeds, so a missing column would
-    only show up in production. Check statically: each function that reads a
-    library_cache field via .get("<field>") or ["<field>"] selects it."""
-    import ast
-    from pathlib import Path
-
-    fields = {"albums", "artist_images", "synced_at", "total"}
-    routers = Path(__file__).resolve().parent.parent / "routers"
-    problems = []
-    for path in routers.glob("*.py"):
-        for fn in ast.walk(ast.parse(path.read_text())):
-            if not isinstance(fn, ast.FunctionDef):
-                continue
-            calls = [
-                n
-                for n in ast.walk(fn)
-                if isinstance(n, ast.Call)
-                and getattr(n.func, "id", None) == "_get_supabase_cache"
-            ]
-            if not calls:
-                continue
-            selected = set()
-            for call in calls:
-                for k in call.keywords:
-                    if k.arg == "columns":
-                        selected |= {
-                            c.strip() for c in ast.literal_eval(k.value).split(",")
-                        }
-            used = set()
-            for n in ast.walk(fn):
-                key = None
-                if isinstance(n, ast.Subscript):
-                    key = n.slice
-                elif (
-                    isinstance(n, ast.Call)
-                    and isinstance(n.func, ast.Attribute)
-                    and n.func.attr == "get"
-                    and n.args
-                ):
-                    key = n.args[0]
-                if isinstance(key, ast.Constant) and key.value in fields:
-                    used.add(key.value)
-            if used - selected:
-                problems.append(f"{path.name}:{fn.name} misses {used - selected}")
-    assert problems == []

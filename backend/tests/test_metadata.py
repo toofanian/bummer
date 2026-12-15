@@ -13,7 +13,7 @@ FAKE_USER_ID = "test-user-id-123"
 FAKE_USER = {"user_id": FAKE_USER_ID, "token": "fake-token"}
 
 COLLECTION = {
-    "id": "c0000000-0000-4000-8000-000000000001",
+    "id": "col-uuid-1",
     "name": "Road trip",
     "created_at": "2021-01-01T00:00:00Z",
     "updated_at": "2021-06-15T00:00:00Z",
@@ -162,7 +162,7 @@ def test_list_collections_returns_all_collections():
     data = response.json()
     assert len(data) == 1
     assert data[0]["name"] == "Road trip"
-    assert data[0]["id"] == "c0000000-0000-4000-8000-000000000001"
+    assert data[0]["id"] == "col-uuid-1"
 
     clear_overrides()
 
@@ -230,7 +230,7 @@ def test_delete_collection():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.delete("/collections/c0000000-0000-4000-8000-000000000001")
+    response = client.delete("/collections/col-uuid-1")
 
     assert response.status_code == 200
     assert response.json() == {"deleted": True}
@@ -239,20 +239,12 @@ def test_delete_collection():
 
 
 def test_add_album_to_collection():
-    db = mock_db(
-        execute_data=[
-            {
-                "collection_id": "c0000000-0000-4000-8000-000000000001",
-                "service_id": "abc123",
-            }
-        ]
-    )
+    db = mock_db(execute_data=[{"collection_id": "col-uuid-1", "service_id": "abc123"}])
     override_db(db)
     override_spotify(mock_spotify())
 
     response = client.post(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums",
-        json={"service_id": "abc123"},
+        "/collections/col-uuid-1/albums", json={"service_id": "abc123"}
     )
 
     assert response.status_code == 201
@@ -264,11 +256,7 @@ def test_add_album_assigns_next_position():
     """Single-album add should assign position = max(existing) + 1."""
     db = mock_db(
         execute_data=[
-            {
-                "collection_id": "c0000000-0000-4000-8000-000000000001",
-                "service_id": "abc123",
-                "position": 5,
-            }
+            {"collection_id": "col-uuid-1", "service_id": "abc123", "position": 5}
         ]
     )
     # Mock the position lookup
@@ -279,8 +267,7 @@ def test_add_album_assigns_next_position():
     override_spotify(mock_spotify())
 
     response = client.post(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums",
-        json={"service_id": "abc123"},
+        "/collections/col-uuid-1/albums", json={"service_id": "abc123"}
     )
 
     assert response.status_code == 201
@@ -293,9 +280,7 @@ def test_remove_album_from_collection():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.delete(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/abc123"
-    )
+    response = client.delete("/collections/col-uuid-1/albums/abc123")
 
     assert response.status_code == 200
     assert response.json() == {"deleted": True}
@@ -382,7 +367,7 @@ def test_get_collection_albums_returns_albums_in_collection(monkeypatch):
     db = mock_db(execute_data=[{"service_id": "id1"}, {"service_id": "id3"}])
     override_db(db)
 
-    response = client.get("/collections/c0000000-0000-4000-8000-000000000001/albums")
+    response = client.get("/collections/col-uuid-1/albums")
 
     assert response.status_code == 200
     data = response.json()
@@ -413,7 +398,7 @@ def test_get_collection_albums_returns_empty_when_collection_empty(monkeypatch):
     db = mock_db(execute_data=[])
     override_db(db)
 
-    response = client.get("/collections/c0000000-0000-4000-8000-000000000001/albums")
+    response = client.get("/collections/col-uuid-1/albums")
 
     assert response.status_code == 200
     assert response.json()["albums"] == []
@@ -445,7 +430,7 @@ def test_get_collection_albums_flattens_artist_objects(monkeypatch):
     db = mock_db(execute_data=[{"service_id": "id1"}])
     override_db(db)
 
-    response = client.get("/collections/c0000000-0000-4000-8000-000000000001/albums")
+    response = client.get("/collections/col-uuid-1/albums")
 
     assert response.status_code == 200
     assert response.json()["albums"][0]["artists"] == ["Cached Artist"]
@@ -461,9 +446,7 @@ def test_rename_collection():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.patch(
-        "/collections/c0000000-0000-4000-8000-000000000001", json={"name": "New name"}
-    )
+    response = client.patch("/collections/col-uuid-1", json={"name": "New name"})
 
     assert response.status_code == 200
     assert response.json()["name"] == "New name"
@@ -475,9 +458,7 @@ def test_rename_collection_rejects_empty_name():
     override_db(mock_db())
     override_spotify(mock_spotify())
 
-    response = client.patch(
-        "/collections/c0000000-0000-4000-8000-000000000001", json={"name": ""}
-    )
+    response = client.patch("/collections/col-uuid-1", json={"name": ""})
 
     assert response.status_code == 422
 
@@ -493,8 +474,7 @@ def test_update_collection_description():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/description",
-        json={"description": "late night vibes"},
+        "/collections/col-uuid-1/description", json={"description": "late night vibes"}
     )
 
     assert response.status_code == 200
@@ -509,8 +489,7 @@ def test_clear_collection_description():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/description",
-        json={"description": None},
+        "/collections/col-uuid-1/description", json={"description": None}
     )
 
     assert response.status_code == 200
@@ -546,7 +525,7 @@ def test_reorder_collection_albums():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/reorder",
+        "/collections/col-uuid-1/albums/reorder",
         json={"album_ids": ["id3", "id1", "id2"]},
     )
 
@@ -561,9 +540,7 @@ def test_reorder_collection_albums_requires_album_ids():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/reorder", json={}
-    )
+    response = client.put("/collections/col-uuid-1/albums/reorder", json={})
 
     assert response.status_code == 422
 
@@ -579,7 +556,7 @@ def test_set_collection_cover():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/cover",
+        "/collections/col-uuid-1/cover",
         json={"cover_album_id": "album-id-1"},
     )
 
@@ -595,7 +572,7 @@ def test_clear_collection_cover():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/cover",
+        "/collections/col-uuid-1/cover",
         json={"cover_album_id": None},
     )
 
@@ -611,21 +588,15 @@ def test_clear_collection_cover():
 def test_bulk_add_albums_to_collection():
     db = mock_db(
         execute_data=[
-            {
-                "collection_id": "c0000000-0000-4000-8000-000000000001",
-                "service_id": "id1",
-            },
-            {
-                "collection_id": "c0000000-0000-4000-8000-000000000001",
-                "service_id": "id2",
-            },
+            {"collection_id": "col-uuid-1", "service_id": "id1"},
+            {"collection_id": "col-uuid-1", "service_id": "id2"},
         ]
     )
     override_db(db)
     override_spotify(mock_spotify())
 
     response = client.post(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/bulk",
+        "/collections/col-uuid-1/albums/bulk",
         json={"service_ids": ["id1", "id2"]},
     )
 
@@ -640,9 +611,7 @@ def test_bulk_add_requires_service_ids():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.post(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/bulk", json={}
-    )
+    response = client.post("/collections/col-uuid-1/albums/bulk", json={})
 
     assert response.status_code == 422
 
@@ -664,7 +633,7 @@ def test_get_collection_albums_returns_empty_when_library_cache_cold(monkeypatch
     override_db(db)
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
 
-    response = client.get("/collections/c0000000-0000-4000-8000-000000000001/albums")
+    response = client.get("/collections/col-uuid-1/albums")
 
     assert response.status_code == 200
     data = response.json()
@@ -701,9 +670,7 @@ def _setup_unauthenticated_overrides():
 
 
 def test_get_all_metadata_returns_401_when_not_authenticated():
-    # No Spotify lookup and no override of get_authed_db: the real one
-    # depends on get_current_user, which rejects the request.
-    app.dependency_overrides[get_current_user] = _unauthenticated_user
+    _setup_unauthenticated_overrides()
 
     response = client.get("/metadata/all")
 
@@ -755,7 +722,7 @@ def test_create_collection_returns_401_when_not_authenticated():
 def test_delete_collection_returns_401_when_not_authenticated():
     _setup_unauthenticated_overrides()
 
-    response = client.delete("/collections/c0000000-0000-4000-8000-000000000001")
+    response = client.delete("/collections/col-uuid-1")
 
     assert response.status_code == 401
 
@@ -766,8 +733,7 @@ def test_add_album_to_collection_returns_401_when_not_authenticated():
     _setup_unauthenticated_overrides()
 
     response = client.post(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums",
-        json={"service_id": "abc123"},
+        "/collections/col-uuid-1/albums", json={"service_id": "abc123"}
     )
 
     assert response.status_code == 401
@@ -778,9 +744,7 @@ def test_add_album_to_collection_returns_401_when_not_authenticated():
 def test_remove_album_from_collection_returns_401_when_not_authenticated():
     _setup_unauthenticated_overrides()
 
-    response = client.delete(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/abc123"
-    )
+    response = client.delete("/collections/col-uuid-1/albums/abc123")
 
     assert response.status_code == 401
 
@@ -803,13 +767,7 @@ def test_reorder_collections():
 
     response = client.put(
         "/collections/reorder",
-        json={
-            "collection_ids": [
-                "c0000000-0000-4000-8000-0000000000a3",
-                "c0000000-0000-4000-8000-0000000000a1",
-                "c0000000-0000-4000-8000-0000000000a2",
-            ]
-        },
+        json={"collection_ids": ["col-3", "col-1", "col-2"]},
     )
 
     assert response.status_code == 200
@@ -890,7 +848,7 @@ def test_delete_collection_scopes_by_user_id():
     db = mock_db()
     _override_as_other_user(db)
 
-    client.delete("/collections/c0000000-0000-4000-8000-000000000001")
+    client.delete("/collections/col-uuid-1")
 
     delete_chain = db.table.return_value.delete.return_value
     assert _has_user_id_filter(delete_chain), "delete_collection must filter by user_id"
@@ -903,9 +861,7 @@ def test_rename_collection_scopes_by_user_id():
     db = mock_db(execute_data=[{**COLLECTION, "name": "New name"}])
     _override_as_other_user(db)
 
-    client.patch(
-        "/collections/c0000000-0000-4000-8000-000000000001", json={"name": "New name"}
-    )
+    client.patch("/collections/col-uuid-1", json={"name": "New name"})
 
     update_chain = db.table.return_value.update.return_value
     assert _has_user_id_filter(update_chain), "rename_collection must filter by user_id"
@@ -918,10 +874,7 @@ def test_update_collection_description_scopes_by_user_id():
     db = mock_db(execute_data=[{**COLLECTION, "description": "test"}])
     _override_as_other_user(db)
 
-    client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/description",
-        json={"description": "test"},
-    )
+    client.put("/collections/col-uuid-1/description", json={"description": "test"})
 
     update_chain = db.table.return_value.update.return_value
     assert _has_user_id_filter(update_chain), (
@@ -937,7 +890,7 @@ def test_set_collection_cover_scopes_by_user_id():
     _override_as_other_user(db)
 
     client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/cover",
+        "/collections/col-uuid-1/cover",
         json={"cover_album_id": "album-id-1"},
     )
 
@@ -958,7 +911,7 @@ def test_reorder_collection_albums_scopes_by_user_id():
     _override_as_other_user(db)
 
     client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/albums/reorder",
+        "/collections/col-uuid-1/albums/reorder",
         json={"album_ids": ["id1", "id2"]},
     )
 
@@ -978,7 +931,7 @@ def test_remove_album_from_collection_scopes_by_user_id():
     )
     _override_as_other_user(db)
 
-    client.delete("/collections/c0000000-0000-4000-8000-000000000001/albums/abc123")
+    client.delete("/collections/col-uuid-1/albums/abc123")
 
     delete_chain = db.table.return_value.delete.return_value
     assert _has_user_id_filter(delete_chain), (
@@ -988,10 +941,79 @@ def test_remove_album_from_collection_scopes_by_user_id():
     clear_overrides()
 
 
-# --- Collection <-> folder membership tests ---
+# --- Collection <-> Tag association tests ---
 
 
-def test_set_collection_folders_replaces_existing():
+def test_list_collection_tags_empty():
+    db = mock_db()
+    # Collection ownership lookup
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": "col-uuid-1"}]
+    )
+    # collection_tags lookup (.select().eq().execute())
+    db.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[])
+    )
+    override_db(db)
+    override_spotify(mock_spotify())
+
+    response = client.get("/collections/col-uuid-1/tags")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+    clear_overrides()
+
+
+def test_list_collection_tags_returns_tag_objects():
+    db = mock_db()
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": "col-uuid-1"}]
+    )
+    db.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(
+            data=[
+                {
+                    "tag_id": "tag-1",
+                    "tags": {
+                        "id": "tag-1",
+                        "name": "Mood",
+                        "parent_tag_id": None,
+                        "position": 0,
+                    },
+                }
+            ]
+        )
+    )
+    override_db(db)
+    override_spotify(mock_spotify())
+
+    response = client.get("/collections/col-uuid-1/tags")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["name"] == "Mood"
+
+    clear_overrides()
+
+
+def test_list_collection_tags_404_when_collection_not_owned():
+    db = mock_db()
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
+    override_db(db)
+    override_spotify(mock_spotify())
+
+    response = client.get("/collections/col-uuid-1/tags")
+
+    assert response.status_code == 404
+
+    clear_overrides()
+
+
+def test_set_collection_tags_replaces_existing():
     db = mock_db()
     # Collection ownership: .select("id").eq("id",...).eq("user_id",...).execute()
     # Tags ownership: .select("id").in_("id",...).eq("user_id",...).execute()
@@ -1000,7 +1022,7 @@ def test_set_collection_folders_replaces_existing():
     tag_a = "11111111-1111-1111-1111-111111111111"
     tag_b = "22222222-2222-2222-2222-222222222222"
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": "c0000000-0000-4000-8000-000000000001"}]
+        data=[{"id": "col-uuid-1"}]
     )
     db.table.return_value.select.return_value.in_.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[{"id": tag_a}, {"id": tag_b}]
@@ -1014,8 +1036,8 @@ def test_set_collection_folders_replaces_existing():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/folders",
-        json={"folder_ids": [tag_a, tag_b]},
+        "/collections/col-uuid-1/tags",
+        json={"tag_ids": [tag_a, tag_b]},
     )
 
     assert response.status_code == 200
@@ -1029,10 +1051,10 @@ def test_set_collection_folders_replaces_existing():
     clear_overrides()
 
 
-def test_set_collection_folders_clears_when_empty_array():
+def test_set_collection_tags_clears_when_empty_array():
     db = mock_db()
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": "c0000000-0000-4000-8000-000000000001"}]
+        data=[{"id": "col-uuid-1"}]
     )
     db.table.return_value.delete.return_value.eq.return_value.execute.return_value = (
         MagicMock(data=[])
@@ -1040,10 +1062,7 @@ def test_set_collection_folders_clears_when_empty_array():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/folders",
-        json={"folder_ids": []},
-    )
+    response = client.put("/collections/col-uuid-1/tags", json={"tag_ids": []})
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
@@ -1054,11 +1073,11 @@ def test_set_collection_folders_clears_when_empty_array():
     clear_overrides()
 
 
-def test_set_collection_folders_validates_folder_ownership():
+def test_set_collection_tags_validates_tag_ownership():
     """Passing a tag the user does not own → 400."""
     db = mock_db()
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": "c0000000-0000-4000-8000-000000000001"}]
+        data=[{"id": "col-uuid-1"}]
     )
     # Only one of two requested tags is owned
     db.table.return_value.select.return_value.in_.return_value.eq.return_value.execute.return_value = MagicMock(
@@ -1068,9 +1087,9 @@ def test_set_collection_folders_validates_folder_ownership():
     override_spotify(mock_spotify())
 
     response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/folders",
+        "/collections/col-uuid-1/tags",
         json={
-            "folder_ids": [
+            "tag_ids": [
                 "11111111-1111-1111-1111-111111111111",
                 "22222222-2222-2222-2222-222222222222",
             ]
@@ -1082,7 +1101,7 @@ def test_set_collection_folders_validates_folder_ownership():
     clear_overrides()
 
 
-def test_set_collection_folders_404_when_collection_not_owned():
+def test_set_collection_tags_404_when_collection_not_owned():
     db = mock_db()
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[]
@@ -1090,17 +1109,54 @@ def test_set_collection_folders_404_when_collection_not_owned():
     override_db(db)
     override_spotify(mock_spotify())
 
-    response = client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/folders",
-        json={"folder_ids": []},
-    )
+    response = client.put("/collections/col-uuid-1/tags", json={"tag_ids": []})
 
     assert response.status_code == 404
 
     clear_overrides()
 
 
-def test_user_isolation_for_collection_folders():
+def test_list_collections_for_tag():
+    db = mock_db()
+    # Tag ownership lookup: .select("id").eq("id",...).eq("user_id",...).execute()
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": "tag-1"}]
+    )
+    # collection_tags lookup
+    db.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(
+            data=[{"collection_id": "col-uuid-1"}, {"collection_id": "col-uuid-2"}]
+        )
+    )
+    override_db(db)
+    override_spotify(mock_spotify())
+
+    response = client.get("/tags/11111111-1111-1111-1111-111111111111/collections")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 2
+    assert {r["collection_id"] for r in data} == {"col-uuid-1", "col-uuid-2"}
+
+    clear_overrides()
+
+
+def test_list_collections_for_tag_404_when_not_owned():
+    db = mock_db()
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
+    override_db(db)
+    override_spotify(mock_spotify())
+
+    response = client.get("/tags/11111111-1111-1111-1111-111111111111/collections")
+
+    assert response.status_code == 404
+
+    clear_overrides()
+
+
+def test_user_isolation_for_collection_tags():
     """A request as OTHER_USER must apply OTHER_USER_ID in ownership filters."""
     db = mock_db()
     db.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
@@ -1108,10 +1164,7 @@ def test_user_isolation_for_collection_folders():
     )
     _override_as_other_user(db)
 
-    client.put(
-        "/collections/c0000000-0000-4000-8000-000000000001/folders",
-        json={"folder_ids": []},
-    )
+    client.get("/collections/col-uuid-1/tags")
 
     all_calls_str = str(db.mock_calls)
     assert OTHER_USER_ID in all_calls_str

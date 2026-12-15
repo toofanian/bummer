@@ -29,7 +29,7 @@ const ALBUMS = {
 }
 
 const args = (folderId) => ({
-  allFolders: TAGS, collections: COLLECTIONS, collectionFoldersMap: MAP, albumsByCollection: ALBUMS, folderId,
+  tags: TAGS, collections: COLLECTIONS, collectionTagsMap: MAP, albumsByCollection: ALBUMS, folderId,
 })
 
 describe('getFolderContents', () => {

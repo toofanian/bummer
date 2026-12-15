@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { demoActive } from '../demo/install'
-import DemoSettings from '../demo/DemoSettings'
 
 function getInstallInstructions() {
   const ua = navigator.userAgent
@@ -76,35 +74,34 @@ export default function SettingsPage({ onLogout, session }) {
   return (
     <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
       <div className="max-w-lg mx-auto px-4 py-6 flex flex-col gap-6">
-        {__DEMO_MODE__ && demoActive() && <DemoSettings />}
         <section className="flex flex-col gap-2">
-          <h2 className="font-mono text-[11px] font-semibold text-text-dim uppercase tracking-[0.14em] pb-1 border-b border-accent">Install App</h2>
+          <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Install App</h2>
           <p className="text-sm text-text">
             Bummer works best as an installed app. {getInstallInstructions()}
           </p>
         </section>
 
         <section className="flex flex-col gap-2">
-          <h2 className="font-mono text-[11px] font-semibold text-text-dim uppercase tracking-[0.14em] pb-1 border-b border-accent">Feedback</h2>
+          <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Feedback</h2>
           <a
             href="https://github.com/toofanian/bummer/discussions"
             target="_blank"
             rel="noopener noreferrer"
-            className="block text-sm text-text bg-surface-2 border border-border rounded-[3px] px-4 py-3 no-underline hover:bg-hover transition-colors duration-150"
+            className="block text-sm text-text bg-surface-2 border border-border rounded-lg px-4 py-3 no-underline hover:bg-hover transition-colors duration-150"
           >
             Send Feedback
           </a>
         </section>
 
         <section className="flex flex-col gap-2">
-          <h2 className="font-mono text-[11px] font-semibold text-text-dim uppercase tracking-[0.14em] pb-1 border-b border-accent">Export</h2>
+          <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Export</h2>
           <p className="text-sm text-text-dim">
-            Download your library and tags as CSV and JSON.
+            Download your library and collections as CSV and JSON.
           </p>
           <button
             onClick={handleExport}
             disabled={exportLoading}
-            className="text-left text-sm text-text bg-surface-2 border border-border rounded-[3px] px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="text-left text-sm text-text bg-surface-2 border border-border rounded-lg px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exportLoading ? 'Downloading\u2026' : 'Download Export'}
           </button>
@@ -112,16 +109,16 @@ export default function SettingsPage({ onLogout, session }) {
         </section>
 
         <section className="flex flex-col gap-2">
-          <h2 className="font-mono text-[11px] font-semibold text-text-dim uppercase tracking-[0.14em] pb-1 border-b border-accent">Account</h2>
+          <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Account</h2>
           <button
             onClick={onLogout}
-            className="text-left text-sm text-text bg-surface-2 border border-border rounded-[3px] px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150"
+            className="text-left text-sm text-text bg-surface-2 border border-border rounded-lg px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150"
           >
             Log Out
           </button>
           <button
             onClick={() => setDeleteModalOpen(true)}
-            className="text-left text-sm text-red-400 bg-surface-2 border border-border rounded-[3px] px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150"
+            className="text-left text-sm text-red-400 bg-surface-2 border border-border rounded-lg px-4 py-3 cursor-pointer hover:bg-hover transition-colors duration-150"
           >
             Delete account
           </button>
@@ -135,11 +132,11 @@ export default function SettingsPage({ onLogout, session }) {
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
           onClick={(e) => { if (e.target === e.currentTarget) closeDeleteModal() }}
         >
-          <div className="bg-surface border border-border rounded-[3px] p-6 max-w-md w-full flex flex-col gap-4">
-            <h2 className="font-display font-normal text-[22px] uppercase tracking-[0.02em] text-text">Delete account?</h2>
+          <div className="bg-surface border border-border rounded-lg p-6 max-w-md w-full flex flex-col gap-4">
+            <h2 className="text-lg font-bold text-text">Delete account?</h2>
             <p className="text-sm text-text-dim">
               This will permanently delete your Bummer account and all associated data —
-              your Spotify tokens, tags, folders, ratings, play history, and library
+              your Spotify tokens, collections, tags, ratings, play history, and library
               snapshots. This cannot be undone.
             </p>
             <p className="text-sm text-text-dim">
@@ -150,7 +147,7 @@ export default function SettingsPage({ onLogout, session }) {
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
               placeholder="DELETE"
-              className="bg-surface-2 rounded-[3px] px-3 py-2 text-text border border-border focus:outline-none focus:border-accent font-mono text-sm"
+              className="bg-gray-800 rounded-lg px-3 py-2 text-white border border-gray-700 focus:outline-none focus:border-white font-mono text-sm"
               autoFocus
             />
             {deleteError && <p className="text-red-400 text-sm">{deleteError}</p>}
