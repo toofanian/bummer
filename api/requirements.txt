@@ -11,18 +11,20 @@
 #                                              directly — no server)
 #   - click, rich, pygments, markdown-it-py    (CLI output helpers)
 #   - PyYAML, StrEnum                          (unused)
-#   - supabase-functions                       (edge functions client)
+#   - supabase (meta-package), realtime,       (only Auth admin and
+#     storage3, supabase-functions, websockets  PostgREST are used; #259)
 #
 # Top-level imports actually used by backend/ (source of truth):
 #   fastapi, pydantic, slowapi, dotenv, jwt (PyJWT[crypto]),
-#   supabase, spotipy, requests
+#   postgrest, supabase_auth, spotipy, requests, cryptography
 
 fastapi==0.168.0
 pydantic==2.14.4
 slowapi==0.1.10
 python-dotenv==1.2.4
 PyJWT[crypto]==2.15.1
-supabase==2.34.1
+postgrest==2.34.1
+supabase-auth==2.34.1
 spotipy==2.25.2
 requests==2.34.2
 python-multipart==0.0.34
