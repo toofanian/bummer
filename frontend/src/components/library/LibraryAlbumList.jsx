@@ -89,7 +89,7 @@ function Links({ album, onArtistClick, onLabelClick }) {
       <span
         role="button"
         tabIndex={-1}
-        className="cursor-pointer hover:text-text hover:underline"
+        className="cursor-pointer hover:text-accent hover:underline active:text-accent active:opacity-70"
         onClick={e => { e.stopPropagation(); onArtistClick?.(name) }}
       >{name}</span>
     </span>
@@ -101,7 +101,7 @@ function Links({ album, onArtistClick, onLabelClick }) {
         key="label"
         role="button"
         tabIndex={-1}
-        className="cursor-pointer hover:text-text hover:underline"
+        className="cursor-pointer hover:text-accent hover:underline active:text-accent active:opacity-70"
         onClick={e => { e.stopPropagation(); onLabelClick?.(album.label, album) }}
       >{album.label}</span>,
     )
@@ -116,7 +116,7 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
       id={`row-album-${album.service_id}`}
       data-testid={`library-row-${album.service_id}`}
       tabIndex={0}
-      className={`album-row grid items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0 active:bg-selected' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
+      className={`album-row grid items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
       style={{ gridTemplateColumns: isMobile ? PHONE_COLUMNS : DESKTOP_COLUMNS }}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => {
@@ -164,7 +164,7 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
             {(album.artists ?? []).map((name, i) => (
               <span key={name}>
                 {i > 0 && ', '}
-                <span role="button" tabIndex={-1} className="cursor-pointer hover:underline" onClick={e => { e.stopPropagation(); onArtistClick?.(name) }}>{name}</span>
+                <span role="button" tabIndex={-1} className="cursor-pointer hover:text-accent hover:underline active:text-accent active:opacity-70" onClick={e => { e.stopPropagation(); onArtistClick?.(name) }}>{name}</span>
               </span>
             ))}
           </div>
