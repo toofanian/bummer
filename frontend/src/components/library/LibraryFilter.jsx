@@ -88,6 +88,7 @@ export default function LibraryFilter({
   onManageFolders,
   onOpenTag,
   onDeleteTag,
+  onTreeDrop,
   tagsError = false,
   onRetryTags,
 }) {
@@ -98,6 +99,7 @@ export default function LibraryFilter({
   const [addMenu, setAddMenu] = useState(false)
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
+  const [editing, setEditing] = useState(false)
 
   const allSelected = !selected
   const rowBase = sheet
@@ -199,6 +201,24 @@ export default function LibraryFilter({
   )
 
   const hasTags = tree.folders.length > 0 || tree.tags.length > 0
+  const canEdit = !!onTreeDrop && hasTags
+  const isEditing = editing && canEdit
+
+  const editButton = canEdit && (
+    <button
+      type="button"
+      aria-label={isEditing ? 'Done editing tags' : 'Edit tags'}
+      // One fixed box for both words, centered over the rows' handle column,
+      // so Edit and Done sit in the same spot and line up with the list.
+      className={`flex-shrink-0 flex items-center justify-center -mr-0.5 bg-transparent border-none p-0 font-semibold hover:bg-transparent ${isEditing ? 'text-accent' : 'text-text-dim hover:text-text'} ${sheet ? 'w-12 h-9 text-[15px]' : 'w-9 h-6 text-[12px]'}`}
+      onClick={() => {
+        if (!isEditing) { setTagsOpen('true'); setNaming(null); setTagMenu(null) }
+        setEditing(!isEditing)
+      }}
+    >
+      {isEditing ? 'Done' : 'Edit'}
+    </button>
+  )
 
   return (
     <div data-testid={`library-filter-${variant}`} className={sheet ? 'pb-4' : 'flex flex-col'}>
@@ -218,7 +238,13 @@ export default function LibraryFilter({
         title: 'Tags',
         open: tagsOpen,
         setOpen: setTagsOpen,
-        extra: addButton,
+        extra: (
+          <span className="flex items-center gap-1">
+            {/* Hidden, not removed, while editing, so Done takes Edit's place. */}
+            {addButton && <span style={isEditing ? { visibility: 'hidden' } : undefined}>{addButton}</span>}
+            {editButton}
+          </span>
+        ),
         children: (
           <>
             {naming && (
@@ -242,7 +268,7 @@ export default function LibraryFilter({
                 )}
               </div>
             ) : hasTags
-              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} />
+              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} />
               : !naming && <p className={`text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>No tags yet.</p>}
           </>
         ),
