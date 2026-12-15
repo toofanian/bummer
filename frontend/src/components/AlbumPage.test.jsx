@@ -208,6 +208,13 @@ describe('AlbumPage', () => {
     expect(screen.getByTestId('album-page-tracks')).toHaveClass('order-2')
     expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
   })
+
+  it('desktop: stops above the fixed playback bar, like the other views', () => {
+    renderPage()
+    // The page is absolutely positioned, so it ignores its parent's padding;
+    // without its own, the end of each column hid under the player.
+    expect(screen.getByTestId('album-page')).toHaveClass('md:pb-20')
+  })
 })
 
 describe('AlbumPage — label link (#279)', () => {

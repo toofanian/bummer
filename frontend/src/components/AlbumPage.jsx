@@ -77,7 +77,7 @@ export default function AlbumPage({
   return (
     <div
       data-testid="album-page"
-      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col"
+      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col md:pb-20"
     >
       <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
       {/*
