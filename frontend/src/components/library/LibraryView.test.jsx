@@ -34,7 +34,6 @@ function renderView(props = {}) {
     onCreateFolder: vi.fn(),
     onOpenArtist: vi.fn(),
     onOpenLabel: vi.fn(),
-    onOpenTag: vi.fn(),
     onDeleteTag: vi.fn(),
     onTabChange: vi.fn(),
   }
@@ -158,11 +157,8 @@ describe('LibraryView (desktop)', () => {
     expect(h.onCreateFolder).toHaveBeenCalledWith('Rainy', 'f-moods')
   })
 
-  it('opens or deletes a tag from its menu', () => {
+  it('deletes a tag from its menu', () => {
     const h = renderView()
-    fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
-    expect(h.onOpenTag).toHaveBeenCalledWith('t-love')
     fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
     expect(h.onDeleteTag).not.toHaveBeenCalled()

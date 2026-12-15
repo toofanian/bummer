@@ -33,7 +33,6 @@ export function lazyView(loader, fallback = <Spinner />) {
 }
 
 // Main views: a spinner while the chunk loads.
-export const AlbumTable = lazyView(() => import('./components/AlbumTable'))
 export const ArtistPage = lazyView(() => import('./components/ArtistPage'))
 export const LabelPage = lazyView(() => import('./components/LabelPage'))
 export const FolderManagerPage = lazyView(() => import('./components/FolderManagerPage'))

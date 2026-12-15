@@ -4,10 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
 // cache state. This ensures the frontend always sees strings.
 // The album page's Back link is named after the screen it returns to.
-const VIEW_LABELS = { home: 'Home', library: 'Library', collections: 'Tags', digest: 'Digest' }
+const VIEW_LABELS = { home: 'Home', library: 'Library', digest: 'Digest' }
 function albumBackLabel(view) {
-  if (typeof view === 'string') return VIEW_LABELS[view] || 'Back'
-  return view?.name || 'Back'
+  return VIEW_LABELS[view] || 'Back'
 }
 
 function flattenArtists(albums) {
@@ -17,13 +16,10 @@ function flattenArtists(albums) {
   }))
 }
 
-import CollectionDetailHeader from './components/CollectionDetailHeader'
 import PlaybackBar from './components/PlaybackBar'
-import { filterAlbums } from './filterAlbums'
 import { syncLibrary } from './librarySync'
 import { cachedTracks } from './trackCache'
 import {
-  AlbumTable,
   ArtistPage,
   LabelPage,
   FolderManagerPage,
@@ -67,7 +63,6 @@ const SAVE_FAILED = 'Try again in a moment.'
 const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
 const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
 const EMPTY_OBJECT = {}
-const COLLECTION_EMPTY = 'No albums with this tag yet.'
 
 async function loadCollectionFoldersMap(session) {
   const res = await apiFetch('/collection-folders', {}, session)
@@ -77,10 +72,9 @@ async function loadCollectionFoldersMap(session) {
 }
 
 export default function App() {
-  const [view, setView] = useState('home') // 'home' | 'library' | 'digest' | 'settings' | 'folder-manager' | collection object
+  const [view, setView] = useState('home') // 'home' | 'library' | 'digest' | 'settings' | 'folder-manager'
   const [albums, setAlbums] = useState([])
   const [collections, setCollections] = useState([])
-  const [collectionAlbums, setCollectionAlbums] = useState([])
   // Folders that hold tags (the Library filter tree).
   const [folders, setFolders] = useState([])
   // Map of collectionId -> folderId[] (folder membership), from GET /collection-folders.
@@ -166,11 +160,6 @@ export default function App() {
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
   const [artistImages, setArtistImages] = useState({})
-  // Collection playback: null | { collectionId: string, albumIds: string[], currentIndex: number }
-  const [collectionPlayback, setCollectionPlayback] = useState(null)
-  const collectionPlaybackRef = useRef(null)
-  collectionPlaybackRef.current = collectionPlayback
-  const isInCollection = view !== 'home' && view !== 'library' && view !== 'digest' && view !== 'settings' && view !== 'folder-manager'
   const nowPlayingAlbum = useMemo(() => {
     const trackAlbumServiceId = playback.track?.album_service_id
     if (trackAlbumServiceId) {
@@ -423,8 +412,6 @@ export default function App() {
   async function handleRenameCollection(id, newName) {
     const prev = collections
     setCollections(cs => cs.map(c => c.id === id ? { ...c, name: newName } : c))
-    // Also update the view if we're inside this collection
-    setView(v => typeof v === 'object' && v.id === id ? { ...v, name: newName } : v)
     try {
       const res = await apiFetch(`/collections/${id}`, {
         method: 'PATCH',
@@ -434,7 +421,6 @@ export default function App() {
       if (!res.ok) throw new Error('Failed to rename collection')
     } catch {
       setCollections(prev)
-      setView(v => typeof v === 'object' && v.id === id ? { ...v, name: prev.find(c => c.id === id)?.name ?? v.name } : v)
       notify(`Couldn't rename the tag. ${SAVE_FAILED}`)
     }
   }
@@ -475,23 +461,6 @@ export default function App() {
     } catch {
       return null
     }
-  }
-
-  async function handleEnterCollection(collection) {
-    let data
-    try {
-      data = await apiFetch(`/collections/${collection.id}/albums`, {}, sessionRef.current).then(jsonOrThrow)
-    } catch {
-      // Opening it anyway would show an empty collection, which reads as
-      // "your albums are gone". Stay put and say what happened.
-      notify(`Couldn't open “${collection.name}”. ${SAVE_FAILED}`, { key: 'open-collection' })
-      return
-    }
-    setCollectionAlbums(flattenArtists(data.albums || []))
-    if (data.albums) {
-      addAlbumsToCollection(collection.id, data.albums.map(a => a.service_id))
-    }
-    setView(collection)
   }
 
   // Track lists are cached for the session (#232). Never throws: on failure
@@ -553,8 +522,7 @@ export default function App() {
   const handlePlay = useCallback(async (albumId) => {
     // Apple Music: deep-link to the native app instead of controlling playback
     if (serviceType === 'apple_music') {
-      const album = albums.find(a => a.service_id === albumId) ||
-                    collectionAlbums.find(a => a.service_id === albumId)
+      const album = albums.find(a => a.service_id === albumId)
       const url = album?.catalog_url || `https://music.apple.com/album/${albumId}`
       window.open(url, '_blank')
       // Log the play intent for history/recommendations
@@ -599,7 +567,7 @@ export default function App() {
       }
       return err
     }
-  }, [play, pause, serviceType, albums, collectionAlbums])
+  }, [play, pause, serviceType, albums])
 
   const handlePlayRef = useRef(handlePlay)
   // Skip/pause/seek/volume failures: say so instead of silently doing nothing.
@@ -618,13 +586,6 @@ export default function App() {
   const guardedSeek = useMemo(() => guardControl(seek), [guardControl, seek])
   const guardedSetVolume = useMemo(() => guardControl(setVolume), [guardControl, setVolume])
   handlePlayRef.current = handlePlay
-
-  async function handlePlayCollection() {
-    if (!isInCollection || !collectionAlbums.length) return
-    const albumIds = collectionAlbums.map(a => a.service_id)
-    setCollectionPlayback({ collectionId: view.id, albumIds, currentIndex: 0 })
-    await handlePlay(albumIds[0])
-  }
 
   const handleModalDeviceSelected = useCallback(async (deviceId) => {
     setConnectingDeviceId(deviceId)
@@ -706,50 +667,14 @@ export default function App() {
     if (group) setLibraryPage({ kind: 'label', key: group.key })
   }
 
+  // A tag link anywhere (album page, search) opens the Library's Albums
+  // filtered to that tag (#283).
   function handleOpenTag(id) {
-    const collection = collections.find(c => c.id === id)
-    if (collection) handleEnterCollection(collection)
-  }
-
-  async function handleReorderCollectionAlbums(albumIds) {
-    // Optimistic reorder: rearrange collectionAlbums to match the new order
-    const albumMap = Object.fromEntries(collectionAlbums.map(a => [a.service_id, a]))
-    setCollectionAlbums(albumIds.map(id => albumMap[id]).filter(Boolean))
-
-    try {
-      const res = await apiFetch(`/collections/${view.id}/albums/reorder`, {
-        method: 'PUT',
-        body: JSON.stringify({ album_ids: albumIds }),
-      }, sessionRef.current)
-      if (!res.ok) throw new Error('Failed to reorder')
-    } catch {
-      notify(`Couldn't save the new order. ${SAVE_FAILED}`, { key: 'reorder-failed' })
-      // Re-fetch server order on failure
-      try {
-        const data = await apiFetch(`/collections/${view.id}/albums`, {}, sessionRef.current).then(jsonOrThrow)
-        setCollectionAlbums(flattenArtists(data.albums || []))
-      } catch { /* still unreachable: keep the local order on screen */ }
-    }
-  }
-
-
-  async function handleUpdateCollectionDescription(collectionId, description) {
-    try {
-      const res = await apiFetch(`/collections/${collectionId}/description`, {
-        method: 'PUT',
-        body: JSON.stringify({ description }),
-      }, sessionRef.current)
-      if (!res.ok) throw await errorFromResponse(res)
-    } catch {
-      notify(`Couldn't save the description. ${SAVE_FAILED}`)
-      return
-    }
-    setCollections(prev => prev.map(c =>
-      c.id === collectionId ? { ...c, description } : c
-    ))
-    // Keep the open collection in step, like rename does, so the header
-    // compares the next edit against what was just saved.
-    setView(v => typeof v === 'object' && v.id === collectionId ? { ...v, description } : v)
+    closeAlbum()
+    setView('library')
+    setLibrarySubView('albums')
+    setLibraryPage(null)
+    setLibraryFilter({ kind: 'tag', id })
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -927,9 +852,6 @@ export default function App() {
         }, sessionRef.current)
         : await apiFetch(`/collections/${collectionId}/albums/${albumId}`, { method: 'DELETE' }, sessionRef.current)
       if (!res.ok) throw await errorFromResponse(res)
-      if (!add && typeof view === 'object' && view?.id === collectionId) {
-        setCollectionAlbums(prev => prev.filter(a => a.service_id !== albumId))
-      }
     } catch {
       apply(!add)
       notify(`Couldn't update the tag. ${SAVE_FAILED}`)
@@ -942,40 +864,6 @@ export default function App() {
     if (!created) return
     await handlePickerToggle(albumId, created.id, true)
   }
-
-  // Auto-advance to next album when current album finishes in collection playback
-  useEffect(() => {
-    const cp = collectionPlaybackRef.current
-    if (!cp) return
-
-    const currentAlbumId = cp.albumIds[cp.currentIndex]
-    const currentAlbum = albums.find(a => a.service_id === currentAlbumId) ||
-                         collectionAlbums.find(a => a.service_id === currentAlbumId)
-    if (!currentAlbum) return
-
-    const playbackAlbumServiceId = playback.track?.album_service_id
-    const playbackAlbumName = playback.track?.album
-    const isCurrentAlbumPlaying = playbackAlbumServiceId
-      ? playbackAlbumServiceId === currentAlbum.service_id
-      : playbackAlbumName === currentAlbum.name
-
-    if (!isCurrentAlbumPlaying && playingIdRef.current === currentAlbumId) {
-      const nextIndex = cp.currentIndex + 1
-      if (nextIndex < cp.albumIds.length) {
-        setCollectionPlayback(prev => prev ? { ...prev, currentIndex: nextIndex } : null)
-        handlePlayRef.current(cp.albumIds[nextIndex])
-      } else {
-        setCollectionPlayback(null)
-      }
-    }
-  }, [playback.track?.album_service_id, playback.track?.album, playback.is_playing])
-
-  // Clear collection playback if we navigate to a different collection
-  useEffect(() => {
-    if (collectionPlayback && isInCollection && view.id !== collectionPlayback.collectionId) {
-      setCollectionPlayback(null)
-    }
-  }, [view])
 
   // Auth gate
   // Back from Spotify: the callback path, or the preview proxy's error redirect.
@@ -1170,7 +1058,6 @@ export default function App() {
 
   const detailsAlbum = detailsAlbumId
     ? albums.find(a => a.service_id === detailsAlbumId)
-      || collectionAlbums.find(a => a.service_id === detailsAlbumId)
       || (detailsFallback?.service_id === detailsAlbumId ? detailsFallback : null)
     : null
   let albumPage = null
@@ -1192,11 +1079,7 @@ export default function App() {
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
-        onOpenCollection={(id) => {
-          const collection = collections.find(c => c.id === id)
-          closeAlbum()
-          if (collection) handleEnterCollection(collection)
-        }}
+        onOpenCollection={handleOpenTag}
       />
     )
   }
@@ -1280,7 +1163,7 @@ export default function App() {
         onCreateTag={handleCreateCollectionInFolder}
         onCreateFolder={handleCreateFolder}
         onManageFolders={() => setView('folder-manager')}
-        onOpenTag={handleOpenTag}
+        onRenameTag={handleRenameCollection}
         onDeleteTag={handleDeleteCollection}
         onTreeDrop={handleTagTreeDrop}
       />
@@ -1355,45 +1238,6 @@ export default function App() {
             </div>
           )}
 
-          {isInCollection && (
-            <div className="flex flex-col flex-1 overflow-hidden">
-              <CollectionDetailHeader
-                name={view.name}
-                description={view.description ?? null}
-                albumCount={collectionAlbums.length}
-                onBack={() => setView('library')}
-                onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
-                onRename={(newName) => handleRenameCollection(view.id, newName)}
-                onPlay={handlePlayCollection}
-                allFolders={folders}
-                selectedFolderIds={collectionFoldersMap[view.id] ?? []}
-                onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
-                onCreateFolder={handleCreateFolder}
-              />
-              <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-                <AlbumTable
-                  albums={collectionAlbums}
-                  loading={false}
-                  emptyMessage={COLLECTION_EMPTY}
-                  onFetchTracks={handleFetchTracks}
-                  onOpenAlbum={openAlbum}
-                  onPlay={handlePlay}
-                  onPlayTrack={handlePlayTrack}
-                  playingId={indicatorAlbumId}
-                    playbackPaused={!playback.is_playing}
-                  playingTrackName={playback.track?.name ?? null}
-                  albumCollectionMap={albumCollectionMap}
-                  onEditTags={handleEditTags}
-                  reorderable
-                  onReorder={handleReorderCollectionAlbums}
-                  onArtistClick={handleArtistClick}
-                  listenCounts={listenCounts}
-                  scrollKey={`collection:${view.id}`}
-                />
-              </div>
-            </div>
-          )}
-
           {view === 'settings' && (
             <SettingsPage onLogout={handleLogout} session={session} />
           )}
@@ -1465,7 +1309,7 @@ export default function App() {
             onEditTags={handleEditTags}
             onArtistClick={handleArtistClick}
             onSelectArtist={(name) => { handleArtistClick(name); setSearchOpen(false) }}
-            onEnterCollection={(col) => { handleEnterCollection(col); setSearchOpen(false) }}
+            onEnterCollection={(col) => { handleOpenTag(col.id); setSearchOpen(false) }}
             bottomOffset="calc(106px + var(--tab-bar-inset))"
           />
         )}
@@ -1504,7 +1348,7 @@ export default function App() {
             <span className={(albumsLoading || syncing) ? 'animate-pulse' : undefined}>Library</span>
           </button>
         </nav>
-        {(view === 'library' || isInCollection) ? (
+        {view === 'library' ? (
           <input
             className="ml-auto w-56 bg-surface text-text border border-border rounded px-2.5 py-1 text-sm"
             placeholder="Search…"
@@ -1567,46 +1411,6 @@ export default function App() {
               onReorder={handleReorderFolders}
               onClose={() => setView('library')}
             />
-          </div>
-        )}
-
-        {isInCollection && (
-          <div className="flex flex-col flex-1 overflow-hidden">
-            <CollectionDetailHeader
-              name={view.name}
-              description={view.description ?? null}
-              albumCount={filterAlbums(collectionAlbums, search).length}
-              onBack={() => setView('library')}
-              onDescriptionChange={(desc) => handleUpdateCollectionDescription(view.id, desc)}
-              onRename={(newName) => handleRenameCollection(view.id, newName)}
-              onPlay={handlePlayCollection}
-              allFolders={folders}
-              selectedFolderIds={collectionFoldersMap[view.id] ?? []}
-              onFoldersChange={(nextIds) => handleSetCollectionFolders(view.id, nextIds)}
-              onCreateFolder={handleCreateFolder}
-            />
-            <div className="flex-1 overflow-y-auto pb-20">
-              <AlbumTable
-                albums={filterAlbums(collectionAlbums, search)}
-                loading={false}
-                emptyMessage={collectionAlbums.length === 0 ? COLLECTION_EMPTY : `No albums match “${search}”.`}
-                onFetchTracks={handleFetchTracks}
-                onOpenAlbum={openAlbum}
-                onPlay={handlePlay}
-                onPlayTrack={handlePlayTrack}
-                playingId={indicatorAlbumId}
-                    playbackPaused={!playback.is_playing}
-                playingTrackName={playback.track?.name ?? null}
-                albumCollectionMap={albumCollectionMap}
-                onEditTags={handleEditTags}
-                reorderable
-                onReorder={handleReorderCollectionAlbums}
-                onArtistClick={handleArtistClick}
-                listenCounts={listenCounts}
-                scrollKey={`collection:${view.id}`}
-                filterKey={search}
-              />
-            </div>
           </div>
         )}
 

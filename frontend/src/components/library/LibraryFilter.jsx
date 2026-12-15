@@ -86,7 +86,7 @@ export default function LibraryFilter({
   onCreateTag,
   onCreateFolder,
   onManageFolders,
-  onOpenTag,
+  onRenameTag,
   onDeleteTag,
   onTreeDrop,
   tagsError = false,
@@ -149,7 +149,7 @@ export default function LibraryFilter({
   }
 
   const tagExtra = node => {
-    if (node.kind !== 'tag' || (!onOpenTag && !onDeleteTag)) return null
+    if (node.kind !== 'tag' || !onDeleteTag) return null
     const open = tagMenu === node.id
     return (
       <span className="relative flex-shrink-0">
@@ -169,9 +169,8 @@ export default function LibraryFilter({
             label={`${node.name} actions`}
             onClose={() => setTagMenu(null)}
             items={[
-              onOpenTag && { label: 'Open tag page', onSelect: () => onOpenTag(node.id) },
-              onDeleteTag && { label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) },
-            ].filter(Boolean)}
+              { label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) },
+            ]}
           />
         )}
       </span>
@@ -265,7 +264,7 @@ export default function LibraryFilter({
                 )}
               </div>
             ) : hasTags
-              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} />
+              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} onRename={onRenameTag} />
               : !naming && <p className={`text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>No tags yet.</p>}
           </>
         ),

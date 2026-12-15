@@ -1,6 +1,6 @@
 // Collections and folders, end to end through the real App and the demo
-// backend: create, rename, describe, delete, add albums, reorder and file in
-// folders, including what the UI does when the server refuses a change.
+// backend: create, rename, delete, add albums and file in folders, including
+// what the UI does when the server refuses a change.
 import { configure, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
@@ -70,11 +70,6 @@ function card(name) {
   return screen.queryAllByRole('treeitem').find(el => el.querySelector('.truncate')?.textContent === name) ?? null
 }
 
-async function tagMenu(user, name, item) {
-  await user.click(await screen.findByRole('button', { name: `More for ${name}` }))
-  await user.click(screen.getByRole('menuitem', { name: item }))
-}
-
 describe('tag picker', () => {
   it('"New tag" in the picker makes the tag and adds the album to it', async () => {
     render(<App />)
@@ -139,73 +134,50 @@ describe('creating collections', () => {
   })
 })
 
-describe('editing a collection', () => {
-  async function openCollection(name) {
-    const user = await openCollections()
-    await tagMenu(user, name, 'Open tag page')
-    await screen.findByDisplayValue(name)
-    return user
+describe('renaming a tag (#283)', () => {
+  async function rename(user, from, to) {
+    await user.click(screen.getByRole('button', { name: 'Edit tags' }))
+    await user.click(card(from).querySelector('.truncate'))
+    const input = screen.getByRole('textbox', { name: `Rename ${from}` })
+    await user.clear(input)
+    await user.type(input, `${to}{Enter}`)
   }
 
-  it('renames it from the detail header', async () => {
+  it('renames it in the filter Edit mode', async () => {
     render(<App />)
-    const user = await openCollection('Car')
-    const input = screen.getByPlaceholderText('Tag name')
-    await user.clear(input)
-    await user.type(input, 'Road trip{Enter}')
+    const user = await openCollections()
+    await rename(user, 'Car', 'Road trip')
     await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
-    await user.click(screen.getByRole('button', { name: '← Back' }))
     expect(card('Road trip')).toBeInTheDocument()
+    expect(card('Car')).toBeNull()
   })
 
   it('puts the old name back when the rename fails', async () => {
     harness.fail('PATCH', '/collections/[^/]+')
     render(<App />)
-    const user = await openCollection('Car')
-    const input = screen.getByPlaceholderText('Tag name')
-    await user.clear(input)
-    await user.type(input, 'Road trip{Enter}')
+    const user = await openCollections()
+    await rename(user, 'Car', 'Road trip')
     await waitFor(() => expect(harness.callsTo('PATCH', '/collections/[^/]+')).toHaveLength(1))
-    await user.click(screen.getByRole('button', { name: '← Back' }))
     await waitFor(() => expect(card('Car')).toBeInTheDocument())
-    expect(card('Road trip')).not.toBeInTheDocument()
+    expect(card('Road trip')).toBeNull()
     expect(collectionNamed('Car')).toBeTruthy()
   })
+})
 
-  it('saves and clears the description', async () => {
+describe('tag links (#283)', () => {
+  it('a tag on the album page opens the Library filtered to that tag', async () => {
     render(<App />)
-    const user = await openCollection('Car')
-    const desc = screen.getByPlaceholderText('Add a description…')
-    await user.type(desc, 'For long drives{Enter}')
-    await waitFor(() => expect(collectionNamed('Car').description).toBe('For long drives'))
-    await user.clear(desc)
-    await user.type(desc, '{Enter}')
-    await waitFor(() => expect(collectionNamed('Car').description ?? null).toBeNull())
-  })
-
-  it('files the collection in a folder and takes it out again', async () => {
-    render(<App />)
-    const user = await openCollection('Empty for now')
-    expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder')
-    await user.click(screen.getByRole('button', { name: 'Add to folder' }))
-    const archive = state().tags.find(t => t.name === 'Archive')
-    await user.click(screen.getByRole('button', { name: 'Archive' }))
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('In: Archive'))
-    await waitFor(() => expect(state().collectionTags).toContainEqual({ collection_id: collectionNamed('Empty for now').id, tag_id: archive.id }))
-
-    await user.click(screen.getByRole('button', { name: 'Archive (in folder)' }))
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
-    await waitFor(() => expect(state().collectionTags.filter(r => r.collection_id === collectionNamed('Empty for now').id)).toEqual([]))
-  })
-
-  it('rolls back the folder change when saving it fails', async () => {
-    harness.fail('PUT', '/collections/[^/]+/folders')
-    render(<App />)
-    const user = await openCollection('Empty for now')
-    await user.click(screen.getByRole('button', { name: 'Add to folder' }))
-    await user.click(screen.getByRole('button', { name: 'Archive' }))
-    await waitFor(() => expect(harness.callsTo('PUT', '/collections/[^/]+/folders')).toHaveLength(1))
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker')).toHaveTextContent('Not in a folder'))
+    const { user, row } = await openLibraryAndFind('Cumbia del Sol')
+    row.focus()
+    await user.keyboard('{Enter}')
+    const page = await screen.findByTestId('album-page')
+    await user.click(within(page).getByRole('button', { name: 'Just one' }))
+    // Back on the Library's Albums tab, with the tag picked in the filter.
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    expect(screen.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
+    await waitFor(() => expect(card('Just one')).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.queryByPlaceholderText('Tag name')).toBeNull()
+    expect(harness.callsTo('GET', '/collections/[^/]+/albums')).toHaveLength(0)
   })
 })
 

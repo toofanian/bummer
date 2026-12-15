@@ -12,9 +12,9 @@ const tree = buildTagTree(folders, collections, { 't-calm': ['f-moods'] })
 const builtIn = { genres: [], decades: [] }
 
 function renderFilter(props = {}) {
-  const h = { onSelect: vi.fn(), onTreeDrop: vi.fn(), onCreateTag: vi.fn(), onCreateFolder: vi.fn(), onOpenTag: vi.fn(), onDeleteTag: vi.fn() }
+  const h = { onSelect: vi.fn(), onTreeDrop: vi.fn(), onCreateTag: vi.fn(), onCreateFolder: vi.fn(), onDeleteTag: vi.fn() }
   render(<LibraryFilter tree={tree} builtIn={builtIn} selected={null} {...h} {...props} />)
-  return h
+  return { ...h, ...props }
 }
 
 beforeEach(() => localStorage.clear())
@@ -67,5 +67,65 @@ describe('folder rows show open or closed (#275 follow-up)', () => {
     const open = screen.getByRole('button', { name: 'Collapse Moods' })
     expect(open.querySelector('svg[data-open="true"]')).not.toBeNull()
     expect(screen.getByText('Calm')).toBeInTheDocument()
+  })
+})
+
+describe('renaming a tag in Edit mode (#283)', () => {
+  function startRename(name) {
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText(name))
+    return screen.getByRole('textbox', { name: `Rename ${name}` })
+  }
+
+  it('tapping a tag while editing turns its name into a box; Enter saves the new name', () => {
+    const h = renderFilter({ onRenameTag: vi.fn() })
+    const input = startRename('Everything I love')
+    expect(input).toHaveValue('Everything I love')
+    fireEvent.change(input, { target: { value: '  All-time  ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(h.onRenameTag).toHaveBeenCalledWith('t-love', 'All-time')
+    expect(screen.queryByRole('textbox', { name: /^Rename / })).toBeNull()
+    expect(h.onSelect).not.toHaveBeenCalled()
+  })
+
+  it('saves when the box loses focus', () => {
+    const h = renderFilter({ onRenameTag: vi.fn() })
+    const input = startRename('Everything I love')
+    fireEvent.change(input, { target: { value: 'Favorites' } })
+    fireEvent.blur(input)
+    expect(h.onRenameTag).toHaveBeenCalledWith('t-love', 'Favorites')
+  })
+
+  it('Escape, an empty name or the same name saves nothing', () => {
+    const h = renderFilter({ onRenameTag: vi.fn() })
+    let input = startRename('Everything I love')
+    fireEvent.change(input, { target: { value: 'Nope' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: /^Rename / })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done editing tags' })).toBeInTheDocument()
+
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
+    input = screen.getByRole('textbox', { name: 'Rename Everything I love' })
+    fireEvent.change(input, { target: { value: '   ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Rename Everything I love' }), { key: 'Enter' })
+    expect(h.onRenameTag).not.toHaveBeenCalled()
+  })
+
+  it('tapping a folder while editing still only opens it', () => {
+    renderFilter({ onRenameTag: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
+    expect(screen.queryByRole('textbox', { name: /^Rename / })).toBeNull()
+    expect(screen.getByText('Calm')).toBeInTheDocument()
+  })
+
+  it('the tag menu has no "Open tag page" any more', () => {
+    renderFilter()
+    fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
+    expect(screen.queryByRole('menuitem', { name: 'Open tag page' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Delete tag' })).toBeInTheDocument()
   })
 })
