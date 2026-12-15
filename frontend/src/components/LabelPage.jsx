@@ -12,6 +12,7 @@ export default function LabelPage({
   const artists = [...new Set(group.albums.flatMap(artistNames))]
   return (
     <GroupPage
+      title="Label info"
       name={group.name}
       italic={group.kind !== 'label'}
       art={(

@@ -14,6 +14,7 @@ export default function ArtistPage({
   const labels = [...new Set(group.albums.map(a => a.label).filter(Boolean))]
   return (
     <GroupPage
+      title="Artist info"
       name={group.name}
       art={<ArtistProfileImage name={group.name} imageUrl={imageUrl} size={isMobile ? 224 : 292} />}
       related={{ label: labels.length === 1 ? 'Label' : 'Labels', names: labels }}

@@ -1,4 +1,5 @@
-import { ChevronLeftIcon, PlayIcon } from 'lucide-react'
+import { PlayIcon } from 'lucide-react'
+import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
@@ -74,29 +75,21 @@ export default function AlbumPage({
   return (
     <div
       data-testid="album-page"
-      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden"
+      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col"
     >
+      <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
       {/*
         Desktop (md+): a 340px sidebar with Back, art, title, Play and the
         details, scrolling on its own; the tracks fill the right column.
         Phones: the sidebar is display: contents, so its header and details
         sit above and below the tracks by their order classes.
       */}
-      <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:h-full">
+      <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
         <aside data-testid="album-page-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-          <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-3 md:pt-0">
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={onBack}
-              className="flex items-center gap-0.5 -ml-1.5 px-1.5 py-1 min-h-9 bg-transparent border-none text-sm text-text-dim hover:text-text cursor-pointer"
-            >
-              <ChevronLeftIcon size={16} aria-hidden="true" />
-              {backLabel}
-            </button>
+          <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
             {album.image_url
-              ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
-              : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-3 rounded-[3px] flex-shrink-0 bg-surface-2" />}
+              ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
+              : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
             <div className="text-center md:text-left">
               <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
               <p className="text-base text-text-dim mt-1">

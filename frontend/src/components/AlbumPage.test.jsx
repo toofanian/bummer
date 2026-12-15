@@ -169,14 +169,21 @@ describe('AlbumPage', () => {
     expect(screen.queryByTestId('album-page-bar')).not.toBeInTheDocument()
   })
 
-  it('desktop: a sidebar holds Back, art, title, Play and the details; tracks fill the right', () => {
+  it('has a bar across the top with Back and "Album info"', () => {
+    renderPage()
+    const bar = screen.getByTestId('page-bar')
+    expect(bar).toContainElement(screen.getByRole('button', { name: 'Back' }))
+    expect(bar).toHaveTextContent('Album info')
+    expect(screen.getByTestId('album-page-side')).not.toContainElement(screen.getByRole('button', { name: 'Back' }))
+  })
+
+  it('desktop: a sidebar holds art, title, Play and the details; tracks fill the right', () => {
     renderPage()
     const layout = screen.getByTestId('album-page-layout')
     expect(layout).toHaveClass('md:grid', 'md:grid-cols-[340px_minmax(0,1fr)]')
     const side = screen.getByTestId('album-page-side')
     expect(side).toHaveClass('md:col-start-1', 'md:overflow-y-auto', 'md:border-r')
     for (const el of [
-      screen.getByRole('button', { name: 'Back' }),
       screen.getByRole('img'),
       screen.getByRole('heading', { name: 'OK Computer' }),
       screen.getByRole('button', { name: 'Play' }),

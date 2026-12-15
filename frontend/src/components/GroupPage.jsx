@@ -1,4 +1,4 @@
-import { ChevronLeftIcon } from 'lucide-react'
+import PageBar from './PageBar'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
 
@@ -33,6 +33,7 @@ function SectionTitle({ children }) {
  * labels of an artist, the artists of a label).
  */
 export default function GroupPage({
+  title,
   name,
   italic = false,
   art = null,
@@ -48,23 +49,12 @@ export default function GroupPage({
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
-    <div data-testid="group-page" className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden">
-      <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:h-full">
+    <div data-testid="group-page" className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <PageBar title={title} onBack={onBack} right={menu} />
+      <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
         <aside className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-          <div className="order-1 px-5 md:px-0 pt-3 md:pt-0">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                aria-label="Back"
-                onClick={onBack}
-                className="flex items-center gap-0.5 -ml-1.5 px-1.5 py-1 min-h-9 bg-transparent border-none text-sm text-text-dim hover:text-text cursor-pointer"
-              >
-                <ChevronLeftIcon size={16} aria-hidden="true" />
-                Back
-              </button>
-              {menu}
-            </div>
-            <div className="mt-3 flex justify-center md:block">{art}</div>
+          <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+            <div className="mt-1 flex justify-center md:block">{art}</div>
             <div className="text-center md:text-left">
               <h2 className={`font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
               <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
