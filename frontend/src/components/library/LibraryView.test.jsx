@@ -201,6 +201,22 @@ describe('LibraryView (desktop)', () => {
     expect(strip).toHaveAttribute('title', 'Kwame Asante')
   })
 
+  it('shows a label\'s logo as its row picture when there is one', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/bl.png', dark: false }, 'gravel pit': null } })
+    const logo = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('label-logo')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/bl.png')
+    expect(logo).toHaveAttribute('data-tone', 'light')
+    expect(within(screen.getByTestId('label-row-Gravel Pit Records')).queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
+  it('puts a white logo on a dark tile, in the grid too', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/w.png', dark: true } } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    const logo = within(screen.getByTestId('label-tile-Blue Lantern')).getByTestId('label-logo')
+    expect(logo).toHaveAttribute('data-tone', 'dark')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/w.png')
+  })
+
   it('opens an artist or a label from its row', () => {
     const h = renderView({ tab: 'labels' })
     expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')

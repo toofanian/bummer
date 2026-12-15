@@ -3,6 +3,7 @@ import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps } from '../../lib/albumArt'
 import { artistNames, plural } from '../../lib/libraryGroups'
 import ArtistProfileImage from '../ArtistProfileImage'
+import LabelLogo from '../LabelLogo'
 
 // Desktop list columns: avatar, name/second line, Albums, Plays.
 const DESKTOP_COLUMNS = '40px minmax(0,1fr) 72px 56px'
@@ -18,8 +19,9 @@ function subLine(names) {
   return `${names.slice(0, SUB_MAX).join(' · ')} +${names.length - SUB_MAX}`
 }
 
-function Avatar({ row, size, imageUrl }) {
+function Avatar({ row, size, imageUrl, logo }) {
   if (row.kind === 'artist') return <ArtistProfileImage name={row.name} imageUrl={imageUrl} size={size} />
+  if (logo) return <LabelLogo logo={logo} size={size} />
   const style = size ? { width: size, height: size } : undefined
   return row.cover
     ? <img {...albumArtProps(row.cover, size || 300)} loading="lazy" decoding="async" alt="" className="album-cover object-cover block flex-shrink-0 w-full h-full" style={style} />
@@ -105,7 +107,7 @@ function ArtistStrip({ row, filtered, artistImages }) {
   )
 }
 
-const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, artistImages, onOpen }) {
+const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, logo, artistImages, onOpen }) {
   return (
     <div
       data-testid={`${row.kind}-row-${row.name}`}
@@ -115,7 +117,7 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, art
       onClick={() => onOpen(row)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onOpen(row) } }}
     >
-      <div className="w-10 h-10 flex-shrink-0"><Avatar row={row} size={40} imageUrl={imageUrl} /></div>
+      <div className="w-10 h-10 flex-shrink-0"><Avatar row={row} size={40} imageUrl={imageUrl} logo={logo} /></div>
       <div className="min-w-0 leading-tight" style={{ flex: '0 1 auto' }}>
         <div className={`truncate font-semibold text-text ${isMobile ? 'text-[15px]' : 'text-[13px]'} ${row.groupKind && row.groupKind !== 'label' && row.kind === 'label' ? 'italic' : ''}`}>{row.name}</div>
         {row.sub.length > 0 && (
@@ -130,7 +132,7 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, art
   )
 })
 
-const GroupTile = memo(function GroupTile({ row, isMobile, filtered, imageUrl, onOpen }) {
+const GroupTile = memo(function GroupTile({ row, isMobile, filtered, imageUrl, logo, onOpen }) {
   return (
     <div
       data-testid={`${row.kind}-tile-${row.name}`}
@@ -145,7 +147,7 @@ const GroupTile = memo(function GroupTile({ row, isMobile, filtered, imageUrl, o
           ? (imageUrl
             ? <img {...albumArtProps(imageUrl, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="w-full h-full object-cover block" />
             : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-text-dim font-display text-3xl">{row.name.charAt(0).toUpperCase()}</div>)
-          : <Avatar row={row} imageUrl={null} />}
+          : <Avatar row={row} imageUrl={null} logo={logo} />}
       </div>
       <div className={`pt-1 leading-tight ${row.kind === 'artist' ? 'text-center' : ''} ${isMobile ? 'px-0.5' : ''}`}>
         <div className="truncate font-semibold text-xs text-text">{row.name}</div>
@@ -175,6 +177,7 @@ export default function LibraryGroupList({
   isMobile,
   filtered,
   artistImages = {},
+  labelLogos = {},
   onOpen,
   resetKey,
   scrollKey,
@@ -243,12 +246,12 @@ export default function LibraryGroupList({
       return (
         <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: gap, paddingTop: gap }}>
           {item.rows.map(row => (
-            <GroupTile key={row.key} row={row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[row.name]} onOpen={onOpen} />
+            <GroupTile key={row.key} row={row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[row.name]} logo={row.kind === 'label' ? labelLogos[row.key] : null} onOpen={onOpen} />
           ))}
         </div>
       )
     }
-    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} artistImages={artistImages} onOpen={onOpen} />
+    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} logo={item.row.kind === 'label' ? labelLogos[item.row.key] : null} artistImages={artistImages} onOpen={onOpen} />
   }
 
   return (

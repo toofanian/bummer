@@ -1,8 +1,12 @@
+import os
+
+import requests
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+import label_logos
 from auth_middleware import get_authed_db, get_current_user
 from db import Client
 from spotify_client import get_user_spotify
@@ -360,6 +364,69 @@ def get_artist_genres(
         "id", user["user_id"]
     ).execute()
     return JSONResponse({"artist_genres": genres})
+
+
+# Seconds of MusicBrainz lookups per /library/label-logos call (1 label/s).
+LABEL_LOOKUP_BUDGET = 20.0
+
+
+class LabelRef(BaseModel):
+    key: str = Field(..., min_length=1, max_length=300)
+    name: str = Field(..., min_length=1, max_length=300)
+
+
+class LabelLogosRequest(BaseModel):
+    labels: list[LabelRef] = Field(..., max_length=5000)
+
+
+@router.post("/label-logos")
+def get_label_logos(
+    body: LabelLogosRequest,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Return label key -> logo ({url, dark}) or None, for the given labels (#277).
+
+    The client sends its label groups ({key, name}), most albums first.
+    Write-through cache in library_cache.label_logos, misses included (None).
+    Labels missing from it are looked up on MusicBrainz + Wikidata (and
+    fanart.tv when FANART_TV_API_KEY is set) for up to LOOKUP_BUDGET seconds;
+    `pending` counts the ones still to do, so the client asks again.
+    """
+    row = _get_supabase_cache(db, user_id=user["user_id"], columns="label_logos") or {}
+    cached = row.get("label_logos") or {}
+    missing, seen = [], set()
+    for ref in body.labels:
+        if ref.key not in cached and ref.key not in seen:
+            seen.add(ref.key)
+            missing.append({"key": ref.key, "name": ref.name})
+    wanted = {ref.key for ref in body.labels}
+    if not missing:
+        return JSONResponse(
+            {
+                "label_logos": {k: v for k, v in cached.items() if k in wanted},
+                "pending": 0,
+            }
+        )
+
+    with requests.Session() as http:
+        resolved, pending = label_logos.resolve_label_logos(
+            missing,
+            http,
+            fanart_key=os.environ.get("FANART_TV_API_KEY") or None,
+            budget=LABEL_LOOKUP_BUDGET,
+        )
+    logos = {**cached, **resolved}
+    if resolved:
+        db.table("library_cache").update({"label_logos": logos}).eq(
+            "id", user["user_id"]
+        ).execute()
+    return JSONResponse(
+        {
+            "label_logos": {k: v for k, v in logos.items() if k in wanted},
+            "pending": pending,
+        }
+    )
 
 
 def get_album_cache(db: Client = None, user_id: str | None = None):

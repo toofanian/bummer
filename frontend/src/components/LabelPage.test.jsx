@@ -48,6 +48,17 @@ describe('LabelPage — header', () => {
     expect(screen.getByTestId('label-meta')).toHaveTextContent(/^3 albums$/)
   })
 
+  it('shows the label logo instead of the cover mosaic when there is one', () => {
+    setup({ logo: { url: 'https://l/p.png', dark: false } })
+    const logo = screen.getByTestId('label-logo')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/p.png')
+  })
+
+  it('keeps the cover mosaic without a logo', () => {
+    setup({ logo: null })
+    expect(screen.queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
   it('has no stats, actions or view switch', () => {
     setup()
     expect(screen.queryByText(/\d+ artists?/)).not.toBeInTheDocument()

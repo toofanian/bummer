@@ -34,3 +34,11 @@ test('a label page shows a slim header and its albums', async ({ page }) => {
   await expect(page.getByTestId('label-row-Blue Lantern')).toBeVisible()
 })
 
+
+test('labels show their logo where one was found, covers otherwise', async ({ page }) => {
+  await openLabels(page)
+  await expect(page.getByTestId('label-row-Copperleaf').getByTestId('label-logo')).toBeVisible()
+  await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('label-logo')).toHaveCount(0)
+  await page.getByTestId('label-row-Copperleaf').click()
+  await expect(page.getByTestId('label-logo')).toBeVisible()
+})
