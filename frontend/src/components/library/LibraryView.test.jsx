@@ -183,18 +183,35 @@ describe('LibraryView (desktop)', () => {
     const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
     expect(strip().children).toHaveLength(2)
     expect(strip()).toHaveAttribute('aria-label', '2 albums')
-    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('Gravel Pit Records')
+    expect(screen.getByTestId('artist-row-Basalt')).not.toHaveTextContent('Gravel Pit Records')
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
     expect(strip()).toHaveAttribute('aria-label', '1 of 2 albums')
     expect(strip().children).toHaveLength(1)
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 
-  it('shows a label\'s artists as small pictures', () => {
+  it('shows a label\'s artists as small pictures, with no names under the label', () => {
     renderView({ tab: 'labels' })
+    expect(screen.getByTestId('label-row-Blue Lantern')).not.toHaveTextContent('Kwame Asante')
     const strip = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('group-albums')
     expect(strip).toHaveAttribute('aria-label', '1 artist, 1 album')
     expect(strip).toHaveAttribute('title', 'Kwame Asante')
+  })
+
+  it('shows a label\'s logo as its row picture when there is one', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/bl.png', dark: false }, 'gravel pit': null } })
+    const logo = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('label-logo')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/bl.png')
+    expect(logo).toHaveAttribute('data-tone', 'light')
+    expect(within(screen.getByTestId('label-row-Gravel Pit Records')).queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
+  it('puts a white logo on a dark tile, in the grid too', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/w.png', dark: true } } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    const logo = within(screen.getByTestId('label-tile-Blue Lantern')).getByTestId('label-logo')
+    expect(logo).toHaveAttribute('data-tone', 'dark')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/w.png')
   })
 
   it('opens an artist or a label from its row', () => {
@@ -228,6 +245,15 @@ describe('LibraryView (desktop)', () => {
     expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
+  it('has a search box at the end of the tab row (#281)', () => {
+    const onSearchChange = vi.fn()
+    renderView({ search: 'qu', onSearchChange })
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    expect(box).toHaveValue('qu')
+    fireEvent.change(box, { target: { value: 'quarry' } })
+    expect(onSearchChange).toHaveBeenCalledWith('quarry')
+  })
+
   it('applies the search text', () => {
     renderView({ search: 'quar' })
     expect(rowNames()).toEqual(['a2'])
@@ -249,6 +275,14 @@ describe('LibraryView (phone)', () => {
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Albums', 'Artists', 'Labels'])
     expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
+  })
+
+  it('opens search from an icon at the end of the filter row (#281)', () => {
+    const onSearch = vi.fn()
+    renderView({ onSearch })
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(onSearch).toHaveBeenCalled()
   })
 
   it('picks a tag from the Filter sheet, which then closes', async () => {

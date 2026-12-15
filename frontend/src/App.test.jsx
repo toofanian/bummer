@@ -383,7 +383,7 @@ describe('App — Home nav integration', () => {
 
     const homeButton = await screen.findByRole('button', { name: /home/i })
     expect(homeButton).toBeInTheDocument()
-    expect(homeButton.className).toContain('active')
+    expect(homeButton).toHaveAttribute('aria-current', 'page')
 
     clearLocalStorageCache()
   })
