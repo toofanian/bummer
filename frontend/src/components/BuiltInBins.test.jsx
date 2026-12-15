@@ -10,10 +10,14 @@ const BINS = [
 ]
 
 describe('BuiltInBins', () => {
-  it('shows one card per bin, in order, with just the name', () => {
+  it('shows one row per bin, in order, with just the name and fanned covers (not collection cards)', () => {
     render(<BuiltInBins bins={BINS} onOpen={() => {}} emptyMessage="none" />)
-    const cards = screen.getAllByTestId('collection-card')
-    expect(cards.map(c => c.textContent)).toEqual(['Jazz', 'Rock'])
+    const rows = screen.getAllByTestId('bin-row')
+    expect(rows.map(c => c.textContent)).toEqual(['Jazz', 'Rock'])
+    expect(screen.queryByTestId('collection-card')).toBeNull()
+    const fans = screen.getAllByTestId('bin-fan')
+    expect(fans[0].querySelectorAll('img')).toHaveLength(5)
+    expect(fans[1].querySelectorAll('img')).toHaveLength(3)
   })
 
   it('opens a bin', async () => {
