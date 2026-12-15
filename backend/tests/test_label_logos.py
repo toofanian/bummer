@@ -1,4 +1,4 @@
-"""Real label logos from MusicBrainz + Wikidata, fanart.tv fallback (#277)."""
+"""Real label logos from Wikidata, fanart.tv fallback (#277, #294)."""
 
 from datetime import date, timedelta
 from unittest.mock import MagicMock
@@ -10,16 +10,18 @@ import label_logos
 from auth_middleware import get_authed_db, get_current_user
 from label_logos import (
     fanart_logo,
-    find_label_candidates,
+    name_variants,
     normalize_label_name,
     resolve_label_logos,
-    wikidata_logos,
+    wikidata_matches,
 )
 from main import app
 
 client = TestClient(app)
 
 FAKE_USER = {"user_id": "user-1", "token": "fake-token"}
+
+COMMONS = "http://commons.wikimedia.org/wiki/Special:FilePath/"
 
 
 def teardown_function():
@@ -37,31 +39,35 @@ def _resp(status=200, payload=None):
     return r
 
 
-class FakeHttp:
-    """Answers GETs by host: MusicBrainz, Wikidata SPARQL, fanart.tv."""
+def _row(name, item, logo=None, mbid=None):
+    b = {
+        "name": {"value": name},
+        "item": {"value": f"http://www.wikidata.org/entity/{item}"},
+    }
+    if logo:
+        b["logo"] = {"value": COMMONS + logo}
+    if mbid:
+        b["mbid"] = {"value": mbid}
+    return b
 
-    def __init__(self, mb=None, sparql=None, fanart=None):
-        self.mb = mb or {}
-        self.sparql = sparql if sparql is not None else []
+
+class FakeHttp:
+    """Answers Wikidata SPARQL (rows whose ?name is in the query) and fanart.tv."""
+
+    def __init__(self, rows=(), fanart=None, sparql_status=200):
+        self.rows = list(rows)
         self.fanart = fanart or {}
+        self.sparql_status = sparql_status
         self.calls = []
 
     def get(self, url, params=None, headers=None, timeout=None):
         self.calls.append((url, params, headers))
-        if "musicbrainz.org" in url:
-            q = params["query"]
-            for name, payload in self.mb.items():
-                if f'"{name}"' in q:
-                    return (
-                        payload
-                        if isinstance(payload, MagicMock)
-                        else _resp(payload=payload)
-                    )
-            return _resp(payload={"labels": []})
         if "query.wikidata.org" in url:
-            if isinstance(self.sparql, MagicMock):
-                return self.sparql
-            return _resp(payload={"results": {"bindings": self.sparql}})
+            if self.sparql_status != 200:
+                return _resp(status=self.sparql_status)
+            q = params["query"]
+            rows = [r for r in self.rows if f'"{r["name"]["value"]}"@' in q]
+            return _resp(payload={"results": {"bindings": rows}})
         if "fanart.tv" in url:
             mbid = url.rstrip("/").split("/")[-1]
             if mbid in self.fanart:
@@ -70,29 +76,11 @@ class FakeHttp:
         raise AssertionError(f"unexpected url {url}")
 
 
-def _mb(*labels):
-    return {"labels": list(labels)}
+def _sparql_calls(http):
+    return [c for c in http.calls if "wikidata" in c[0]]
 
 
-def _label(mbid, name, score=100, aliases=()):
-    return {
-        "id": mbid,
-        "name": name,
-        "score": score,
-        "aliases": [{"name": a} for a in aliases],
-    }
-
-
-def _binding(mbid, filename):
-    return {
-        "mbid": {"value": mbid},
-        "logo": {
-            "value": f"http://commons.wikimedia.org/wiki/Special:FilePath/{filename}"
-        },
-    }
-
-
-# --- normalize ----------------------------------------------------------------
+# --- names --------------------------------------------------------------------
 
 
 def test_normalize_strips_case_punctuation_and_suffixes():
@@ -101,94 +89,107 @@ def test_normalize_strips_case_punctuation_and_suffixes():
     assert normalize_label_name("Mom & Pop Music") == "mom and pop"
     assert normalize_label_name("4AD Ltd.") == "4ad"
     assert normalize_label_name("Matador Records, Inc.") == "matador"
+    assert normalize_label_name("RCA Records Label") == "rca"
+    assert normalize_label_name("Domino Recording Co") == "domino"
 
 
 def test_normalize_keeps_a_name_that_is_only_a_suffix():
     assert normalize_label_name("Music") == "music"
 
 
-# --- MusicBrainz search -------------------------------------------------------
-
-
-def test_candidates_keep_exact_name_or_alias_matches_in_score_order():
-    http = FakeHttp(
-        mb={
-            "Sub Pop": _mb(
-                _label("mb-other", "Sub Popular", 95),
-                _label("mb-subpop", "Sub Pop", 100),
-                _label("mb-alias", "SP Records", 90, aliases=["Sub Pop Records"]),
-            )
-        }
-    )
-    assert find_label_candidates("Sub Pop Records", http) == ["mb-subpop", "mb-alias"]
-
-
-def test_candidates_drop_low_scores_and_cap_at_three():
-    http = FakeHttp(
-        mb={
-            "Columbia": _mb(
-                *[_label(f"mb-{i}", "Columbia", 100 - i) for i in range(5)],
-                _label("mb-low", "Columbia", 40),
-            )
-        }
-    )
-    assert find_label_candidates("Columbia", http) == ["mb-0", "mb-1", "mb-2"]
-
-
-def test_candidates_request_is_generic_and_identifies_the_app():
-    http = FakeHttp()
-    find_label_candidates("Warp Records", http)
-    url, params, headers = http.calls[0]
-    assert url == "https://musicbrainz.org/ws/2/label/"
-    assert params["fmt"] == "json"
-    assert '"Warp"' in params["query"]
-    assert headers["User-Agent"].startswith("Bummer/")
-    assert "@" not in headers["User-Agent"]
-
-
-def test_candidates_escape_lucene_specials():
-    http = FakeHttp()
-    find_label_candidates('Say "Hi" (Records)', http)
-    query = http.calls[0][1]["query"]
-    assert '\\"Hi\\"' in query
-    assert "\\(" in query
-
-
-def test_candidates_raise_on_http_error_so_label_is_retried():
-    http = FakeHttp(mb={"Warp": _resp(status=503)})
-    try:
-        find_label_candidates("Warp", http)
-    except requests.RequestException:
-        return
-    raise AssertionError("expected RequestException")
+def test_name_variants_try_the_name_then_common_spellings():
+    assert name_variants("Reprise") == ["Reprise", "Reprise Records"]
+    assert name_variants("Atlantic Records") == ["Atlantic Records", "Atlantic"]
+    assert name_variants("RCA Records Label") == [
+        "RCA Records Label",
+        "RCA",
+        "RCA Records",
+    ]
+    assert name_variants("Domino Recording Co") == [
+        "Domino Recording Co",
+        "Domino",
+        "Domino Records",
+        "Domino Recording Company",
+    ]
 
 
 # --- Wikidata -----------------------------------------------------------------
 
 
-def test_wikidata_logos_maps_mbid_to_https_thumbnail():
-    http = FakeHttp(sparql=[_binding("mb-1", "Sub%20Pop%20logo.svg")])
-    assert wikidata_logos(["mb-1", "mb-2"], http) == {
-        "mb-1": "https://commons.wikimedia.org/wiki/Special:FilePath/"
-        "Sub%20Pop%20logo.svg?width=330"
-    }
+def test_wikidata_matches_one_query_for_many_labels():
+    http = FakeHttp(
+        rows=[
+            _row("Atlantic Records", "Q1", "Atlantic%20logo.svg", "mb-atl"),
+            _row("Reprise Records", "Q2", None, "mb-rep"),
+        ]
+    )
+    out = wikidata_matches(
+        [
+            {"key": "atlantic", "name": "Atlantic Records"},
+            {"key": "reprise", "name": "Reprise"},
+        ],
+        http,
+    )
+    assert len(_sparql_calls(http)) == 1
     url, params, headers = http.calls[0]
     assert url == "https://query.wikidata.org/sparql"
-    assert '"mb-1"' in params["query"] and '"mb-2"' in params["query"]
-    assert "P966" in params["query"] and "P154" in params["query"]
     assert headers["User-Agent"].startswith("Bummer/")
+    assert "@" not in headers["User-Agent"].split("(")[0]
+    assert "Q18127" in params["query"] and "P154" in params["query"]
+    assert out == {
+        "atlantic": [
+            {
+                "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/"
+                "Atlantic%20logo.svg?width=330",
+                "mbid": "mb-atl",
+            }
+        ],
+        "reprise": [{"logo": None, "mbid": "mb-rep"}],
+    }
 
 
-def test_wikidata_logos_skips_request_when_no_ids():
+def test_wikidata_matches_prefer_the_exact_name_over_a_variant():
+    http = FakeHttp(
+        rows=[
+            _row("Domino", "Q9", "Domino%20game.png"),
+            _row("Domino Recording Co", "Q10", "Domino%20Recording.svg"),
+        ]
+    )
+    out = wikidata_matches([{"key": "domino", "name": "Domino Recording Co"}], http)
+    assert out["domino"][0]["logo"].endswith("Domino%20Recording.svg?width=330")
+
+
+def test_wikidata_matches_merge_rows_of_one_item():
+    http = FakeHttp(
+        rows=[
+            _row("Rhino", "Q5", None, "mb-rhino"),
+            _row("Rhino", "Q5", "Rhino.svg", None),
+        ]
+    )
+    out = wikidata_matches([{"key": "rhino", "name": "Rhino"}], http)
+    assert out["rhino"] == [
+        {
+            "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Rhino.svg?width=330",
+            "mbid": "mb-rhino",
+        }
+    ]
+
+
+def test_wikidata_matches_escape_quotes_in_names():
     http = FakeHttp()
-    assert wikidata_logos([], http) == {}
-    assert http.calls == []
+    wikidata_matches([{"key": "x", "name": 'Say "Hi"\\ Records'}], http)
+    q = http.calls[0][1]["query"]
+    assert '\\"Hi\\"' in q
+    assert '"Hi"\\ ' not in q
 
 
-def test_wikidata_logos_ignores_ids_that_are_not_uuids():
-    http = FakeHttp()
-    wikidata_logos(['x" } DROP', "mb-1"], http)
-    assert "DROP" not in http.calls[0][1]["query"]
+def test_wikidata_matches_raise_on_http_error():
+    http = FakeHttp(sparql_status=429)
+    try:
+        wikidata_matches([{"key": "x", "name": "X"}], http)
+    except requests.RequestException:
+        return
+    raise AssertionError("expected RequestException")
 
 
 # --- fanart.tv ----------------------------------------------------------------
@@ -244,24 +245,21 @@ def test_fanart_not_found_is_none():
 class Clock:
     def __init__(self):
         self.t = 0.0
-        self.sleeps = []
 
     def now(self):
         return self.t
 
-    def sleep(self, s):
-        self.sleeps.append(s)
+    def advance(self, s):
         self.t += s
 
 
 def test_resolve_takes_wikidata_then_fanart_and_caches_misses():
     http = FakeHttp(
-        mb={
-            "Sub Pop": _mb(_label("mb-subpop", "Sub Pop")),
-            "Warp": _mb(_label("mb-warp", "Warp")),
-            "Nobody": _mb(_label("mb-nobody", "Nobody")),
-        },
-        sparql=[_binding("mb-subpop", "SubPop.svg")],
+        rows=[
+            _row("Sub Pop", "Q1", "SubPop.svg", "mb-subpop"),
+            _row("Warp Records", "Q2", None, "mb-warp"),
+            _row("Nobody", "Q3", None, "mb-nobody"),
+        ],
         fanart={
             "mb-warp": {
                 "musiclabel": [{"url": "https://f/warp.png", "colour": "colour"}]
@@ -274,10 +272,7 @@ def test_resolve_takes_wikidata_then_fanart_and_caches_misses():
         {"key": "nobody", "name": "Nobody"},
         {"key": "unknown thing", "name": "Unknown Thing"},
     ]
-    clock = Clock()
-    resolved, pending = resolve_label_logos(
-        labels, http, fanart_key="key", budget=30, now=clock.now, sleep=clock.sleep
-    )
+    resolved, pending = resolve_label_logos(labels, http, fanart_key="key", budget=30)
     assert pending == 0
     assert resolved == {
         "sub pop": {
@@ -290,93 +285,78 @@ def test_resolve_takes_wikidata_then_fanart_and_caches_misses():
     }
 
 
-def test_resolve_waits_a_second_between_musicbrainz_requests():
+def test_resolve_queries_wikidata_in_batches_within_budget():
+    clock = Clock()
     http = FakeHttp()
-    clock = Clock()
-    labels = [{"key": k, "name": k} for k in ("a1", "b2", "c3")]
-    resolve_label_logos(labels, http, budget=30, now=clock.now, sleep=clock.sleep)
-    assert len([c for c in http.calls if "musicbrainz" in c[0]]) == 3
-    assert sum(clock.sleeps) >= 2.0
+    real_get = http.get
 
+    def slow_get(*a, **k):
+        clock.advance(4)
+        return real_get(*a, **k)
 
-def test_resolve_stops_at_budget_and_reports_pending():
-    http = FakeHttp()
-    clock = Clock()
-    labels = [{"key": f"l{i}", "name": f"Label {i}"} for i in range(10)]
+    http.get = slow_get
+    labels = [{"key": f"l{i}", "name": f"Label {i}"} for i in range(100)]
     resolved, pending = resolve_label_logos(
-        labels, http, budget=3.5, now=clock.now, sleep=clock.sleep
+        labels, http, budget=10, batch=25, now=clock.now
     )
-    assert len(resolved) == 4
-    assert pending == 6
+    # 3 batches start before the budget runs out (t=0, 4, 8); the 4th does not.
+    assert len(_sparql_calls(http)) == 3
+    assert len(resolved) == 75
+    assert pending == 25
 
 
-def test_resolve_leaves_label_uncached_when_musicbrainz_fails():
-    http = FakeHttp(mb={"Warp": _resp(status=503)})
-    clock = Clock()
+def test_resolve_stops_and_leaves_labels_uncached_when_wikidata_fails():
+    http = FakeHttp(sparql_status=500)
     resolved, pending = resolve_label_logos(
-        [{"key": "warp", "name": "Warp"}, {"key": "x", "name": "X Label"}],
-        http,
-        budget=30,
-        now=clock.now,
-        sleep=clock.sleep,
+        [{"key": "warp", "name": "Warp"}, {"key": "x", "name": "X"}], http, budget=30
     )
-    # A 503 means MusicBrainz is throttling us: stop this round.
     assert resolved == {}
     assert pending == 2
 
 
-def test_resolve_leaves_matches_uncached_when_wikidata_fails():
-    http = FakeHttp(
-        mb={"Warp": _mb(_label("mb-warp", "Warp")), "Nada": _mb()},
-        sparql=_resp(status=500),
-    )
-    clock = Clock()
-    resolved, pending = resolve_label_logos(
-        [{"key": "warp", "name": "Warp"}, {"key": "nada", "name": "Nada"}],
-        http,
-        budget=30,
-        now=clock.now,
-        sleep=clock.sleep,
-    )
-    assert resolved == {"nada": None}
-    assert pending == 1
-
-
 def test_resolve_without_fanart_key_skips_fanart():
     http = FakeHttp(
-        mb={"Warp": _mb(_label("mb-warp", "Warp"))},
+        rows=[_row("Warp", "Q2", None, "mb-warp")],
         fanart={
             "mb-warp": {"musiclabel": [{"url": "https://f/w.png", "colour": "colour"}]}
         },
     )
-    clock = Clock()
     resolved, _ = resolve_label_logos(
-        [{"key": "warp", "name": "Warp"}],
-        http,
-        fanart_key=None,
-        budget=30,
-        now=clock.now,
-        sleep=clock.sleep,
+        [{"key": "warp", "name": "Warp"}], http, fanart_key=None, budget=30
     )
     assert resolved == {"warp": None}
     assert not any("fanart" in c[0] for c in http.calls)
 
 
-def test_resolve_tries_each_candidate_on_fanart_until_one_has_a_logo():
+def test_resolve_leaves_a_label_uncached_when_fanart_fails():
+    http = FakeHttp(rows=[_row("Warp", "Q2", None, "mb-warp")])
+    real_get = http.get
+
+    def get(url, **k):
+        if "fanart" in url:
+            raise requests.ConnectionError("down")
+        return real_get(url, **k)
+
+    http.get = get
+    resolved, pending = resolve_label_logos(
+        [{"key": "warp", "name": "Warp"}], http, fanart_key="key", budget=30
+    )
+    assert resolved == {}
+    assert pending == 1
+
+
+def test_resolve_tries_each_match_on_fanart_until_one_has_a_logo():
     http = FakeHttp(
-        mb={"Columbia": _mb(_label("mb-a", "Columbia"), _label("mb-b", "Columbia"))},
+        rows=[
+            _row("Columbia", "Q1", None, "mb-a"),
+            _row("Columbia", "Q2", None, "mb-b"),
+        ],
         fanart={
             "mb-b": {"musiclabel": [{"url": "https://f/b.png", "colour": "colour"}]}
         },
     )
-    clock = Clock()
     resolved, _ = resolve_label_logos(
-        [{"key": "columbia", "name": "Columbia"}],
-        http,
-        fanart_key="key",
-        budget=30,
-        now=clock.now,
-        sleep=clock.sleep,
+        [{"key": "columbia", "name": "Columbia"}], http, fanart_key="key", budget=30
     )
     assert resolved == {"columbia": {"url": "https://f/b.png", "dark": False}}
 
@@ -399,7 +379,7 @@ def _setup(db):
 
 def _recent_miss(fanart=False, days_ago=1):
     day = (date.today() - timedelta(days=days_ago)).isoformat()
-    return {"url": None, "checked": day, "fanart": fanart}
+    return {"url": None, "checked": day, "fanart": fanart, "v": 2}
 
 
 def test_endpoint_returns_cached_logos_without_lookups(monkeypatch):
@@ -471,6 +451,7 @@ def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
                     "url": None,
                     "checked": date.today().isoformat(),
                     "fanart": True,
+                    "v": 2,
                 },
             }
         }
@@ -516,6 +497,19 @@ def test_endpoint_retries_misses_checked_before_the_fanart_key_was_set(monkeypat
         },
     )
     assert seen["keys"] == ["before"]
+
+
+def test_endpoint_retries_misses_from_the_musicbrainz_lookup(monkeypatch):
+    """Misses written before #294 (no "v") are looked up again on Wikidata."""
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    old = {"url": None, "checked": date.today().isoformat(), "fanart": False}
+    _setup(_logos_db({"rca": old, "new": _recent_miss()}))
+    seen = _capture_resolve(monkeypatch)
+    client.post(
+        "/library/label-logos",
+        json={"labels": [{"key": "rca", "name": "RCA"}, {"key": "new", "name": "N"}]},
+    )
+    assert seen["keys"] == ["rca"]
 
 
 def test_endpoint_retries_bare_or_malformed_misses(monkeypatch):

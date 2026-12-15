@@ -1,12 +1,13 @@
-"""Record-label logos (#277).
+"""Record-label logos (#277, #294).
 
-Spotify has no label images, so a label name is matched to a MusicBrainz
-label, and its logo is taken from Wikidata (P154, served by Wikimedia
-Commons). fanart.tv label logos, keyed by the MusicBrainz id, are the
-fallback when FANART_TV_API_KEY is set.
+Spotify has no label images. Label names are matched on Wikidata, many at a
+time in one SPARQL query, to record-label items (English label or alias,
+trying a few common spellings); the logo is the item's P154 image, served by
+Wikimedia Commons. fanart.tv label logos, keyed by the item's MusicBrainz id
+(P966), are the fallback when FANART_TV_API_KEY is set.
 
-MusicBrainz asks for a descriptive User-Agent and at most one request per
-second. Requests carry only the label name: no user data.
+Requests carry only label names and send a descriptive User-Agent, as
+Wikimedia asks. No user data.
 """
 
 import re
@@ -16,20 +17,22 @@ import requests
 
 USER_AGENT = "Bummer/1.0 (record-label logos; +https://github.com/toofanian/bummer)"
 HEADERS = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-TIMEOUT = 8
+TIMEOUT = 15
 
-MB_SEARCH_URL = "https://musicbrainz.org/ws/2/label/"
 SPARQL_URL = "https://query.wikidata.org/sparql"
 FANART_URL = "https://webservice.fanart.tv/v3/music/labels/"
-MB_INTERVAL = 1.0  # seconds between MusicBrainz requests
-MIN_SCORE = 80
-MAX_CANDIDATES = 3
 LOGO_WIDTH = 330
+BATCH = 40  # labels per SPARQL query
 
 _SUFFIX_RE = re.compile(
-    r"\s+(records|recordings|music|entertainment|label|ltd|llc|inc|co|corp)$"
+    r"\s+(records|recordings|recording|music|entertainment|label|company|ltd|llc"
+    r"|inc|co|corp)$"
 )
-_LUCENE_SPECIAL = re.compile(r'([+\-!(){}\[\]^"~*?:\\/&|])')
+_DISPLAY_SUFFIX_RE = re.compile(
+    r"[\s,]+(records|recordings|recording|music|entertainment|label|company"
+    r"|ltd\.?|llc\.?|inc\.?|co\.?|corp\.?)$",
+    re.IGNORECASE,
+)
 _SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
 
@@ -45,53 +48,34 @@ def normalize_label_name(name: str) -> str:
         s = stripped
 
 
-def _search_name(name: str) -> str:
-    """The display name without trailing company suffixes, for the query."""
-    s = re.sub(r"\s+", " ", (name or "").strip())
+def _base_name(name: str) -> str:
+    """The display name without trailing company suffixes."""
+    s = name
     while True:
-        stripped = re.sub(
-            r"[\s,]+(records|recordings|music|entertainment|ltd\.?|llc\.?|inc\.?|co\.)$",
-            "",
-            s,
-            flags=re.IGNORECASE,
-        ).strip()
+        stripped = _DISPLAY_SUFFIX_RE.sub("", s).strip()
         if not stripped or stripped == s:
             return s
         s = stripped
 
 
-def _escape(text: str) -> str:
-    return _LUCENE_SPECIAL.sub(r"\\\1", text)
+def name_variants(name: str) -> list[str]:
+    """Spellings to look a label up by, best first."""
+    name = re.sub(r"\s+", " ", (name or "").strip())
+    base = _base_name(name)
+    out = [name, base, f"{base} Records"]
+    if re.search(r"\sCo\.?$", name):
+        out.append(re.sub(r"\sCo\.?$", " Company", name))
+    seen, result = set(), []
+    for v in out:
+        if v and v not in seen:
+            seen.add(v)
+            result.append(v)
+    return result
 
 
-def find_label_candidates(name: str, http) -> list[str]:
-    """MusicBrainz ids whose name or alias matches `name`, best first.
-
-    Raises requests.RequestException when MusicBrainz cannot be reached or
-    answers with an error, so the caller does not cache a miss.
-    """
-    target = normalize_label_name(name)
-    q = _escape(_search_name(name))
-    resp = http.get(
-        MB_SEARCH_URL,
-        params={"query": f'label:"{q}" OR alias:"{q}"', "fmt": "json", "limit": 10},
-        headers=HEADERS,
-        timeout=TIMEOUT,
-    )
-    resp.raise_for_status()
-    labels = resp.json().get("labels") or []
-    out = []
-    for label in sorted(labels, key=lambda lb: -int(lb.get("score") or 0)):
-        if int(label.get("score") or 0) < MIN_SCORE or not label.get("id"):
-            continue
-        names = [label.get("name")] + [
-            a.get("name") for a in label.get("aliases") or []
-        ]
-        if any(n and normalize_label_name(n) == target for n in names):
-            out.append(label["id"])
-        if len(out) == MAX_CANDIDATES:
-            break
-    return out
+def _literal(text: str) -> str:
+    text = text.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + re.sub(r"[\r\n\t]", " ", text) + '"'
 
 
 def _thumb(url: str) -> str:
@@ -99,19 +83,26 @@ def _thumb(url: str) -> str:
     return f"{url}?width={LOGO_WIDTH}"
 
 
-def wikidata_logos(mbids: list[str], http) -> dict[str, str]:
-    """MusicBrainz label id -> logo thumbnail URL, for those Wikidata has.
+def wikidata_matches(labels: list[dict], http) -> dict[str, list[dict]]:
+    """Label key -> Wikidata record-label items matching its name, best first.
 
-    One SPARQL query for every id. Raises on HTTP errors.
+    Each item is {"logo": thumbnail URL or None, "mbid": MusicBrainz id or
+    None}. One SPARQL query for all `labels`. Raises on HTTP errors.
     """
-    ids = [i for i in mbids if _SAFE_ID.match(i)]
-    if not ids:
+    wanted = {}  # spelling -> [(key, rank)]
+    for label in labels:
+        for rank, variant in enumerate(name_variants(label["name"])):
+            wanted.setdefault(variant, []).append((label["key"], rank))
+    if not wanted:
         return {}
-    values = " ".join(f'"{i}"' for i in ids)
+    values = " ".join(f"{_literal(v)}@{lang}" for v in wanted for lang in ("en", "mul"))
     query = (
-        "SELECT ?mbid ?logo WHERE { "
-        f"VALUES ?mbid {{ {values} }} "
-        "?item wdt:P966 ?mbid; wdt:P154 ?logo. }"
+        "SELECT ?name ?item ?logo ?mbid WHERE { "
+        f"VALUES ?name {{ {values} }} "
+        "?item rdfs:label|skos:altLabel ?name . "
+        "{ ?item wdt:P31 wd:Q18127 } UNION { ?item wdt:P966 [] } "
+        "OPTIONAL { ?item wdt:P154 ?logo } "
+        "OPTIONAL { ?item wdt:P966 ?mbid } }"
     )
     resp = http.get(
         SPARQL_URL,
@@ -120,13 +111,31 @@ def wikidata_logos(mbids: list[str], http) -> dict[str, str]:
         timeout=TIMEOUT,
     )
     resp.raise_for_status()
-    out = {}
+    found = {}  # key -> {item: {"rank", "order", "logo", "mbid"}}
+    order = 0
     for b in resp.json().get("results", {}).get("bindings", []):
-        mbid = b.get("mbid", {}).get("value")
+        name = b.get("name", {}).get("value")
+        item = b.get("item", {}).get("value")
+        if not name or not item:
+            continue
         logo = b.get("logo", {}).get("value")
-        if mbid and logo and mbid not in out:
-            out[mbid] = _thumb(logo)
-    return out
+        mbid = b.get("mbid", {}).get("value")
+        for key, rank in wanted.get(name, []):
+            entry = found.setdefault(key, {}).get(item)
+            if entry is None:
+                order += 1
+                entry = {"rank": rank, "order": order, "logo": None, "mbid": None}
+                found[key][item] = entry
+            entry["rank"] = min(entry["rank"], rank)
+            entry["logo"] = entry["logo"] or (_thumb(logo) if logo else None)
+            entry["mbid"] = entry["mbid"] or mbid
+    return {
+        key: [
+            {"logo": e["logo"], "mbid": e["mbid"]}
+            for e in sorted(items.values(), key=lambda e: (e["rank"], e["order"]))
+        ]
+        for key, items in found.items()
+    }
 
 
 def fanart_logo(mbid: str, api_key: str, http) -> dict | None:
@@ -166,8 +175,8 @@ def resolve_label_logos(
     http,
     fanart_key: str | None = None,
     budget: float = 20.0,
+    batch: int = BATCH,
     now=time.monotonic,
-    sleep=time.sleep,
 ) -> tuple[dict, int]:
     """Look up logos for `labels` ([{key, name}]) in order, within `budget` s.
 
@@ -176,44 +185,32 @@ def resolve_label_logos(
     are counted in `pending` and retried on a later request.
     """
     start = now()
-    last_mb = None
-    candidates = {}  # key -> [mbid]
-    for label in labels:
-        wait = 0.0 if last_mb is None else max(0.0, last_mb + MB_INTERVAL - now())
-        if now() + wait - start > budget:
+    resolved = {}
+    for i in range(0, len(labels), batch):
+        if now() - start >= budget:
             break
-        if wait:
-            sleep(wait)
-        last_mb = now()
+        chunk = labels[i : i + batch]
         try:
-            candidates[label["key"]] = find_label_candidates(label["name"], http)
+            matches = wikidata_matches(chunk, http)
         except (requests.RequestException, ValueError):
-            break  # MusicBrainz is down or throttling: stop this round
-
-    resolved = {key: None for key, ids in candidates.items() if not ids}
-    matched = {key: ids for key, ids in candidates.items() if ids}
-    if matched:
-        try:
-            wd = wikidata_logos([i for ids in matched.values() for i in ids], http)
-        except (requests.RequestException, ValueError):
-            wd = None
-        if wd is not None:
-            for key, ids in matched.items():
-                url = next((wd[i] for i in ids if i in wd), None)
-                if url:
-                    resolved[key] = {"url": url, "dark": False}
-                    continue
-                logo = None
-                failed = False
-                if fanart_key:
-                    for i in ids:
-                        try:
-                            logo = fanart_logo(i, fanart_key, http)
-                        except (requests.RequestException, ValueError):
-                            failed = True
-                            break
-                        if logo:
-                            break
-                if not failed:
-                    resolved[key] = logo
+            break  # Wikidata is down or throttling: stop this round
+        for label in chunk:
+            items = matches.get(label["key"], [])
+            logo = next((it["logo"] for it in items if it["logo"]), None)
+            if logo:
+                resolved[label["key"]] = {"url": logo, "dark": False}
+                continue
+            mbids = [it["mbid"] for it in items if it["mbid"]]
+            if not fanart_key or not mbids:
+                resolved[label["key"]] = None
+                continue
+            try:
+                found = None
+                for mbid in mbids:
+                    found = fanart_logo(mbid, fanart_key, http)
+                    if found:
+                        break
+            except (requests.RequestException, ValueError):
+                continue  # retried on a later request
+            resolved[label["key"]] = found
     return resolved, len(labels) - len(resolved)
