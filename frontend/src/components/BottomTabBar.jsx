@@ -22,8 +22,8 @@ const TABS = [
 
 export default function BottomTabBar({ activeTab, onTabChange, syncing }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-3 items-stretch bg-bar border-t border-border pb-[env(safe-area-inset-bottom,0px)]"
-         style={{ height: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
+    <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-3 items-stretch bg-bar border-t border-border pb-[var(--tab-bar-inset)]"
+         style={{ height: `calc(50px + var(--tab-bar-inset))` }}
     >
       {TABS.map(tab => (
         <button
