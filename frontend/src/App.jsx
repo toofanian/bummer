@@ -672,11 +672,12 @@ export default function App() {
     setLibraryPage({ kind: 'artist', key: artistName })
   }
 
-  // The label link under an album opens that label's page in the Library.
+  // A label link (album row, album page, artist page) opens that label's page
+  // in the Library.
   function handleLabelClick(label, album) {
     const groups = groupByLabel(albums, labelAliases)
     const wanted = normalizeLabel(splitLabels(label)[0] ?? '').key
-    const group = groups.find(g => g.key === wanted)
+    const group = groups.find(g => g.key === wanted || g.aliasedFrom?.some(f => f.rawKey === wanted))
       ?? groups.find(g => g.albums.some(a => a.service_id === album?.service_id))
     setView('library')
     setLibrarySubView('labels')
@@ -1093,6 +1094,7 @@ export default function App() {
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
+        onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
         onOpenCollection={handleOpenTag}
       />
     )
@@ -1127,7 +1129,7 @@ export default function App() {
       if (group) {
         return (
           <div className={scroller}>
-            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} {...pageProps} />
+            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={handleLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
       }

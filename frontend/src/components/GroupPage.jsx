@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import PageBar from './PageBar'
+import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
 
@@ -30,7 +32,8 @@ function SectionTitle({ children }) {
  * above the albums and the details below them.
  *
  * art(sizeClass) draws the big picture; related is { label, names } (the
- * labels of an artist, the artists of a label).
+ * labels of an artist, the artists of a label), with an optional onClick(name)
+ * that opens that name's page (#279).
  */
 export default function GroupPage({
   title,
@@ -46,6 +49,7 @@ export default function GroupPage({
   onPlay,
   tableProps = {},
 }) {
+  const [showAllRelated, setShowAllRelated] = useState(false)
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
@@ -68,9 +72,16 @@ export default function GroupPage({
                 <Row label="Plays" testId="group-plays-total">{plays}</Row>
                 {latest && <Row label="Last added">{formatDay(latest)}</Row>}
                 {related?.names?.length > 0 && (
-                  <Row label={related.label}>
-                    {related.names.slice(0, RELATED_MAX).join(', ')}
-                    {related.names.length > RELATED_MAX && <span className="text-text-dim">{` +${related.names.length - RELATED_MAX} more`}</span>}
+                  <Row label={related.label} testId="group-related">
+                    <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
+                    {!showAllRelated && related.names.length > RELATED_MAX && (
+                      <>
+                        {' '}
+                        <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
+                          {`+${related.names.length - RELATED_MAX} more`}
+                        </span>
+                      </>
+                    )}
                   </Row>
                 )}
               </dl>
