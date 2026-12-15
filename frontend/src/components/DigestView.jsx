@@ -294,22 +294,13 @@ export default function DigestView({ onPlay, session, onOpenAlbum }) {
       />
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {activeTab === 'changes' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Library Changes</div>
-            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
+          <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
         )}
         {activeTab === 'history' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Listening History</div>
-            <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
+          <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
         )}
         {activeTab === 'stats' && (
-          <>
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Monthly Stats</div>
-            <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
-          </>
+          <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
         )}
       </div>
     </div>
