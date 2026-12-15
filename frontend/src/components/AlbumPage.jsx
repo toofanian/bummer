@@ -1,6 +1,8 @@
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
+import NameLinks from './NameLinks'
+import { splitLabels } from '../lib/labels'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -40,6 +42,7 @@ export default function AlbumPage({
   onPlay,
   onPlayTrack,
   onArtistClick,
+  onLabelClick,
   onOpenCollection,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
@@ -111,7 +114,7 @@ export default function AlbumPage({
               <SectionTitle>About</SectionTitle>
               <dl>
                 {released && <Row label="Released">{released}</Row>}
-                {album.label && <Row label="Label">{album.label}</Row>}
+                {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
                 {type && <Row label="Type">{type}</Row>}
                 {trackCount != null && (
                   <Row label="Tracks" testId="album-tracks-summary">

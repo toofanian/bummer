@@ -97,3 +97,14 @@ describe('LabelPage — singletons', () => {
     expect(screen.getByText('Blue Train')).toBeInTheDocument()
   })
 })
+
+describe('LabelPage — artist links (#279)', () => {
+  it('opens an artist page when an artist in the Artists row is tapped', async () => {
+    const onArtistClick = vi.fn()
+    setup({ onArtistClick })
+    const row = screen.getByTestId('group-related')
+    expect(row).toHaveTextContent(/^Radiohead, Coldplay$/)
+    await userEvent.click(within(row).getByRole('button', { name: 'Coldplay' }))
+    expect(onArtistClick).toHaveBeenCalledWith('Coldplay')
+  })
+})
