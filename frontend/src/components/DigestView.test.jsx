@@ -307,6 +307,12 @@ describe('DigestView — album details entry points', () => {
     await screen.findByText('Played Album')
     expect(screen.queryByText('ⓘ')).toBeNull()
   })
+
+  it.each([['New Album'], ['Played Album'], ['Top Album One']])('%s row tints while pressed (#287)', async name => {
+    render(<DigestView onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
+    const row = (await screen.findByText(name)).closest('.cursor-pointer')
+    expect(row.className).toContain('active:bg-selected')
+  })
 })
 
 describe('DigestView failures (#236)', () => {

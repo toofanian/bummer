@@ -36,7 +36,6 @@ function renderPage(props = {}) {
       tracks={TRACKS}
       stats={{ play_count: 7, last_played_at: '2026-12-10T08:00:00+00:00' }}
       collections={[{ id: 'c1', name: 'Rainy days' }]}
-      folders={[{ id: 'f1', name: 'Moods' }]}
       {...handlers}
       {...props}
     />
@@ -108,15 +107,15 @@ describe('AlbumPage', () => {
     expect(screen.queryByTestId('album-plays')).not.toBeInTheDocument()
   })
 
-  it('renders collection and folder chips; collection chip opens it', async () => {
-    const { onOpenCollection } = renderPage()
-    expect(screen.getByText('Moods')).toBeInTheDocument()
+  it('shows only tag chips, no folders (#283); a tag chip opens it', async () => {
+    const { onOpenCollection } = renderPage({ folders: [{ id: 'f1', name: 'Moods' }] })
+    expect(screen.queryByText('Moods')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Rainy days' }))
     expect(onOpenCollection).toHaveBeenCalledWith('c1')
   })
 
   it('hides the In row when the album is in no collection', () => {
-    renderPage({ collections: [], folders: [] })
+    renderPage({ collections: [] })
     expect(screen.queryByText('In')).not.toBeInTheDocument()
   })
 
@@ -208,6 +207,13 @@ describe('AlbumPage', () => {
     expect(screen.getByTestId('album-page-header')).toHaveClass('order-1')
     expect(screen.getByTestId('album-page-tracks')).toHaveClass('order-2')
     expect(screen.getByTestId('album-page-details')).toHaveClass('order-3')
+  })
+
+  it('desktop: stops above the fixed playback bar, like the other views', () => {
+    renderPage()
+    // The page is absolutely positioned, so it ignores its parent's padding;
+    // without its own, the end of each column hid under the player.
+    expect(screen.getByTestId('album-page')).toHaveClass('md:pb-20')
   })
 })
 

@@ -12,7 +12,6 @@ import MobileAlbumCard from './components/MobileAlbumCard'
 import DevicePicker from './components/DevicePicker'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import FolderManagerPage from './components/FolderManagerPage'
-import CollectionDetailHeader from './components/CollectionDetailHeader'
 
 vi.mock('./hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
 
@@ -67,7 +66,7 @@ describe('TabBar', () => {
 
 describe('MobileAlbumCard', () => {
   const album = { service_id: 'a1', name: 'Quarry', artists: ['Basalt'], image_url: null }
-  it('tag badge and drag handle have 44px touch areas', () => {
+  it('tag badge has a 44px touch area', () => {
     render(
       <MobileAlbumCard
         album={album}
@@ -75,11 +74,9 @@ describe('MobileAlbumCard', () => {
         onExpand={() => {}}
         onEditTags={() => {}}
         collectionCount={2}
-        dragHandleProps={{}}
       />
     )
     expect(isTouchSized(screen.getByRole('button', { name: '2 tags' }))).toBe(true)
-    expect(isTouchSized(screen.getByRole('button', { name: 'Drag to reorder' }))).toBe(true)
   })
 })
 
@@ -151,24 +148,6 @@ describe('FolderManagerPage', () => {
       expect(isTouchSized(screen.getByRole('button', { name }))).toBe(true)
     }
     expect(isTouchSized(screen.getByRole('button', { name: '+ New Folder' }))).toBe(true)
-  })
-})
-
-describe('CollectionDetailHeader', () => {
-  it('back and folders buttons are touch sized', () => {
-    render(
-      <CollectionDetailHeader
-        name="Car"
-        albumCount={3}
-        onBack={() => {}}
-        onDescriptionChange={() => {}}
-        allFolders={[]}
-        selectedFolderIds={[]}
-        onFoldersChange={() => {}}
-      />
-    )
-    expect(isTouchSized(screen.getByRole('button', { name: /Back/ }))).toBe(true)
-    expect(isTouchSized(screen.getByRole('button', { name: 'Add to folder' }))).toBe(true)
   })
 })
 

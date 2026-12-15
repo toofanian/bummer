@@ -378,4 +378,23 @@ describe('NowPlayingPane', () => {
     })
   })
 
+
+  // --- Press feedback (#287) ---
+
+  it('tints a playable track row on hover and while pressed', async () => {
+    render(
+      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue(TRACKS)} albumServiceId="abc123" onPlayTrack={vi.fn()} />
+    )
+    const row = (await screen.findByText('Feel No Pain')).closest('.now-playing-track-row')
+    expect(row.className).toContain('hover:bg-hover')
+    expect(row.className).toContain('active:bg-selected')
+  })
+
+  it('gives no press tint to track rows that cannot be played', async () => {
+    render(
+      <NowPlayingPane state={PLAYING_STATE} open onClose={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue(TRACKS)} albumServiceId="abc123" />
+    )
+    const row = (await screen.findByText('Feel No Pain')).closest('.now-playing-track-row')
+    expect(row.className).not.toContain('active:')
+  })
 })

@@ -10,7 +10,7 @@ import TabBar from './TabBar'
 function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
     <div onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
-      className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-surface-2"
+      className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-hover active:bg-selected"
       style={style}>
       {children}
     </div>

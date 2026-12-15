@@ -107,7 +107,7 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, log
       data-testid={`${row.kind}-row-${row.name}`}
       role="button"
       tabIndex={0}
-      className={`flex items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] active:bg-selected' : 'h-[50px] px-1'}`}
+      className={`flex items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px]' : 'h-[50px] px-1'}`}
       onClick={() => onOpen(row)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onOpen(row) } }}
     >

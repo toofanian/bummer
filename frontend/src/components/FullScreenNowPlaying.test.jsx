@@ -75,6 +75,15 @@ describe('FullScreenNowPlaying', () => {
     expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:abc123')
   })
 
+  it('tints a track row while pressed (#287)', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue([
+      { service_id: 't1', track_number: 1, name: 'First', duration: '3:00' },
+      { service_id: 't2', track_number: 2, name: 'Second', duration: '4:00' },
+    ])
+    render(<FullScreenNowPlaying {...defaultProps} onFetchTracks={onFetchTracks} />)
+    expect((await screen.findByText('Second')).closest('.cursor-pointer').className).toContain('active:bg-selected')
+  })
+
   it('renders playback controls', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
     expect(screen.getByRole('button', { name: /previous/i })).toBeInTheDocument()

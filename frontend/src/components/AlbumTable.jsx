@@ -1,7 +1,4 @@
 import { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react'
-import { DndContext, DragOverlay, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useVirtualRows } from '../hooks/useVirtualRows'
 import { useStoredState } from '../hooks/useStoredState'
@@ -73,7 +70,7 @@ function buildNavList(sorted, expanded) {
 
 const HIGHLIGHT_MS = 2000
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, onEditTags, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, onEditTags, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -99,8 +96,6 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   return [
     <tr
       key={album.service_id}
-      ref={sortableRef}
-      style={sortableStyle}
       id={`row-album-${album.service_id}`}
       className={`album-row border-b cursor-pointer border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
       tabIndex={0}
@@ -108,16 +103,6 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       onClick={onOpenAlbum ? () => onOpenAlbum(album.service_id, album) : undefined}
       onDoubleClick={onOpenAlbum ? undefined : () => onPlay && onPlay(album.service_id)}
     >
-      {dragHandleProps && (
-        <td className="px-1 py-1.5 align-middle">
-          <button
-            aria-label="Drag to reorder"
-            className="drag-handle bg-transparent border-none text-text-dim cursor-grab p-0 text-lg touch-none"
-            onClick={(e) => e.stopPropagation()}
-            {...dragHandleProps}
-          >⠿</button>
-        </td>
-      )}
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">
         <button
           aria-label={isExpanded ? 'Collapse' : 'Expand'}
@@ -161,7 +146,6 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}
         navigateRow={navigateRow}
-        hasHandleColumn={!!dragHandleProps}
         onCollapseToAlbum={() => {
           onExpand(album.service_id)
           setTimeout(() => document.getElementById(`row-album-${album.service_id}`)?.focus(), 0)
@@ -171,8 +155,8 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   ]
 })
 
-function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum, hasHandleColumn }) {
-  const totalColumns = hasHandleColumn ? 9 : 8
+function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum }) {
+  const totalColumns = 8
   if (loading) return (
     <tr>
       <td colSpan={totalColumns} className="px-2 py-2 text-text-dim" style={{ paddingLeft: 60 }}>Loading tracks…</td>
@@ -180,8 +164,7 @@ function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, pla
   )
   return [
     <tr key="track-header" className="text-xs text-text-dim border-b border-border">
-      {hasHandleColumn && <td></td>}
-      <td></td>
+            <td></td>
       <td className="text-xs text-text-dim text-center">#</td>
       <td>Name</td>
       <td>Artists</td>
@@ -221,8 +204,7 @@ function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, pla
           onKeyDown={handleTrackKeyDown}
           onClick={() => onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`, albumUri)}
         >
-          {hasHandleColumn && <td></td>}
-          <td></td>
+                    <td></td>
           <td className="text-text-dim text-xs text-center">
             {isPlaying || isTrackPlaying ? (
               <NowPlayingBadge paused={playbackPaused} className="scale-75" />
@@ -238,51 +220,6 @@ function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, pla
       )
     }),
   ]
-}
-
-function SortableAlbumRow({ album, ...rest }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: album.service_id })
-  // The row stays as a placeholder; DragOverlay draws the one under the pointer.
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
-  return (
-    <DesktopAlbumRow
-      album={album}
-      sortableRef={setNodeRef}
-      sortableStyle={style}
-      dragHandleProps={{ ...attributes, ...listeners }}
-      {...rest}
-    />
-  )
-}
-
-function SortableMobileCard({ album, ...rest }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: album.service_id })
-  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : undefined }
-  return (
-    <MobileAlbumCard
-      album={album}
-      sortableRef={setNodeRef}
-      sortableStyle={style}
-      dragHandleProps={{ ...attributes, ...listeners }}
-      {...rest}
-    />
-  )
-}
-
-// What follows the pointer while an album is dragged in a collection. The row
-// itself can scroll out of the rendered window mid-drag, so it can't be that.
-function DragPreview({ album }) {
-  return (
-    <div className="flex items-center gap-3 px-3 py-1.5 bg-surface border border-accent rounded shadow-lg cursor-grabbing max-w-md">
-      {album.image_url
-        ? <img {...albumArtProps(album.image_url, 40)} alt="" width={40} height={40} className="w-10 h-10 rounded-sm object-cover flex-shrink-0" />
-        : <div className="w-10 h-10 rounded-sm bg-surface-2 flex-shrink-0" />}
-      <div className="min-w-0">
-        <div className="text-sm font-semibold text-text truncate">{album.name}</div>
-        <div className="text-xs text-text-dim truncate">{album.artists.join(', ')}</div>
-      </div>
-    </div>
-  )
 }
 
 // Height guesses for rows not rendered yet; rendered rows are measured.
@@ -315,8 +252,6 @@ export default function AlbumTable({
   playingTrackName = null,
   playbackPaused = false,
   albumCollectionMap,
-  reorderable = false,
-  onReorder,
   onEditTags,
   onArtistClick,
   listenCounts,
@@ -340,13 +275,7 @@ export default function AlbumTable({
   expandedRef.current = expanded
   const isMobile = useIsMobile()
 
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor),
-  )
-
   function handleHeaderClick(key) {
-    if (reorderable) return // no sorting in reorderable mode
     if (key === sortKey) {
       setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
     } else {
@@ -380,8 +309,8 @@ export default function AlbumTable({
   }, [onFetchTracks])
 
   const sorted = useMemo(
-    () => reorderable ? albums : sortAlbums(albums, sortKey, sortDir, listenCounts),
-    [albums, sortKey, sortDir, reorderable, listenCounts],
+    () => sortAlbums(albums, sortKey, sortDir, listenCounts),
+    [albums, sortKey, sortDir, listenCounts],
   )
 
   const sortableIds = useMemo(() => sorted.map(a => a.service_id), [sorted])
@@ -398,14 +327,13 @@ export default function AlbumTable({
   const [highlight, setHighlight] = useState(null)
   const focusIndex = pendingFocusId ? sortableIds.indexOf(pendingFocusId) : -1
 
-  // Rows kept mounted while scrolled away: the focused row (so keyboard focus
-  // survives scrolling) and the row being dragged.
+  // Rows kept mounted while scrolled away: the focused row, so keyboard focus
+  // survives scrolling.
   const [focusedId, setFocusedId] = useState(null)
-  const [activeDragId, setActiveDragId] = useState(null)
   const pinned = useMemo(() => {
-    const ids = [focusedId, activeDragId].filter(Boolean)
-    return ids.map(id => sortableIds.indexOf(id)).filter(i => i >= 0)
-  }, [focusedId, activeDragId, sortableIds])
+    const i = focusedId ? sortableIds.indexOf(focusedId) : -1
+    return i >= 0 ? [i] : []
+  }, [focusedId, sortableIds])
 
   const estimateSize = useCallback(
     i => estimateAlbumHeight(expandedRef.current[sorted[i]?.service_id], isMobile),
@@ -419,7 +347,7 @@ export default function AlbumTable({
     estimateSize,
     getItemKey,
     restoreKey: scrollKey,
-    resetKey: reorderable ? null : `${sortKey}:${sortDir}:${filterKey}`,
+    resetKey: `${sortKey}:${sortDir}:${filterKey}`,
     pinned,
   })
   const windowKey = rows.length ? `${rows[0].index}-${rows[rows.length - 1].index}` : ''
@@ -489,18 +417,6 @@ export default function AlbumTable({
   if (loading) return <p>Loading...</p>
   if (!albums.length) return <p className="px-4 py-6 text-sm text-text-dim">{emptyMessage}</p>
 
-  const handleDragStart = (event) => setActiveDragId(event.active.id)
-  const handleDragCancel = () => setActiveDragId(null)
-  function handleDragEnd(event) {
-    setActiveDragId(null)
-    const { active, over } = event
-    if (!over || active.id === over.id) return
-    const oldIndex = sortableIds.indexOf(active.id)
-    const newIndex = sortableIds.indexOf(over.id)
-    const newOrder = arrayMove(sortableIds, oldIndex, newIndex)
-    onReorder?.(newOrder)
-  }
-
   // Keyboard focus: keep the focused row mounted while it is scrolled away.
   function handleFocus(e) {
     const holder = e.target.closest?.('[data-album-id]')
@@ -525,9 +441,6 @@ export default function AlbumTable({
       onOpenAlbum,
     }
 
-    if (reorderable) {
-      return <SortableMobileCard {...commonProps} />
-    }
     return <MobileAlbumCard {...commonProps} />
   }
 
@@ -554,35 +467,13 @@ export default function AlbumTable({
       onOpenAlbum,
     }
 
-    if (reorderable) {
-      return <SortableAlbumRow {...commonProps} />
-    }
     return <DesktopAlbumRow {...commonProps} />
-  }
-
-  const activeAlbum = activeDragId ? sorted.find(a => a.service_id === activeDragId) : null
-  function withDnd(content) {
-    if (!reorderable) return content
-    return (
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={handleDragStart}
-        onDragCancel={handleDragCancel}
-        onDragEnd={handleDragEnd}
-      >
-        <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-          {content}
-        </SortableContext>
-        <DragOverlay>{activeAlbum ? <DragPreview album={activeAlbum} /> : null}</DragOverlay>
-      </DndContext>
-    )
   }
 
   // Only the albums near the viewport are rendered (#248); padding stands in
   // for the rest. Each album, with its expanded tracks, is one measured block.
   if (isMobile) {
-    return withDnd(
+    return (
       <div
         ref={listRef}
         className="album-card-list relative flex flex-col"
@@ -600,18 +491,18 @@ export default function AlbumTable({
             </div>
           )
         })}
-      </div>,
+      </div>
     )
   }
 
-  const columnCount = reorderable ? 9 : 8
+  const columnCount = 8
   const spacer = (height, ref) => (
     <tbody ref={ref} aria-hidden="true">
       <tr><td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} /></tr>
     </tbody>
   )
 
-  return withDnd(
+  return (
     <table
       className="w-full border-collapse relative"
       style={{ tableLayout: 'fixed' }}
@@ -621,17 +512,16 @@ export default function AlbumTable({
     >
       <thead>
         <tr>
-          {reorderable && <th className="sticky top-0 z-[2] bg-bg border-b border-border" style={{ width: 36 }}></th>}
           <th className="sticky top-0 z-[2] bg-bg border-b border-border" style={{ width: 36 }}></th>
           <th className="sticky top-0 z-[2] bg-bg border-b border-border" style={{ width: 52 }}></th>
           {COLUMNS.map(col => (
             <th
               key={col.key}
-              className={`sticky top-0 z-[2] bg-bg px-2 py-2.5 text-left text-xs font-semibold tracking-wider uppercase text-text-dim border-b border-border select-none whitespace-nowrap${reorderable ? '' : ' cursor-pointer'}`}
+              className={`sticky top-0 z-[2] bg-bg px-2 py-2.5 text-left text-xs font-semibold tracking-wider uppercase text-text-dim border-b border-border select-none whitespace-nowrap cursor-pointer`}
               style={col.width ? { width: col.width } : undefined}
               onClick={() => handleHeaderClick(col.key)}
             >
-              {col.label}{!reorderable && sortKey === col.key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+              {col.label}{sortKey === col.key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
             </th>
           ))}
           <th
@@ -654,6 +544,6 @@ export default function AlbumTable({
         )
       })}
       {spacer(paddingBottom)}
-    </table>,
+    </table>
   )
 }

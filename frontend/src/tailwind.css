@@ -132,10 +132,23 @@
     cursor: pointer;
     font-size: 13px;
     font-family: inherit;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
   }
 
   button:hover { background: var(--color-surface-2); border-color: var(--color-hover-border); }
+
+  /* Press feedback (#287): everything tappable dims while pressed, so a tap
+     on the phone shows it landed. Zero specificity (:where), so any utility
+     class wins. Skipped: disabled controls, sliders, drag handles, elements
+     that set their own active: style (list rows use active:bg-selected), and
+     a row while a control inside it is the one being pressed. */
+  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"]):active:where(:not(:disabled, [aria-disabled="true"], [role="slider"], [aria-roledescription="sortable"], [class*="active:"], :has(:is(button, a[href], select, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="treeitem"], [role="checkbox"], [role="switch"]):active))) {
+    opacity: 0.6;
+    transition-duration: 0s;
+  }
 
   input[type="text"],
   input:not([type="checkbox"]) {

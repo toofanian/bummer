@@ -53,7 +53,7 @@ export function tagRow(page, name) {
   return filterTree(page).getByRole('treeitem').filter({ has: page.locator('span.truncate', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) })
 }
 
-// A tag's menu (Open tag page / Delete tag).
+// A tag's menu (Delete tag).
 export async function tagMenu(page, name, item) {
   const row = tagRow(page, name)
   await row.hover()
