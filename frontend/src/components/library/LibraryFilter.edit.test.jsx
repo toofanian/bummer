@@ -69,3 +69,13 @@ describe('folder rows show open or closed (#275 follow-up)', () => {
     expect(screen.getByText('Calm')).toBeInTheDocument()
   })
 })
+
+describe('Edit and Done sit in the same spot (#275 follow-up)', () => {
+  it('keeps + in place but hidden while editing, so Done takes Edit’s place', () => {
+    renderFilter()
+    const plus = screen.getByRole('button', { name: 'Add tag or folder' })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    expect(plus.isConnected).toBe(true)
+    expect(plus.closest('[style*="visibility"]')).not.toBeNull()
+  })
+})
