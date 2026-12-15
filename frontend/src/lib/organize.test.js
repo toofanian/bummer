@@ -17,78 +17,60 @@ const album = (id, over = {}) => ({
 })
 
 describe('ORGANIZE_OPTIONS', () => {
-  it('lists None, Added, Artist, Title, Year and Plays in that order', () => {
-    expect(ORGANIZE_OPTIONS.map(o => o.value)).toEqual(['none', 'added', 'artist', 'title', 'year', 'plays'])
-    expect(ORGANIZE_OPTIONS.map(o => o.label)).toEqual(['None', 'Added', 'Artist', 'Title', 'Year', 'Plays'])
+  it('lists None, Added, Artist, Year and Plays in that order (no Title)', () => {
+    expect(ORGANIZE_OPTIONS.map(o => o.value)).toEqual(['none', 'added', 'artist', 'year', 'plays'])
+    expect(ORGANIZE_OPTIONS.map(o => o.label)).toEqual(['None', 'Added', 'Artist', 'Year', 'Plays'])
   })
 })
 
+const ids = groups => groups[0].albums.map(a => a.service_id)
+
 describe('organizeAlbums', () => {
-  it('none: one untitled group, newest added first', () => {
-    const groups = organizeAlbums([
-      album('a', { added_at: '2026-01-01T00:00:00Z' }),
-      album('b', { added_at: '2026-03-01T00:00:00Z' }),
-      album('c', { added_at: '2026-02-01T00:00:00Z' }),
-    ], 'none')
-    expect(groups).toHaveLength(1)
-    expect(groups[0].label).toBeNull()
-    expect(groups[0].albums.map(a => a.service_id)).toEqual(['b', 'c', 'a'])
+  it('always gives one untitled group: sorted, never grouped', () => {
+    for (const mode of ['none', 'added', 'artist', 'year', 'plays', 'bogus']) {
+      const groups = organizeAlbums([album('a'), album('b')], mode)
+      expect(groups).toHaveLength(1)
+      expect(groups[0].label).toBeNull()
+    }
   })
 
-  it('added: one group per month added, newest month and album first', () => {
-    const groups = organizeAlbums([
+  it('none: A–Z by title, accents and case folded', () => {
+    expect(ids(organizeAlbums([
+      album('x', { name: 'Quarry' }),
+      album('y', { name: 'anatolia' }),
+      album('z', { name: 'Ária' }),
+    ], 'none'))).toEqual(['y', 'z', 'x'])
+  })
+
+  it('added: newest added first', () => {
+    expect(ids(organizeAlbums([
       album('a', { added_at: '2026-11-03T00:00:00Z' }),
       album('b', { added_at: '2026-12-14T00:00:00Z' }),
       album('c', { added_at: '2026-12-02T00:00:00Z' }),
-    ], 'added')
-    expect(groups.map(g => g.label)).toEqual(['December 2026', 'November 2026'])
-    expect(groups[0].albums.map(a => a.service_id)).toEqual(['b', 'c'])
+    ], 'added'))).toEqual(['b', 'c', 'a'])
   })
 
-  it('artist: letter groups A–Z, each artist by oldest release first, others under # at the end', () => {
-    const groups = organizeAlbums([
+  it('artist: A–Z by artist, each artist by oldest release first', () => {
+    expect(ids(organizeAlbums([
       album('z2', { artists: ['Zed'], release_date: '2019' }),
       album('z1', { artists: ['Zed'], release_date: '2001' }),
       album('a1', { artists: ['Ábba'] }),
-      album('n1', { artists: ['99 Names'] }),
       album('b1', { artists: ['beta'] }),
-    ], 'artist')
-    expect(groups.map(g => g.label)).toEqual(['A', 'B', 'Z', '#'])
-    expect(groups[2].albums.map(a => a.service_id)).toEqual(['z1', 'z2'])
+    ], 'artist'))).toEqual(['a1', 'b1', 'z1', 'z2'])
   })
 
-  it('title: letter groups A–Z by album title', () => {
-    const groups = organizeAlbums([
-      album('x', { name: 'Quarry' }),
-      album('y', { name: 'anatolia' }),
-      album('z', { name: 'Aurora' }),
-    ], 'title')
-    expect(groups.map(g => g.label)).toEqual(['A', 'Q'])
-    expect(groups[0].albums.map(a => a.name)).toEqual(['anatolia', 'Aurora'])
-  })
-
-  it('year: decade groups, newest first, unknown years last', () => {
-    const groups = organizeAlbums([
+  it('year: newest release first, unknown years last', () => {
+    expect(ids(organizeAlbums([
       album('a', { release_date: '1979-05-01' }),
       album('b', { release_date: '2023' }),
-      album('c', { release_date: '2020-02' }),
       album('d', { release_date: null }),
-    ], 'year')
-    expect(groups.map(g => g.key)).toEqual(['2020', '1970', 'unknown'])
-    expect(groups[0].decade).toBe(2020)
-    expect(groups[0].albums.map(a => a.service_id)).toEqual(['b', 'c'])
-    expect(groups[2].label).toBe('Unknown year')
+      album('c', { release_date: '2020-02' }),
+    ], 'year'))).toEqual(['b', 'c', 'a', 'd'])
   })
 
-  it('plays: buckets from most played down to not played', () => {
-    const counts = { a: 25, b: 12, c: 3, d: 0, e: 7, f: 14 }
-    const groups = organizeAlbums(['a', 'b', 'c', 'd', 'e', 'f'].map(id => album(id)), 'plays', counts)
-    expect(groups.map(g => g.label)).toEqual(['20+ plays', '10–19 plays', '5–9 plays', '1–4 plays', 'Not played'])
-    expect(groups[1].albums.map(a => a.service_id)).toEqual(['f', 'b'])
-  })
-
-  it('falls back to none for an unknown mode', () => {
-    expect(organizeAlbums([album('a')], 'bogus')[0].label).toBeNull()
+  it('plays: most played first, ties A–Z', () => {
+    const counts = { a: 25, b: 12, c: 12, d: 0 }
+    expect(ids(organizeAlbums(['d', 'c', 'b', 'a'].map(id => album(id)), 'plays', counts))).toEqual(['a', 'b', 'c', 'd'])
   })
 })
 
@@ -108,7 +90,7 @@ describe('formatAddedShort', () => {
 
 describe('activeColumnFor', () => {
   it('highlights the column a mode sorts on', () => {
-    expect(activeColumnFor('none')).toBe('added')
+    expect(activeColumnFor('none')).toBeNull()
     expect(activeColumnFor('added')).toBe('added')
     expect(activeColumnFor('year')).toBe('year')
     expect(activeColumnFor('plays')).toBe('plays')

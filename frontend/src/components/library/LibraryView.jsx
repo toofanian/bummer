@@ -169,8 +169,8 @@ export default function LibraryView({
   const [ownFilter, setOwnFilter] = useState(null)
   const filterState = onFilterChange ? (filterProp ?? null) : ownFilter
   const [albumMode, setAlbumMode] = useStoredState('library_organize', isOrganizeMode, 'none')
-  const [artistMode, setArtistMode] = useStoredState('library_artists_organize', isGroupOrganizeMode, 'name')
-  const [labelMode, setLabelMode] = useStoredState('library_labels_organize', isGroupOrganizeMode, 'name')
+  const [artistMode, setArtistMode] = useStoredState('library_artists_organize', isGroupOrganizeMode, 'none')
+  const [labelMode, setLabelMode] = useStoredState('library_labels_organize', isGroupOrganizeMode, 'none')
   const [viewMode, setViewMode] = useStoredState('library_view_mode', isViewMode, 'list')
   const [sheet, setSheet] = useState(null) // 'filter' | 'organize' | null
   const [sheetTop, setSheetTop] = useState(null)
@@ -314,7 +314,7 @@ export default function LibraryView({
             <LibraryFilter
               {...filterProps}
               variant="sheet"
-              onSelect={f => { setFilter(f); setSheet(null) }}
+              onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheet(null) }}
               onOpenTag={onOpenTag && (id => { setSheet(null); onOpenTag(id) })}
               onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />

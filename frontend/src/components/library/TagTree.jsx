@@ -17,7 +17,9 @@ function ancestorsOf(nodes, filter, trail = []) {
 /**
  * The tag/folder tree in the Library filter (#263). No counts.
  * variant 'sidebar' (desktop, compact) or 'sheet' (phone, big touch rows).
- * Picking a row calls onSelect(filter); the chevron opens or closes a folder.
+ * Picking a row calls onSelect(filter). Picking a folder also opens it, so its
+ * tags show right away; picking the selected folder again closes it. The
+ * chevron only opens or closes.
  * renderExtra(node) adds a control at the end of a row (the tag menu).
  */
 export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra }) {
@@ -33,6 +35,14 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
     })
   }
 
+  function pick(filter, folder, isSelected, isOpen) {
+    if (folder) {
+      if (!isOpen) toggle(folder.id)
+      else if (isSelected) toggle(folder.id)
+    }
+    onSelect(filter)
+  }
+
   function row({ key, label, icon, depth, filter, folder, node }) {
     const isSelected = sameFilter(selected, filter)
     const isOpen = folder && open.has(folder.id)
@@ -40,7 +50,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
       <button
         type="button"
         aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${label}`}
-        className={`tap-target flex-shrink-0 flex items-center justify-center bg-transparent border-none p-0 rounded-none text-text-dim hover:text-text hover:bg-transparent ${sheet ? 'w-8 h-8' : 'w-4 h-4'}`}
+        className={`tap-target flex-shrink-0 flex items-center justify-center bg-transparent border-none p-0 rounded-none text-text-dim hover:text-text hover:bg-transparent ${sheet ? 'w-8 h-8' : 'w-5 h-[27px] -ml-1'}`}
         onClick={e => { e.stopPropagation(); toggle(folder.id) }}
       >
         <ChevronIcon size={sheet ? 14 : 10} direction={isOpen ? 'down' : 'right'} />
@@ -60,9 +70,9 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
             : `h-[27px] gap-2 pr-2 rounded text-[13px] ${isSelected ? 'bg-selected text-text font-medium' : 'text-text hover:bg-hover'} group/row`
         }`}
         style={{ paddingLeft: indent }}
-        onClick={() => onSelect(filter)}
+        onClick={() => pick(filter, folder, isSelected, isOpen)}
         onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(filter) }
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(filter, folder, isSelected, isOpen) }
           else if (folder && e.key === 'ArrowRight' && !isOpen) toggle(folder.id)
           else if (folder && e.key === 'ArrowLeft' && isOpen) toggle(folder.id)
         }}

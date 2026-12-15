@@ -61,12 +61,13 @@ beforeEach(() => {
 })
 
 describe('LibraryView (desktop)', () => {
-  it('opens on All albums, organized by None: one flat list, newest added first', () => {
+  it('opens on All albums, organized by None: one flat list, A–Z by title', () => {
     renderView()
     expect(screen.getByRole('button', { name: 'All albums' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('tab', { name: 'Albums' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(screen.queryByRole('radio', { name: 'Title' })).not.toBeInTheDocument()
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(1)
     // The single column bar has no group title.
     const bar = screen.getByTestId('library-group-all')
@@ -103,26 +104,19 @@ describe('LibraryView (desktop)', () => {
     expect(h.onOpenAlbum).toHaveBeenCalledTimes(1)
   })
 
-  it('groups by month added with slim divider bars', () => {
+  it('sorts by the picked option without group bars', () => {
     renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Added' }))
-    const groups = screen.getAllByTestId(/^library-group-/)
-    expect(groups.map(g => g.textContent)).toEqual([
-      expect.stringContaining('December 2026'),
-      expect.stringContaining('November 2026'),
-      expect.stringContaining('October 2026'),
-    ])
-    expect(groups[0]).toHaveTextContent('1 album')
+    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(screen.getAllByTestId(/^library-group-/).map(g => g.getAttribute('data-testid'))).toEqual(['library-group-all'])
     expect(localStorage.getItem('library_organize')).toBe('added')
-  })
-
-  it('labels decades as 2010s with a small s', () => {
-    renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
-    const bar = screen.getByTestId('library-group-2010')
-    expect(bar).toHaveTextContent('2010s')
-    expect(bar.querySelector('.decade-s')).toHaveTextContent('s')
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Plays' }))
+    expect(rowNames()).toEqual(['a2', 'a1', 'a3'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Artist' }))
+    expect(rowNames()).toEqual(['a2', 'a1', 'a3'])
+    expect(screen.getAllByTestId(/^library-group-/)).toHaveLength(1)
   })
 
   it('filters by a tag or a folder from the sidebar tree', () => {
@@ -132,8 +126,10 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toEqual(['a1', 'a2'])
     fireEvent.click(within(tree).getByText('Moods'))
     expect(rowNames()).toEqual(['a1'])
+    // Picking a folder also opens it, so its tags show.
+    expect(within(tree).getByText('Calm')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All albums' }))
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
   })
 
   it('expands a folder to show the tags in it', () => {
@@ -179,7 +175,7 @@ describe('LibraryView (desktop)', () => {
     const decades = screen.getByRole('group', { name: 'Decades' })
     expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s'])
     fireEvent.click(within(decades).getByRole('button', { name: '2010s' }))
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
     const genres = screen.getByRole('group', { name: 'Genres' })
     fireEvent.click(within(genres).getByRole('button', { name: 'Jazz' }))
     expect(within(genres).getByRole('button', { name: 'Jazz' })).toHaveAttribute('aria-pressed', 'true')
@@ -197,10 +193,13 @@ describe('LibraryView (desktop)', () => {
 
   it('opens an artist or a label from its row', () => {
     const h = renderView({ tab: 'labels' })
-    expect(screen.getByRole('radio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('radio', { name: 'Name' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('label-row-Blue Lantern'))
     expect(h.onOpenLabel).toHaveBeenCalledWith(expect.objectContaining({ name: 'Blue Lantern', kind: 'label' }))
-    expect(screen.getByTestId('library-group-B')).toHaveTextContent('1 label')
+    expect(screen.getByTestId('library-group-all')).toHaveTextContent('3 labels')
+    const names = screen.getAllByTestId(/^label-row-/).map(r => r.dataset.testid)
+    expect(names.indexOf('label-row-Blue Lantern')).toBeLessThan(names.indexOf('label-row-Gravel Pit Records'))
   })
 
   it('switches tabs through onTabChange', () => {
@@ -256,15 +255,28 @@ describe('LibraryView (phone)', () => {
     expect(rowNames()).toEqual(['a1', 'a2'])
   })
 
+  it('keeps the Filter sheet open on a folder, so its tags can be picked', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    fireEvent.click(within(sheet).getByText('Moods'))
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(sheet).getByText('Calm'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter: Calm' })).toBeInTheDocument()
+  })
+
   it('picks a mode from the Organize by sheet', () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
     const sheet = screen.getByRole('dialog', { name: 'Organize by' })
-    expect(within(sheet).getByText('Grouped by month added')).toBeInTheDocument()
+    expect(within(sheet).getByText('Newest added first')).toBeInTheDocument()
     fireEvent.click(within(sheet).getByText('Added'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('Added')
-    expect(screen.getAllByTestId(/^library-group-/)).toHaveLength(3)
+    expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
+    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
   })
 
   it('shows no column bar when organized by None', () => {

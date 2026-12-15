@@ -38,18 +38,24 @@ describe('buildLabelRows', () => {
 
 describe('organizeGroupRows', () => {
   const rows = buildArtistRows(albums, albums, plays)
-  it('offers Name / Added / Plays', () => {
-    expect(GROUP_ORGANIZE_OPTIONS.map(o => o.value)).toEqual(['name', 'added', 'plays'])
+  const names = groups => groups[0].rows.map(r => r.name)
+  it('offers None / Added / Plays (no Name)', () => {
+    expect(GROUP_ORGANIZE_OPTIONS.map(o => o.value)).toEqual(['none', 'added', 'plays'])
   })
-  it('groups by first letter', () => {
-    expect(organizeGroupRows(rows, 'name').map(g => [g.label, g.rows.map(r => r.name)])).toEqual([['A', ['Agnes']], ['B', ['Basalt']]])
+  it('none: one untitled group, A–Z by name', () => {
+    const g = organizeGroupRows(rows, 'none')
+    expect(g).toHaveLength(1)
+    expect(g[0].label).toBeNull()
+    expect(names(g)).toEqual(['Agnes', 'Basalt'])
   })
-  it('groups by month of the latest add', () => {
-    expect(organizeGroupRows(rows, 'added').map(g => g.label)).toEqual(['March 2026', 'February 2026'])
+  it('added: latest album added first, no groups', () => {
+    const g = organizeGroupRows(rows, 'added')
+    expect(g).toHaveLength(1)
+    expect(names(g)).toEqual(['Agnes', 'Basalt'])
   })
-  it('groups by plays, most played first', () => {
-    const g = organizeGroupRows(rows, 'plays')
-    expect(g.map(x => x.label)).toEqual(['1–4 plays'])
-    expect(g[0].rows.map(r => r.name)).toEqual(['Agnes', 'Basalt'])
+  it('plays: most played first, no groups', () => {
+    const g = organizeGroupRows([...rows].reverse(), 'plays')
+    expect(g).toHaveLength(1)
+    expect(names(g)).toEqual(['Agnes', 'Basalt'])
   })
 })

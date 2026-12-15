@@ -42,8 +42,8 @@ function GroupHeader({ group, noun, isMobile, activeColumn, showColumns }) {
       style={{ gridTemplateColumns: showColumns ? DESKTOP_COLUMNS : '1fr' }}
     >
       <div className="min-w-0 truncate" style={showColumns ? { gridColumn: '1 / 3' } : undefined}>
-        <span className="text-[13px] text-text tracking-[0.1em]">{group.label}</span>
-        <span className="ml-2.5">{plural(group.rows.length, noun)}</span>
+        {group.label != null && <span className="text-[13px] text-text tracking-[0.1em] mr-2.5">{group.label}</span>}
+        <span>{plural(group.rows.length, noun)}</span>
       </div>
       {showColumns && !isMobile && (
         <>
@@ -147,7 +147,8 @@ export default function LibraryGroupList({
   const items = useMemo(() => {
     const out = []
     for (const group of groups) {
-      out.push({ type: 'header', key: `h-${group.key}`, group })
+      // Phone and grid have no column names, so an untitled group needs no divider.
+      if (group.label != null || (!isMobile && !grid)) out.push({ type: 'header', key: `h-${group.key}`, group })
       if (grid) {
         for (let i = 0; i < group.rows.length; i += cols) {
           const chunk = group.rows.slice(i, i + cols)
@@ -158,7 +159,7 @@ export default function LibraryGroupList({
       }
     }
     return out
-  }, [groups, grid, cols])
+  }, [groups, grid, cols, isMobile])
 
   const tileH = width ? (width - gap * (cols - 1)) / cols + CAPTION_H + gap : 160
   const estimateSize = useCallback(i => {

@@ -6,12 +6,12 @@
 import { groupByArtist } from './artists'
 import { groupByLabel } from './labels'
 import { artistNames } from './libraryGroups'
-import { MONTHS, PLAY_BUCKETS, collator, letterOf } from './organize'
+import { collator } from './organize'
 
 export const GROUP_ORGANIZE_OPTIONS = [
-  { value: 'name', label: 'Name', description: 'Grouped A–Z by name' },
-  { value: 'added', label: 'Added', description: 'Grouped by month of the latest album added' },
-  { value: 'plays', label: 'Plays', description: 'Grouped by how often you play them' },
+  { value: 'none', label: 'None', description: 'A–Z by name' },
+  { value: 'added', label: 'Added', description: 'Latest album added first' },
+  { value: 'plays', label: 'Plays', description: 'Most played first' },
 ]
 export const isGroupOrganizeMode = v => GROUP_ORGANIZE_OPTIONS.some(o => o.value === v)
 
@@ -74,33 +74,11 @@ export function buildLabelRows(albums, shown, listenCounts = {}, aliases = {}) {
     .filter(Boolean)
 }
 
-/** Rows organized for display: [{ key, label, rows }]. */
+/** Rows for display: one untitled group [{ key: 'all', label: null, rows }], sorted by mode. */
 export function organizeGroupRows(rows, mode) {
   const byName = (a, b) => collator.compare(a.name, b.name)
-  const bucket = (sorted, keyOf) => {
-    const map = new Map()
-    for (const r of sorted) {
-      const k = keyOf(r)
-      if (!map.has(k)) map.set(k, [])
-      map.get(k).push(r)
-    }
-    return map
-  }
-  if (mode === 'added') {
-    const sorted = [...rows].sort((a, b) => b.latestAdded.localeCompare(a.latestAdded) || byName(a, b))
-    return [...bucket(sorted, r => r.latestAdded.slice(0, 7) || 'unknown').entries()].map(([key, list]) => {
-      if (key === 'unknown') return { key, label: 'Unknown date', rows: list }
-      const [y, m] = key.split('-').map(Number)
-      return { key, label: `${MONTHS[m - 1]} ${y}`, rows: list }
-    })
-  }
-  if (mode === 'plays') {
-    const sorted = [...rows].sort((a, b) => b.plays - a.plays || byName(a, b))
-    const map = bucket(sorted, r => PLAY_BUCKETS.find(b => r.plays >= b.min).key)
-    return PLAY_BUCKETS.filter(b => map.has(b.key)).map(b => ({ key: b.key, label: b.label, rows: map.get(b.key) }))
-  }
-  const sorted = [...rows].sort(byName)
-  const map = bucket(sorted, r => letterOf(r.name))
-  const keys = [...map.keys()].sort((a, b) => (a === '#') - (b === '#') || a.localeCompare(b))
-  return keys.map(key => ({ key, label: key, rows: map.get(key) }))
+  let compare = byName
+  if (mode === 'added') compare = (a, b) => b.latestAdded.localeCompare(a.latestAdded) || byName(a, b)
+  else if (mode === 'plays') compare = (a, b) => b.plays - a.plays || byName(a, b)
+  return [{ key: 'all', label: null, rows: [...rows].sort(compare) }]
 }
