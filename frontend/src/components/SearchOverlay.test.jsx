@@ -34,8 +34,6 @@ describe('SearchOverlay', () => {
     albums: ALBUMS,
     onClose: vi.fn(),
     onPlay: vi.fn(),
-    onPlayTrack: vi.fn(),
-    onFetchTracks: vi.fn(),
     playback: {},
   }
 
@@ -44,6 +42,18 @@ describe('SearchOverlay', () => {
   })
 
   // --- Common ---
+
+  it('marks the album playing in Spotify with the now-playing badge (#220)', async () => {
+    const user = userEvent.setup()
+    const playback = { is_playing: false, track: { name: 'Cherish the Day', album_service_id: 'id1' } }
+    render(<SearchOverlay {...defaultProps} playback={playback} />)
+    await user.type(screen.getByPlaceholderText(/search/i), 'Sade')
+    const card = screen.getByTestId('album-card-id1')
+    expect(card).toHaveClass('now-playing')
+    expect(card.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+    expect(card).toHaveTextContent('Cherish the Day')
+    expect(screen.getByTestId('album-card-id3')).not.toHaveClass('now-playing')
+  })
 
   it('renders search input that is autofocused', () => {
     render(<SearchOverlay {...defaultProps} />)
@@ -91,6 +101,16 @@ describe('SearchOverlay', () => {
       expect(screen.queryByTestId('album-card-id2')).not.toBeInTheDocument()
     })
 
+    it('tapping a result opens the album page', async () => {
+      const user = userEvent.setup()
+      const onOpenAlbum = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onOpenAlbum={onOpenAlbum} />)
+      await user.type(screen.getByPlaceholderText(/search/i), 'Room')
+      await user.click(screen.getByTestId('album-card-id2'))
+      expect(onOpenAlbum).toHaveBeenCalledWith('id2', expect.objectContaining({ name: 'Room On Fire' }))
+      expect(defaultProps.onPlay).not.toHaveBeenCalled()
+    })
+
     it('shows no results when nothing matches', async () => {
       const user = userEvent.setup()
       render(<SearchOverlay {...defaultProps} mode="albums" />)
@@ -98,12 +118,13 @@ describe('SearchOverlay', () => {
       expect(screen.getByText(/no results/i)).toBeInTheDocument()
     })
 
-    it('shows collection add button when onToggleSelect provided', async () => {
+    it('shows the tag badge when onEditTags is provided', async () => {
       const user = userEvent.setup()
-      const onToggleSelect = vi.fn()
-      render(<SearchOverlay {...defaultProps} mode="albums" onToggleSelect={onToggleSelect} />)
+      const onEditTags = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onEditTags={onEditTags} />)
       await user.type(screen.getByPlaceholderText(/search/i), 'Love')
-      expect(screen.getByLabelText(/add to collection/i)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /tag/i }))
+      expect(onEditTags).toHaveBeenCalled()
     })
   })
 
@@ -164,7 +185,7 @@ describe('SearchOverlay', () => {
 
     it('shows empty hint when query is blank', () => {
       render(<SearchOverlay {...collectionProps} />)
-      expect(screen.getByText(/search your collections/i)).toBeInTheDocument()
+      expect(screen.getByText(/search your tags/i)).toBeInTheDocument()
     })
 
     it('filters collections by name', async () => {

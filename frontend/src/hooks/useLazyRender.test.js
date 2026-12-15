@@ -141,3 +141,57 @@ describe('useLazyRender', () => {
     expect(result.current.hasMore).toBe(false)
   })
 })
+
+describe('useLazyRender — minVisible', () => {
+  it('reveals at least minVisible items', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ id: i }))
+    const { result, rerender } = renderHook(
+      ({ min }) => useLazyRender(items, 30, min),
+      { initialProps: { min: 0 } },
+    )
+    expect(result.current.visible).toHaveLength(30)
+    rerender({ min: 75 })
+    expect(result.current.visible).toHaveLength(75)
+    expect(result.current.hasMore).toBe(true)
+  })
+
+  it('keeps revealed items after minVisible drops back to 0', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ id: i }))
+    const { result, rerender } = renderHook(
+      ({ min }) => useLazyRender(items, 30, min),
+      { initialProps: { min: 75 } },
+    )
+    expect(result.current.visible).toHaveLength(75)
+    rerender({ min: 0 })
+    expect(result.current.visible).toHaveLength(75)
+  })
+})
+
+describe('useLazyRender resetKey (#232)', () => {
+  const make = n => Array.from({ length: n }, (_, i) => ({ id: i }))
+
+  it('keeps the rows already shown when the list refreshes with the same resetKey', () => {
+    const { result, rerender } = renderHook(
+      ({ items, key }) => useLazyRender(items, 30, 0, key),
+      { initialProps: { items: make(100), key: 'added_at:desc' } },
+    )
+    mountSentinel(result)
+    act(() => { intersectionCallback([{ isIntersecting: true }]) })
+    expect(result.current.visible).toHaveLength(60)
+
+    // Background refresh (new array, same sort): stays at 60
+    rerender({ items: make(101), key: 'added_at:desc' })
+    expect(result.current.visible).toHaveLength(60)
+  })
+
+  it('goes back to the first batch when the resetKey changes', () => {
+    const { result, rerender } = renderHook(
+      ({ items, key }) => useLazyRender(items, 30, 0, key),
+      { initialProps: { items: make(100), key: 'a' } },
+    )
+    mountSentinel(result)
+    act(() => { intersectionCallback([{ isIntersecting: true }]) })
+    rerender({ items: make(100), key: 'b' })
+    expect(result.current.visible).toHaveLength(30)
+  })
+})

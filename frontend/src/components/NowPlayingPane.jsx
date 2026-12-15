@@ -1,3 +1,4 @@
+import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
 
 function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
@@ -28,7 +29,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
       {/* Center label — album art or plain disc */}
       {albumImageUrl ? (
         <image
-          href={albumImageUrl}
+          href={albumArt(albumImageUrl, 300)}
           x="66" y="66" width="68" height="68"
           clipPath="url(#label-clip)"
           preserveAspectRatio="xMidYMid slice"
@@ -56,7 +57,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
  *   albumServiceId  — string | null  service_id of the currently playing album
  *   albumImageUrl   — string | undefined  album art URL for the vinyl label
  */
-export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack }) {
+export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
 
@@ -76,7 +77,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
     }
     promise.then(result => {
       if (!cancelled) {
-        setTracks(result)
+        setTracks(result ?? [])
         setTracksLoading(false)
       }
     })
@@ -118,7 +119,18 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           <div className="flex justify-center">
             <VinylRecord isPlaying={state.is_playing} albumImageUrl={albumImageUrl} size={180} />
           </div>
-          <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
+          {detailsAlbum && onOpenAlbum ? (
+            <button
+              type="button"
+              aria-label={`Open album: ${track.album}`}
+              onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
+              className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full bg-transparent border-none p-0 cursor-pointer hover:underline"
+            >
+              {track.album}
+            </button>
+          ) : (
+            <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
+          )}
           <div className="text-xs text-text-dim truncate text-center w-full">{track.artists.join(', ')}</div>
           {device && (
             <div className="text-xs text-text-dim mt-0.5 text-center">Playing on {device.name}</div>
@@ -143,9 +155,9 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
                 <div
                   key={t.track_number}
                   data-active={isActive ? 'true' : undefined}
-                  className="now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150"
+                  className={`now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150${clickable ? ' hover:bg-hover active:bg-selected' : ''}`}
                   style={{ cursor: clickable ? 'pointer' : 'default' }}
-                  onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`) : undefined}
+                  onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${albumServiceId}`) : undefined}
                 >
                   <span className="text-xs text-text-dim min-w-[18px] text-right flex-shrink-0">{t.track_number}</span>
                   <span className={`text-sm flex-1 truncate ${isActive ? 'text-text font-semibold' : 'text-text-dim font-normal'}`}>{t.name}</span>

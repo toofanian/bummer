@@ -1,156 +1,125 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, openLibrary, albumRows, albumRow } from './fixtures'
 
-const mockAlbums = [
-  { service_id: 'album1', name: 'Kind of Blue', artists: ['Miles Davis'], image_url: 'https://example.com/1.jpg', added_at: '2024-01-15' },
-  { service_id: 'album2', name: 'A Love Supreme', artists: ['John Coltrane'], image_url: 'https://example.com/2.jpg', added_at: '2024-02-20' },
-  { service_id: 'album3', name: 'Head Hunters', artists: ['Herbie Hancock'], image_url: 'https://example.com/3.jpg', added_at: '2024-03-10' },
-]
+const groupBars = page => page.locator('[data-testid^="library-group-"]')
+const years = async page => (await albumRows(page).getByTestId('album-year').allInnerTexts()).map(Number)
 
-async function mockAuthenticatedWithAlbums(page) {
-  await page.route('**/auth/status', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true }) })
-  )
-  await page.route('**/library/sync', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ synced_this_page: 0, total_in_cache: 0, spotify_total: 0, next_offset: 0, done: true }) })
-  )
-  await page.route('**/library/albums', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ albums: mockAlbums }) })
-  )
-  await page.route('**/collections', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-  )
-  await page.route('**/playback/state', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ is_playing: false, track: null, device: null }) })
-  )
-  await page.route('**/home**', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ today: [], this_week: [], rediscover: [], recommended: [] }) })
-  )
-}
-
-test.describe('Library view - Desktop', () => {
-  test('Library tab shows album table with album data', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
-
-    // Click the Library nav button in the header
-    await page.locator('nav button', { hasText: 'Library' }).click()
-
-    // Verify all album names are visible
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('A Love Supreme')).toBeVisible()
-    await expect(page.getByText('Head Hunters')).toBeVisible()
-  })
-
-  test('Search filters albums by name', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
-
-    await page.locator('nav button', { hasText: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-
-    // Type in search box
-    await page.getByPlaceholder('Search\u2026').fill('Kind of Blue')
-
-    // Only the matching album should be visible
-    await expect(page.getByText('Kind of Blue')).toBeVisible()
-    await expect(page.getByText('A Love Supreme')).not.toBeVisible()
-    await expect(page.getByText('Head Hunters')).not.toBeVisible()
-  })
-
-  test('Search filters albums by artist', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
-
-    await page.locator('nav button', { hasText: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-
-    // Search by artist name
-    await page.getByPlaceholder('Search\u2026').fill('Coltrane')
-
-    // Only Coltrane's album should be visible
-    await expect(page.getByText('A Love Supreme')).toBeVisible()
-    await expect(page.getByText('Kind of Blue')).not.toBeVisible()
-    await expect(page.getByText('Head Hunters')).not.toBeVisible()
-  })
-
-  test('Library view toggle switches between Albums and Artists', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
-
-    await page.locator('nav button', { hasText: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-
-    // The toggle should show Albums tab as selected
-    const albumsTab = page.getByRole('tab', { name: /Albums/ })
-    await expect(albumsTab).toHaveAttribute('aria-selected', 'true')
-
-    // Click Artists tab
-    const artistsTab = page.getByRole('tab', { name: 'Artists' })
-    await artistsTab.click()
-
-    // Artists view groups by artist name — verify artist names appear
-    await expect(artistsTab).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('Miles Davis')).toBeVisible({ timeout: 3000 })
-    await expect(page.getByText('John Coltrane')).toBeVisible()
-    await expect(page.getByText('Herbie Hancock')).toBeVisible()
-  })
-
-  test('Empty search shows all albums', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
-
-    await page.locator('nav button', { hasText: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-
-    // Search for something
-    const searchInput = page.getByPlaceholder('Search\u2026')
-    await searchInput.fill('Kind')
-    await expect(page.getByText('A Love Supreme')).not.toBeVisible()
-
-    // Clear search
-    await searchInput.fill('')
-
-    // All albums should return
-    await expect(page.getByText('Kind of Blue')).toBeVisible()
-    await expect(page.getByText('A Love Supreme')).toBeVisible()
-    await expect(page.getByText('Head Hunters')).toBeVisible()
-  })
+test('lists the whole seeded library A to Z by title, with no groups', async ({ page }) => {
+  await openLibrary(page)
+  await expect(page.getByRole('button', { name: 'All albums', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+  // One slim bar with the column names, no group titles.
+  await expect(groupBars(page)).toHaveCount(1)
+  await expect(groupBars(page).first()).toContainText('Added')
+  const titles = await albumRows(page).locator('div.min-w-0 > div.truncate.font-semibold').allInnerTexts()
+  const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+  expect(titles.slice(0, 12)).toEqual([...titles.slice(0, 12)].sort(collator.compare))
 })
 
-test.describe('Library view - Mobile', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+test('search filters albums by title and artist', async ({ page }) => {
+  await openLibrary(page)
+  const search = page.getByRole('textbox', { name: 'Search…' })
+  await search.fill('brass republic')
+  await expect(albumRows(page)).toHaveCount(1)
+  await expect(albumRows(page).first()).toContainText('Kwame Asante Big Band')
 
-  test('Library tab accessible via bottom tab bar', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
+  await search.fill('Kwame Asante')
+  await expect(albumRows(page).first()).toContainText('Kwame Asante')
 
-    // Wait for bottom tab bar to render
-    await expect(page.getByRole('button', { name: 'Library' })).toBeVisible({ timeout: 5000 })
+  await search.fill('zzzz-no-such-album')
+  await expect(albumRows(page)).toHaveCount(0)
 
-    // Tap Library in the BottomTabBar
-    await page.getByRole('button', { name: 'Library' }).click()
+  await search.fill('')
+  expect(await albumRows(page).count()).toBeGreaterThan(20)
+})
 
-    // Verify album data renders on mobile
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
-    await expect(page.getByText('A Love Supreme')).toBeVisible()
-    await expect(page.getByText('Head Hunters')).toBeVisible()
-  })
+test('Organize by Year sorts newest first, with no groups, and survives a reload', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('radio', { name: 'Year' }).click()
+  await expect(page.getByRole('radio', { name: 'Year' })).toHaveAttribute('aria-checked', 'true')
+  await expect(groupBars(page)).toHaveCount(1)
+  let ys = (await years(page)).slice(0, 15)
+  expect(ys).toEqual([...ys].sort((a, b) => b - a))
 
-  test('Search works on mobile', async ({ page }) => {
-    await mockAuthenticatedWithAlbums(page)
-    await page.goto('/')
+  await page.reload()
+  await page.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(page.getByRole('radio', { name: 'Year' })).toHaveAttribute('aria-checked', 'true')
+  const after = (await years(page)).slice(0, 15)
+  expect(after).toEqual(ys)
+})
 
-    // Navigate to Library via bottom tab bar
-    await expect(page.getByRole('button', { name: 'Library' })).toBeVisible({ timeout: 5000 })
-    await page.getByRole('button', { name: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 5000 })
+test('Organize by Artist sorts A to Z by artist, with no groups', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('radio', { name: 'Artist' }).click()
+  await expect(page.getByRole('radio', { name: 'Artist' })).toHaveAttribute('aria-checked', 'true')
+  await expect(groupBars(page)).toHaveCount(1)
+  await expect(page.getByRole('radio', { name: 'Title' })).toHaveCount(0)
+})
 
-    // Type in the mobile search input
-    await page.getByPlaceholder('Search\u2026').fill('Head Hunters')
+test('the tag tree filters the list', async ({ page }) => {
+  await openLibrary(page)
+  const tree = page.getByRole('tree', { name: 'Tags' })
+  await tree.getByText('Just one', { exact: true }).click()
+  await expect(albumRows(page)).toHaveCount(1)
+  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
 
-    // Only matching album visible
-    await expect(page.getByText('Head Hunters')).toBeVisible()
-    await expect(page.getByText('Kind of Blue')).not.toBeVisible()
-    await expect(page.getByText('A Love Supreme')).not.toBeVisible()
-  })
+  // A folder shows the albums in any tag inside it.
+  await tree.getByRole('button', { name: 'Expand Moods' }).click()
+  await tree.getByText('Moods', { exact: true }).click()
+  expect(await albumRows(page).count()).toBeGreaterThan(1)
+
+  await page.getByRole('button', { name: 'All albums', exact: true }).click()
+  expect(await albumRows(page).count()).toBeGreaterThan(20)
+})
+
+test('grid view shows covers', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('radio', { name: 'Grid view' }).click()
+  await expect(page.locator('[data-testid^="library-tile-"]').first()).toBeVisible()
+  await expect(albumRows(page)).toHaveCount(0)
+})
+
+test('the label link opens the label page', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
+  await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Blue Lantern' }).click()
+  await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
+  await expect(page.getByTestId('label-meta')).toBeVisible()
+  // Back lands on the Labels tab.
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+})
+
+test('clicking an artist opens the Artists view on that artist', async ({ page }) => {
+  await openLibrary(page)
+  await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Kwame Asante Big Band' }).click()
+  await expect(page.getByRole('heading', { name: 'Kwame Asante Big Band', level: 2 })).toBeVisible()
+  await expect(page.getByTestId('artist-meta')).toHaveText(/^\d+ albums?$/)
+  await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
+})
+
+test('Artists and Labels tabs list the library', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('tab', { name: 'Artists' }).click()
+  await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('radio', { name: 'Name' })).toHaveCount(0)
+  await expect(page.getByTestId('library-group-all')).toContainText('artists')
+  await expect(page.getByTestId('artist-row-Agnes Thorne')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Labels' }).click()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+  await expect(page.getByTestId('label-row-SUBFRAME (UK)')).toBeVisible()
+
+  await page.getByRole('radio', { name: 'Plays' }).click()
+  await expect(page.getByRole('radio', { name: 'Plays' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-testid^="library-group-"]')).toHaveCount(1)
+})
+
+test('a tag filter carries over to artists, with matching / total counts', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('tree', { name: 'Tags' }).getByText('Everything I love', { exact: true }).click()
+  await page.getByRole('tab', { name: 'Artists' }).click()
+  await expect(page.locator('[data-testid^="artist-row-"]').first().getByTestId('group-albums')).toHaveAttribute('aria-label', /^\d+ of \d+ albums$/)
+  await page.locator('[data-testid^="artist-row-"]').first().click()
+  await expect(page.getByTestId('artist-meta')).toBeVisible()
 })

@@ -83,7 +83,7 @@ def test_store_spotify_token():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 3600,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
 
@@ -158,7 +158,10 @@ def test_delete_account_removes_user_data():
     # auth.admin.delete_user
     mock_db.auth.admin.delete_user.return_value = MagicMock()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
+    ):
         response = client.delete("/auth/account")
 
     assert response.status_code == 200
@@ -189,7 +192,10 @@ def test_delete_account_only_deletes_own_user_rows():
     mock_db.table.return_value.delete.return_value.eq.return_value.execute.return_value = MagicMock()
     mock_db.auth.admin.delete_user.return_value = MagicMock()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
+    ):
         response = client.delete("/auth/account")
 
     assert response.status_code == 200
@@ -220,7 +226,7 @@ def test_store_spotify_token_rejects_zero_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": 0,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -235,7 +241,7 @@ def test_store_spotify_token_rejects_negative_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": -100,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -250,7 +256,7 @@ def test_store_spotify_token_rejects_excessive_expires_in():
             "access_token": "sp-access",
             "refresh_token": "sp-refresh",
             "expires_in": 7201,
-            "client_id": "my-client-id",
+            "client_id": "0123456789abcdef0123456789abcdef",
         },
     )
     assert response.status_code == 422
@@ -269,7 +275,7 @@ def test_store_spotify_token_accepts_valid_expires_in():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 3600,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
     assert response.status_code == 200
@@ -288,7 +294,7 @@ def test_store_spotify_token_accepts_max_expires_in():
                 "access_token": "sp-access",
                 "refresh_token": "sp-refresh",
                 "expires_in": 7200,
-                "client_id": "my-client-id",
+                "client_id": "0123456789abcdef0123456789abcdef",
             },
         )
     assert response.status_code == 200
@@ -359,7 +365,10 @@ def test_delete_account_rate_limited():
 
     _auth_limiter.reset()
 
-    with patch("routers.auth.get_service_db", return_value=mock_db):
+    with (
+        patch("routers.auth.get_service_db", return_value=mock_db),
+        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
+    ):
         responses = [client.delete("/auth/account") for _ in range(5)]
 
     statuses = [r.status_code for r in responses]
@@ -367,3 +376,28 @@ def test_delete_account_rate_limited():
     assert 429 in statuses, f"expected rate limit, got {statuses}"
     _auth_limiter.reset()
     _clear_overrides()
+
+
+def test_delete_account_covers_every_table_with_user_id():
+    """Every public table with a user_id column is wiped on account deletion.
+
+    library_changes and deduped_albums reference auth.users without ON DELETE
+    CASCADE, so missing them made deleting the auth user fail (#238).
+    """
+    import re
+    from pathlib import Path
+
+    from routers.auth import _USER_DATA_TABLES
+
+    migrations = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
+    tables = set()
+    for f in migrations.glob("*.sql"):
+        sql = f.read_text()
+        for name, body in re.findall(
+            r"CREATE TABLE public\.(\w+) \((.*?)\n\);", sql, flags=re.S
+        ):
+            if re.search(r"^\s*user_id\s", body, flags=re.M):
+                tables.add(name)
+    assert {"library_changes", "deduped_albums", "tags"} <= tables
+    missing = tables - set(_USER_DATA_TABLES)
+    assert not missing, f"delete_account does not wipe {sorted(missing)}"

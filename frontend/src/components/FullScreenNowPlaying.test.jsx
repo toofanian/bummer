@@ -51,6 +51,39 @@ describe('FullScreenNowPlaying', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('tapping the album art opens the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    const album = { service_id: 'abc123', name: 'Test Album' }
+    render(<FullScreenNowPlaying {...defaultProps} detailsAlbum={album} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open album: Test Album' }))
+    expect(onOpenAlbum).toHaveBeenCalledWith('abc123', album)
+  })
+
+  it('album art is not a button without an album to open', () => {
+    render(<FullScreenNowPlaying {...defaultProps} />)
+    expect(screen.queryByRole('button', { name: /Open album/ })).not.toBeInTheDocument()
+  })
+
+  it('tapping a track plays the album from that track (#264)', async () => {
+    const onPlayTrack = vi.fn()
+    const onFetchTracks = vi.fn().mockResolvedValue([
+      { service_id: 't1', track_number: 1, name: 'First', duration: '3:00' },
+      { service_id: 't2', track_number: 2, name: 'Second', duration: '4:00' },
+    ])
+    render(<FullScreenNowPlaying {...defaultProps} onFetchTracks={onFetchTracks} onPlayTrack={onPlayTrack} />)
+    await userEvent.click(await screen.findByText('Second'))
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:abc123')
+  })
+
+  it('tints a track row while pressed (#287)', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue([
+      { service_id: 't1', track_number: 1, name: 'First', duration: '3:00' },
+      { service_id: 't2', track_number: 2, name: 'Second', duration: '4:00' },
+    ])
+    render(<FullScreenNowPlaying {...defaultProps} onFetchTracks={onFetchTracks} />)
+    expect((await screen.findByText('Second')).closest('.cursor-pointer').className).toContain('active:bg-selected')
+  })
+
   it('renders playback controls', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
     expect(screen.getByRole('button', { name: /previous/i })).toBeInTheDocument()

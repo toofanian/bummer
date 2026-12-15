@@ -1,0 +1,106 @@
+import { useState } from 'react'
+import PageBar from './PageBar'
+import NameLinks, { LINK_CLASS } from './NameLinks'
+import AlbumTable from './AlbumTable'
+import { plural } from '../lib/libraryGroups'
+
+const NEWEST_FIRST = { key: 'release_date', dir: 'desc' }
+const RELATED_MAX = 5
+
+function formatDay(iso) {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+function Row({ label, children, testId }) {
+  return (
+    <div className="flex gap-3 py-1.5 text-sm">
+      <dt className="w-20 flex-shrink-0 text-text-dim">{label}</dt>
+      <dd className="flex-1 min-w-0 text-text" data-testid={testId}>{children}</dd>
+    </div>
+  )
+}
+
+function SectionTitle({ children }) {
+  return <h3 className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim mt-6 mb-1 pb-1 border-b border-accent">{children}</h3>
+}
+
+/**
+ * Shared page for one group of albums (an artist, a label), laid out like the
+ * album page (#263): on desktop a 340px sidebar with Back, art, name and the
+ * details, the albums filling the right column; on a phone the header sits
+ * above the albums and the details below them.
+ *
+ * art(sizeClass) draws the big picture; related is { label, names } (the
+ * labels of an artist, the artists of a label), with an optional onClick(name)
+ * that opens that name's page (#279).
+ */
+export default function GroupPage({
+  title,
+  name,
+  italic = false,
+  art = null,
+  menu = null,
+  metaTestId,
+  albums,
+  related = null,
+  listenCounts = {},
+  onBack,
+  onPlay,
+  tableProps = {},
+}) {
+  const [showAllRelated, setShowAllRelated] = useState(false)
+  const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
+  const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
+  return (
+    <div data-testid="group-page" className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <PageBar title={title} onBack={onBack} right={menu} />
+      <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
+        <aside className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
+          <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+            <div className="mt-1 flex justify-center md:block">{art}</div>
+            <div className="text-center md:text-left">
+              <h2 className={`font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
+              <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
+            </div>
+          </div>
+
+          <div className="order-3 px-5 md:px-0 pb-40 md:pb-0">
+            <section>
+              <SectionTitle>Your library</SectionTitle>
+              <dl>
+                <Row label="Plays" testId="group-plays-total">{plays}</Row>
+                {latest && <Row label="Last added">{formatDay(latest)}</Row>}
+                {related?.names?.length > 0 && (
+                  <Row label={related.label} testId="group-related">
+                    <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
+                    {!showAllRelated && related.names.length > RELATED_MAX && (
+                      <>
+                        {' '}
+                        <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
+                          {`+${related.names.length - RELATED_MAX} more`}
+                        </span>
+                      </>
+                    )}
+                  </Row>
+                )}
+              </dl>
+            </section>
+          </div>
+        </aside>
+
+        <section aria-label="Albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+          <AlbumTable
+            albums={albums}
+            loading={false}
+            onPlay={onPlay}
+            listenCounts={listenCounts}
+            sortStorageKey="group_album_sort"
+            defaultSort={NEWEST_FIRST}
+            {...tableProps}
+          />
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -142,12 +142,10 @@ def test_refresh_invalid_grant_uses_row_refreshed_by_another_instance():
 
     response = _spotify_error_response(400, {"error": "invalid_grant"})
     with patch("spotify_client.requests.post", return_value=response):
-        with patch("spotify_client.spotipy.Spotify") as mock_spotify:
+        with patch("spotify_client._spotify_client") as mock_spotify:
             get_spotify_for_user("user-123", db)
 
-    mock_spotify.assert_called_once_with(
-        auth="fresh-access-token", status_forcelist=(500, 502, 503, 504)
-    )
+    mock_spotify.assert_called_once_with("fresh-access-token")
 
 
 def test_refresh_failure_logs_spotify_error_body(caplog):
@@ -233,13 +231,11 @@ def test_fresh_access_token_does_not_need_decryptable_refresh_token():
     )
     with (
         patch.dict("os.environ", {"TOKEN_ENCRYPTION_KEY": ""}),
-        patch("spotify_client.spotipy.Spotify") as mock_spotify,
+        patch("spotify_client._spotify_client") as mock_spotify,
     ):
         get_spotify_for_user("user-123", db)
 
-    mock_spotify.assert_called_once_with(
-        auth="test-access-token", status_forcelist=(500, 502, 503, 504)
-    )
+    mock_spotify.assert_called_once_with("test-access-token")
 
 
 def test_undecryptable_token_raises_and_keeps_row(caplog):
@@ -318,3 +314,13 @@ def test_spotify_client_does_not_retry_429():
     sp = get_spotify_for_user("user-123", db)
     assert 429 not in sp.status_forcelist
     assert 500 in sp.status_forcelist
+
+
+def test_get_user_spotify_runs_in_the_threadpool():
+    """It does blocking DB and HTTP calls, so it must be a plain function that
+    FastAPI runs in its threadpool, not a coroutine on the event loop (#232)."""
+    import inspect
+
+    from spotify_client import get_user_spotify
+
+    assert not inspect.iscoroutinefunction(get_user_spotify)

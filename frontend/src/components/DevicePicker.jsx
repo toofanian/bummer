@@ -102,7 +102,7 @@ export default function DevicePicker({
       <div
         role="listbox"
         aria-label="Select device"
-        className="bg-surface border border-border rounded-lg min-w-[240px] shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
+        className="bg-surface border border-border rounded-[3px] min-w-[240px] shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
         style={{ position: 'fixed', bottom, right: '16px', zIndex: 9999 }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -111,7 +111,7 @@ export default function DevicePicker({
           <span className="text-sm font-semibold text-text">Connect to a device</span>
           <button
             aria-label="Close device picker"
-            className="bg-transparent border-none cursor-pointer text-text-dim hover:text-text p-0 leading-none text-base flex items-center justify-center"
+            className="tap-target bg-transparent border-none cursor-pointer text-text-dim hover:text-text p-0 w-6 h-6 leading-none text-lg flex items-center justify-center"
             onClick={onClose}
           >
             ×
@@ -147,7 +147,7 @@ export default function DevicePicker({
             data-testid={`device-row-${d.id}`}
             role="option"
             aria-selected={d.is_active}
-            className={`flex items-center gap-2.5 py-2 px-3 text-sm select-none cursor-pointer hover:bg-surface-2 ${
+            className={`flex items-center gap-2.5 py-2 px-3 max-md:min-h-11 text-sm select-none cursor-pointer hover:bg-surface-2 ${
               d.is_active ? 'text-accent' : 'text-text'
             }${connectingDeviceId === d.id ? ' animate-pulse' : ''}`}
             onClick={() => handleDeviceClick(d.id)}

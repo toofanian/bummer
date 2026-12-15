@@ -1,7 +1,7 @@
 // Pure helpers for the unified folder/collection browser.
-// A "folder" is a tags row; a collection is "in" a folder when its
-// collection_tags map contains that tag id (direct membership only).
-import { buildTagTree, findNode } from './tagTree'
+// A collection is "in" a folder when its collectionFoldersMap entry contains
+// that folder id (direct membership only).
+import { buildFolderTree, findNode } from './folderTree'
 
 const MAX_COVERS = 4
 
@@ -13,22 +13,22 @@ function firstCover(albums) {
 /**
  * Items shown at one level of the browser.
  * Root (folderId null): root folders + collections with no existing folder.
- * Folder: direct child folders + collections tagged with that folder.
+ * Folder: direct child folders + collections filed in that folder.
  * Folders come back with `itemCount` and `covers` (subtree mosaic).
  */
-export function getFolderContents({ tags, collections, collectionTagsMap, albumsByCollection, folderId }) {
-  const tree = buildTagTree(tags || [])
-  const tagIds = new Set((tags || []).map(t => t.id))
-  const map = collectionTagsMap || {}
+export function getFolderContents({ allFolders, collections, collectionFoldersMap, albumsByCollection, folderId }) {
+  const tree = buildFolderTree(allFolders || [])
+  const folderIds = new Set((allFolders || []).map(t => t.id))
+  const map = collectionFoldersMap || {}
   const albums = albumsByCollection || {}
-  const tagsOf = (c) => (map[c.id] || []).filter(id => tagIds.has(id))
-  const directIn = (id) => (collections || []).filter(c => tagsOf(c).includes(id))
+  const foldersOf = (c) => (map[c.id] || []).filter(id => folderIds.has(id))
+  const directIn = (id) => (collections || []).filter(c => foldersOf(c).includes(id))
 
   let childNodes
   let levelCollections
   if (folderId == null) {
     childNodes = tree
-    levelCollections = (collections || []).filter(c => tagsOf(c).length === 0)
+    levelCollections = (collections || []).filter(c => foldersOf(c).length === 0)
   } else {
     const node = findNode(tree, folderId)
     if (!node) return { folders: [], collections: [] }
@@ -71,9 +71,9 @@ export function getFolderContents({ tags, collections, collectionTagsMap, albums
 }
 
 /** Ancestor chain (root first) ending at folderId; [] at root/unknown. */
-export function getFolderPath(tags, folderId) {
+export function getFolderPath(allFolders, folderId) {
   if (folderId == null) return []
-  const byId = new Map((tags || []).map(t => [t.id, t]))
+  const byId = new Map((allFolders || []).map(t => [t.id, t]))
   const path = []
   let cur = byId.get(folderId)
   const guard = new Set()

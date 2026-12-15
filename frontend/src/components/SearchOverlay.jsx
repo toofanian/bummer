@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { filterAlbums } from '../filterAlbums'
 import MobileAlbumCard from './MobileAlbumCard'
 import AlbumArtStrip from './AlbumArtStrip'
@@ -43,13 +43,10 @@ export default function SearchOverlay({
   collections,
   onClose,
   onPlay,
-  onPlayTrack,
-  onFetchTracks,
   playback,
   // album selection props (albums mode)
   albumCollectionMap,
-  selectedIds,
-  onToggleSelect,
+  onEditTags,
   onArtistClick,
   // artists mode
   onSelectArtist,
@@ -57,9 +54,9 @@ export default function SearchOverlay({
   onEnterCollection,
   // positioning
   bottomOffset = 0,
+  onOpenAlbum,
 }) {
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState({})
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -74,8 +71,9 @@ export default function SearchOverlay({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  const playingId = playback?.album_id || null
-  const playingTrackName = playback?.track_name || null
+  const playingId = playback?.track?.album_service_id || null
+  const playingTrackName = playback?.track?.name || null
+  const playbackPaused = !playback?.is_playing
 
   // Albums mode
   const filteredAlbums = useMemo(
@@ -96,26 +94,6 @@ export default function SearchOverlay({
     [mode, collections, query]
   )
 
-  const handleExpand = useCallback((albumId) => {
-    setExpanded(prev => {
-      if (prev[albumId]) {
-        const next = { ...prev }
-        delete next[albumId]
-        return next
-      }
-      const entry = { loading: true, tracks: [] }
-      if (onFetchTracks) {
-        onFetchTracks(albumId).then(tracks => {
-          setExpanded(p => ({
-            ...p,
-            [albumId]: { loading: false, tracks: tracks || [] },
-          }))
-        })
-      }
-      return { ...prev, [albumId]: entry }
-    })
-  }, [onFetchTracks])
-
   const hasResults = query && (
     (mode === 'albums' && filteredAlbums.length > 0) ||
     (mode === 'artists' && filteredArtists.length > 0) ||
@@ -124,11 +102,11 @@ export default function SearchOverlay({
 
   const placeholder = mode === 'albums' ? 'Search albums…'
     : mode === 'artists' ? 'Search artists…'
-    : 'Search collections…'
+    : 'Search tags…'
 
   const emptyHint = mode === 'albums' ? 'Search your library'
     : mode === 'artists' ? 'Search by artist name'
-    : 'Search your collections'
+    : 'Search your tags'
 
   return (
     <div
@@ -142,7 +120,7 @@ export default function SearchOverlay({
       <div className="flex items-center gap-3 px-4 py-2 border-b border-border">
         <input
           ref={inputRef}
-          className="flex-1 bg-surface-2 text-text border border-border rounded-lg px-4 py-3 text-base focus:ring-2 focus:ring-accent/40 focus:outline-none"
+          className="flex-1 bg-surface-2 text-text border border-border rounded-[3px] px-4 py-3 text-base focus:ring-2 focus:ring-accent/40 focus:outline-none"
           placeholder={placeholder}
           value={query}
           onChange={e => setQuery(e.target.value)}
@@ -173,17 +151,14 @@ export default function SearchOverlay({
           <MobileAlbumCard
             key={album.service_id}
             album={album}
-            isExpanded={!!expanded[album.service_id]}
             isPlaying={playingId === album.service_id}
-            exp={expanded[album.service_id]}
+            playbackPaused={playbackPaused}
             playingTrackName={playingTrackName}
             onPlay={onPlay}
-            onPlayTrack={onPlayTrack}
-            onExpand={handleExpand}
-            isSelected={selectedIds?.has(album.service_id)}
-            onToggleSelect={onToggleSelect}
+            onEditTags={onEditTags}
             collectionCount={(albumCollectionMap?.[album.service_id] || []).length}
             onArtistClick={onArtistClick}
+            onOpenAlbum={onOpenAlbum}
           />
         ))}
 
