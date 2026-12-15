@@ -46,7 +46,7 @@ function SeekableProgressBar({ progressMs, durationMs, onSeek }) {
         style={{ cursor: onSeek ? 'pointer' : 'default' }}
       >
         <div
-          className="h-full bg-accent rounded-full transition-[width] duration-300 ease-linear"
+          className="h-full bg-text rounded-full transition-[width] duration-300 ease-linear"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -75,8 +75,6 @@ export default function FullScreenNowPlaying({
   onTransferPlayback,
   onOpenDevicePicker,
   onSeek,
-  detailsAlbum,
-  onOpenAlbum,
 }) {
   const { is_playing, track, device } = state
   const [tracks, setTracks] = useState([])
@@ -98,22 +96,12 @@ export default function FullScreenNowPlaying({
       return () => { cancelled = true }
     }
     promise.then(result => {
-      if (!cancelled) { setTracks(result ?? []); setTracksLoading(false) }
+      if (!cancelled) { setTracks(result); setTracksLoading(false) }
     })
     return () => { cancelled = true }
   }, [albumSpotifyId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentTrackName = track?.name ?? null
-
-  const albumArt = albumImageUrl ? (
-    <img
-      src={albumImageUrl}
-      alt="Album art"
-      className="w-full aspect-square object-cover rounded-[3px]"
-    />
-  ) : (
-    <div className="w-full aspect-square rounded-[3px] bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
-  )
 
   return (
     <div
@@ -137,22 +125,16 @@ export default function FullScreenNowPlaying({
       </div>
 
       {/* Scrollable content */}
-      <div
-        data-testid="now-playing-scroll"
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom,0px)]"
-      >
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6">
         {/* Album art */}
-        {track && detailsAlbum && onOpenAlbum ? (
-          <button
-            type="button"
-            aria-label={`Open album: ${detailsAlbum.name}`}
-            onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
-            className="block w-full max-w-[342px] mt-2 p-0 border-none bg-transparent cursor-pointer"
-          >
-            {albumArt}
-          </button>
+        {albumImageUrl ? (
+          <img
+            src={albumImageUrl}
+            alt="Album art"
+            className="w-full max-w-[342px] aspect-square object-cover rounded-lg mt-2"
+          />
         ) : (
-          <div className="w-full max-w-[342px] mt-2">{albumArt}</div>
+          <div className="w-full max-w-[342px] aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl mt-2">&#9835;</div>
         )}
 
         {/* Track info */}
@@ -182,7 +164,7 @@ export default function FullScreenNowPlaying({
           <button
             aria-label={is_playing ? 'Pause' : 'Play'}
             onClick={() => is_playing ? onPause() : onPlay()}
-            className="w-14 h-14 flex items-center justify-center bg-accent text-on-accent border-none rounded-full transition-[transform,opacity] duration-150 hover:opacity-90"
+            className="w-14 h-14 flex items-center justify-center bg-text text-bg border-none rounded-full transition-[transform,opacity] duration-150 hover:opacity-90"
           >
             {is_playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
           </button>
@@ -204,7 +186,7 @@ export default function FullScreenNowPlaying({
             max="100"
             value={volume}
             onChange={e => { const v = Number(e.target.value); setVolume(v); debouncedSetVolume(v) }}
-            className="flex-1 h-11 accent-accent"
+            className="flex-1 accent-text"
             aria-label="Volume"
           />
         </div>
@@ -213,7 +195,7 @@ export default function FullScreenNowPlaying({
         {device && device.type !== 'Computer' && onOpenDevicePicker && (
           <div className="mt-3 relative">
             <button
-              className="tap-target text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
+              className="text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
               style={{ color: 'var(--accent)' }}
               onClick={onOpenDevicePicker}
             >
@@ -234,10 +216,10 @@ export default function FullScreenNowPlaying({
               return (
                 <div
                   key={t.track_number}
-                  className={`flex items-center gap-3 py-2 px-2 min-h-11 rounded cursor-pointer transition-colors duration-100 active:bg-selected ${
+                  className={`flex items-center gap-3 py-2 px-2 rounded cursor-pointer transition-colors duration-100 ${
                     isActive ? 'bg-now-playing' : 'hover:bg-surface-2'
                   }`}
-                  onClick={() => onPlayTrack?.(`spotify:track:${t.service_id}`, albumSpotifyId ? `spotify:album:${albumSpotifyId}` : null)}
+                  onClick={() => onPlayTrack?.(`spotify:track:${t.service_id}`)}
                 >
                   <span className="text-xs text-text-dim w-5 text-right flex-shrink-0">{t.track_number}</span>
                   <span className={`flex-1 text-sm truncate ${isActive ? 'text-text font-semibold' : 'text-text-dim'}`}>{t.name}</span>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, act } from '@testing-library/react'
+import { render, screen, within, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DevicePicker, { SpeakerIndicatorIcon } from './DevicePicker'
 
@@ -25,7 +25,8 @@ describe('SpeakerIndicatorIcon', () => {
 
 describe('DevicePicker — main view', () => {
   it('shows loading state initially', () => {
-    const onFetchDevices = vi.fn().mockReturnValue(new Promise(() => {}))
+    let resolve
+    const onFetchDevices = vi.fn().mockReturnValue(new Promise(r => { resolve = r }))
     render(
       <DevicePicker
         onClose={vi.fn()}

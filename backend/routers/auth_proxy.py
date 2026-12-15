@@ -13,17 +13,16 @@ import re
 import secrets
 import time
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode
 
 import requests
-from fastapi import APIRouter, Cookie, Form, HTTPException, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from crypto import encrypt_token
 from db import get_service_db
-from spotify_client import forget_spotify_token
 
 limiter = Limiter(key_func=get_remote_address)
 
@@ -37,19 +36,8 @@ _SPOTIFY_SCOPES = (
     "user-read-currently-playing"
 )
 
-# Only allow Vercel preview deploy origins of the bummer project:
-# bummer-<hash>-<team>.vercel.app and bummer-git-<branch>-<team>.vercel.app.
-_ORIGIN_RE = re.compile(
-    r"^https://bummer-(git-)?[a-z0-9-]+-toofanians-projects\.vercel\.app$"
-)
-
-# HttpOnly cookie that binds the callback to the browser that started the
-# flow (issue #238). Without it, anyone could start the flow on their own
-# account and send the Spotify authorize link to someone else: the victim's
-# Spotify tokens would be saved on the attacker's account. The cookie also
-# carries the PKCE verifier, so it never travels in a URL.
-_BINDING_COOKIE = "bummer_spotify_proxy"
-_FLOW_TTL_SECONDS = 600
+# Only allow Vercel preview deploy origins for this project
+_ORIGIN_RE = re.compile(r"^https://[a-z0-9-]+-toofanians-projects\.vercel\.app$")
 
 
 def _get_proxy_config() -> tuple[str, str]:
@@ -90,70 +78,36 @@ def _sign_state(payload_dict: dict, secret: str) -> str:
     return f"{payload_b64}.{sig}"
 
 
-def _unsign(value: str, secret: str, kind: str) -> dict:
-    """Decode and verify a value made by _sign_state. Returns the payload dict."""
-    parts = value.split(".", 1)
+def _verify_state(state: str, secret: str) -> dict:
+    """Decode and verify a signed state string. Returns the payload dict."""
+    parts = state.split(".", 1)
     if len(parts) != 2:
-        raise HTTPException(status_code=400, detail=f"Malformed {kind}")
+        raise HTTPException(status_code=400, detail="Malformed state")
 
     payload_b64, sig_hex = parts
     try:
         payload_json = _b64url_decode(payload_b64).decode()
         payload = json.loads(payload_json)
     except Exception:
-        raise HTTPException(status_code=400, detail=f"Malformed {kind} payload")
-    if not isinstance(payload, dict):
-        raise HTTPException(status_code=400, detail=f"Malformed {kind} payload")
+        raise HTTPException(status_code=400, detail="Malformed state payload")
 
     # Recompute HMAC and compare constant-time
     expected_sig = hmac_mod.new(
         secret.encode(), payload_json.encode(), hashlib.sha256
     ).hexdigest()
     if not hmac_mod.compare_digest(sig_hex, expected_sig):
-        raise HTTPException(status_code=400, detail=f"Invalid {kind} signature")
-
-    if payload.get("kind") not in (None, kind):
-        raise HTTPException(status_code=400, detail=f"Invalid {kind}")
+        raise HTTPException(status_code=400, detail="Invalid state signature")
 
     # Check timestamp freshness (10 min window)
     ts = payload.get("ts", 0)
-    if not isinstance(ts, (int, float)) or abs(time.time() - ts) > _FLOW_TTL_SECONDS:
-        raise HTTPException(status_code=400, detail=f"{kind.capitalize()} expired")
-    return payload
-
-
-def _verify_state(state: str, secret: str) -> dict:
-    """Decode and verify a signed state string. Returns the payload dict."""
-    payload = _unsign(state, secret, "state")
+    if abs(time.time() - ts) > 600:
+        raise HTTPException(status_code=400, detail="State expired")
 
     # Validate origin in payload
     origin = payload.get("origin", "")
     _validate_origin(origin)
 
     return payload
-
-
-def _cookie_path(redirect_uri: str) -> str:
-    return urlparse(redirect_uri).path or "/"
-
-
-def _cookie_domain(request_host: str, redirect_uri: str) -> str | None:
-    """Domain for the binding cookie, so the callback host receives it.
-
-    The form posts to VITE_PROD_ORIGIN while Spotify redirects to
-    SPOTIFY_PROXY_REDIRECT_URI. When those hosts differ but one is a
-    subdomain of the other (thedeathofshuffle.com vs app.thedeathofshuffle.com),
-    scope the cookie to the shorter one. Otherwise keep it host-only.
-    """
-    callback_host = (urlparse(redirect_uri).hostname or "").lower()
-    request_host = request_host.split(":", 1)[0].lower()
-    if not callback_host or not request_host or callback_host == request_host:
-        return None
-    if callback_host.endswith("." + request_host):
-        return request_host
-    if request_host.endswith("." + callback_host):
-        return callback_host
-    return None
 
 
 def verify_supabase_jwt(token: str) -> str:
@@ -195,7 +149,7 @@ def verify_supabase_jwt(token: str) -> str:
 async def preview_login(
     request: Request,
     origin: str = Form(...),
-    client_id: str = Form(..., min_length=1, max_length=64, pattern=r"^[A-Za-z0-9]+$"),
+    client_id: str = Form(...),
     supabase_token: str = Form(...),
 ):
     """Initiate Spotify OAuth for a preview deploy.
@@ -221,23 +175,15 @@ async def preview_login(
     verifier = _b64url_encode(verifier_bytes)
     challenge = _b64url_encode(hashlib.sha256(verifier.encode()).digest())
 
-    # Build signed state. It travels through Spotify and the browser's URL
-    # bar, so the verifier goes in the HttpOnly binding cookie instead.
-    nonce = secrets.token_urlsafe(32)
-    now = int(time.time())
+    # Build signed state
     state_payload = {
-        "kind": "state",
         "origin": origin,
         "user_id": user_id,
         "client_id": client_id,
-        "nonce": nonce,
-        "ts": now,
+        "verifier": verifier,
+        "ts": int(time.time()),
     }
     state = _sign_state(state_payload, secret)
-    binding = _sign_state(
-        {"kind": "binding", "nonce": nonce, "verifier": verifier, "ts": now},
-        secret,
-    )
 
     # Build Spotify authorize URL
     params = {
@@ -250,19 +196,7 @@ async def preview_login(
         "state": state,
     }
     spotify_url = f"https://accounts.spotify.com/authorize?{urlencode(params)}"
-    response = RedirectResponse(url=spotify_url, status_code=302)
-    response.set_cookie(
-        _BINDING_COOKIE,
-        binding,
-        max_age=_FLOW_TTL_SECONDS,
-        path=_cookie_path(redirect_uri),
-        domain=_cookie_domain(request.url.hostname or "", redirect_uri),
-        secure=True,
-        httponly=True,
-        # Lax: sent on Spotify's top-level redirect back to the callback.
-        samesite="lax",
-    )
-    return response
+    return RedirectResponse(url=spotify_url, status_code=302)
 
 
 # ---------------------------------------------------------------------------
@@ -277,41 +211,21 @@ async def callback_proxy(
     code: str | None = Query(default=None),
     state: str = Query(...),
     error: str | None = Query(default=None),
-    binding_cookie: str | None = Cookie(default=None, alias=_BINDING_COOKIE),
 ):
     """Receive Spotify's OAuth callback, exchange code for tokens, redirect to preview."""
     secret, redirect_uri = _get_proxy_config()
 
+    # Attempt to extract origin from state for error redirects
+    # (best effort — if state is totally broken we return 400)
     payload = _verify_state(state, secret)
     origin = payload["origin"]
 
-    # Only the browser that started this flow holds the matching cookie.
-    if not binding_cookie:
-        raise HTTPException(status_code=400, detail="Login session not found")
-    binding = _unsign(binding_cookie, secret, "binding")
-    nonce = payload.get("nonce")
-    if (
-        binding.get("kind") != "binding"
-        or not isinstance(nonce, str)
-        or not hmac_mod.compare_digest(str(binding.get("nonce", "")), nonce)
-    ):
-        raise HTTPException(status_code=400, detail="Login session mismatch")
-
-    def _redirect(url: str) -> RedirectResponse:
-        response = RedirectResponse(url=url, status_code=302)
-        response.delete_cookie(
-            _BINDING_COOKIE,
-            path=_cookie_path(redirect_uri),
-            domain=_cookie_domain(request.url.hostname or "", redirect_uri),
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
-        return response
-
     # Handle Spotify error
     if error:
-        return _redirect(f"{origin}/?{urlencode({'spotify_error': error})}")
+        return RedirectResponse(
+            url=f"{origin}/?spotify_error={error}",
+            status_code=302,
+        )
 
     if not code:
         raise HTTPException(status_code=400, detail="Missing authorization code")
@@ -324,7 +238,7 @@ async def callback_proxy(
             "code": code,
             "redirect_uri": redirect_uri,
             "client_id": payload["client_id"],
-            "code_verifier": binding["verifier"],
+            "code_verifier": payload["verifier"],
         },
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         timeout=10,
@@ -348,7 +262,9 @@ async def callback_proxy(
             "updated_at": now.isoformat(),
         }
     ).execute()
-    forget_spotify_token(payload["user_id"])
 
     # Redirect back to preview
-    return _redirect(f"{origin}/auth/spotify/callback?proxy_success=true")
+    return RedirectResponse(
+        url=f"{origin}/auth/spotify/callback?proxy_success=true",
+        status_code=302,
+    )

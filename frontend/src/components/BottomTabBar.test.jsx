@@ -10,33 +10,26 @@ describe('BottomTabBar', () => {
     onTabChange: vi.fn(),
   }
 
-  it('renders Home, Library, Digest and Settings (#281)', () => {
+  it('renders all four tabs', () => {
     render(<BottomTabBar {...defaultProps} />)
-    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
-  })
-
-  it('opens Settings from its tab and highlights it (#281)', async () => {
-    const user = userEvent.setup()
-    const onTabChange = vi.fn()
-    render(<BottomTabBar {...defaultProps} activeTab="settings" onTabChange={onTabChange} />)
-    const settings = screen.getByRole('button', { name: 'Settings' })
-    expect(settings.className).toContain('text-accent')
-    await user.click(settings)
-    expect(onTabChange).toHaveBeenCalledWith('settings')
+    expect(screen.getByRole('button', { name: /home/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /library/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /collections/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /digest/i })).toBeInTheDocument()
   })
 
   it('highlights the active tab', () => {
     render(<BottomTabBar {...defaultProps} activeTab="library" />)
     const libraryBtn = screen.getByRole('button', { name: /library/i })
-    expect(libraryBtn.className).toContain('text-accent')
+    expect(libraryBtn.className).toContain('text-text')
   })
 
   it('calls onTabChange when a tab is clicked', async () => {
     const user = userEvent.setup()
     const onTabChange = vi.fn()
     render(<BottomTabBar {...defaultProps} onTabChange={onTabChange} />)
-    await user.click(screen.getByRole('button', { name: /^digest$/i }))
-    expect(onTabChange).toHaveBeenCalledWith('digest')
+    await user.click(screen.getByRole('button', { name: /collections/i }))
+    expect(onTabChange).toHaveBeenCalledWith('collections')
   })
 
   it('applies animate-pulse to Library label when syncing is true', () => {

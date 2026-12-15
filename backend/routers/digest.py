@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 import requests
 import spotipy
 from fastapi import APIRouter, Depends
+from supabase import Client
 
 from auth_middleware import get_authed_db, get_current_user
-from db import Client
 from routers.library import _get_supabase_cache, get_album_cache
 from spotify_client import get_user_spotify
 
@@ -167,34 +167,6 @@ def _resolve_artist_images(
     return result
 
 
-def _resolve_artist_genres(
-    artist_names_and_ids: list[tuple[str, str]],
-    sp: spotipy.Spotify,
-) -> dict[str, list[str]]:
-    """Resolve artist genres from Spotify via batch GET /artists.
-
-    Returns artist name -> genre list ([] when Spotify has none or doesn't
-    know the artist). Stops at the first failed batch and leaves those
-    artists out, so callers don't cache a failure.
-    """
-    name_by_id = {artist_id: name for name, artist_id in artist_names_and_ids}
-    result = {}
-    for chunk in _chunks(list(name_by_id), _ARTIST_BATCH_SIZE):
-        try:
-            response = sp.artists(chunk)
-        except _SPOTIFY_ERRORS as exc:
-            logger.warning(
-                "Spotify artist genre lookup failed: artist_ids=%s status=%s error=%s",
-                ",".join(chunk),
-                getattr(exc, "http_status", None),
-                exc,
-            )
-            break
-        for artist_id, artist in zip(chunk, response.get("artists") or []):
-            result[name_by_id[artist_id]] = list((artist or {}).get("genres") or [])
-    return result
-
-
 @router.get("/history")
 def get_history(
     sp: spotipy.Spotify = Depends(get_user_spotify),
@@ -276,12 +248,7 @@ def get_stats(
     play_counts = Counter(row["album_id"] for row in rows)
     top_album_ids = [aid for aid, _ in play_counts.most_common(10)]
 
-    cache_row = (
-        _get_supabase_cache(
-            db, user_id=user["user_id"], columns="albums, artist_images"
-        )
-        or {}
-    )
+    cache_row = _get_supabase_cache(db, user_id=user["user_id"]) or {}
     album_cache = cache_row.get("albums") or []
     all_album_ids = list(play_counts.keys())
     metadata = _resolve_album_metadata(all_album_ids, album_cache, sp)

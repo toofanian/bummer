@@ -29,18 +29,3 @@ docs/
 # the nested `python_packages/supabase/` path, breaking the runtime
 # import: `ModuleNotFoundError: No module named 'supabase'`.
 supabase/
-
-# Repo tooling the build and the function never use (#259). Listed here
-# rather than in vercel.json's excludeFiles, which Vercel caps at 256
-# characters (over it, every deployment fails config validation).
-.claude/
-.github/
-.vscode/
-/.mcp.json
-/Makefile
-/.worktreeinclude
-/vitest.config.js
-backend/scripts/
-backend/pyproject.toml
-backend/requirements.txt
-backend/.env.example

@@ -1,4 +1,3 @@
-import { albumArtProps } from '../lib/albumArt'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
@@ -191,12 +190,12 @@ export default function PlaybackBar({
     <div
       role="region"
       aria-label="Playback bar"
-      className="fixed bottom-0 left-0 right-0 min-h-20 bg-bar border-t border-border grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-[env(safe-area-inset-bottom,0px)] z-[200] gap-2 overflow-hidden"
+      className="fixed bottom-0 left-0 right-0 min-h-20 bg-surface border-t border-border grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-[env(safe-area-inset-bottom,0px)] z-[200] gap-2 overflow-hidden"
     >
       {/* LEFT ZONE: album art + track info */}
       <div data-testid="playback-left" className="flex items-center gap-2.5 min-w-0 overflow-hidden">
         <div
-          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-[3px] p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
+          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-lg p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
           onClick={track && nowPlayingServiceId ? () => onFocusAlbum(nowPlayingServiceId) : undefined}
           role={track && nowPlayingServiceId ? 'button' : undefined}
           aria-label={track && nowPlayingServiceId ? 'Go to now playing album' : undefined}
@@ -205,7 +204,7 @@ export default function PlaybackBar({
         >
           {albumImageUrl ? (
             <img
-              {...albumArtProps(albumImageUrl, 40)}
+              src={albumImageUrl}
               alt="Album art"
               className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
             />
@@ -248,7 +247,7 @@ export default function PlaybackBar({
             <button
               aria-label="Pause"
               data-prominent="true"
-              className="bg-accent hover:bg-accent hover:brightness-110 border-none text-on-accent cursor-pointer w-8 h-8 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
+              className="bg-text border-none text-bg cursor-pointer w-7 h-7 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
               onClick={onPause}
             >
               <PauseIcon />
@@ -257,7 +256,7 @@ export default function PlaybackBar({
             <button
               aria-label="Play"
               data-prominent="true"
-              className="bg-accent hover:bg-accent hover:brightness-110 border-none text-on-accent cursor-pointer w-8 h-8 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
+              className="bg-text border-none text-bg cursor-pointer w-7 h-7 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
               onClick={() => onPlay()}
             >
               <PlayIcon />
