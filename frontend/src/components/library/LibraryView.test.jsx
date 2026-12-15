@@ -187,18 +187,35 @@ describe('LibraryView (desktop)', () => {
     const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
     expect(strip().children).toHaveLength(2)
     expect(strip()).toHaveAttribute('aria-label', '2 albums')
-    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('Gravel Pit Records')
+    expect(screen.getByTestId('artist-row-Basalt')).not.toHaveTextContent('Gravel Pit Records')
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
     expect(strip()).toHaveAttribute('aria-label', '1 of 2 albums')
     expect(strip().children).toHaveLength(1)
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 
-  it('shows a label\'s artists as small pictures', () => {
+  it('shows a label\'s artists as small pictures, with no names under the label', () => {
     renderView({ tab: 'labels' })
+    expect(screen.getByTestId('label-row-Blue Lantern')).not.toHaveTextContent('Kwame Asante')
     const strip = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('group-albums')
     expect(strip).toHaveAttribute('aria-label', '1 artist, 1 album')
     expect(strip).toHaveAttribute('title', 'Kwame Asante')
+  })
+
+  it('shows a label\'s logo as its row picture when there is one', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/bl.png', dark: false }, 'gravel pit': null } })
+    const logo = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('label-logo')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/bl.png')
+    expect(logo).toHaveAttribute('data-tone', 'light')
+    expect(within(screen.getByTestId('label-row-Gravel Pit Records')).queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
+  it('puts a white logo on a dark tile, in the grid too', () => {
+    renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/w.png', dark: true } } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    const logo = within(screen.getByTestId('label-tile-Blue Lantern')).getByTestId('label-logo')
+    expect(logo).toHaveAttribute('data-tone', 'dark')
+    expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/w.png')
   })
 
   it('opens an artist or a label from its row', () => {
