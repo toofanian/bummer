@@ -57,7 +57,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
  *   albumServiceId  — string | null  service_id of the currently playing album
  *   albumImageUrl   — string | undefined  album art URL for the vinyl label
  */
-export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack }) {
+export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
 
@@ -119,7 +119,18 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           <div className="flex justify-center">
             <VinylRecord isPlaying={state.is_playing} albumImageUrl={albumImageUrl} size={180} />
           </div>
-          <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
+          {detailsAlbum && onOpenAlbum ? (
+            <button
+              type="button"
+              aria-label={`Open album: ${track.album}`}
+              onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
+              className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full bg-transparent border-none p-0 cursor-pointer hover:underline"
+            >
+              {track.album}
+            </button>
+          ) : (
+            <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
+          )}
           <div className="text-xs text-text-dim truncate text-center w-full">{track.artists.join(', ')}</div>
           {device && (
             <div className="text-xs text-text-dim mt-0.5 text-center">Playing on {device.name}</div>

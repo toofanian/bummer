@@ -50,6 +50,7 @@ export default function ArtistsView({
   aliases = EMPTY,
   onMakeCollection,
   onOpenCollection,
+  onOpenAlbum,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
   const [sort, setSort] = useStoredState(SORT_KEY, v => ARTIST_SORTS.some(s => s.value === v), 'az')
@@ -92,6 +93,7 @@ export default function ArtistsView({
         albumCollectionMap={albumCollectionMap}
         selectedIds={selectedIds}
         onToggleSelect={onToggleSelect}
+        onOpenAlbum={onOpenAlbum}
       />
     )
   }

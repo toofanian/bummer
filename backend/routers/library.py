@@ -70,6 +70,13 @@ def _flatten_artists_for_response(albums: list[dict]) -> list[dict]:
     ]
 
 
+def _first_copyright(copyrights: list | None) -> str | None:
+    """Text of the first copyright entry, or None if there is none."""
+    if not copyrights:
+        return None
+    return copyrights[0].get("text") or None
+
+
 def _normalize_album(item: dict) -> dict:
     album = item["album"]
     images = album.get("images", [])
@@ -85,6 +92,9 @@ def _normalize_album(item: dict) -> dict:
         "image_url": largest_image["url"] if largest_image else None,
         "added_at": item.get("added_at"),
         "label": album.get("label") or None,
+        "release_date_precision": album.get("release_date_precision"),
+        "album_type": album.get("album_type"),
+        "copyright": _first_copyright(album.get("copyrights")),
     }
 
 
@@ -213,10 +223,32 @@ def get_album_tracks(
                 "track_number": t["track_number"],
                 "name": t["name"],
                 "duration": _format_duration(t["duration_ms"]),
+                "duration_ms": t["duration_ms"],
                 "artists": [a["name"] for a in t.get("artists", [])],
             }
             for t in all_tracks
         ]
+    }
+
+
+@router.get("/albums/{album_id}/stats")
+def get_album_stats(
+    album_id: str,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Play count and last played time for one album, from play_history."""
+    rows = (
+        db.table("play_history")
+        .select("played_at")
+        .eq("user_id", user["user_id"])
+        .eq("album_id", album_id)
+        .order("played_at", desc=True)
+        .execute()
+    ).data
+    return {
+        "play_count": len(rows),
+        "last_played_at": rows[0]["played_at"] if rows else None,
     }
 
 

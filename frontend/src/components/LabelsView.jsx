@@ -74,6 +74,7 @@ export default function LabelsView({
   onDeleteAlias,
   onMakeCollection,
   onOpenCollection,
+  onOpenAlbum,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
   const [sort, setSort] = useStoredState(SORT_KEY, v => LABEL_SORTS.some(s => s.value === v), 'albums')
@@ -117,6 +118,7 @@ export default function LabelsView({
         onOpenCollection={onOpenCollection}
         onFetchTracks={onFetchTracks}
         onPlayTrack={onPlayTrack}
+        onOpenAlbum={onOpenAlbum}
         playingId={playingId}
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}

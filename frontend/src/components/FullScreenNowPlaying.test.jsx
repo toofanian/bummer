@@ -51,6 +51,19 @@ describe('FullScreenNowPlaying', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('tapping the album art opens the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    const album = { service_id: 'abc123', name: 'Test Album' }
+    render(<FullScreenNowPlaying {...defaultProps} detailsAlbum={album} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Open album: Test Album' }))
+    expect(onOpenAlbum).toHaveBeenCalledWith('abc123', album)
+  })
+
+  it('album art is not a button without an album to open', () => {
+    render(<FullScreenNowPlaying {...defaultProps} />)
+    expect(screen.queryByRole('button', { name: /Open album/ })).not.toBeInTheDocument()
+  })
+
   it('renders playback controls', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
     expect(screen.getByRole('button', { name: /previous/i })).toBeInTheDocument()

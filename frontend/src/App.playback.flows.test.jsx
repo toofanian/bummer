@@ -50,38 +50,48 @@ async function openLibraryRow(title) {
   return { user, row: cell.closest('tr'), cell }
 }
 
+// Clicking a row opens the album page (#208); playback starts from its Play.
+async function playFromAlbumPage(user, cell) {
+  if (!screen.queryByTestId('album-page')) await user.click(cell)
+  const page = await screen.findByTestId('album-page')
+  await user.click(within(page).getByRole('button', { name: 'Play' }))
+}
+
 function noActiveDevice() {
   state().playback.device_id = null
   state().playback.is_playing = false
 }
 
 describe('playing albums', () => {
-  it('double-click plays the album and logs a play', async () => {
+  it('Play on the album page plays the album and logs a play', async () => {
     render(<App />)
     const { user, row, cell } = await openLibraryRow('Brass Republic')
     const album = albumNamed('Brass Republic')
     const playsOf = () => state().playHistory.filter(p => p.album_id === album.service_id).length
     const plays = playsOf()
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     await waitFor(() => expect(playCalls().at(-1).body).toEqual({ context_uri: `spotify:album:${album.service_id}` }))
     await waitFor(() => expect(playsOf()).toBe(plays + 1))
     await waitFor(() => expect(row).toHaveClass('now-playing'))
   })
 
-  it('Enter on a focused row plays it', async () => {
+  it('Enter on a focused row opens the album page, whose Play plays it', async () => {
     render(<App />)
     const { user, row } = await openLibraryRow('Brass Republic')
     row.focus()
     await user.keyboard('{Enter}')
+    const page = await screen.findByTestId('album-page')
+    expect(playCalls()).toHaveLength(0)
+    await user.click(within(page).getByRole('button', { name: 'Play' }))
     await waitFor(() => expect(playCalls()).toHaveLength(1))
   })
 
-  it('double-clicking the album that is playing pauses it', async () => {
+  it('Play on the page of the album that is playing pauses it', async () => {
     render(<App />)
     const { user, row, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     await waitFor(() => expect(row).toHaveClass('now-playing'))
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     await waitFor(() => expect(harness.callsTo('PUT', '/playback/pause')).toHaveLength(1))
     expect(playCalls()).toHaveLength(1)
   })
@@ -91,7 +101,7 @@ describe('playing albums', () => {
     render(<App />)
     const { user, row, cell } = await openLibraryRow('Brass Republic')
     const plays = state().playHistory.length
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     expect(await within(bar()).findByText("Couldn't start playback. Try again.")).toBeInTheDocument()
     expect(harness.callsTo('POST', '/home/history/log')).toHaveLength(0)
     expect(state().playHistory.length).toBe(plays)
@@ -102,7 +112,7 @@ describe('playing albums', () => {
     harness.fail('PUT', '/playback/play', 409, 'restricted_device')
     render(<App />)
     const { user, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     expect(await within(bar()).findByText(/This device restricts API playback/)).toBeInTheDocument()
     expect(screen.queryByRole('listbox', { name: 'Select device' })).not.toBeInTheDocument()
   })
@@ -113,7 +123,7 @@ describe('no active device', () => {
     noActiveDevice()
     render(<App />)
     const { user, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     const picker = await screen.findByRole('listbox', { name: 'Select device' })
     await user.click(await within(picker).findByRole('option', { name: /Demo iPhone/ }))
 
@@ -128,7 +138,7 @@ describe('no active device', () => {
     noActiveDevice()
     render(<App />)
     const { user, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     const picker = await screen.findByRole('listbox', { name: 'Select device' })
     await user.click(await within(picker).findByRole('option', { name: /Kitchen Speaker/ }))
     expect(await screen.findByText('This device restricts remote playback — try another')).toBeInTheDocument()
@@ -140,7 +150,7 @@ describe('no active device', () => {
     noActiveDevice()
     render(<App />)
     const { user, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     const picker = await screen.findByRole('listbox', { name: 'Select device' })
     // The first play after the transfer still finds no device.
     harness.fail('PUT', '/playback/play', 409, 'no_device', { times: 1 })
@@ -155,7 +165,7 @@ describe('no active device', () => {
     noActiveDevice()
     render(<App />)
     const { user, row, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     const picker = await screen.findByRole('listbox', { name: 'Select device' })
     harness.fail('PUT', '/playback/play', 409, 'no_device')
     await user.click(await within(picker).findByRole('option', { name: /Living Room TV/ }))
@@ -186,7 +196,7 @@ describe('no active device', () => {
     noActiveDevice()
     render(<App />)
     const { user, cell } = await openLibraryRow('Brass Republic')
-    await user.dblClick(cell)
+    await playFromAlbumPage(user, cell)
     await screen.findByRole('listbox', { name: 'Select device' })
     await user.click(screen.getByRole('button', { name: 'Close device picker' }))
     expect(screen.queryByRole('listbox', { name: 'Select device' })).not.toBeInTheDocument()

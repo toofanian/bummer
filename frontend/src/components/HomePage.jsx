@@ -9,7 +9,7 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 
-function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
+function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
 
   if (!albums || albums.length === 0) {
@@ -24,7 +24,7 @@ function AlbumList({ albums, onPlay, playingId, playbackPaused }) {
         <div
           key={album.service_id}
           data-testid={`album-item-${album.service_id}`}
-          onClick={() => onPlay(album.service_id)}
+          onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
           className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
         >
           <div className={`relative rounded-md${isPlaying ? ' now-playing-art' : ''}`}>
@@ -50,7 +50,7 @@ const TABS = [
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
 
-export default function HomePage({ onPlay, session, playingId = null, playbackPaused = false }) {
+export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false }) {
   const isMobile = useIsMobile()
   const userId = session?.user?.id ?? null
   // Last Home data, shown at once while it refreshes in the background (#232).
@@ -104,7 +104,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
           onTabChange={setActiveTab}
         />
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
+          <AlbumList key={activeTab} albums={sections[activeTab]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
         </div>
       </div>
     )
@@ -116,7 +116,7 @@ export default function HomePage({ onPlay, session, playingId = null, playbackPa
         <div key={tab.id} className="flex-1 flex flex-col">
           <div className="px-4 py-2 text-base font-bold font-mono tracking-widest uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} />
+            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
           </div>
         </div>
       ))}

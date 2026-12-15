@@ -337,9 +337,15 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
           track_number: t.track_number,
           name: t.name,
           duration: formatDuration(t.duration_ms),
+          duration_ms: t.duration_ms,
           artists: t.artists,
         })),
       })
+    }],
+    ['GET', '/library/albums/:id/stats', ({ id }) => {
+      // playHistory is kept newest first.
+      const plays = state.playHistory.filter(p => p.album_id === id)
+      return ok({ play_count: plays.length, last_played_at: plays[0]?.played_at ?? null })
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],

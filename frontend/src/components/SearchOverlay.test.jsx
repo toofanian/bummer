@@ -34,8 +34,6 @@ describe('SearchOverlay', () => {
     albums: ALBUMS,
     onClose: vi.fn(),
     onPlay: vi.fn(),
-    onPlayTrack: vi.fn(),
-    onFetchTracks: vi.fn(),
     playback: {},
   }
 
@@ -101,6 +99,16 @@ describe('SearchOverlay', () => {
       expect(screen.getByTestId('album-card-id1')).toBeInTheDocument()
       expect(screen.getByTestId('album-card-id3')).toBeInTheDocument()
       expect(screen.queryByTestId('album-card-id2')).not.toBeInTheDocument()
+    })
+
+    it('tapping a result opens the album page', async () => {
+      const user = userEvent.setup()
+      const onOpenAlbum = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onOpenAlbum={onOpenAlbum} />)
+      await user.type(screen.getByPlaceholderText(/search/i), 'Room')
+      await user.click(screen.getByTestId('album-card-id2'))
+      expect(onOpenAlbum).toHaveBeenCalledWith('id2', expect.objectContaining({ name: 'Room On Fire' }))
+      expect(defaultProps.onPlay).not.toHaveBeenCalled()
     })
 
     it('shows no results when nothing matches', async () => {
