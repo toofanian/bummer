@@ -1080,7 +1080,6 @@ export default function App() {
   if (detailsAlbum) {
     const memberIds = albumCollectionMap[detailsAlbumId] || []
     const detailsCollections = collections.filter(c => memberIds.includes(c.id))
-    const folderIds = new Set(memberIds.flatMap(cid => collectionFoldersMap[cid] || []))
     albumPage = (
       <AlbumPage
         key={detailsAlbumId}
@@ -1088,7 +1087,6 @@ export default function App() {
         tracks={detailsTracks}
         stats={detailsStats}
         collections={detailsCollections}
-        folders={folders.filter(f => folderIds.has(f.id))}
         playingTrackName={nowPlayingServiceId === detailsAlbumId ? (playback.track?.name ?? null) : null}
         backLabel={albumBackLabel(view)}
         onBack={closeAlbum}
