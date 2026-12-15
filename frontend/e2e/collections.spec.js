@@ -190,7 +190,7 @@ test('Genres and Decades filter the list and every tab', async ({ page }) => {
     await expect(row.getByTestId('album-year')).toContainText(decade.slice(0, 3))
   }
   await page.getByRole('tab', { name: 'Labels' }).click()
-  await expect(page.locator('[data-testid^="label-row-"]').first()).toContainText('/')
+  await expect(page.locator('[data-testid^="label-row-"]').first().getByTestId('group-albums')).toHaveAttribute('aria-label', / of \d+ album/)
   await page.getByRole('group', { name: 'Genres' }).getByRole('button', { name: 'Jazz' }).click()
   await expect(page.getByRole('group', { name: 'Genres' }).getByRole('button', { name: 'Jazz' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-testid^="label-row-"]').first()).toBeVisible()
