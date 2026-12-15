@@ -357,12 +357,16 @@ export default function LibraryView({
 
   return (
     <div className="flex-1 flex min-h-0">
-      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border overflow-y-auto px-3 pb-4">
-        <div className={`${smallCaps} sticky top-0 z-[2] bg-bg flex items-center h-12 px-1.5 mb-2 border-b border-border text-text-dim`}>Filter</div>
-        <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
+      {/* Header rows sit above their scroll panes, not sticky inside them, so a
+          trackpad bounce can't drag them down (#291). */}
+      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
+        <div className={`${smallCaps} flex-shrink-0 mx-3 flex items-center h-12 px-1.5 border-b border-border text-text-dim`}>Filter</div>
+        <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
+          <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
+        </div>
       </aside>
-      <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 pb-6">
-        <div className="sticky top-0 z-[3] bg-bg flex items-stretch gap-4 h-12 mb-2 border-b border-border">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+        <div className="flex-shrink-0 mx-6 flex items-stretch gap-4 h-12 border-b border-border">
           <LibraryTabs value={tab} onChange={onTabChange} />
           <div className="flex-1" />
           <div className="flex items-center gap-4">
@@ -380,7 +384,9 @@ export default function LibraryView({
             )}
           </div>
         </div>
-        {list}
+        <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
+          {list}
+        </div>
       </div>
     </div>
   )
