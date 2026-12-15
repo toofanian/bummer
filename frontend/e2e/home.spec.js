@@ -1,4 +1,4 @@
-import { test, expect, openApp, playbackBar, waitForSaved, demoState, newFromFilter, tagRow } from './fixtures'
+import { test, expect, openApp, playbackBar, waitForSaved, demoState, newFromFilter, tagRow, openDemoSettings } from './fixtures'
 
 test('a home album opens its page, and Play there plays it and logs the play', async ({ page }) => {
   await openApp(page)
@@ -26,8 +26,9 @@ test('demo Reset throws away changes', async ({ page }) => {
   await newFromFilter(page, 'tag', 'Throwaway')
   await waitForSaved(page, state => state.collections.some(c => c.name === 'Throwaway'))
 
-  await page.locator('[data-demo-badge]').getByRole('button', { name: 'Reset' }).click()
-  await expect(page.locator('[data-demo-badge]')).toBeVisible()
+  const demo = await openDemoSettings(page)
+  await demo.getByRole('button', { name: 'Reset' }).click()
+  await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Expand Moods' })).toBeVisible()
   await expect(tagRow(page, 'Throwaway')).toHaveCount(0)

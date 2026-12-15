@@ -232,6 +232,15 @@ describe('LibraryView (desktop)', () => {
     expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
+  it('has a search box at the end of the tab row (#281)', () => {
+    const onSearchChange = vi.fn()
+    renderView({ search: 'qu', onSearchChange })
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    expect(box).toHaveValue('qu')
+    fireEvent.change(box, { target: { value: 'quarry' } })
+    expect(onSearchChange).toHaveBeenCalledWith('quarry')
+  })
+
   it('applies the search text', () => {
     renderView({ search: 'quar' })
     expect(rowNames()).toEqual(['a2'])
@@ -253,6 +262,14 @@ describe('LibraryView (phone)', () => {
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Albums', 'Artists', 'Labels'])
     expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
+  })
+
+  it('opens search from an icon at the end of the filter row (#281)', () => {
+    const onSearch = vi.fn()
+    renderView({ onSearch })
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(onSearch).toHaveBeenCalled()
   })
 
   it('picks a tag from the Filter sheet, which then closes', async () => {

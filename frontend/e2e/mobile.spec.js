@@ -14,9 +14,11 @@ test('the bottom tab bar switches between every view', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
   await tab(page, 'Library')
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
-  await expect(tabBar(page).getByRole('button')).toHaveCount(3)
+  await expect(tabBar(page).getByRole('button')).toHaveCount(4)
   await tab(page, 'Digest')
   await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
+  await tab(page, 'Settings')
+  await expect(page.getByRole('heading', { name: 'Demo data' })).toBeVisible()
   await tab(page, 'Home')
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
 })
@@ -52,12 +54,10 @@ test('the mini player opens the full-screen player, which controls playback', as
   await expect(miniBar(page)).not.toContainText('Atlas (Interlude)')
 })
 
-test('search finds an album from the header', async ({ page }) => {
+test('search finds an album from the Library row', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
-  // The demo badge hangs over the top of the header icons, so tap the
-  // lower part of the button, where the icon is still uncovered.
-  await page.getByRole('button', { name: 'Search' }).tap({ position: { x: 22, y: 36 } })
+  await page.getByRole('button', { name: 'Search' }).tap()
   const input = page.getByPlaceholder('Search albums…')
   const overlay = page.locator('div.fixed').filter({ has: input })
   await input.fill('Brass Republic')
