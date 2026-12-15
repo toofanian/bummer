@@ -187,15 +187,16 @@ describe('LibraryView (desktop)', () => {
     const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
     expect(strip().children).toHaveLength(2)
     expect(strip()).toHaveAttribute('aria-label', '2 albums')
-    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('Gravel Pit Records')
+    expect(screen.getByTestId('artist-row-Basalt')).not.toHaveTextContent('Gravel Pit Records')
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
     expect(strip()).toHaveAttribute('aria-label', '1 of 2 albums')
     expect(strip().children).toHaveLength(1)
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 
-  it('shows a label\'s artists as small pictures', () => {
+  it('shows a label\'s artists as small pictures, with no names under the label', () => {
     renderView({ tab: 'labels' })
+    expect(screen.getByTestId('label-row-Blue Lantern')).not.toHaveTextContent('Kwame Asante')
     const strip = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('group-albums')
     expect(strip).toHaveAttribute('aria-label', '1 artist, 1 album')
     expect(strip).toHaveAttribute('title', 'Kwame Asante')

@@ -12,12 +12,6 @@ const HEADER_H = 30
 const ROW_H = { desktop: 50, phone: 52 }
 const GRID_GAP = { desktop: 12, phone: 4 }
 const CAPTION_H = 36
-const SUB_MAX = 3
-
-function subLine(names) {
-  if (names.length <= SUB_MAX) return names.join(' · ')
-  return `${names.slice(0, SUB_MAX).join(' · ')} +${names.length - SUB_MAX}`
-}
 
 function Avatar({ row, size, imageUrl, logo }) {
   if (row.kind === 'artist') return <ArtistProfileImage name={row.name} imageUrl={imageUrl} size={size} />
@@ -120,9 +114,6 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, log
       <div className="w-10 h-10 flex-shrink-0"><Avatar row={row} size={40} imageUrl={imageUrl} logo={logo} /></div>
       <div className="min-w-0 leading-tight" style={{ flex: '0 1 auto' }}>
         <div className={`truncate font-semibold text-text ${isMobile ? 'text-[15px]' : 'text-[13px]'} ${row.groupKind && row.groupKind !== 'label' && row.kind === 'label' ? 'italic' : ''}`}>{row.name}</div>
-        {row.sub.length > 0 && (
-          <div className={`truncate text-text-dim mt-0.5 ${isMobile ? 'text-[13px]' : 'text-xs'}`}>{subLine(row.sub)}</div>
-        )}
       </div>
       {row.kind === 'label'
         ? <ArtistStrip row={row} filtered={filtered} artistImages={artistImages} />
