@@ -1,8 +1,13 @@
+import os
+from datetime import date
+
+import requests
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+import label_logos
 from auth_middleware import get_authed_db, get_current_user
 from db import Client
 from spotify_client import get_user_spotify
@@ -360,6 +365,94 @@ def get_artist_genres(
         "id", user["user_id"]
     ).execute()
     return JSONResponse({"artist_genres": genres})
+
+
+# Seconds of MusicBrainz lookups per /library/label-logos call (1 label/s).
+LABEL_LOOKUP_BUDGET = 20.0
+# Days before a label with no logo found is looked up again.
+MISS_RETRY_DAYS = 30
+
+
+class LabelRef(BaseModel):
+    key: str = Field(..., min_length=1, max_length=300)
+    name: str = Field(..., min_length=1, max_length=300)
+
+
+class LabelLogosRequest(BaseModel):
+    labels: list[LabelRef] = Field(..., max_length=5000)
+
+
+@router.post("/label-logos")
+def get_label_logos(
+    body: LabelLogosRequest,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Return label key -> logo ({url, dark}) or None, for the given labels (#277).
+
+    The client sends its label groups ({key, name}), most albums first.
+    Write-through cache in library_cache.label_logos. A logo is kept for good;
+    a miss is stored as {url: None, checked: date, fanart: bool} and looked up
+    again after MISS_RETRY_DAYS, or at once if it was checked without the
+    fanart.tv key and the key is set now. Labels to look up go to MusicBrainz
+    + Wikidata (and fanart.tv when FANART_TV_API_KEY is set) for up to
+    LABEL_LOOKUP_BUDGET seconds; `pending` counts the ones still to do, so the
+    client asks again.
+    """
+    fanart_key = os.environ.get("FANART_TV_API_KEY") or None
+    today = date.today()
+    row = _get_supabase_cache(db, user_id=user["user_id"], columns="label_logos") or {}
+    cached = row.get("label_logos") or {}
+    missing, seen = [], set()
+    for ref in body.labels:
+        if ref.key in seen:
+            continue
+        seen.add(ref.key)
+        if not _label_logo_fresh(cached.get(ref.key), today, bool(fanart_key)):
+            missing.append({"key": ref.key, "name": ref.name})
+
+    logos = cached
+    pending = 0
+    if missing:
+        with requests.Session() as http:
+            resolved, pending = label_logos.resolve_label_logos(
+                missing, http, fanart_key=fanart_key, budget=LABEL_LOOKUP_BUDGET
+            )
+        if resolved:
+            miss = {
+                "url": None,
+                "checked": today.isoformat(),
+                "fanart": bool(fanart_key),
+            }
+            logos = {**cached, **{k: v or miss for k, v in resolved.items()}}
+            db.table("library_cache").update({"label_logos": logos}).eq(
+                "id", user["user_id"]
+            ).execute()
+    return JSONResponse(
+        {
+            "label_logos": {
+                k: (v if v and v.get("url") else None)
+                for k, v in logos.items()
+                if k in seen
+            },
+            "pending": pending,
+        }
+    )
+
+
+def _label_logo_fresh(entry, today: date, has_fanart_key: bool) -> bool:
+    """True when a cached label_logos entry needs no new lookup."""
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("url"):
+        return True
+    try:
+        checked = date.fromisoformat(entry.get("checked") or "")
+    except (TypeError, ValueError):
+        return False
+    if has_fanart_key and not entry.get("fanart"):
+        return False
+    return (today - checked).days < MISS_RETRY_DAYS
 
 
 def get_album_cache(db: Client = None, user_id: str | None = None):

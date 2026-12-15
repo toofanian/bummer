@@ -12,7 +12,7 @@ test('a home album opens its page, and Play there plays it and logs the play', a
 
 test('the now playing pane opens and closes', async ({ page }) => {
   await openApp(page)
-  await playbackBar(page).getByRole('button', { name: 'Now playing' }).click()
+  await playbackBar(page).getByRole('button', { name: 'Now playing', exact: true }).click()
   const pane = page.getByRole('complementary', { name: 'Now playing' })
   await expect(pane).toBeVisible()
   await expect(pane).toContainText('Juniper Wren')

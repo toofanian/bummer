@@ -146,6 +146,7 @@ export default function LibraryView({
   artistGenres = EMPTY,
   labelAliases = EMPTY,
   artistImages = EMPTY,
+  labelLogos = EMPTY,
   search = '',
   emptyMessage = 'No albums found.',
   playingId = null,
@@ -270,6 +271,7 @@ export default function LibraryView({
         isMobile={isMobile}
         filtered={narrowed}
         artistImages={artistImages}
+        labelLogos={labelLogos}
         onOpen={row => (tab === 'artists' ? onOpenArtist?.(row) : onOpenLabel?.(row))}
         resetKey={resetKey}
         scrollKey={scrollKey}
