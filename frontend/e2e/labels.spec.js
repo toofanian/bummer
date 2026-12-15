@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, albumRows, playbackBar, waitForSaved } from './fixtures'
+import { test, expect, openLibrary, albumRows, waitForSaved } from './fixtures'
 
 async function openLabels(page) {
   await openLibrary(page)
@@ -40,29 +40,17 @@ test('single-album labels are grouped, or listed one by one', async ({ page }) =
   expect(await labelNames(page)).not.toContain('Singletons')
 })
 
-test('a label page lists its albums and plays a random one', async ({ page }) => {
+test('a label page shows a slim header and its albums', async ({ page }) => {
   await openLabels(page)
   await page.getByTestId('label-row-Blue Lantern').click()
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
-  await expect(page.getByTestId('label-stats')).toContainText('14 albums')
+  await expect(page.getByTestId('label-meta')).toHaveText('14 albums')
   expect(await albumRows(page).count()).toBeGreaterThan(0)
-
-  await page.getByRole('button', { name: 'Play a random album' }).click()
-  await expect(playbackBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
-  await expect(playbackBar(page)).not.toContainText('Atlas (Interlude)')
+  await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Make a collection' })).toHaveCount(0)
 
   await page.getByRole('button', { name: '← Back' }).click()
   await expect(page.getByTestId('label-row-Blue Lantern')).toBeVisible()
-})
-
-test('"Make a collection" turns a label into a collection', async ({ page }) => {
-  await openLabels(page)
-  await page.getByTestId('label-row-Blue Lantern').click()
-  await page.getByRole('button', { name: 'Make a collection' }).click()
-  await expect(page.getByText(/Created “Blue Lantern”/)).toBeVisible()
-  await page.getByRole('button', { name: 'Open collection' }).click()
-  await expect(page.getByPlaceholder('Collection name')).toHaveValue('Blue Lantern')
-  await expect(page.getByText('14 albums')).toBeVisible()
 })
 
 test('renaming a label is saved as an alias', async ({ page }) => {

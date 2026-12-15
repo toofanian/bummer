@@ -81,6 +81,8 @@ test('clicking an artist opens the Artists view on that artist', async ({ page }
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Kwame Asante Big Band' }).click()
   await expect(page.getByRole('tab', { name: /^Artists/, selected: true })).toBeVisible()
   await expect(page.getByText('Kwame Asante Big Band').first()).toBeVisible()
+  await expect(page.getByTestId('artist-meta')).toHaveText(/^\d+ albums?$/)
+  await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
 })
 
 test('Artists and Labels tabs list the library', async ({ page }) => {

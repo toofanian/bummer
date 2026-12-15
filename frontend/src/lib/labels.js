@@ -5,15 +5,6 @@ import {
   GROUP_SORTS,
   sortGroups,
   artistNames,
-  playsOf,
-  eraOf,
-} from './libraryGroups'
-
-export {
-  formatEra,
-  pickRandomAlbum,
-  groupAlbumsByArtist,
-  groupAlbumsByYear,
 } from './libraryGroups'
 
 export const UNKNOWN_LABEL = 'Unknown'
@@ -187,37 +178,3 @@ export const LABEL_SORTS = GROUP_SORTS
 
 // Sort real label groups; Singletons / Self-released / Unknown stay last in order.
 export const sortLabelGroups = sortGroups
-
-export function labelStats(group, listenCounts = {}) {
-  const albums = group.albums ?? []
-  const perArtist = new Map()
-  for (const a of albums) {
-    const plays = (listenCounts ?? {})[a.service_id] || 0
-    for (const name of new Set(artistNames(a))) {
-      const s = perArtist.get(name) ?? { albums: 0, plays: 0 }
-      s.albums += 1
-      s.plays += plays
-      perArtist.set(name, s)
-    }
-  }
-  let topArtist = null
-  let best = null
-  for (const [name, s] of perArtist) {
-    if (
-      !best ||
-      s.albums > best.albums ||
-      (s.albums === best.albums && s.plays > best.plays) ||
-      (s.albums === best.albums && s.plays === best.plays && name.localeCompare(topArtist) < 0)
-    ) {
-      topArtist = name
-      best = s
-    }
-  }
-  return {
-    albums: albums.length,
-    artists: perArtist.size,
-    ...eraOf(albums),
-    plays: playsOf(albums, listenCounts),
-    topArtist,
-  }
-}

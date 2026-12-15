@@ -859,7 +859,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     clearLocalStorageCache()
   })
 
-  it('Labels: applies saved aliases, renames via the API and makes a collection', async () => {
+  it('Labels: applies saved aliases and renames via the API', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -882,10 +882,6 @@ describe('App — localStorage cache + syncing pulse', () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { warp: 'Warp Records' } }) })
       }
       if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 1 }) })
-      if (url.includes('/albums/bulk')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ added: 1, album_count: 1 }) })
-      if (url.endsWith('/collections') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Warp Records' }) })
-      }
       if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
       if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
@@ -896,13 +892,6 @@ describe('App — localStorage cache + syncing pulse', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
     await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
     await userEvent.click(await screen.findByTestId('label-row-Warp Records'))
-
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    await waitFor(() => {
-      const bulk = global.fetch.mock.calls.find(([u]) => u.includes('/collections/new-col/albums/bulk'))
-      expect(bulk).toBeTruthy()
-      expect(JSON.parse(bulk[1].body)).toEqual({ service_ids: ['abc123'] })
-    })
 
     await userEvent.click(screen.getByRole('button', { name: /label options/i }))
     await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
@@ -919,57 +908,6 @@ describe('App — localStorage cache + syncing pulse', () => {
     clearLocalStorageCache()
     localStorage.removeItem('library_view')
     localStorage.removeItem('bummer.labelsSingletons')
-  })
-
-  it('Artists: artist page makes a collection and uses label aliases', async () => {
-    window.matchMedia = vi.fn().mockImplementation(query => ({
-      matches: false,
-      media: query,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
-    localStorage.setItem('bummer.artistPageView', 'label')
-
-    const albumsWithLabels = [
-      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
-    ]
-    seedLocalStorageCache(albumsWithLabels)
-
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/labels/aliases')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { warp: 'Warp Records' } }) })
-      }
-      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 1 }) })
-      if (url.includes('/albums/bulk')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ added: 1, album_count: 1 }) })
-      if (url.endsWith('/collections') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'new-col', name: 'Test Artist' }) })
-      }
-      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
-      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
-    await userEvent.click(screen.getByRole('tab', { name: /artists/i }))
-    await userEvent.click(await screen.findByTestId('artist-row-Test Artist'))
-
-    expect(await screen.findByText('Warp Records')).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: /make a collection/i }))
-    await waitFor(() => {
-      const bulk = global.fetch.mock.calls.find(([u]) => u.includes('/collections/new-col/albums/bulk'))
-      expect(bulk).toBeTruthy()
-      expect(JSON.parse(bulk[1].body)).toEqual({ service_ids: ['abc123'] })
-    })
-
-    clearLocalStorageCache()
-    localStorage.removeItem('library_view')
-    localStorage.removeItem('bummer.artistPageView')
   })
 
   it('writes library_view to localStorage when the sub-view changes', async () => {
