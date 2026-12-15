@@ -207,7 +207,9 @@ export default function LibraryFilter({
     <button
       type="button"
       aria-label={isEditing ? 'Done editing tags' : 'Edit tags'}
-      className={`bg-transparent border-none p-0 px-1 font-semibold hover:bg-transparent ${isEditing ? 'text-accent' : 'text-text-dim hover:text-text'} ${sheet ? 'h-9 text-[15px]' : 'h-6 text-[12px]'}`}
+      // One fixed box for both words, centered over the rows' handle column,
+      // so Edit and Done sit in the same spot and line up with the list.
+      className={`flex-shrink-0 flex items-center justify-center -mr-0.5 bg-transparent border-none p-0 font-semibold hover:bg-transparent ${isEditing ? 'text-accent' : 'text-text-dim hover:text-text'} ${sheet ? 'w-12 h-9 text-[15px]' : 'w-9 h-6 text-[12px]'}`}
       onClick={() => {
         if (!isEditing) { setTagsOpen('true'); setNaming(null); setTagMenu(null) }
         setEditing(!isEditing)
@@ -237,7 +239,8 @@ export default function LibraryFilter({
         setOpen: setTagsOpen,
         extra: (
           <span className="flex items-center gap-1">
-            {!isEditing && addButton}
+            {/* Hidden, not removed, while editing, so Done takes Edit's place. */}
+            {addButton && <span style={isEditing ? { visibility: 'hidden' } : undefined}>{addButton}</span>}
             {editButton}
           </span>
         ),
