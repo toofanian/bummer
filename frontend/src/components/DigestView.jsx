@@ -226,9 +226,9 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
 }
 
 const SUB_TABS = [
-  { id: 'changes', title: 'Library Changes', Section: ChangesSection },
-  { id: 'history', title: 'Listening History', Section: HistorySection },
-  { id: 'stats', title: 'Monthly Stats', Section: StatsSection },
+  { id: 'changes', Section: ChangesSection },
+  { id: 'history', Section: HistorySection },
+  { id: 'stats', Section: StatsSection },
 ]
 
 export default function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
@@ -271,9 +271,8 @@ export default function DigestView({ onPlay, session, onOpenAlbum, active = true
       />
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
       <TabStack className="flex-1">
-        {SUB_TABS.map(({ id, title, Section }) => (
+        {SUB_TABS.map(({ id, Section }) => (
           <TabPane key={id} active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
-            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">{title}</div>
             <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </TabPane>
         ))}

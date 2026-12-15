@@ -106,20 +106,38 @@ describe('DigestView', () => {
 
     // Default tab is changes
     await waitFor(() => {
-      expect(screen.getByText('Library Changes')).toBeInTheDocument()
+      expect(screen.getByText('New Album')).toBeInTheDocument()
     })
 
     // Switch to history tab
     await user.click(screen.getByRole('tab', { name: /history/i }))
     await waitFor(() => {
-      expect(screen.getByText('Listening History')).toBeInTheDocument()
+      expect(screen.getByText('Played Album')).toBeInTheDocument()
     })
 
     // Switch to stats tab
     await user.click(screen.getByRole('tab', { name: /stats/i }))
     await waitFor(() => {
-      expect(screen.getByText('Monthly Stats')).toBeInTheDocument()
+      expect(screen.getByText('Top Albums')).toBeInTheDocument()
     })
+  })
+
+  it('does not repeat the selected tab as a heading on narrow viewport', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<DigestView onPlay={() => {}} />)
+
+    await waitFor(() => expect(screen.getByText('New Album')).toBeInTheDocument())
+    expect(screen.queryByText('Library Changes')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await waitFor(() => expect(screen.getByText('Played Album')).toBeInTheDocument())
+    expect(screen.queryByText('Listening History')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /stats/i }))
+    await waitFor(() => expect(screen.getByText('Top Albums')).toBeInTheDocument())
+    expect(screen.queryByText('Monthly Stats')).not.toBeInTheDocument()
+    expect(screen.getByText('Top Artists')).toBeInTheDocument()
   })
 
   it('renders change events grouped by date with type badges', async () => {
@@ -328,7 +346,7 @@ describe('DigestView tab switching (#295)', () => {
     render(<DigestView onPlay={() => {}} />)
     const firstRow = await screen.findByText(changelogData.days[0].events[0].album.name)
     await user.click(screen.getByRole('tab', { name: /history/i }))
-    await screen.findByText('Listening History')
+    await screen.findByText('Played Album')
     await user.click(screen.getByRole('tab', { name: /changes/i }))
     expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
     expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBe(firstRow)
