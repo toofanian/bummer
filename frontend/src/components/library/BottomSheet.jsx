@@ -15,8 +15,9 @@ const PICK_HOLD_MS = 140
  * the sheet down first and calls onClose once it is out of sight.
  *
  * `top` (px from the top of the screen) makes it start there and run to the
- * bottom, leaving what is above it visible and undimmed. Without it the sheet
- * is as tall as its contents, up to most of the screen.
+ * bottom. Without it the sheet is as tall as its contents, up to most of the
+ * screen. Either way a dimmed layer covers the whole page behind it: a tap
+ * there only closes the sheet, and nothing behind it scrolls.
  */
 export default function BottomSheet({ title, onClose, open = true, top = null, children, className = '' }) {
   const [drag, setDrag] = useState(0)
@@ -44,6 +45,29 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   }, [open])
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  // While a sheet is up nothing behind it scrolls: a drag on the scrim, or on
+  // a part of the sheet that has nothing to scroll, is swallowed instead of
+  // reaching the page (iOS would otherwise scroll the list behind).
+  const scrimRef = useRef(null)
+  const sheetRef = useRef(null)
+  const bodyRef = useRef(null)
+  useEffect(() => {
+    const scrim = scrimRef.current
+    const sheet = sheetRef.current
+    const body = bodyRef.current
+    function block(e) {
+      const scrollable = body && body.contains(e.target) && body.scrollHeight > body.clientHeight
+      if (!scrollable && e.cancelable) e.preventDefault()
+    }
+    const opts = { passive: false }
+    scrim?.addEventListener('touchmove', block, opts)
+    sheet?.addEventListener('touchmove', block, opts)
+    return () => {
+      scrim?.removeEventListener('touchmove', block, opts)
+      sheet?.removeEventListener('touchmove', block, opts)
+    }
+  }, [])
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setShown(true))
@@ -92,12 +116,14 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   return createPortal(
     <>
       <div
+        ref={scrimRef}
         data-testid="sheet-scrim"
-        className="fixed left-0 right-0 bottom-0 z-[600] bg-scrim"
-        style={{ top: anchored ? top : 0, opacity: visible ? 1 : 0, transition: `opacity ${OUT_MS}ms ease-out` }}
+        className="fixed inset-0 z-[600] bg-scrim touch-none"
+        style={{ opacity: visible ? 1 : 0, transition: `opacity ${OUT_MS}ms ease-out` }}
         onClick={() => dismiss()}
       />
       <div
+        ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -117,7 +143,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
           </div>
           <div className="text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">{title}</div>
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
+        <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
           {children}
         </div>
       </div>

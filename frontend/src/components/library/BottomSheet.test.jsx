@@ -16,6 +16,18 @@ describe('BottomSheet', () => {
     expect(screen.getByRole('dialog')).toHaveStyle({ top: '120px' })
   })
 
+  it('covers the whole page, above the sheet too, with a layer that blocks touches and drags', () => {
+    render(<BottomSheet title="Tags" top={120} onClose={() => {}}>x</BottomSheet>)
+    const scrim = screen.getByTestId('sheet-scrim')
+    expect(scrim).toHaveClass('inset-0', 'touch-none')
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    scrim.dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(true)
+    const onSheet = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('x').dispatchEvent(onSheet)
+    expect(onSheet.defaultPrevented).toBe(true)
+  })
+
   it('closes on a tap outside', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)

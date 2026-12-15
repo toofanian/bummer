@@ -358,10 +358,10 @@ export default function App() {
 
   const hasSession = !!session
 
-  // Fetch artist images when the artists view becomes active and albums are loaded
+  // Fetch artist images when the Artists or Labels tab (label rows show artists) or an artist page opens
   const artistImagesFetched = useRef(false)
   useEffect(() => {
-    const wantImages = librarySubView === 'artists' || libraryPage?.kind === 'artist'
+    const wantImages = librarySubView === 'artists' || librarySubView === 'labels' || libraryPage?.kind === 'artist'
     if (view === 'library' && wantImages && albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
       apiFetch('/library/artist-images', {}, sessionRef.current)

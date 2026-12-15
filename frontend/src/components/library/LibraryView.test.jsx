@@ -194,6 +194,13 @@ describe('LibraryView (desktop)', () => {
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 
+  it('shows a label\'s artists as small pictures', () => {
+    renderView({ tab: 'labels' })
+    const strip = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('group-albums')
+    expect(strip).toHaveAttribute('aria-label', '1 artist, 1 album')
+    expect(strip).toHaveAttribute('title', 'Kwame Asante')
+  })
+
   it('opens an artist or a label from its row', () => {
     const h = renderView({ tab: 'labels' })
     expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')

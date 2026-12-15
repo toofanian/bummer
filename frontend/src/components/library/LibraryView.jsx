@@ -329,7 +329,7 @@ export default function LibraryView({
           </BottomSheet>
         )}
         {sheet === 'organize' && (
-          <BottomSheet title="Organize by" top={sheetTop} open={sheetOpen} onClose={() => setSheet(null)}>
+          <BottomSheet title="Organize by" open={sheetOpen} onClose={() => setSheet(null)}>
             <OrganizeSheetBody options={options} value={mode} onPick={v => { setMode(v); setSheetOpen(false) }} />
           </BottomSheet>
         )}

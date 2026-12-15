@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps } from '../../lib/albumArt'
-import { plural } from '../../lib/libraryGroups'
+import { artistNames, plural } from '../../lib/libraryGroups'
 import ArtistProfileImage from '../ArtistProfileImage'
 
 // Desktop list columns: avatar, name/second line, Albums, Plays.
@@ -51,12 +51,16 @@ function GroupHeader({ group, noun, isMobile, activeColumn, showColumns }) {
   )
 }
 
-// Small covers of the albums (the ones that pass the filter), newest added
-// first: as many as fit, with room kept for at least MIN_TILES. Covers that
-// would not fit wrap onto a hidden second line.
+// Small covers of an artist's albums (the ones that pass the filter), newest
+// added first: as many as fit, with room kept for at least MIN_TILES. Covers
+// that would not fit wrap onto a hidden second line.
 const TILE = 32
 const TILE_GAP = 3
 const MIN_TILES = 3
+
+function stripStyle() {
+  return { flex: '1 1 0', minWidth: MIN_TILES * TILE + (MIN_TILES - 1) * TILE_GAP, height: TILE, gap: TILE_GAP }
+}
 
 function AlbumStrip({ row, filtered }) {
   const albums = [...row.matching].sort((a, b) => (b.added_at ?? '').localeCompare(a.added_at ?? ''))
@@ -64,11 +68,10 @@ function AlbumStrip({ row, filtered }) {
   return (
     <div
       data-testid="group-albums"
-      data-count={filtered ? `${row.matching.length}/${row.total}` : String(row.total)}
       aria-label={label}
       title={label}
       className="flex flex-wrap justify-end content-start overflow-hidden"
-      style={{ flex: '1 1 0', minWidth: MIN_TILES * TILE + (MIN_TILES - 1) * TILE_GAP, height: TILE, gap: TILE_GAP }}
+      style={stripStyle()}
     >
       {albums.map(a => (
         a.image_url
@@ -79,7 +82,30 @@ function AlbumStrip({ row, filtered }) {
   )
 }
 
-const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, onOpen }) {
+// A label's artists (from the albums that pass the filter), most albums
+// first, as small round pictures; same fitting rule as the album strip.
+function ArtistStrip({ row, filtered, artistImages }) {
+  const counts = new Map()
+  for (const a of row.matching) for (const n of artistNames(a)) counts.set(n, (counts.get(n) ?? 0) + 1)
+  const names = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b))
+  const albumsLabel = filtered ? `${row.matching.length} of ${row.total} albums` : plural(row.total, 'album')
+  const label = `${plural(names.length, 'artist')}, ${albumsLabel}`
+  return (
+    <div
+      data-testid="group-albums"
+      aria-label={label}
+      title={names.join(', ')}
+      className="flex flex-wrap justify-end content-start overflow-hidden"
+      style={stripStyle()}
+    >
+      {names.map(n => (
+        <div key={n} className="flex-shrink-0"><ArtistProfileImage name={n} imageUrl={artistImages[n]} size={TILE} /></div>
+      ))}
+    </div>
+  )
+}
+
+const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, artistImages, onOpen }) {
   return (
     <div
       data-testid={`${row.kind}-row-${row.name}`}
@@ -96,7 +122,9 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, onO
           <div className={`truncate text-text-dim mt-0.5 ${isMobile ? 'text-[13px]' : 'text-xs'}`}>{subLine(row.sub)}</div>
         )}
       </div>
-      <AlbumStrip row={row} filtered={filtered} />
+      {row.kind === 'label'
+        ? <ArtistStrip row={row} filtered={filtered} artistImages={artistImages} />
+        : <AlbumStrip row={row} filtered={filtered} />}
       {!isMobile && <div data-testid="group-plays" className="w-14 flex-shrink-0 tabular-nums text-xs text-text-dim text-right">{row.plays}</div>}
     </div>
   )
@@ -220,7 +248,7 @@ export default function LibraryGroupList({
         </div>
       )
     }
-    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} onOpen={onOpen} />
+    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} artistImages={artistImages} onOpen={onOpen} />
   }
 
   return (
