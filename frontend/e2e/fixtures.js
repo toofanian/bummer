@@ -83,10 +83,16 @@ export async function demoState(page) {
   return JSON.parse(await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY))
 }
 
-// Double-click the album's title cell (the middle of the row can land on an
-// artist button, which opens the artist instead).
+// Click the album's title cell (the middle of the row can land on an artist
+// button, which opens the artist instead) to open its album page, then press
+// the page's Play (#208).
 export async function playAlbum(page, title) {
-  await albumRow(page, title).getByRole('cell', { name: title, exact: true }).last().dblclick()
+  await albumRow(page, title).getByRole('cell', { name: title, exact: true }).last().click()
+  await albumPage(page).getByRole('button', { name: 'Play', exact: true }).click()
+}
+
+export function albumPage(page) {
+  return page.getByTestId('album-page')
 }
 
 // Wait until the demo backend has saved a change. The UI updates

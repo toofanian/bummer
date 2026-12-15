@@ -71,7 +71,7 @@ function buildNavList(sorted, expanded) {
 
 const HIGHLIGHT_MS = 2000
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -87,7 +87,8 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       if (isExpanded) onExpand(album.service_id)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      onPlay && onPlay(album.service_id)
+      if (onOpenAlbum) onOpenAlbum(album.service_id, album)
+      else if (onPlay) onPlay(album.service_id)
     } else if (e.key === 'Escape') {
       e.currentTarget.blur()
     }
@@ -99,10 +100,11 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       ref={sortableRef}
       style={sortableStyle}
       id={`row-album-${album.service_id}`}
-      className={`album-row border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
+      className={`album-row border-b cursor-pointer border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
       tabIndex={0}
       onKeyDown={handleAlbumKeyDown}
-      onDoubleClick={() => onPlay && onPlay(album.service_id)}
+      onClick={onOpenAlbum ? () => onOpenAlbum(album.service_id, album) : undefined}
+      onDoubleClick={onOpenAlbum ? undefined : () => onPlay && onPlay(album.service_id)}
     >
       {dragHandleProps && (
         <td className="px-1 py-1.5 align-middle">
@@ -117,7 +119,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">
         <button
           aria-label={isExpanded ? 'Collapse' : 'Expand'}
-          onClick={() => onExpand(album.service_id)}
+          onClick={(e) => { e.stopPropagation(); onExpand(album.service_id) }}
           className="expand-btn bg-transparent border-none text-text-dim cursor-pointer p-0 transition-colors duration-150 hover:text-text"
           style={{ fontSize: 20 }}
         >
@@ -139,15 +141,17 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle">{formatDateAdded(album.added_at)}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center text-text-dim">{listenCount ?? 0}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center">
+        <div className="flex items-center justify-center gap-2">
         {onToggleSelect && (
           <button
-            className={`mx-auto bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
+            className={`bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
             aria-label={isSelected ? 'Selected' : collectionCount > 0 ? `${collectionCount} collections` : 'Add to collection'}
             onClick={(e) => { e.stopPropagation(); onToggleSelect(album.service_id) }}
           >
             {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
           </button>
         )}
+        </div>
       </td>
     </tr>,
     isExpanded && expandedEntry && (
@@ -320,6 +324,7 @@ export default function AlbumTable({
   onToggleSelect,
   onArtistClick,
   listenCounts,
+  onOpenAlbum,
   focusRequest = null,
   onFocusRequestHandled,
   emptyMessage = 'No albums found.',
@@ -507,24 +512,19 @@ export default function AlbumTable({
   }
 
   function renderMobileCard(album) {
-    const isExpanded = !!expanded[album.service_id]
     const isPlaying = playingId === album.service_id
-    const exp = expanded[album.service_id]
     const commonProps = {
       album,
       isHighlighted: highlight?.id === album.service_id,
-      isExpanded,
       isPlaying,
       playbackPaused,
-      exp,
       playingTrackName,
       onPlay,
-      onPlayTrack,
-      onExpand: handleExpand,
       isSelected: selectedIds?.has(album.service_id),
       onToggleSelect,
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
+      onOpenAlbum,
     }
 
     if (reorderable) {
@@ -554,6 +554,7 @@ export default function AlbumTable({
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
       listenCount: (listenCounts || {})[album.service_id] || 0,
+      onOpenAlbum,
     }
 
     if (reorderable) {

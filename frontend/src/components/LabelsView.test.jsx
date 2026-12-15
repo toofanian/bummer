@@ -180,6 +180,15 @@ describe('LabelsView — grid', () => {
   })
 })
 
+describe('LabelsView — album page', () => {
+  it('clicking an album on a label page opens the album page', async () => {
+    const onOpenAlbum = vi.fn()
+    render(<LabelsView {...defaultProps} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(screen.getByTestId('label-row-Parlophone'))
+    await userEvent.click(screen.getByText('Kid A'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a2', expect.objectContaining({ name: 'Kid A' }))
+  })
+})
 
 describe('LabelsView — virtualized (#248)', () => {
   // 600 labels, 2 albums each, named so A–Z order is numeric.

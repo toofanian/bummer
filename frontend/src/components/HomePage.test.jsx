@@ -262,6 +262,24 @@ describe('HomePage', () => {
   })
 })
 
+describe('HomePage — album page', () => {
+  it('tapping a tile opens the album page without playing', async () => {
+    const onPlay = vi.fn()
+    const onOpenAlbum = vi.fn()
+    render(<HomePage onPlay={onPlay} onOpenAlbum={onOpenAlbum} />)
+    const tiles = await screen.findAllByTestId('album-item-a1')
+    await userEvent.click(tiles[0].querySelector('img'))
+    expect(onOpenAlbum).toHaveBeenCalledWith('a1', expect.objectContaining({ name: 'Today Album' }))
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('tiles have no ⓘ button', async () => {
+    render(<HomePage onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
+    await screen.findAllByTestId('album-item-a1')
+    expect(screen.queryByText('ⓘ')).toBeNull()
+  })
+})
+
 describe('HomePage failures (#236)', () => {
   it('shows an error with retry instead of the "start playing" empty state', async () => {
     let fail = true

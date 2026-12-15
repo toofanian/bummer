@@ -31,10 +31,11 @@ test('home sections switch with the tabs', async ({ page }) => {
   }
 })
 
-test('tapping an album card plays it and updates the mini player', async ({ page }) => {
+test('tapping an album card opens its page; Play there updates the mini player', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  await page.getByTestId('album-page').getByRole('button', { name: 'Play', exact: true }).tap()
   await expect(miniBar(page)).toContainText('Kwame Asante Big Band')
   await expect(miniBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
 })

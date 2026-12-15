@@ -75,6 +75,8 @@ export default function FullScreenNowPlaying({
   onTransferPlayback,
   onOpenDevicePicker,
   onSeek,
+  detailsAlbum,
+  onOpenAlbum,
 }) {
   const { is_playing, track, device } = state
   const [tracks, setTracks] = useState([])
@@ -103,6 +105,16 @@ export default function FullScreenNowPlaying({
 
   const currentTrackName = track?.name ?? null
 
+  const albumArt = albumImageUrl ? (
+    <img
+      src={albumImageUrl}
+      alt="Album art"
+      className="w-full aspect-square object-cover rounded-lg"
+    />
+  ) : (
+    <div className="w-full aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
+  )
+
   return (
     <div
       role="dialog"
@@ -130,14 +142,17 @@ export default function FullScreenNowPlaying({
         className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom,0px)]"
       >
         {/* Album art */}
-        {albumImageUrl ? (
-          <img
-            src={albumImageUrl}
-            alt="Album art"
-            className="w-full max-w-[342px] aspect-square object-cover rounded-lg mt-2"
-          />
+        {track && detailsAlbum && onOpenAlbum ? (
+          <button
+            type="button"
+            aria-label={`Open album: ${detailsAlbum.name}`}
+            onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
+            className="block w-full max-w-[342px] mt-2 p-0 border-none bg-transparent cursor-pointer"
+          >
+            {albumArt}
+          </button>
         ) : (
-          <div className="w-full max-w-[342px] aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl mt-2">&#9835;</div>
+          <div className="w-full max-w-[342px] mt-2">{albumArt}</div>
         )}
 
         {/* Track info */}

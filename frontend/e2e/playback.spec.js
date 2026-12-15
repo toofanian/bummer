@@ -34,7 +34,7 @@ test('next and previous track', async ({ page }) => {
   await expect(nowPlaying).toContainText('Atlas (Interlude)')
 })
 
-test('double-clicking an album plays it from the first track', async ({ page }) => {
+test('Play on an album page plays it from the first track', async ({ page }) => {
   await openLibrary(page)
   await playAlbum(page, 'Brass Republic')
   const bar = playbackBar(page)
@@ -56,11 +56,11 @@ test('clicking a track plays that track', async ({ page }) => {
   await expect(playbackBar(page)).toContainText(name)
 })
 
-test('the now-playing album link jumps to that album in the library', async ({ page }) => {
+test('the now-playing album link opens that album\'s page', async ({ page }) => {
   await openApp(page)
   await playbackBar(page).getByRole('button', { name: 'Go to now playing album' }).click()
-  await expect(page.getByRole('tab', { name: /^Albums/, selected: true })).toBeVisible()
-  await expect(page.locator('table tbody tr.now-playing, table tbody tr.bg-now-playing').first()).toBeVisible()
+  await expect(page.getByTestId('album-page')).toBeVisible()
+  await expect(page.getByTestId('album-page').locator('li[aria-current="true"]')).toHaveCount(1)
 })
 
 test('the device picker lists devices and transfers playback', async ({ page }) => {
