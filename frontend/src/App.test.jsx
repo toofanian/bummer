@@ -856,7 +856,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     clearLocalStorageCache()
   })
 
-  it('Labels: applies saved aliases and renames via the API', async () => {
+  it('Labels: applies saved aliases, with no rename or merge menu', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -890,22 +890,10 @@ describe('App — localStorage cache + syncing pulse', () => {
     await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
     await userEvent.click(await screen.findByTestId('label-row-Warp Records'))
 
-    await userEvent.click(await screen.findByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
-    const input = screen.getByRole('textbox', { name: /new label name/i })
-    await userEvent.clear(input)
-    await userEvent.type(input, 'WARP{Enter}')
-    await waitFor(() => {
-      const put = global.fetch.mock.calls.find(([u, o]) => u.includes('/labels/aliases/warp') && o?.method === 'PUT')
-      expect(put).toBeTruthy()
-      expect(JSON.parse(put[1].body)).toEqual({ canonical: 'WARP' })
-    })
-    expect(screen.getByRole('heading', { name: 'WARP' })).toBeInTheDocument()
-
-    clearLocalStorageCache()
-    localStorage.removeItem('library_view')
-    localStorage.removeItem('bummer.labelsSingletons')
+    expect(await screen.findByRole('heading', { name: 'Warp Records', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /label options/i })).not.toBeInTheDocument()
   })
+
 
   it('writes library_view to localStorage when the sub-view changes', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({

@@ -904,38 +904,6 @@ export default function App() {
     await handlePickerToggle(albumId, created.id, true)
   }
 
-    // --- Labels (#210) ---
-
-  async function handleSetLabelAlias(rawKey, canonical) {
-    const prev = labelAliases
-    setLabelAliases(a => ({ ...a, [rawKey]: canonical }))
-    try {
-      const res = await apiFetch(`/labels/aliases/${encodeURIComponent(rawKey)}`, {
-        method: 'PUT', body: JSON.stringify({ canonical }),
-      }, sessionRef.current)
-      if (!res.ok) throw new Error('Failed to save label alias')
-    } catch {
-      setLabelAliases(prev)
-      notify(`Couldn't save the label change. ${SAVE_FAILED}`)
-    }
-  }
-
-  async function handleDeleteLabelAlias(rawKey) {
-    const prev = labelAliases
-    setLabelAliases(a => {
-      const next = { ...a }
-      delete next[rawKey]
-      return next
-    })
-    try {
-      const res = await apiFetch(`/labels/aliases/${encodeURIComponent(rawKey)}`, { method: 'DELETE' }, sessionRef.current)
-      if (!res.ok && res.status !== 404) throw new Error('Failed to delete label alias')
-    } catch {
-      setLabelAliases(prev)
-      notify(`Couldn't save the label change. ${SAVE_FAILED}`)
-    }
-  }
-
   // Auto-advance to next album when current album finishes in collection playback
   useEffect(() => {
     const cp = collectionPlaybackRef.current
@@ -1236,16 +1204,6 @@ export default function App() {
           <div className={scroller}>
             <LabelPage
               group={group}
-              allGroups={labelGroups}
-              onRename={(g, name) => {
-                handleSetLabelAlias(g.key, name)
-                setLibraryPage({ kind: 'label', key: normalizeLabel(name).key })
-              }}
-              onMerge={(g, target) => {
-                handleSetLabelAlias(g.key, target)
-                setLibraryPage({ kind: 'label', key: normalizeLabel(target).key })
-              }}
-              onUndoAlias={rawKey => handleDeleteLabelAlias(rawKey)}
               onArtistClick={handleArtistClick}
               {...pageProps}
             />
