@@ -3,6 +3,8 @@
 Vercel runs the script before every build: exit 0 skips the build, exit 1
 builds. Previews that only touch tests, docs or CI config are skipped so they
 don't use up the Hobby plan's daily deploy cap and function storage (#259).
+Feature-branch previews are also skipped until the branch's PR is ready for
+review (#305).
 """
 
 import os
@@ -54,13 +56,44 @@ def repo(tmp_path):
     return repo
 
 
-def _run(repo, **env):
+READY_PR = '[{"number":7,"state":"open","draft":false,"head":{"ref":"feature"}}]'
+DRAFT_PR = '[{"number":7,"state":"open","draft":true,"head":{"ref":"feature"}}]'
+NO_PR = "[]"
+
+# Stands in for curl: logs its arguments, prints $FAKE_GH_RESPONSE and exits
+# with $FAKE_GH_EXIT, so tests never reach the real GitHub API.
+FAKE_CURL = """#!/usr/bin/env bash
+printf '%s\\n' "$@" >> "$FAKE_CURL_LOG"
+printf '%s' "${FAKE_GH_RESPONSE:-}"
+exit "${FAKE_GH_EXIT:-0}"
+"""
+
+
+def _run(repo, pr=READY_PR, curl_exit=0, **env):
+    bin_dir = repo.parent / "fake-bin"
+    bin_dir.mkdir(exist_ok=True)
+    curl = bin_dir / "curl"
+    curl.write_text(FAKE_CURL)
+    curl.chmod(0o755)
     full_env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith("VERCEL_") and not k.startswith("GIT_")
+        if not k.startswith("VERCEL_")
+        and not k.startswith("GIT_")
+        and k != "GITHUB_TOKEN"
     }
-    full_env.update({"VERCEL_ENV": "preview", "VERCEL_GIT_COMMIT_REF": "feature"})
+    full_env.update(
+        {
+            "VERCEL_ENV": "preview",
+            "VERCEL_GIT_COMMIT_REF": "feature",
+            "VERCEL_GIT_REPO_OWNER": "toofanian",
+            "VERCEL_GIT_REPO_SLUG": "bummer",
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "FAKE_GH_RESPONSE": pr,
+            "FAKE_GH_EXIT": str(curl_exit),
+            "FAKE_CURL_LOG": str(repo.parent / "curl.log"),
+        }
+    )
     full_env.update(env)
     result = subprocess.run(
         ["bash", str(SCRIPT)], cwd=repo, env=full_env, capture_output=True, text=True
@@ -201,3 +234,102 @@ def test_first_deploy_builds_when_main_cannot_be_fetched(repo):
 def test_builds_outside_a_git_repo(tmp_path):
     code, out = _run(tmp_path, VERCEL_GIT_PREVIOUS_SHA="abc123")
     assert code == BUILD, out
+
+
+# --- Draft PRs (#305) -------------------------------------------------------
+
+
+def _curl_log(repo):
+    log = repo.parent / "curl.log"
+    return log.read_text() if log.exists() else ""
+
+
+def test_skips_preview_while_the_pr_is_a_draft(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    code, out = _run(repo, pr=DRAFT_PR, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert code == SKIP, out
+    assert "draft" in out
+
+
+def test_skips_preview_when_the_branch_has_no_open_pr(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    code, out = _run(repo, pr=NO_PR, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert code == SKIP, out
+    assert "no open PR" in out
+
+
+def test_builds_preview_once_the_pr_is_ready_for_review(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    code, out = _run(repo, pr=READY_PR, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert code == BUILD, out
+
+
+def test_looks_up_the_pr_by_branch(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    _run(repo, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="12-my-fix")
+    log = _curl_log(repo)
+    assert (
+        "https://api.github.com/repos/toofanian/bummer/pulls"
+        "?head=toofanian:12-my-fix&state=open"
+    ) in log
+
+
+def test_sends_github_token_when_set(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    _run(repo, VERCEL_GIT_PREVIOUS_SHA=base, GITHUB_TOKEN="tok123")
+    assert "Authorization: Bearer tok123" in _curl_log(repo)
+
+
+def test_no_auth_header_without_token(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    _run(repo, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert "Authorization" not in _curl_log(repo)
+
+
+@pytest.mark.parametrize(
+    "pr,curl_exit",
+    [
+        ("", 22),  # HTTP error such as a rate limit (curl -f)
+        ("", 6),  # network failure
+        ('{"message":"API rate limit exceeded"}', 0),
+        ("not json", 0),
+    ],
+)
+def test_builds_when_the_pr_lookup_fails(repo, pr, curl_exit):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    code, out = _run(repo, pr=pr, curl_exit=curl_exit, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert code == BUILD, out
+
+
+@pytest.mark.parametrize("branch", ["main", "rc", "production"])
+def test_long_lived_branches_ignore_pr_status(repo, branch):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code"})
+    code, out = _run(
+        repo, pr=NO_PR, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF=branch
+    )
+    assert code == BUILD, out
+    assert _curl_log(repo) == ""
+
+
+def test_main_still_skips_docs_only_pushes(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"README.md": "docs"})
+    code, out = _run(
+        repo, pr=NO_PR, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="main"
+    )
+    assert code == SKIP, out
+
+
+def test_ready_pr_still_skips_docs_only_pushes(repo):
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"README.md": "docs"})
+    code, out = _run(repo, pr=READY_PR, VERCEL_GIT_PREVIOUS_SHA=base)
+    assert code == SKIP, out
