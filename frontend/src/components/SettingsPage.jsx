@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
+import { demoActive } from '../demo/install'
+import DemoSettings from '../demo/DemoSettings'
 
 function getInstallInstructions() {
   const ua = navigator.userAgent
@@ -74,6 +76,7 @@ export default function SettingsPage({ onLogout, session }) {
   return (
     <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
       <div className="max-w-lg mx-auto px-4 py-6 flex flex-col gap-6">
+        {__DEMO_MODE__ && demoActive() && <DemoSettings />}
         <section className="flex flex-col gap-2">
           <h2 className="font-mono text-[11px] font-semibold text-text-dim uppercase tracking-[0.14em] pb-1 border-b border-accent">Install App</h2>
           <p className="text-sm text-text">

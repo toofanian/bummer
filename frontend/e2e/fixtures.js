@@ -19,8 +19,16 @@ export { expect }
 // Open the app and wait until the demo account and its library are loaded.
 export async function openApp(page, path = '/') {
   await page.goto(path)
-  await expect(page.locator('[data-demo-badge]')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Bummer', level: 1 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
+}
+
+// The demo controls live in Settings > Demo data (#281).
+export async function openDemoSettings(page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const section = page.locator('[data-demo-settings]')
+  await expect(section.getByRole('heading', { name: 'Demo data' })).toBeVisible()
+  return section
 }
 
 export async function openLibrary(page) {
@@ -94,7 +102,7 @@ export async function editDemoState(page, mutate) {
     localStorage.setItem(key, value)
   }, [DEMO_STORAGE_KEY, JSON.stringify(state)])
   await page.reload()
-  await expect(page.locator('[data-demo-badge]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible()
 }
 
 export async function demoState(page) {
