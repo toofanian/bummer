@@ -8,13 +8,15 @@ export default function NameLinks({ names, onClick }) {
   return names.map((name, i) => (
     <span key={name}>
       {i > 0 && ', '}
-      <button
-        type="button"
-        className="cursor-pointer hover:underline text-left"
+      <span
+        role="button"
+        tabIndex={0}
+        className="cursor-pointer hover:underline"
         onClick={(e) => { e.stopPropagation(); onClick(name) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') onClick(name) }}
       >
         {name}
-      </button>
+      </span>
     </span>
   ))
 }

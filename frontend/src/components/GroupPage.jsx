@@ -77,9 +77,9 @@ export default function GroupPage({
                     {!showAllRelated && related.names.length > RELATED_MAX && (
                       <>
                         {' '}
-                        <button type="button" className="text-text-dim cursor-pointer hover:underline" onClick={() => setShowAllRelated(true)}>
+                        <span role="button" tabIndex={0} className="text-text-dim cursor-pointer hover:underline" onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
                           {`+${related.names.length - RELATED_MAX} more`}
-                        </button>
+                        </span>
                       </>
                     )}
                   </Row>
