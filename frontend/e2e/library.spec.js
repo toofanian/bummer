@@ -119,7 +119,7 @@ test('a tag filter carries over to artists, with matching / total counts', async
   await openLibrary(page)
   await page.getByRole('tree', { name: 'Tags' }).getByText('Everything I love', { exact: true }).click()
   await page.getByRole('tab', { name: 'Artists' }).click()
-  await expect(page.locator('[data-testid^="artist-row-"]').first().getByTestId('group-albums')).toHaveText(/^\d+ \/ \d+$/)
+  await expect(page.locator('[data-testid^="artist-row-"]').first().getByTestId('group-albums')).toHaveAttribute('aria-label', /^\d+ of \d+ albums$/)
   await page.locator('[data-testid^="artist-row-"]').first().click()
   await expect(page.getByTestId('artist-meta')).toBeVisible()
 })

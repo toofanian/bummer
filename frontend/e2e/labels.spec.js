@@ -60,5 +60,5 @@ test('merging one label into another combines their albums', async ({ page }) =>
   await page.getByTestId('merge-picker').getByRole('button', { name: 'Blue Lantern', exact: true }).click()
   await page.getByRole('button', { name: 'Back', exact: true }).click().catch(() => {})
   await expect(page.getByTestId('label-row-Driftwood Records')).toHaveCount(0)
-  await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('group-albums')).toHaveText('26')
+  await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('group-albums')).toHaveAttribute('aria-label', '26 albums')
 })

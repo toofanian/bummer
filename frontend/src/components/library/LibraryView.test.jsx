@@ -182,12 +182,15 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toHaveLength(3)
   })
 
-  it('shows artists with matching / total album counts under a filter', () => {
-    renderView({ tab: 'artists', albumCollectionMap: { a2: ['t-love'] }, albums: [...albums, { ...albums[1], service_id: 'a4', name: 'Shale' }] })
-    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('2')
+  it('shows small covers of an artist\'s albums, only the matching ones under a filter', () => {
+    renderView({ tab: 'artists', albumCollectionMap: { a2: ['t-love'] }, albums: [...albums, { ...albums[1], service_id: 'a4', name: 'Shale', image_url: 'x.jpg' }, ] })
+    const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
+    expect(strip().children).toHaveLength(2)
+    expect(strip()).toHaveAttribute('aria-label', '2 albums')
     expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('Gravel Pit Records')
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
-    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('1 / 2')
+    expect(strip()).toHaveAttribute('aria-label', '1 of 2 albums')
+    expect(strip().children).toHaveLength(1)
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 

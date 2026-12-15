@@ -30,10 +30,6 @@ function Avatar({ row, size, imageUrl }) {
     )
 }
 
-function count(row, filtered) {
-  return filtered ? `${row.matching.length} / ${row.total}` : String(row.total)
-}
-
 function GroupHeader({ group, noun, isMobile, activeColumn, showColumns }) {
   return (
     <div
@@ -47,10 +43,38 @@ function GroupHeader({ group, noun, isMobile, activeColumn, showColumns }) {
       </div>
       {showColumns && !isMobile && (
         <>
-          <div className="text-right">Albums</div>
+          <div />
           <div className={`text-right ${activeColumn === 'plays' ? 'text-accent' : ''}`}>Plays</div>
         </>
       )}
+    </div>
+  )
+}
+
+// Small covers of the albums (the ones that pass the filter), newest added
+// first: as many as fit, with room kept for at least MIN_TILES. Covers that
+// would not fit wrap onto a hidden second line.
+const TILE = 32
+const TILE_GAP = 3
+const MIN_TILES = 3
+
+function AlbumStrip({ row, filtered }) {
+  const albums = [...row.matching].sort((a, b) => (b.added_at ?? '').localeCompare(a.added_at ?? ''))
+  const label = filtered ? `${row.matching.length} of ${row.total} albums` : plural(row.total, 'album')
+  return (
+    <div
+      data-testid="group-albums"
+      data-count={filtered ? `${row.matching.length}/${row.total}` : String(row.total)}
+      aria-label={label}
+      title={label}
+      className="flex flex-wrap justify-end content-start overflow-hidden"
+      style={{ flex: '1 1 0', minWidth: MIN_TILES * TILE + (MIN_TILES - 1) * TILE_GAP, height: TILE, gap: TILE_GAP }}
+    >
+      {albums.map(a => (
+        a.image_url
+          ? <img key={a.service_id} {...albumArtProps(a.image_url, TILE)} loading="lazy" decoding="async" alt="" className="album-cover object-cover block flex-shrink-0" style={{ width: TILE, height: TILE }} />
+          : <div key={a.service_id} className="album-cover bg-surface-2 flex-shrink-0" style={{ width: TILE, height: TILE }} />
+      ))}
     </div>
   )
 }
@@ -61,20 +85,19 @@ const GroupRow = memo(function GroupRow({ row, isMobile, filtered, imageUrl, onO
       data-testid={`${row.kind}-row-${row.name}`}
       role="button"
       tabIndex={0}
-      className={`grid items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] active:bg-selected' : 'h-[50px] px-1'}`}
-      style={{ gridTemplateColumns: isMobile ? PHONE_COLUMNS : DESKTOP_COLUMNS }}
+      className={`flex items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] active:bg-selected' : 'h-[50px] px-1'}`}
       onClick={() => onOpen(row)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onOpen(row) } }}
     >
-      <div className="w-10 h-10"><Avatar row={row} size={40} imageUrl={imageUrl} /></div>
-      <div className="min-w-0 leading-tight">
+      <div className="w-10 h-10 flex-shrink-0"><Avatar row={row} size={40} imageUrl={imageUrl} /></div>
+      <div className="min-w-0 leading-tight" style={{ flex: '0 1 auto' }}>
         <div className={`truncate font-semibold text-text ${isMobile ? 'text-[15px]' : 'text-[13px]'} ${row.groupKind && row.groupKind !== 'label' && row.kind === 'label' ? 'italic' : ''}`}>{row.name}</div>
         {row.sub.length > 0 && (
           <div className={`truncate text-text-dim mt-0.5 ${isMobile ? 'text-[13px]' : 'text-xs'}`}>{subLine(row.sub)}</div>
         )}
       </div>
-      <div data-testid="group-albums" className="tabular-nums text-xs text-text-dim text-right">{count(row, filtered)}</div>
-      {!isMobile && <div data-testid="group-plays" className="tabular-nums text-xs text-text-dim text-right">{row.plays}</div>}
+      <AlbumStrip row={row} filtered={filtered} />
+      {!isMobile && <div data-testid="group-plays" className="w-14 flex-shrink-0 tabular-nums text-xs text-text-dim text-right">{row.plays}</div>}
     </div>
   )
 })
