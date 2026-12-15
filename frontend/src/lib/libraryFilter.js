@@ -2,30 +2,54 @@
 // built-in Genres / Decades. Filters are { kind: 'tag'|'folder'|'genre'|'decade', id }
 // or null for All albums. Pure functions only.
 
-import { buildGenreBins } from './builtInCollections'
 import { filterAlbumsByTag } from './tagTree'
 import { decadeOf } from './organize'
 
 export const sameFilter = (a, b) => (!a && !b) || (!!a && !!b && a.kind === b.kind && a.id === b.id)
 
+// A genre needs this many albums to be offered as a filter.
+export const MIN_GENRE_ALBUMS = 3
+
+const UPPER = new Set(['r&b', 'idm', 'edm', 'uk', 'us', 'dnb', 'ebm', 'mpb', 'nyc', 'la', 'dc'])
+
+/** "midwest emo" -> "Midwest Emo", "alternative r&b" -> "Alternative R&B". */
+export function genreLabel(genre) {
+  return String(genre).replace(/[^\s-]+/g, w => (UPPER.has(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)))
+}
+
+const artistName = a => (typeof a === 'string' ? a : a?.name)
+
 /**
- * { genres: [{ kind: 'genre', id, name, albumIds }], decades: [{ kind: 'decade', id, name, decade }] }
- * Genres follow the built-in genre bins (enough albums to be worth a filter);
- * decades are every decade in the library, newest first.
+ * { genres: [{ kind: 'genre', id, name, count, albumIds }], decades: [{ kind: 'decade', id, name, decade, count }] }
+ * Genres are the artists' own Spotify genres (#284): an album is in every
+ * genre any of its artists has. Only genres with MIN_GENRE_ALBUMS albums,
+ * most albums first. Decades are every decade in the library, newest first.
  */
 export function builtInFilters(albums = [], artistGenres = {}) {
-  const genres = buildGenreBins(albums, artistGenres).map(bin => ({
-    kind: 'genre',
-    id: bin.id,
-    name: bin.name,
-    albumIds: new Set(bin.albums.map(a => a.service_id)),
-  }))
-  const decadeSet = new Set()
+  const byGenre = new Map()
+  for (const album of albums) {
+    const own = new Set()
+    for (const artist of album.artists || []) {
+      for (const g of artistGenres?.[artistName(artist)] || []) own.add(g)
+    }
+    for (const g of own) {
+      if (!byGenre.has(g)) byGenre.set(g, new Set())
+      byGenre.get(g).add(album.service_id)
+    }
+  }
+  const genres = [...byGenre.entries()]
+    .filter(([, ids]) => ids.size >= MIN_GENRE_ALBUMS)
+    .map(([g, ids]) => ({ kind: 'genre', id: `genre:${g}`, name: genreLabel(g), count: ids.size, albumIds: ids }))
+    .sort((x, y) => y.count - x.count || x.name.localeCompare(y.name))
+
+  const decadeCounts = new Map()
   for (const album of albums) {
     const d = decadeOf(album)
-    if (d != null) decadeSet.add(d)
+    if (d != null) decadeCounts.set(d, (decadeCounts.get(d) || 0) + 1)
   }
-  const decades = [...decadeSet].sort((a, b) => b - a).map(d => ({ kind: 'decade', id: d, name: `${d}s`, decade: d }))
+  const decades = [...decadeCounts.entries()]
+    .sort((x, y) => y[0] - x[0])
+    .map(([d, count]) => ({ kind: 'decade', id: d, name: `${d}s`, decade: d, count }))
   return { genres, decades }
 }
 

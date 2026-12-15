@@ -1,6 +1,8 @@
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
+import NameLinks, { LINK_CLASS } from './NameLinks'
+import { splitLabels } from '../lib/labels'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -33,13 +35,13 @@ export default function AlbumPage({
   tracks,
   stats,
   collections = [],
-  folders = [],
   playingTrackName = null,
   backLabel = 'Back',
   onBack,
   onPlay,
   onPlayTrack,
   onArtistClick,
+  onLabelClick,
   onOpenCollection,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
@@ -93,7 +95,7 @@ export default function AlbumPage({
             <div className="text-center md:text-left">
               <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
               <p className="text-base text-text-dim mt-1">
-                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} />
+                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
               </p>
               <button
                 type="button"
@@ -111,7 +113,7 @@ export default function AlbumPage({
               <SectionTitle>About</SectionTitle>
               <dl>
                 {released && <Row label="Released">{released}</Row>}
-                {album.label && <Row label="Label">{album.label}</Row>}
+                {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
                 {type && <Row label="Type">{type}</Row>}
                 {trackCount != null && (
                   <Row label="Tracks" testId="album-tracks-summary">
@@ -133,7 +135,7 @@ export default function AlbumPage({
                     {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
                   </Row>
                 )}
-                {(collections.length > 0 || folders.length > 0) && (
+                {collections.length > 0 && (
                   <Row label="In">
                     <div className="flex flex-wrap gap-1.5">
                       {collections.map(c => (
@@ -145,11 +147,6 @@ export default function AlbumPage({
                         >
                           {c.name}
                         </button>
-                      ))}
-                      {folders.map(f => (
-                        <span key={f.id} className="px-2.5 py-1 rounded-full border border-dashed border-border text-xs text-text-dim">
-                          {f.name}
-                        </span>
                       ))}
                     </div>
                   </Row>

@@ -34,7 +34,6 @@ function renderView(props = {}) {
     onCreateFolder: vi.fn(),
     onOpenArtist: vi.fn(),
     onOpenLabel: vi.fn(),
-    onOpenTag: vi.fn(),
     onDeleteTag: vi.fn(),
     onTabChange: vi.fn(),
   }
@@ -158,11 +157,8 @@ describe('LibraryView (desktop)', () => {
     expect(h.onCreateFolder).toHaveBeenCalledWith('Rainy', 'f-moods')
   })
 
-  it('opens or deletes a tag from its menu', () => {
+  it('deletes a tag from its menu', () => {
     const h = renderView()
-    fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
-    expect(h.onOpenTag).toHaveBeenCalledWith('t-love')
     fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
     expect(h.onDeleteTag).not.toHaveBeenCalled()
@@ -171,12 +167,15 @@ describe('LibraryView (desktop)', () => {
   })
 
   it('filters by a built-in decade and genre, set apart from tags', () => {
-    renderView({ artistGenres: { 'Kwame Asante': ['afrobeat jazz'], Basalt: ['jazz'], 'Yusuf Demir': ['jazz'] } })
+    renderView({ artistGenres: { 'Kwame Asante': ['afrobeat', 'jazz'], Basalt: ['jazz'], 'Yusuf Demir': ['jazz'] } })
     const decades = screen.getByRole('group', { name: 'Decades' })
-    expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s'])
+    expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s3'])
+    expect(within(decades).getByRole('button', { name: '2010s' })).toHaveAttribute('data-chip')
     fireEvent.click(within(decades).getByRole('button', { name: '2010s' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
     const genres = screen.getByRole('group', { name: 'Genres' })
+    // Spotify's own genres, as chips with album counts; afrobeat has only one album.
+    expect(within(genres).getAllByRole('button').map(b => b.textContent)).toEqual(['Jazz3'])
     fireEvent.click(within(genres).getByRole('button', { name: 'Jazz' }))
     expect(within(genres).getByRole('button', { name: 'Jazz' })).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toHaveLength(3)

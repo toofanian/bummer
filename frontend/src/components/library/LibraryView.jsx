@@ -160,8 +160,9 @@ export default function LibraryView({
   onCreateTag,
   onCreateFolder,
   onManageFolders,
-  onOpenTag,
+  onRenameTag,
   onDeleteTag,
+  onTreeDrop,
   // Controlled filter (App keeps it across screens for the session); without
   // onFilterChange the view keeps its own.
   filter: filterProp,
@@ -286,8 +287,9 @@ export default function LibraryView({
     onCreateTag,
     onCreateFolder,
     onManageFolders,
-    onOpenTag,
+    onRenameTag,
     onDeleteTag,
+    onTreeDrop,
     tagsError,
     onRetryTags,
   }
@@ -340,7 +342,6 @@ export default function LibraryView({
               {...filterProps}
               variant="sheet"
               onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheetOpen(false) }}
-              onOpenTag={onOpenTag && (id => { setSheet(null); onOpenTag(id) })}
               onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />
           </BottomSheet>

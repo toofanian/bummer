@@ -50,7 +50,15 @@ export function TagIcon({ size = 16 }) {
   )
 }
 
-export function FolderIcon({ size = 16, filled = false }) {
+// open: the folder drawn open, for an expanded folder in the tag tree (#275).
+export function FolderIcon({ size = 16, filled = false, open = false }) {
+  if (open) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" {...line} fill="none" aria-hidden="true" data-open="true">
+        <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+      </svg>
+    )
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...line} fill={filled ? 'currentColor' : 'none'} aria-hidden="true">
       <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
@@ -174,6 +182,16 @@ export function SearchIcon({ size = 18 }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="11" cy="11" r="8" />
       <path d="m21 21-4.3-4.3" />
+    </svg>
+  )
+}
+
+export function GripIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <rect x="2" y="4" width="12" height="1.5" rx=".75" />
+      <rect x="2" y="7.25" width="12" height="1.5" rx=".75" />
+      <rect x="2" y="10.5" width="12" height="1.5" rx=".75" />
     </svg>
   )
 }

@@ -745,63 +745,6 @@ describe('AlbumTable mobile card list', () => {
 
 })
 
-describe('AlbumTable reorderable drag handles (desktop)', () => {
-  afterEach(() => useIsMobile.mockReturnValue(false))
-
-  it('does not render drag handles when reorderable is false (default)', () => {
-    render(<AlbumTable albums={ALBUMS} />)
-    expect(screen.queryByLabelText('Drag to reorder')).not.toBeInTheDocument()
-  })
-
-  it('renders a drag handle on each row when reorderable is true', () => {
-    render(<AlbumTable albums={ALBUMS} reorderable onReorder={() => {}} />)
-    const handles = screen.getAllByLabelText('Drag to reorder')
-    expect(handles).toHaveLength(ALBUMS.length)
-  })
-
-  it('drag handle displays the braille character ⠿', () => {
-    render(<AlbumTable albums={ALBUMS} reorderable onReorder={() => {}} />)
-    const handle = screen.getAllByLabelText('Drag to reorder')[0]
-    expect(handle.textContent).toContain('⠿')
-  })
-
-  it('skips sorting when reorderable is true (preserves array order)', () => {
-    // ALBUMS[0] = Love Deluxe (added 2021), ALBUMS[1] = Room On Fire (added 2020)
-    // Default sort is added_at desc, which would put Love Deluxe first.
-    // But with different sort, order would change. Let's verify array order is preserved
-    // by checking albums appear in the same order as the array regardless of sort.
-    const albumsReversed = [ALBUMS[1], ALBUMS[0]]
-    render(<AlbumTable albums={albumsReversed} reorderable onReorder={() => {}} />)
-    const rows = screen.getAllByRole('row').slice(1) // skip header
-    expect(rows[0]).toHaveTextContent('Room On Fire')
-    expect(rows[1]).toHaveTextContent('Love Deluxe')
-  })
-
-  it('does not render sort arrows in column headers when reorderable is true', () => {
-    render(<AlbumTable albums={ALBUMS} reorderable onReorder={() => {}} />)
-    const headers = screen.getAllByRole('columnheader')
-    headers.forEach(h => {
-      expect(h.textContent).not.toMatch(/[↑↓]/)
-    })
-  })
-})
-
-describe('AlbumTable reorderable drag handles (mobile)', () => {
-  beforeEach(() => useIsMobile.mockReturnValue(true))
-  afterEach(() => useIsMobile.mockReturnValue(false))
-
-  it('does not render drag handles on mobile when reorderable is false', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} />)
-    expect(screen.queryByLabelText('Drag to reorder')).not.toBeInTheDocument()
-  })
-
-  it('renders a drag handle on each card when reorderable is true', () => {
-    render(<AlbumTable albums={ALBUMS} loading={false} reorderable onReorder={() => {}} />)
-    const handles = screen.getAllByLabelText('Drag to reorder')
-    expect(handles).toHaveLength(ALBUMS.length)
-  })
-})
-
 describe('AlbumTable selection via + button (desktop)', () => {
   afterEach(() => useIsMobile.mockReturnValue(false))
 
@@ -1140,15 +1083,6 @@ describe('AlbumTable — remembered sort (#7)', () => {
     expect(localStorage.getItem('album_sort_dir')).toBe('desc')
   })
 
-  it('ignores the saved sort in reorderable mode', () => {
-    localStorage.setItem('album_sort_key', 'name')
-    localStorage.setItem('album_sort_dir', 'desc')
-    render(<AlbumTable albums={ALBUMS} reorderable onReorder={() => {}} />)
-
-    const rows = screen.getAllByRole('row').slice(1)
-    expect(rows[0]).toHaveTextContent('Love Deluxe')
-    expect(rows[1]).toHaveTextContent('Room On Fire')
-  })
 })
 
 describe('AlbumTable failure and empty states (#236)', () => {
@@ -1238,14 +1172,6 @@ describe('AlbumTable — virtualized rows (#248)', () => {
     expect(document.querySelectorAll('.album-card').length).toBeLessThan(40)
     scrollTo(scroller, 65 * 900)
     expect(screen.getByTestId('album-card-alb900')).toBeInTheDocument()
-  })
-
-  it('virtualizes reorderable collection lists too', () => {
-    const { scroller } = renderInScroller({ reorderable: true, onReorder: () => {} })
-    expect(albumRows().length).toBeLessThan(40)
-    expect(screen.getAllByLabelText('Drag to reorder').length).toBe(albumRows().length)
-    scrollTo(scroller, 53 * 500)
-    expect(screen.getByText('Album 500')).toBeInTheDocument()
   })
 
   it('keeps the scroll position when listen counts or the library refresh', () => {

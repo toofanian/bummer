@@ -86,8 +86,9 @@ export default function LibraryFilter({
   onCreateTag,
   onCreateFolder,
   onManageFolders,
-  onOpenTag,
+  onRenameTag,
   onDeleteTag,
+  onTreeDrop,
   tagsError = false,
   onRetryTags,
 }) {
@@ -98,6 +99,7 @@ export default function LibraryFilter({
   const [addMenu, setAddMenu] = useState(false)
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
+  const [editing, setEditing] = useState(false)
 
   const allSelected = !selected
   const rowBase = sheet
@@ -126,28 +128,31 @@ export default function LibraryFilter({
     )
   }
 
-  function cell(filter, label, compact = false) {
+  // Genres and Decades (#284): wrapping chips with album counts.
+  const chipRow = `flex flex-wrap ${sheet ? 'gap-2 px-4 pt-1' : 'gap-1.5 px-0.5 pt-0.5'}`
+  function chip(filter, label, count) {
     const isSelected = sameFilter(selected, filter)
     return (
       <button
         key={`${filter.kind}-${filter.id}`}
         type="button"
+        data-chip
         aria-pressed={isSelected}
-        className={`relative flex items-center min-w-0 bg-transparent border-none text-left text-text truncate hover:bg-hover ${
-          sheet
-            ? `min-h-11 rounded-lg text-[15px] ${compact ? 'justify-center px-1 mx-0.5' : 'px-4 mx-2'}`
-            : `h-[28px] rounded text-[13px] ${compact ? 'justify-center px-0.5' : 'px-2'}`
-        } ${isSelected ? '!bg-selected font-semibold' : ''}`}
+        className={`inline-flex items-baseline gap-1.5 rounded-full border whitespace-nowrap ${
+          sheet ? 'min-h-9 px-3.5 py-1.5 text-[14px]' : 'px-2.5 py-[3px] text-[12px]'
+        } ${isSelected
+          ? 'bg-accent border-accent text-on-accent font-semibold hover:bg-accent'
+          : 'bg-transparent border-border text-text hover:bg-hover'}`}
         onClick={() => onSelect(isSelected && !sheet ? null : filter)}
       >
-        {isSelected && !sheet && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
-        <span className={compact ? 'whitespace-nowrap' : 'truncate'}>{label}</span>
+        <span>{label}</span>
+        <span aria-hidden="true" className={`tabular-nums text-[0.85em] ${isSelected ? 'opacity-80' : 'text-text-dim'}`}>{count}</span>
       </button>
     )
   }
 
   const tagExtra = node => {
-    if (node.kind !== 'tag' || (!onOpenTag && !onDeleteTag)) return null
+    if (node.kind !== 'tag' || !onDeleteTag) return null
     const open = tagMenu === node.id
     return (
       <span className="relative flex-shrink-0">
@@ -167,9 +172,8 @@ export default function LibraryFilter({
             label={`${node.name} actions`}
             onClose={() => setTagMenu(null)}
             items={[
-              onOpenTag && { label: 'Open tag page', onSelect: () => onOpenTag(node.id) },
-              onDeleteTag && { label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) },
-            ].filter(Boolean)}
+              { label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) },
+            ]}
           />
         )}
       </span>
@@ -199,6 +203,24 @@ export default function LibraryFilter({
   )
 
   const hasTags = tree.folders.length > 0 || tree.tags.length > 0
+  const canEdit = !!onTreeDrop && hasTags
+  const isEditing = editing && canEdit
+
+  const editButton = canEdit && (
+    <button
+      type="button"
+      aria-label={isEditing ? 'Done editing tags' : 'Edit tags'}
+      // One fixed box for both words, centered over the rows' handle column,
+      // so Edit and Done sit in the same spot and line up with the list.
+      className={`flex-shrink-0 flex items-center justify-center -mr-0.5 bg-transparent border-none p-0 font-semibold hover:bg-transparent ${isEditing ? 'text-accent' : 'text-text-dim hover:text-text'} ${sheet ? 'w-12 h-9 text-[15px]' : 'w-9 h-6 text-[12px]'}`}
+      onClick={() => {
+        if (!isEditing) { setTagsOpen('true'); setNaming(null); setTagMenu(null) }
+        setEditing(!isEditing)
+      }}
+    >
+      {isEditing ? 'Done' : 'Edit'}
+    </button>
+  )
 
   return (
     <div data-testid={`library-filter-${variant}`} className={sheet ? 'pb-4' : 'flex flex-col'}>
@@ -218,7 +240,13 @@ export default function LibraryFilter({
         title: 'Tags',
         open: tagsOpen,
         setOpen: setTagsOpen,
-        extra: addButton,
+        extra: (
+          <span className="flex items-center gap-1">
+            {/* Hidden, not removed, while editing, so Done takes Edit's place. */}
+            {addButton && <span style={isEditing ? { visibility: 'hidden' } : undefined}>{addButton}</span>}
+            {editButton}
+          </span>
+        ),
         children: (
           <>
             {naming && (
@@ -242,7 +270,7 @@ export default function LibraryFilter({
                 )}
               </div>
             ) : hasTags
-              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} />
+              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} onRename={onRenameTag} />
               : !naming && <p className={`text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>No tags yet.</p>}
           </>
         ),
@@ -254,8 +282,8 @@ export default function LibraryFilter({
         open: genresOpen,
         setOpen: setGenresOpen,
         children: (
-          <div role="group" aria-label="Genres" className={sheet ? 'flex flex-col' : 'grid grid-cols-2 gap-x-1 gap-y-px'}>
-            {builtIn.genres.map(g => cell({ kind: 'genre', id: g.id }, g.name))}
+          <div role="group" aria-label="Genres" className={chipRow}>
+            {builtIn.genres.map(g => chip({ kind: 'genre', id: g.id }, g.name, g.count))}
           </div>
         ),
       })}
@@ -266,8 +294,8 @@ export default function LibraryFilter({
         open: decadesOpen,
         setOpen: setDecadesOpen,
         children: (
-          <div role="group" aria-label="Decades" className={sheet ? 'grid grid-cols-4 px-2' : 'grid grid-cols-4 gap-x-0.5 gap-y-px'}>
-            {builtIn.decades.map(d => cell({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, true))}
+          <div role="group" aria-label="Decades" className={chipRow}>
+            {builtIn.decades.map(d => chip({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, d.count))}
           </div>
         ),
       })}
