@@ -119,7 +119,10 @@ export function usePlayback(session = null) {
   )
 
   const playTrack = useCallback(
-    (trackUri) => startPlayback({ track_uri: trackUri }),
+    // With a context (the track's album), the album plays on from that track (#264).
+    (trackUri, contextUri = null) => startPlayback(
+      contextUri ? { track_uri: trackUri, context_uri: contextUri } : { track_uri: trackUri },
+    ),
     [startPlayback],
   )
 

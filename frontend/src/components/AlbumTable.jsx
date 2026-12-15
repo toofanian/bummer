@@ -161,6 +161,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         tracks={expandedEntry.tracks}
         loading={expandedEntry.loading}
         onPlayTrack={onPlayTrack}
+        albumUri={`spotify:album:${album.service_id}`}
         playingTrackId={playingTrackId}
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}
@@ -175,7 +176,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   ]
 })
 
-function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum, hasHandleColumn }) {
+function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum, hasHandleColumn }) {
   const totalColumns = hasHandleColumn ? 9 : 8
   if (loading) return (
     <tr>
@@ -210,7 +211,7 @@ function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackN
           onCollapseToAlbum && onCollapseToAlbum()
         } else if (e.key === 'Enter') {
           e.preventDefault()
-          onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`)
+          onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`, albumUri)
         } else if (e.key === 'Escape') {
           e.currentTarget.blur()
         }
@@ -223,7 +224,7 @@ function TrackList({ tracks, loading, onPlayTrack, playingTrackId, playingTrackN
           className={`track-row text-sm border-b border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isTrackPlaying ? ' now-playing bg-now-playing' : ''}`}
           tabIndex={0}
           onKeyDown={handleTrackKeyDown}
-          onClick={() => onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`)}
+          onClick={() => onPlayTrack && onPlayTrack(`spotify:track:${t.service_id}`, albumUri)}
         >
           {hasHandleColumn && <td></td>}
           <td></td>

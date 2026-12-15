@@ -209,6 +209,27 @@ def test_play_with_track_uri():
     clear_overrides()
 
 
+def test_play_track_within_album_starts_album_at_that_track():
+    """Picking a track on an album plays the album from that track (#264)."""
+    sp = make_sp()
+    override_spotify(sp)
+
+    response = client.put(
+        "/playback/play",
+        json={
+            "context_uri": "spotify:album:abc123",
+            "track_uri": "spotify:track:xyz789",
+        },
+    )
+
+    assert response.status_code == 204
+    sp.start_playback.assert_called_once_with(
+        context_uri="spotify:album:abc123", offset={"uri": "spotify:track:xyz789"}
+    )
+
+    clear_overrides()
+
+
 def test_play_with_track_uri_no_device_returns_409():
     """When track_uri play raises 404 'No active device', return 409 immediately."""
     sp = make_sp()

@@ -108,6 +108,24 @@ describe('playing albums', () => {
     expect(row).not.toHaveClass('now-playing')
   })
 
+  it('picking a track on the album page plays the album from that track (#264)', async () => {
+    render(<App />)
+    const { user, cell } = await openLibraryRow('Brass Republic')
+    const album = albumNamed('Brass Republic')
+    await user.click(cell)
+    const page = await screen.findByTestId('album-page')
+    const items = await waitFor(() => {
+      const li = within(page).getAllByRole('listitem')
+      expect(li.length).toBeGreaterThan(1)
+      return li
+    })
+    await user.click(items[1])
+    await waitFor(() => expect(playCalls().at(-1).body).toEqual({
+      track_uri: expect.stringMatching(/^spotify:track:/),
+      context_uri: `spotify:album:${album.service_id}`,
+    }))
+  })
+
   it('explains a device that refuses remote playback', async () => {
     harness.fail('PUT', '/playback/play', 409, 'restricted_device')
     render(<App />)
@@ -190,6 +208,10 @@ describe('no active device', () => {
     await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Select device' })).not.toBeInTheDocument(), { timeout: 4000 })
     expect(state().playback.track_index).toBe(1)
     expect(state().playback.album_id).toBe(albumNamed('Brass Republic').service_id)
+    // Before and after the device pick, the track plays within its album (#264).
+    for (const call of playCalls()) {
+      expect(call.body.context_uri).toBe(`spotify:album:${albumNamed('Brass Republic').service_id}`)
+    }
   })
 
   it('closing the picker drops the pending play', async () => {
