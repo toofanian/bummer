@@ -12,6 +12,7 @@ export const GROUP_ORGANIZE_OPTIONS = [
   { value: 'none', label: 'None', description: 'A–Z by name' },
   { value: 'added', label: 'Added', description: 'Latest album added first' },
   { value: 'plays', label: 'Plays', description: 'Most played first' },
+  { value: 'albums', label: 'Albums', description: 'Most albums first' },
 ]
 export const isGroupOrganizeMode = v => GROUP_ORGANIZE_OPTIONS.some(o => o.value === v)
 
@@ -80,5 +81,7 @@ export function organizeGroupRows(rows, mode) {
   let compare = byName
   if (mode === 'added') compare = (a, b) => b.latestAdded.localeCompare(a.latestAdded) || byName(a, b)
   else if (mode === 'plays') compare = (a, b) => b.plays - a.plays || byName(a, b)
+  // Counts the albums that pass the filter, the same number the row shows.
+  else if (mode === 'albums') compare = (a, b) => b.matching.length - a.matching.length || byName(a, b)
   return [{ key: 'all', label: null, rows: [...rows].sort(compare) }]
 }
