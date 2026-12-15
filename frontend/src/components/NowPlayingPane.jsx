@@ -155,7 +155,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
                 <div
                   key={t.track_number}
                   data-active={isActive ? 'true' : undefined}
-                  className="now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150"
+                  className={`now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150${clickable ? ' hover:bg-hover active:bg-selected' : ''}`}
                   style={{ cursor: clickable ? 'pointer' : 'default' }}
                   onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${albumServiceId}`) : undefined}
                 >

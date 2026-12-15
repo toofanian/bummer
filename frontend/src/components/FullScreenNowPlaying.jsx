@@ -234,7 +234,7 @@ export default function FullScreenNowPlaying({
               return (
                 <div
                   key={t.track_number}
-                  className={`flex items-center gap-3 py-2 px-2 min-h-11 rounded cursor-pointer transition-colors duration-100 ${
+                  className={`flex items-center gap-3 py-2 px-2 min-h-11 rounded cursor-pointer transition-colors duration-100 active:bg-selected ${
                     isActive ? 'bg-now-playing' : 'hover:bg-surface-2'
                   }`}
                   onClick={() => onPlayTrack?.(`spotify:track:${t.service_id}`, albumSpotifyId ? `spotify:album:${albumSpotifyId}` : null)}
