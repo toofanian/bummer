@@ -163,8 +163,9 @@ function addBadge(backend) {
   const wrap = document.createElement('div')
   wrap.setAttribute('data-demo-badge', '')
   wrap.style.cssText =
-    // A slim tab hanging from the top edge, clear of the header's nav text.
-    'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+    // A slim tab hanging below the status bar (tappable in the iPhone
+    // home-screen app, #266), clear of the header's nav text.
+    'position:fixed;top:env(safe-area-inset-top, 0px);left:50%;transform:translateX(-50%);z-index:2147483647;' +
     'font:600 10px/1 system-ui,sans-serif;display:flex;gap:6px;align-items:center;' +
     'background:rgba(245,158,11,0.95);color:#111;border-radius:0 0 6px 6px;padding:2px 8px 3px;' +
     'box-shadow:0 1px 4px rgba(0,0,0,0.3);'

@@ -39,3 +39,11 @@ describe('safe-area trim (#266)', () => {
     expect(container.firstChild.style.bottom).toContain('var(--tab-bar-inset)')
   })
 })
+
+describe('demo badge on iPhone (#266)', () => {
+  it('hangs below the status bar so it can be tapped in the home-screen app', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'demo', 'install.js'), 'utf8')
+    expect(src).toMatch(/top:env\(safe-area-inset-top,\s*0px\)/)
+    expect(src).not.toMatch(/position:fixed;top:0;/)
+  })
+})
