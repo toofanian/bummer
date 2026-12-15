@@ -1,5 +1,6 @@
 """Real label logos from MusicBrainz + Wikidata, fanart.tv fallback (#277)."""
 
+from datetime import date, timedelta
 from unittest.mock import MagicMock
 
 import requests
@@ -396,8 +397,14 @@ def _setup(db):
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
 
 
+def _recent_miss(fanart=False, days_ago=1):
+    day = (date.today() - timedelta(days=days_ago)).isoformat()
+    return {"url": None, "checked": day, "fanart": fanart}
+
+
 def test_endpoint_returns_cached_logos_without_lookups(monkeypatch):
-    cached = {"warp": {"url": "https://f/w.png", "dark": False}, "nada": None}
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    cached = {"warp": {"url": "https://f/w.png", "dark": False}, "nada": _recent_miss()}
     db = _logos_db(cached)
     _setup(db)
     called = MagicMock()
@@ -409,20 +416,27 @@ def test_endpoint_returns_cached_logos_without_lookups(monkeypatch):
         },
     )
     assert res.status_code == 200
-    assert res.json() == {"label_logos": cached, "pending": 0}
+    assert res.json() == {
+        "label_logos": {"warp": cached["warp"], "nada": None},
+        "pending": 0,
+    }
     called.assert_not_called()
     db.table.return_value.update.assert_not_called()
 
 
 def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
-    db = _logos_db({"warp": None})
+    warp_miss = _recent_miss(fanart=True)
+    db = _logos_db({"warp": warp_miss})
     _setup(db)
     seen = {}
 
     def fake_resolve(labels, http, fanart_key=None, **kw):
         seen["labels"] = labels
         seen["fanart_key"] = fanart_key
-        return {"sub pop": {"url": "https://x/s.png", "dark": False}}, 1
+        return {
+            "sub pop": {"url": "https://x/s.png", "dark": False},
+            "matador": None,
+        }, 0
 
     monkeypatch.setattr(label_logos, "resolve_label_logos", fake_resolve)
     monkeypatch.setenv("FANART_TV_API_KEY", "secret")
@@ -442,14 +456,76 @@ def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
     ]
     assert seen["fanart_key"] == "secret"
     body = res.json()
-    assert body["pending"] == 1
+    assert body["pending"] == 0
     assert body["label_logos"] == {
         "warp": None,
         "sub pop": {"url": "https://x/s.png", "dark": False},
+        "matador": None,
     }
     db.table.return_value.update.assert_called_once_with(
-        {"label_logos": body["label_logos"]}
+        {
+            "label_logos": {
+                "warp": warp_miss,
+                "sub pop": {"url": "https://x/s.png", "dark": False},
+                "matador": {
+                    "url": None,
+                    "checked": date.today().isoformat(),
+                    "fanart": True,
+                },
+            }
+        }
     )
+
+
+def _capture_resolve(monkeypatch):
+    seen = {}
+
+    def fake_resolve(labels, http, **kw):
+        seen["keys"] = [lb["key"] for lb in labels]
+        return {}, len(labels)
+
+    monkeypatch.setattr(label_logos, "resolve_label_logos", fake_resolve)
+    return seen
+
+
+def test_endpoint_retries_a_miss_after_30_days(monkeypatch):
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    _setup(
+        _logos_db({"old": _recent_miss(days_ago=31), "new": _recent_miss(days_ago=29)})
+    )
+    seen = _capture_resolve(monkeypatch)
+    client.post(
+        "/library/label-logos",
+        json={"labels": [{"key": "old", "name": "Old"}, {"key": "new", "name": "New"}]},
+    )
+    assert seen["keys"] == ["old"]
+
+
+def test_endpoint_retries_misses_checked_before_the_fanart_key_was_set(monkeypatch):
+    monkeypatch.setenv("FANART_TV_API_KEY", "secret")
+    _setup(
+        _logos_db(
+            {"before": _recent_miss(fanart=False), "after": _recent_miss(fanart=True)}
+        )
+    )
+    seen = _capture_resolve(monkeypatch)
+    client.post(
+        "/library/label-logos",
+        json={
+            "labels": [{"key": "before", "name": "B"}, {"key": "after", "name": "A"}]
+        },
+    )
+    assert seen["keys"] == ["before"]
+
+
+def test_endpoint_retries_bare_or_malformed_misses(monkeypatch):
+    _setup(_logos_db({"bare": None, "bad": {"url": None, "checked": "nope"}}))
+    seen = _capture_resolve(monkeypatch)
+    client.post(
+        "/library/label-logos",
+        json={"labels": [{"key": "bare", "name": "B"}, {"key": "bad", "name": "X"}]},
+    )
+    assert seen["keys"] == ["bare", "bad"]
 
 
 def test_endpoint_does_not_save_when_nothing_resolved(monkeypatch):
