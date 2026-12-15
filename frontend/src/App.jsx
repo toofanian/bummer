@@ -49,6 +49,7 @@ import { useAuth } from './hooks/useAuth'
 import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
+import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
 import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { errorFromResponse, errorKind, jsonOrThrow } from './errors'
@@ -827,6 +828,44 @@ export default function App() {
     await refreshFolders()
   }
 
+  // Edit mode in the Library filter (#275): a dragged tag or folder was
+  // dropped. Shown at once; put back with a notice if the save fails.
+  async function handleTagTreeDrop(drag, target) {
+    const plan = planTreeDrop({ folders, collections, collectionFoldersMap }, drag, target)
+    if (!plan) return
+    if (plan.kind === 'folder') {
+      const previous = folders
+      setFolders(applyFolderPlan(folders, plan))
+      const index = plan.siblingIds.indexOf(plan.id)
+      const moved = !plan.moved || await folderWrite(`/folders/${plan.id}/move`, {
+        method: 'PUT',
+        body: JSON.stringify({ parent_tag_id: plan.parentId, position: index }),
+      }, "Couldn't move the folder.")
+      const ordered = moved && await folderWrite('/folders/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ parent_tag_id: plan.parentId, folder_ids: plan.siblingIds }),
+      }, "Couldn't save the new order.")
+      if (!ordered) setFolders(previous)
+      await refreshFolders()
+      return
+    }
+    if (plan.folderIds) handleSetCollectionFolders(plan.id, plan.folderIds)
+    if (plan.order) {
+      const previous = collections
+      setCollections(applyTagOrder(collections, plan.order))
+      try {
+        const res = await apiFetch('/collections/reorder', {
+          method: 'PUT',
+          body: JSON.stringify({ collection_ids: plan.order }),
+        }, sessionRef.current)
+        if (!res.ok) throw new Error('reorder failed')
+      } catch {
+        setCollections(previous)
+        notify(`Couldn't save the new order. ${SAVE_FAILED}`)
+      }
+    }
+  }
+
   // Folder membership for a collection. Applied
   // optimistically so the folder picker feels instant; rolled back if the
   // PUT fails.
@@ -1243,6 +1282,7 @@ export default function App() {
         onManageFolders={() => setView('folder-manager')}
         onOpenTag={handleOpenTag}
         onDeleteTag={handleDeleteCollection}
+        onTreeDrop={handleTagTreeDrop}
       />
     )
     return mobile ? view : <div className="flex-1 flex min-h-0 pb-20">{view}</div>

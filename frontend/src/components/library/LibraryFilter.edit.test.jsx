@@ -1,0 +1,58 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import LibraryFilter from './LibraryFilter'
+import { buildTagTree } from '../../lib/tagTree'
+
+const folders = [{ id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 }]
+const collections = [
+  { id: 't-calm', name: 'Calm' },
+  { id: 't-love', name: 'Everything I love' },
+]
+const tree = buildTagTree(folders, collections, { 't-calm': ['f-moods'] })
+const builtIn = { genres: [], decades: [] }
+
+function renderFilter(props = {}) {
+  const h = { onSelect: vi.fn(), onTreeDrop: vi.fn(), onCreateTag: vi.fn(), onCreateFolder: vi.fn(), onOpenTag: vi.fn(), onDeleteTag: vi.fn() }
+  render(<LibraryFilter tree={tree} builtIn={builtIn} selected={null} {...h} {...props} />)
+  return h
+}
+
+beforeEach(() => localStorage.clear())
+
+describe('LibraryFilter Edit mode (#275)', () => {
+  it('shows Edit next to + on the Tags header, and Done with no + while editing', () => {
+    renderFilter()
+    expect(screen.getByRole('button', { name: 'Add tag or folder' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    expect(screen.getByRole('button', { name: 'Done editing tags' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add tag or folder' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Done editing tags' }))
+    expect(screen.getByRole('button', { name: 'Edit tags' })).toBeInTheDocument()
+  })
+
+  it('has no Edit button without a drop handler or without tags', () => {
+    renderFilter({ onTreeDrop: undefined })
+    expect(screen.queryByRole('button', { name: 'Edit tags' })).toBeNull()
+  })
+
+  it('gives every tag and folder row a drag handle while editing, and hides the tag menu', () => {
+    renderFilter()
+    expect(screen.queryAllByRole('button', { name: /^Drag / })).toHaveLength(0)
+    expect(screen.getAllByRole('button', { name: /^More for / }).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    const handles = screen.getAllByRole('button', { name: /^Drag / }).map(b => b.getAttribute('aria-label'))
+    expect(handles).toEqual(['Drag Moods', 'Drag Everything I love'])
+    expect(screen.queryAllByRole('button', { name: /^More for / })).toHaveLength(0)
+  })
+
+  it('does not change the filter when a row is tapped while editing, but a folder still opens', () => {
+    const h = renderFilter()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    const tree = screen.getByRole('tree', { name: 'Tags' })
+    fireEvent.click(within(tree).getByText('Everything I love'))
+    fireEvent.click(within(tree).getByText('Moods'))
+    expect(h.onSelect).not.toHaveBeenCalled()
+    expect(within(tree).getByText('Calm')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drag Calm' })).toBeInTheDocument()
+  })
+})

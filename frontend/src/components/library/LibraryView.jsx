@@ -161,6 +161,7 @@ export default function LibraryView({
   onManageFolders,
   onOpenTag,
   onDeleteTag,
+  onTreeDrop,
   // Controlled filter (App keeps it across screens for the session); without
   // onFilterChange the view keeps its own.
   filter: filterProp,
@@ -282,6 +283,7 @@ export default function LibraryView({
     onManageFolders,
     onOpenTag,
     onDeleteTag,
+    onTreeDrop,
     tagsError,
     onRetryTags,
   }
