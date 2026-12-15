@@ -14,21 +14,22 @@
 
 /* === Theme: design tokens === */
 @theme {
-  /* Colors: dark mode defaults. Neutral greys, one amber accent (#263). */
-  --color-bg: #212121;
-  --color-bar: #1b1b1b;
-  --color-surface: #2a2a2a;
-  --color-surface-2: #333333;
-  --color-border: #3e3e3e;
-  --color-text: #ededed;
-  --color-text-dim: #9c9c9c;
-  --color-hover: #2a2a2a;
-  --color-selected: #333333;
+  /* Colors: dark mode defaults. The original greys from before #263, with
+     one amber accent. Bars (header, player, tab bar) use the surface grey. */
+  --color-bg: #111111;
+  --color-bar: #1c1c1c;
+  --color-surface: #1c1c1c;
+  --color-surface-2: #252525;
+  --color-border: #2e2e2e;
+  --color-text: #f0f0f0;
+  --color-text-dim: #888888;
+  --color-hover: #1e1e1e;
+  --color-selected: #2a2a2a;
   --color-accent: #f4a52a;
-  --color-on-accent: #1b1b1b;
+  --color-on-accent: #111111;
   --color-focus-border: #f4a52a;
-  --color-hover-border: #555555;
-  --color-now-playing: #2e2a22;
+  --color-hover-border: #444444;
+  --color-now-playing: #221d14;
   --color-scrim: rgb(0 0 0 / 0.55);
   --color-spotify-green: #1db954;
   --color-delete-red: #c0392b;
