@@ -16,14 +16,14 @@ describe('BottomSheet', () => {
     expect(screen.getByRole('dialog')).toHaveStyle({ top: '120px' })
   })
 
-  it('closes on a tap outside', () => {
+  it('closes on a tap outside', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)
     fireEvent.click(screen.getByTestId('sheet-scrim'))
-    expect(onClose).toHaveBeenCalled()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
-  it('closes when dragged down far enough, not on a short drag', () => {
+  it('closes when dragged down far enough, not on a short drag', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)
     const grabber = screen.getByTestId('sheet-drag-area')
@@ -34,13 +34,22 @@ describe('BottomSheet', () => {
     fireEvent.pointerDown(grabber, { clientY: 100, pointerId: 1 })
     fireEvent.pointerMove(grabber, { clientY: 260, pointerId: 1 })
     fireEvent.pointerUp(grabber, { clientY: 260, pointerId: 1 })
-    expect(onClose).toHaveBeenCalled()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
   })
 
-  it('closes on Escape', () => {
+  it('closes on Escape', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(onClose).toHaveBeenCalled()
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  })
+
+  it('after a pick (open false) holds a moment, slides down, then calls onClose', async () => {
+    const onClose = vi.fn()
+    const { rerender } = render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)
+    rerender(<BottomSheet title="Tags" open={false} onClose={onClose}>x</BottomSheet>)
+    expect(onClose).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(screen.getByRole('dialog').style.transform).toBe('translateY(100%)'))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   })
 })

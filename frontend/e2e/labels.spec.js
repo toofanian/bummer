@@ -30,7 +30,7 @@ test('a label page shows a slim header and its albums', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Make a collection' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: '← Back' }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByTestId('label-row-Blue Lantern')).toBeVisible()
 })
 
@@ -58,7 +58,7 @@ test('merging one label into another combines their albums', async ({ page }) =>
   await page.getByRole('menuitem', { name: /Merge into/ }).click()
   await page.getByRole('textbox', { name: 'Search labels' }).fill('Blue Lantern')
   await page.getByTestId('merge-picker').getByRole('button', { name: 'Blue Lantern', exact: true }).click()
-  await page.getByRole('button', { name: '← Back' }).click().catch(() => {})
+  await page.getByRole('button', { name: 'Back', exact: true }).click().catch(() => {})
   await expect(page.getByTestId('label-row-Driftwood Records')).toHaveCount(0)
   await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('group-albums')).toHaveText('26')
 })

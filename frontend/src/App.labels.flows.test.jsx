@@ -71,7 +71,7 @@ describe('label aliases', () => {
     const user = await openLabel('Blue Lantern')
     await rename(user, 'Blue Lantern Records')
     await waitFor(() => expect(harness.callsTo('PUT', '/labels/aliases/.+')).toHaveLength(1))
-    await user.click(screen.getByRole('button', { name: '← Back' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByTestId('label-row-Blue Lantern')).toBeInTheDocument()
     expect(screen.queryByTestId('label-row-Blue Lantern Records')).not.toBeInTheDocument()
     expect(Object.values(state().labelAliases)).not.toContain('Blue Lantern Records')
@@ -87,7 +87,7 @@ describe('label aliases', () => {
     await user.click(within(picker).getByRole('button', { name: 'Blue Lantern' }))
     await waitFor(() => expect(Object.values(state().labelAliases)).toContain('Blue Lantern'))
 
-    if (screen.queryByRole('button', { name: '← Back' })) await user.click(screen.getByRole('button', { name: '← Back' }))
+    if (screen.queryByRole('button', { name: 'Back' })) await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.queryByTestId('label-row-Driftwood Records')).not.toBeInTheDocument()
     await user.click(await screen.findByTestId('label-row-Blue Lantern'))
     expect(screen.getByTestId('label-meta')).toHaveTextContent('26 albums')
@@ -106,7 +106,7 @@ describe('label aliases', () => {
     const picker = screen.getByTestId('merge-picker')
     await user.type(within(picker).getByRole('textbox', { name: 'Search labels' }), 'Blue Lantern')
     await user.click(within(picker).getByRole('button', { name: 'Blue Lantern' }))
-    if (screen.queryByRole('button', { name: '← Back' })) await user.click(screen.getByRole('button', { name: '← Back' }))
+    if (screen.queryByRole('button', { name: 'Back' })) await user.click(screen.getByRole('button', { name: 'Back' }))
     await user.click(await screen.findByTestId('label-row-Blue Lantern'))
 
     harness.fail('DELETE', '/labels/aliases/.+')

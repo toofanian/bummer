@@ -6,7 +6,7 @@ import { buildTagTree } from '../../lib/tagTree'
 import { builtInFilters, filterExistsIn, filterLabel, filterLibraryAlbums } from '../../lib/libraryFilter'
 import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
 import { filterAlbums } from '../../filterAlbums'
-import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon } from '../icons'
+import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
@@ -77,7 +77,7 @@ function LibraryTabs({ value, onChange, isMobile }) {
 function OrganizeTabs({ value, onChange, options }) {
   return (
     <div className="flex items-center gap-3">
-      <span className={`${smallCaps} text-text-dim`}>Organize by</span>
+      <span className="flex text-text-dim" title="Organize by"><SortIcon size={15} /></span>
       <div role="radiogroup" aria-label="Organize by" className="flex items-center gap-1">
         {options.map(o => (
           <button
@@ -173,6 +173,8 @@ export default function LibraryView({
   const [labelMode, setLabelMode] = useStoredState('library_labels_organize', isGroupOrganizeMode, 'none')
   const [viewMode, setViewMode] = useStoredState('library_view_mode', isViewMode, 'list')
   const [sheet, setSheet] = useState(null) // 'filter' | 'organize' | null
+  // False once a pick is made: the sheet shows the pick, then slides away.
+  const [sheetOpen, setSheetOpen] = useState(true)
   const [sheetTop, setSheetTop] = useState(null)
   const rowRef = useRef(null)
 
@@ -213,6 +215,7 @@ export default function LibraryView({
 
   function openSheet(which) {
     setSheetTop(rowRef.current ? Math.round(rowRef.current.getBoundingClientRect().bottom) : null)
+    setSheetOpen(true)
     setSheet(which)
   }
 
@@ -298,10 +301,12 @@ export default function LibraryView({
           <div className="flex-1" />
           <button
             type="button"
+            aria-label={`Organize by ${modeLabel}`}
             className={`${smallCaps} flex items-center gap-1.5 h-9 px-1 bg-transparent border-none rounded-none text-text-dim whitespace-nowrap hover:bg-transparent`}
             onClick={() => openSheet('organize')}
           >
-            Organize by <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
+            <span className="flex"><SortIcon size={15} /></span>
+            <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
             <ChevronIcon size={10} direction="down" />
           </button>
           <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
@@ -310,19 +315,19 @@ export default function LibraryView({
           {list}
         </div>
         {sheet === 'filter' && (
-          <BottomSheet title="Filter" top={sheetTop} onClose={() => setSheet(null)}>
+          <BottomSheet title="Filter" top={sheetTop} open={sheetOpen} onClose={() => setSheet(null)}>
             <LibraryFilter
               {...filterProps}
               variant="sheet"
-              onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheet(null) }}
+              onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheetOpen(false) }}
               onOpenTag={onOpenTag && (id => { setSheet(null); onOpenTag(id) })}
               onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />
           </BottomSheet>
         )}
         {sheet === 'organize' && (
-          <BottomSheet title="Organize by" top={sheetTop} onClose={() => setSheet(null)}>
-            <OrganizeSheetBody options={options} value={mode} onPick={v => { setMode(v); setSheet(null) }} />
+          <BottomSheet title="Organize by" top={sheetTop} open={sheetOpen} onClose={() => setSheet(null)}>
+            <OrganizeSheetBody options={options} value={mode} onPick={v => { setMode(v); setSheetOpen(false) }} />
           </BottomSheet>
         )}
       </div>

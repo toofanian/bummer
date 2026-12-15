@@ -3,27 +3,52 @@ import { createPortal } from 'react-dom'
 
 // How far the sheet must be dragged down before it closes.
 const DISMISS_PX = 100
+// The slide-out takes this long; onClose runs when it is done.
+const OUT_MS = 220
+// After a pick (open turns false) the new selection shows this long first.
+const PICK_HOLD_MS = 140
 
 /**
  * Phone bottom sheet (#263): a drag bar, a centered title and a divider, no
  * close or done button. It closes when dragged down, on a tap outside, on
- * Escape, or when the caller closes it after a pick.
+ * Escape, or when the caller sets open={false} after a pick. Every close slides
+ * the sheet down first and calls onClose once it is out of sight.
  *
  * `top` (px from the top of the screen) makes it start there and run to the
  * bottom, leaving what is above it visible and undimmed. Without it the sheet
  * is as tall as its contents, up to most of the screen.
  */
-export default function BottomSheet({ title, onClose, top = null, children, className = '' }) {
+export default function BottomSheet({ title, onClose, open = true, top = null, children, className = '' }) {
   const [drag, setDrag] = useState(0)
   const [shown, setShown] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const startRef = useRef(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const leavingRef = useRef(false)
+  const timers = useRef([])
+
+  function dismiss(hold = 0) {
+    if (leavingRef.current) return
+    leavingRef.current = true
+    timers.current.push(setTimeout(() => {
+      setLeaving(true)
+      timers.current.push(setTimeout(() => onCloseRef.current?.(), OUT_MS))
+    }, hold))
+  }
+  const dismissRef = useRef(dismiss)
+  dismissRef.current = dismiss
+
+  useEffect(() => {
+    if (!open) dismissRef.current(PICK_HOLD_MS)
+  }, [open])
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setShown(true))
     function onKey(e) {
-      if (e.key === 'Escape') onCloseRef.current?.()
+      if (e.key === 'Escape') dismissRef.current()
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -45,16 +70,23 @@ export default function BottomSheet({ title, onClose, top = null, children, clas
     const dy = e.clientY - startRef.current
     startRef.current = null
     e.currentTarget.releasePointerCapture?.(e.pointerId)
-    if (dy > DISMISS_PX) onClose?.()
+    if (dy > DISMISS_PX) dismiss()
     else setDrag(0)
   }
 
   const anchored = top != null
+  const visible = shown && !leaving
   const sheetStyle = {
     ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: '80dvh' }),
-    transform: `translateY(${shown ? drag : (anchored ? 40 : 100)}${shown ? 'px' : (anchored ? 'px' : '%')})`,
-    opacity: shown ? 1 : 0,
-    transition: startRef.current != null ? 'none' : 'transform 0.22s ease-out, opacity 0.18s ease-out',
+    // In: slide up from just below. Out: slide all the way down.
+    transform: leaving ? 'translateY(100%)' : `translateY(${shown ? `${drag}px` : (anchored ? '40px' : '100%')})`,
+    opacity: shown && !leaving ? 1 : leaving ? 1 : 0,
+    transition: startRef.current != null
+      ? 'none'
+      : leaving
+        ? `transform ${OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
+        : 'transform 0.22s ease-out, opacity 0.18s ease-out',
+    pointerEvents: leaving ? 'none' : undefined,
   }
 
   return createPortal(
@@ -62,8 +94,8 @@ export default function BottomSheet({ title, onClose, top = null, children, clas
       <div
         data-testid="sheet-scrim"
         className="fixed left-0 right-0 bottom-0 z-[600] bg-scrim"
-        style={{ top: anchored ? top : 0 }}
-        onClick={onClose}
+        style={{ top: anchored ? top : 0, opacity: visible ? 1 : 0, transition: `opacity ${OUT_MS}ms ease-out` }}
+        onClick={() => dismiss()}
       />
       <div
         role="dialog"

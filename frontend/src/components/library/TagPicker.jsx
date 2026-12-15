@@ -4,6 +4,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { albumArtProps } from '../../lib/albumArt'
 import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
+import { CheckIcon } from '../icons'
 
 const WIDTH = 300
 const MAX_H = 420
@@ -19,6 +20,8 @@ function Body({ album, collections, memberIds, onToggle, onCreate, onClose, auto
   )
   const exact = q && collections.some(c => c.name.toLowerCase() === q)
   const text = isMobile ? 'text-[15px]' : 'text-[13px]'
+  // One side padding for every part of the picker, so everything lines up.
+  const px = isMobile ? 'px-4' : 'px-3'
 
   function create(name) {
     if (!name.trim()) return
@@ -30,7 +33,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, onClose, auto
 
   return (
     <div className="flex flex-col min-h-0 h-full">
-      <div className="flex items-center gap-3 px-3 py-2.5 border-b border-border flex-shrink-0">
+      <div className={`flex items-center gap-3 ${px} py-2.5 border-b border-border flex-shrink-0`}>
         {album.image_url
           ? <img {...albumArtProps(album.image_url, 40)} alt="" className="w-9 h-9 object-cover flex-shrink-0" />
           : <div className="w-9 h-9 bg-surface-2 flex-shrink-0" />}
@@ -39,7 +42,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, onClose, auto
           <div className="text-xs text-text-dim">{plural(memberIds.size, 'tag')}</div>
         </div>
       </div>
-      <div className="px-3 pt-2.5 pb-1.5 flex-shrink-0">
+      <div className={`${px} pt-3 pb-2 flex-shrink-0`}>
         <input
           autoFocus={autoFocus}
           className={`w-full ${isMobile ? '!text-base' : ''}`}
@@ -58,23 +61,28 @@ function Body({ album, collections, memberIds, onToggle, onCreate, onClose, auto
           return (
             <label
               key={c.id}
-              className={`flex items-center gap-2.5 px-3 cursor-pointer hover:bg-hover ${isMobile ? 'min-h-11' : 'min-h-8'} ${text}`}
+              className={`relative flex items-center gap-3 ${px} cursor-pointer hover:bg-hover active:bg-selected ${isMobile ? 'min-h-12' : 'min-h-8'} ${text}`}
             >
+              {/* A real checkbox, invisible over the whole row, for taps, keyboard
+                  and screen readers; the row shows a trailing amber check. */}
               <input
                 type="checkbox"
-                className="w-4 h-4 flex-shrink-0 accent-accent cursor-pointer"
+                className="peer absolute inset-0 w-full h-full m-0 opacity-0 cursor-pointer"
                 checked={checked}
                 onChange={() => onToggle(c.id, !checked)}
                 aria-label={c.name}
               />
-              <span className="flex-1 min-w-0 truncate text-text">{c.name}</span>
+              <span className={`flex-1 min-w-0 truncate ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
               {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
+              <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
+                {checked && <CheckIcon size={isMobile ? 18 : 14} />}
+              </span>
             </label>
           )
         })}
-        {!shown.length && <div className="px-3 py-2 text-[13px] text-text-dim">No tags match.</div>}
+        {!shown.length && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
       </div>
-      <div className="border-t border-border px-3 py-2 flex-shrink-0">
+      <div className={`border-t border-border ${px} ${isMobile ? 'py-3' : 'py-2'} flex-shrink-0`}>
         {naming ? (
           <input
             autoFocus

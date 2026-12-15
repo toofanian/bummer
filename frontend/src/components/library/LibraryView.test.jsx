@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, fireEvent } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import LibraryView from './LibraryView'
 
 function setMobile(matches) {
@@ -245,17 +245,17 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
   })
 
-  it('picks a tag from the Filter sheet, which then closes', () => {
+  it('picks a tag from the Filter sheet, which then closes', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
     fireEvent.click(within(sheet).getByText('Everything I love'))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Filter: Everything I love' })).toBeInTheDocument()
     expect(rowNames()).toEqual(['a1', 'a2'])
   })
 
-  it('keeps the Filter sheet open on a folder, so its tags can be picked', () => {
+  it('keeps the Filter sheet open on a folder, so its tags can be picked', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
@@ -263,17 +263,17 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
     expect(rowNames()).toEqual(['a1'])
     fireEvent.click(within(sheet).getByText('Calm'))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Filter: Calm' })).toBeInTheDocument()
   })
 
-  it('picks a mode from the Organize by sheet', () => {
+  it('picks a mode from the Organize by sheet', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
     const sheet = screen.getByRole('dialog', { name: 'Organize by' })
     expect(within(sheet).getByText('Newest added first')).toBeInTheDocument()
     fireEvent.click(within(sheet).getByText('Added'))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('Added')
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
     expect(rowNames()).toEqual(['a1', 'a2', 'a3'])

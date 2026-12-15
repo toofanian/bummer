@@ -156,23 +156,20 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
           ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
           : <div className="album-cover w-full h-full bg-surface-2" />}
         {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 left-1.5" />}
-        <TagBadge
-          album={album}
-          count={tagCount}
-          onEditTags={onEditTags}
-          className={`absolute bottom-1.5 right-1.5 ${tagCount > 0 ? '!bg-bar/85' : '!bg-bar/70 !text-text'}`}
-        />
       </div>
-      <div className={`pt-1 leading-tight ${isMobile ? 'px-0.5' : ''}`}>
-        <div className={`truncate font-semibold text-xs ${isPlaying ? 'text-accent' : 'text-text'}`}>{album.name}</div>
-        <div className="truncate text-[11px] text-text-dim">
-          {(album.artists ?? []).map((name, i) => (
-            <span key={name}>
-              {i > 0 && ', '}
-              <span role="button" tabIndex={-1} className="cursor-pointer hover:underline" onClick={e => { e.stopPropagation(); onArtistClick?.(name) }}>{name}</span>
-            </span>
-          ))}
+      <div className={`pt-1 flex items-center gap-1.5 leading-tight ${isMobile ? 'px-0.5' : ''}`}>
+        <div className="flex-1 min-w-0">
+          <div className={`truncate font-semibold text-xs ${isPlaying ? 'text-accent' : 'text-text'}`}>{album.name}</div>
+          <div className="truncate text-[11px] text-text-dim">
+            {(album.artists ?? []).map((name, i) => (
+              <span key={name}>
+                {i > 0 && ', '}
+                <span role="button" tabIndex={-1} className="cursor-pointer hover:underline" onClick={e => { e.stopPropagation(); onArtistClick?.(name) }}>{name}</span>
+              </span>
+            ))}
+          </div>
         </div>
+        <TagBadge album={album} count={tagCount} onEditTags={onEditTags} className="flex-shrink-0" />
       </div>
     </div>
   )

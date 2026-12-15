@@ -85,7 +85,7 @@ test('the label link opens the label page', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
   await expect(page.getByTestId('label-meta')).toBeVisible()
   // Back lands on the Labels tab.
-  await page.getByRole('button', { name: '← Back' }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
 })
 
