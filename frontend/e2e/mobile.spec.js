@@ -3,7 +3,7 @@ import { test, expect, openApp, waitForSaved } from './fixtures'
 
 const tabBar = page => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'Digest' }) })
 const miniBar = page => page.getByTestId('mini-playback-bar')
-const card = (page, title) => page.locator('[data-testid^="album-card-"]').filter({ hasText: title }).first()
+const card = (page, title) => page.locator('[data-testid^="album-card-"], [data-testid^="library-row-"]').filter({ hasText: title }).first()
 
 async function tab(page, name) {
   await tabBar(page).getByRole('button', { name }).tap()
@@ -13,9 +13,8 @@ test('the bottom tab bar switches between every view', async ({ page }) => {
   await openApp(page)
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
   await tab(page, 'Library')
-  await expect(page.getByRole('tab', { name: /^Albums/, selected: true })).toBeVisible()
-  await tab(page, 'Collections')
-  await expect(page.getByRole('button', { name: 'Open folder Moods' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await expect(tabBar(page).getByRole('button')).toHaveCount(3)
   await tab(page, 'Digest')
   await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
   await tab(page, 'Home')
@@ -68,19 +67,19 @@ test('search finds an album from the header', async ({ page }) => {
   expect(await overlay.locator('[data-testid^="album-card-"]').count()).toBeGreaterThan(1)
   await page.getByRole('button', { name: 'Cancel' }).tap()
   await expect(input).toHaveCount(0)
-  await expect(card(page, 'Crossings')).toBeVisible()
+  await expect(card(page, '1999')).toBeVisible()
 })
 
-test('add an album to a collection with the bottom-sheet picker', async ({ page }) => {
+test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
-  await card(page, 'Bootleg').getByRole('button', { name: 'Add to collection' }).tap()
-  await page.getByRole('button', { name: 'Add to Collection', exact: true }).tap()
-  const picker = page.getByRole('listbox', { name: 'Collection picker' })
+  await card(page, 'Bootleg').getByRole('button', { name: 'Add tag' }).tap()
+  const picker = page.getByRole('dialog', { name: 'Tags' })
   await expect(picker).toBeVisible()
-  await picker.getByRole('option', { name: 'Car', exact: true }).tap()
+  await picker.getByRole('checkbox', { name: 'Car', exact: true }).tap()
+  await expect(card(page, 'Bootleg').getByRole('button', { name: '1 tag' })).toBeVisible()
+  await page.getByTestId('sheet-scrim').tap({ position: { x: 20, y: 20 } })
   await expect(picker).toHaveCount(0)
-  await expect(card(page, 'Bootleg').getByRole('button', { name: '1 collections' })).toBeVisible()
   await waitForSaved(page, state => {
     const car = state.collections.find(c => c.name === 'Car')
     const bootleg = state.albums.find(a => a.name === 'Bootleg')
@@ -88,9 +87,46 @@ test('add an album to a collection with the bottom-sheet picker', async ({ page 
   })
 })
 
+test('the filter button filters the library from a sheet', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('group', { name: 'Decades' })).toBeVisible()
+  // A folder opens and keeps the sheet up, so a tag inside it can be picked.
+  await sheet.getByText('Moods', { exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: Moods' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Collapse Moods' })).toBeVisible()
+  await sheet.getByText('Just one', { exact: true }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+})
+
+test('Organize by sorts the library from a sheet, with no groups', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: /Organize by/ }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Organize by' })
+  await sheet.getByText('Year', { exact: true }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Organize by/ })).toContainText('Year')
+  await expect(page.locator('[data-testid^="library-group-"]')).toHaveCount(0)
+})
+
+test('the Artists and Labels tabs span the width and open their pages', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+  await page.getByTestId('label-row-Blue Lantern').tap()
+  await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
+})
+
 test('the page never scrolls sideways', async ({ page }) => {
   await openApp(page)
-  for (const name of ['Home', 'Library', 'Collections', 'Digest']) {
+  for (const name of ['Home', 'Library', 'Digest']) {
     await tab(page, name)
     await page.waitForTimeout(300)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)

@@ -167,6 +167,34 @@ def _resolve_artist_images(
     return result
 
 
+def _resolve_artist_genres(
+    artist_names_and_ids: list[tuple[str, str]],
+    sp: spotipy.Spotify,
+) -> dict[str, list[str]]:
+    """Resolve artist genres from Spotify via batch GET /artists.
+
+    Returns artist name -> genre list ([] when Spotify has none or doesn't
+    know the artist). Stops at the first failed batch and leaves those
+    artists out, so callers don't cache a failure.
+    """
+    name_by_id = {artist_id: name for name, artist_id in artist_names_and_ids}
+    result = {}
+    for chunk in _chunks(list(name_by_id), _ARTIST_BATCH_SIZE):
+        try:
+            response = sp.artists(chunk)
+        except _SPOTIFY_ERRORS as exc:
+            logger.warning(
+                "Spotify artist genre lookup failed: artist_ids=%s status=%s error=%s",
+                ",".join(chunk),
+                getattr(exc, "http_status", None),
+                exc,
+            )
+            break
+        for artist_id, artist in zip(chunk, response.get("artists") or []):
+            result[name_by_id[artist_id]] = list((artist or {}).get("genres") or [])
+    return result
+
+
 @router.get("/history")
 def get_history(
     sp: spotipy.Spotify = Depends(get_user_spotify),

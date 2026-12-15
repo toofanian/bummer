@@ -26,34 +26,52 @@ export async function openApp(page, path = '/') {
 export async function openLibrary(page) {
   await openApp(page)
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(page.getByRole('tab', { name: /^Albums \([1-9]\d*\)$/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
   await expect(albumRows(page).first()).toBeVisible()
 }
 
+// Tags and folders live in the Library filter (#263): the desktop sidebar.
 export async function openCollections(page) {
-  await openApp(page)
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
-  await expectCollectionsRoot(page)
+  await openLibrary(page)
+  await expect(filterTree(page).getByRole('treeitem').first()).toBeVisible()
 }
 
-// The root of the Collections tab has no title bar: the floating controls show
-// and there is no breadcrumb (that only appears inside a folder).
-export async function expectCollectionsRoot(page) {
-  await expect(page.getByTestId('collections-floating-controls')).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
+export function filterTree(page) {
+  return page.getByRole('tree', { name: 'Tags' })
+}
+
+// The filter row of a tag or folder.
+export function tagRow(page, name) {
+  return filterTree(page).getByRole('treeitem').filter({ has: page.locator('span.truncate', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) })
+}
+
+// A tag's menu (Open tag page / Delete tag).
+export async function tagMenu(page, name, item) {
+  const row = tagRow(page, name)
+  await row.hover()
+  await row.getByRole('button', { name: `More for ${name}` }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+
+export async function newFromFilter(page, kind, name) {
+  await page.getByRole('button', { name: 'Add tag or folder' }).click()
+  await page.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }).click()
+  const input = page.getByPlaceholder(kind === 'folder' ? 'New folder name' : 'New tag name')
+  await input.fill(name)
+  await input.press('Enter')
 }
 
 export function playbackBar(page) {
   return page.getByRole('region', { name: 'Playback bar' })
 }
 
-// Rows of the desktop album table, excluding the header row.
+// Album rows: the Library list's rows, or a tag's album table rows.
 export function albumRows(page) {
-  return page.locator('table tbody tr').filter({ has: page.getByRole('button', { name: 'Expand' }) })
+  return page.locator('[data-testid^="library-row-"], table tbody tr:has(button[aria-label="Expand"])')
 }
 
 export function albumRow(page, title) {
-  return albumRows(page).filter({ has: page.getByRole('cell', { name: title, exact: true }) })
+  return albumRows(page).filter({ has: page.getByText(title, { exact: true }) })
 }
 
 const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
@@ -83,11 +101,11 @@ export async function demoState(page) {
   return JSON.parse(await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY))
 }
 
-// Click the album's title cell (the middle of the row can land on an artist
-// button, which opens the artist instead) to open its album page, then press
+// Click the album's title (the middle of the row can land on an artist
+// link, which opens the artist instead) to open its album page, then press
 // the page's Play (#208).
 export async function playAlbum(page, title) {
-  await albumRow(page, title).getByRole('cell', { name: title, exact: true }).last().click()
+  await albumRow(page, title).getByText(title, { exact: true }).first().click()
   await albumPage(page).getByRole('button', { name: 'Play', exact: true }).click()
 }
 

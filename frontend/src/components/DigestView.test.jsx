@@ -133,7 +133,8 @@ describe('DigestView', () => {
       expect(screen.getByText('Tried Album')).toBeInTheDocument()
       expect(screen.getByText('+')).toBeInTheDocument()
       expect(screen.getByText('\u2212')).toBeInTheDocument()
-      expect(screen.getByText('\u2195')).toBeInTheDocument()
+      expect(screen.getByText('\u00b1')).toBeInTheDocument()
+      expect(screen.queryByText('\u2195')).not.toBeInTheDocument()
     })
   })
 

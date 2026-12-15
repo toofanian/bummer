@@ -68,7 +68,8 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
   const badgeMap = {
     added: { symbol: '+', color: 'text-green-400' },
     removed: { symbol: '\u2212', color: 'text-red-400' },
-    bounced: { symbol: '\u2195', color: 'text-amber-400' },
+    // ± for removed and added back: a plain glyph (↕ shows as an emoji on iOS).
+    bounced: { symbol: '\u00b1', color: 'text-accent' },
   }
 
   // Only the events near the viewport are rendered (#248).
@@ -84,10 +85,10 @@ function ChangesSection({ onPlay, session, onOpenAlbum }) {
         return (
           <div>
             {event._showDate && (
-              <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{event._date}</div>
+              <div className="mx-4 mt-2 pt-1 pb-1 border-b border-accent font-mono text-[12px] font-semibold tracking-[0.1em] text-text">{event._date}</div>
             )}
             <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
-              <span className={`${badge.color} text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
+              <span aria-hidden="true" className={`${badge.color} w-3 text-center text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
               {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
@@ -161,7 +162,7 @@ function HistorySection({ onPlay, session, onOpenAlbum }) {
         return (
           <div>
             {play._showDate && (
-              <div className="px-4 py-1 text-xs font-bold tracking-wider text-text-dim">{play._date}</div>
+              <div className="mx-4 mt-2 pt-1 pb-1 border-b border-accent font-mono text-[12px] font-semibold tracking-[0.1em] text-text">{play._date}</div>
             )}
             <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
               {play.album.image_url && <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
@@ -213,7 +214,7 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
 
   return (
     <div>
-      <div className="px-4 pt-2 pb-1 text-xs font-bold tracking-wider uppercase text-text-dim">Top Albums</div>
+      <div className="px-4 pt-2 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Albums</div>
       {stats.top_albums.map((item, i) => (
         <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
@@ -226,7 +227,7 @@ function StatsSection({ onPlay, session, onOpenAlbum }) {
         </DigestAlbumRow>
       ))}
 
-      <div className="px-4 pt-4 pb-1 text-xs font-bold tracking-wider uppercase text-text-dim">Top Artists</div>
+      <div className="px-4 pt-4 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Artists</div>
       {stats.top_artists.map((item, i) => (
         <div key={item.artist} className="flex items-center gap-2.5 px-4 py-1.5">
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
@@ -261,9 +262,9 @@ export default function DigestView({ onPlay, session, onOpenAlbum }) {
     return (
       <div className="flex flex-col h-full">
         <div className="flex flex-shrink-0">
-          <div className="flex-1 px-4 py-2 text-sm font-bold tracking-wider uppercase text-text text-center flex items-center justify-center" style={{ height: 40 }}>Library Changes</div>
-          <div className="flex-1 px-4 py-2 text-sm font-bold tracking-wider uppercase text-text text-center flex items-center justify-center" style={{ height: 40 }}>Listening History</div>
-          <div className="flex-1 px-4 py-2 text-sm font-bold tracking-wider uppercase text-text text-center flex items-center justify-center" style={{ height: 40 }}>Monthly Stats</div>
+          <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Library Changes</div>
+          <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Listening History</div>
+          <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Monthly Stats</div>
         </div>
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
@@ -294,19 +295,19 @@ export default function DigestView({ onPlay, session, onOpenAlbum }) {
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {activeTab === 'changes' && (
           <>
-            <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Library Changes</div>
+            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Library Changes</div>
             <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'history' && (
           <>
-            <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Listening History</div>
+            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Listening History</div>
             <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}
         {activeTab === 'stats' && (
           <>
-            <div className="px-4 pt-3 pb-2 text-xs font-bold tracking-wider uppercase text-text-dim">Monthly Stats</div>
+            <div className="px-4 pt-3 pb-2 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Monthly Stats</div>
             <StatsSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} />
           </>
         )}

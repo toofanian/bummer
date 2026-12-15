@@ -50,8 +50,11 @@ async function openLibrary() {
   return user
 }
 
-const albumsTab = () => screen.findByRole('tab', { name: /^Albums \(\d+\)$/ }, { timeout: 3000 })
-const albumCount = async () => Number((await albumsTab()).textContent.match(/\d+/)[0])
+// Every Library row is rendered in jsdom (no layout, so no virtualization).
+const albumCount = async () => {
+  await screen.findByRole('tab', { name: 'Albums' }, { timeout: 3000 })
+  return document.querySelectorAll('[data-testid^="library-row-"]').length
+}
 
 describe('library sync', () => {
   it('pages through the whole library and commits it in one write', async () => {
@@ -125,8 +128,8 @@ describe('library sync', () => {
     await user.type(screen.getByPlaceholderText('Search…'), 'Kōyō')
     const album = state().albums.find(a => a.name === 'Kōyō')
     const expected = state().playHistory.filter(p => p.album_id === album.service_id).length
-    const cell = (await screen.findAllByRole('cell', { name: 'Kōyō' }, { timeout: 3000 })).find(c => !c.querySelector('img'))
-    await waitFor(() => expect(within(cell.closest('tr')).getByRole('cell', { name: String(expected) })).toBeInTheDocument())
+    const row = await screen.findByTestId(`library-row-${album.service_id}`, {}, { timeout: 3000 })
+    await waitFor(() => expect(within(row).getByTestId('album-plays')).toHaveTextContent(String(expected)))
   })
 })
 

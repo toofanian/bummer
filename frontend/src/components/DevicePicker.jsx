@@ -102,7 +102,7 @@ export default function DevicePicker({
       <div
         role="listbox"
         aria-label="Select device"
-        className="bg-surface border border-border rounded-lg min-w-[240px] shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
+        className="bg-surface border border-border rounded-[3px] min-w-[240px] shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
         style={{ position: 'fixed', bottom, right: '16px', zIndex: 9999 }}
         onClick={(e) => e.stopPropagation()}
       >

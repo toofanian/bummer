@@ -46,7 +46,7 @@ function SeekableProgressBar({ progressMs, durationMs, onSeek }) {
         style={{ cursor: onSeek ? 'pointer' : 'default' }}
       >
         <div
-          className="h-full bg-text rounded-full transition-[width] duration-300 ease-linear"
+          className="h-full bg-accent rounded-full transition-[width] duration-300 ease-linear"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -109,10 +109,10 @@ export default function FullScreenNowPlaying({
     <img
       src={albumImageUrl}
       alt="Album art"
-      className="w-full aspect-square object-cover rounded-lg"
+      className="w-full aspect-square object-cover rounded-[3px]"
     />
   ) : (
-    <div className="w-full aspect-square rounded-lg bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
+    <div className="w-full aspect-square rounded-[3px] bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
   )
 
   return (
@@ -182,7 +182,7 @@ export default function FullScreenNowPlaying({
           <button
             aria-label={is_playing ? 'Pause' : 'Play'}
             onClick={() => is_playing ? onPause() : onPlay()}
-            className="w-14 h-14 flex items-center justify-center bg-text text-bg border-none rounded-full transition-[transform,opacity] duration-150 hover:opacity-90"
+            className="w-14 h-14 flex items-center justify-center bg-accent text-on-accent border-none rounded-full transition-[transform,opacity] duration-150 hover:opacity-90"
           >
             {is_playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
           </button>
@@ -204,7 +204,7 @@ export default function FullScreenNowPlaying({
             max="100"
             value={volume}
             onChange={e => { const v = Number(e.target.value); setVolume(v); debouncedSetVolume(v) }}
-            className="flex-1 h-11 accent-text"
+            className="flex-1 h-11 accent-accent"
             aria-label="Volume"
           />
         </div>

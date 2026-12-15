@@ -5,7 +5,6 @@ import AlbumTable from './AlbumTable'
 import MobileAlbumCard from './MobileAlbumCard'
 import CoverMosaic from './CoverMosaic'
 import AlbumArtStrip from './AlbumArtStrip'
-import CollectionCard from './CollectionCard'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
@@ -48,8 +47,4 @@ describe('album art sizing', () => {
     expectRightSized(screen.getByAltText('Cover Test'))
   })
 
-  it('single-cover collection cards', () => {
-    render(<CollectionCard collection={{ id: 'c1', name: 'C', cover_album_id: 'a1' }} albums={[ALBUM]} />)
-    expectRightSized(screen.getByAltText('Cover Test'))
-  })
 })

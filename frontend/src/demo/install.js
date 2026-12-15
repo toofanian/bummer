@@ -163,13 +163,17 @@ function addBadge(backend) {
   const wrap = document.createElement('div')
   wrap.setAttribute('data-demo-badge', '')
   wrap.style.cssText =
-    // A slim tab hanging from the top edge, clear of the header's nav text.
-    'position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+    // A slim tab hanging below the status bar (tappable in the iPhone
+    // home-screen app, #266), clear of the header's nav text.
+    'position:fixed;top:env(safe-area-inset-top, 0px);left:50%;transform:translateX(-50%);z-index:2147483647;' +
     'font:600 10px/1 system-ui,sans-serif;display:flex;gap:6px;align-items:center;' +
     'background:rgba(245,158,11,0.95);color:#111;border-radius:0 0 6px 6px;padding:2px 8px 3px;' +
     'box-shadow:0 1px 4px rgba(0,0,0,0.3);'
-  const label = document.createElement('span')
-  label.textContent = 'DEMO DATA'
+  // On a phone the full badge covers the header, so it starts as a small
+  // "DEMO" tab that opens the controls when tapped.
+  const narrow = window.matchMedia?.('(max-width: 600px)').matches ?? false
+  const label = document.createElement(narrow ? 'button' : 'span')
+  label.textContent = narrow ? 'DEMO ▾' : 'DEMO DATA'
   const mode = currentSimulation()
   const link = (text, title, onClick) => {
     const b = document.createElement('button')
@@ -191,6 +195,20 @@ function addBadge(backend) {
     }),
     simulateSelect(mode),
   )
+  if (narrow) {
+    label.type = 'button'
+    label.setAttribute('aria-expanded', 'false')
+    label.setAttribute('aria-label', 'Demo controls')
+    label.style.cssText = 'all:unset;cursor:pointer;font-weight:700;'
+    const controls = [...wrap.children].slice(1)
+    const show = open => {
+      controls.forEach(el => { el.style.display = open ? '' : 'none' })
+      label.textContent = open ? 'DEMO ▴' : 'DEMO ▾'
+      label.setAttribute('aria-expanded', String(open))
+    }
+    show(false)
+    label.addEventListener('click', () => show(label.getAttribute('aria-expanded') !== 'true'))
+  }
   document.body.appendChild(wrap)
 }
 

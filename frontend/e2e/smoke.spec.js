@@ -1,11 +1,12 @@
-import { test, expect, openApp, expectCollectionsRoot } from './fixtures'
+import { test, expect, openApp } from './fixtures'
 
 test('opens straight into the demo account with no login', async ({ page }) => {
   await openApp(page)
   await expect(page.getByText('DEMO DATA')).toBeVisible()
-  for (const name of ['Home', 'Library', 'Collections']) {
+  for (const name of ['Home', 'Library']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
+  await expect(page.getByRole('button', { name: 'Tags', exact: true })).toHaveCount(0)
   // No sign-in or Spotify connect screen.
   await expect(page.getByText(/sign in with google/i)).toHaveCount(0)
   await expect(page.getByText(/connect spotify/i)).toHaveCount(0)
@@ -21,9 +22,9 @@ test('home shows the seeded sections', async ({ page }) => {
 test('top navigation switches views', async ({ page }) => {
   await openApp(page)
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(page.getByRole('tab', { name: /^Albums/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
-  await expectCollectionsRoot(page)
+  await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
+  await page.getByRole('button', { name: 'Library digest' }).click()
+  await expect(page.getByText('Library Changes', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page.getByText('Recently Added', { exact: true })).toBeVisible()
 })

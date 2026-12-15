@@ -45,9 +45,8 @@ async function openLibraryRow(title) {
   const user = userEvent.setup()
   await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
   await user.type(screen.getByPlaceholderText('Search…'), title)
-  const cells = await screen.findAllByRole('cell', { name: title }, { timeout: 3000 })
-  const cell = cells.find(c => !c.querySelector('img'))
-  return { user, row: cell.closest('tr'), cell }
+  const row = await screen.findByTestId(`library-row-${albumNamed(title).service_id}`, {}, { timeout: 3000 })
+  return { user, row, cell: row }
 }
 
 // Clicking a row opens the album page (#208); playback starts from its Play.
@@ -195,12 +194,13 @@ describe('no active device', () => {
   it('playing a track with no device also asks for one', async () => {
     noActiveDevice()
     render(<App />)
-    const { user, row } = await openLibraryRow('Brass Republic')
-    await user.click(within(row).getByRole('button', { name: 'Expand' }))
+    const { user, cell } = await openLibraryRow('Brass Republic')
+    await user.click(cell)
+    const page = await screen.findByTestId('album-page')
     const tracks = await waitFor(() => {
-      const rows = document.querySelectorAll('tr.track-row')
-      expect(rows.length).toBeGreaterThan(1)
-      return rows
+      const li = within(page).getAllByRole('listitem')
+      expect(li.length).toBeGreaterThan(1)
+      return li
     })
     await user.click(tracks[1])
     const picker = await screen.findByRole('listbox', { name: 'Select device' })

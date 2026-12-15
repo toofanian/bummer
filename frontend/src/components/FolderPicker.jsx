@@ -75,7 +75,7 @@ export default function FolderPicker({ allFolders, selectedIds, onChange, onCrea
         className={`fixed z-[501] flex flex-col bg-surface border border-border shadow-xl overflow-hidden ${
           isMobile
             ? 'left-0 right-0 bottom-0 rounded-t-xl max-h-[80dvh]'
-            : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] max-h-[70vh] rounded-xl'
+            : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] max-h-[70vh] rounded-[3px]'
         }`}
         style={isMobile ? { paddingBottom: 'env(safe-area-inset-bottom, 0px)' } : undefined}
       >
@@ -109,7 +109,7 @@ export default function FolderPicker({ allFolders, selectedIds, onChange, onCrea
             type="search"
             aria-label="Search folders"
             placeholder="Search folders"
-            className={`w-full bg-surface-2 text-text border border-border rounded-lg px-3 py-1.5 ${isMobile ? 'text-base' : 'text-sm'}`}
+            className={`w-full bg-surface-2 text-text border border-border rounded-[3px] px-3 py-1.5 ${isMobile ? 'text-base' : 'text-sm'}`}
             value={query}
             onChange={e => setQuery(e.target.value)}
           />

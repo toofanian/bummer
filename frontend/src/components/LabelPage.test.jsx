@@ -17,16 +17,12 @@ function setup(props = {}, { aliases = {}, singletons = false } = {}) {
   const handlers = {
     onBack: vi.fn(),
     onPlay: vi.fn(),
-    onRename: vi.fn(),
-    onMerge: vi.fn(),
-    onUndoAlias: vi.fn(),
     onFetchTracks: vi.fn().mockResolvedValue([]),
     onPlayTrack: vi.fn(),
   }
   render(
     <LabelPage
       group={group}
-      allGroups={groups}
       listenCounts={{ a1: 4, a3: 1 }}
       albumCollectionMap={{}}
       {...handlers}
@@ -85,41 +81,9 @@ describe('LabelPage — albums', () => {
   })
 })
 
-describe('LabelPage — rename / merge / undo', () => {
-  it('renames the label', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
-    const input = screen.getByRole('textbox', { name: /new label name/i })
-    await userEvent.clear(input)
-    await userEvent.type(input, 'EMI{Enter}')
-    expect(h.onRename).toHaveBeenCalledWith(expect.objectContaining({ key: 'parlophone' }), 'EMI')
-  })
-
-  it('merges into another label picked from a searchable list', async () => {
-    const h = setup()
-    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /merge into/i }))
-    const picker = screen.getByTestId('merge-picker')
-    expect(within(picker).queryByRole('button', { name: 'Parlophone' })).not.toBeInTheDocument()
-    await userEvent.type(within(picker).getByRole('textbox'), 'blue')
-    await userEvent.click(within(picker).getByRole('button', { name: 'Blue Note' }))
-    expect(h.onMerge).toHaveBeenCalledWith(expect.objectContaining({ key: 'parlophone' }), 'Blue Note')
-  })
-
-  it('offers undo for groups that came from an alias', async () => {
-    const groups = groupByLabel(ALBUMS, { 'blue note': 'Parlophone' })
-    const group = groups.find(g => g.key === 'parlophone')
-    const h = setup({ group, allGroups: groups })
-    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
-    await userEvent.click(screen.getByRole('menuitem', { name: /undo merge of blue note/i }))
-    expect(h.onUndoAlias).toHaveBeenCalledWith('blue note')
-  })
-
-  it('has no options menu for special groups', () => {
-    const groups = groupByLabel(ALBUMS, {}, { singletons: true })
-    const group = groups.find(g => g.kind === 'singletons')
-    setup({ group, allGroups: groups })
+describe('LabelPage — no rename or merge', () => {
+  it('has no options menu', () => {
+    setup()
     expect(screen.queryByRole('button', { name: /label options/i })).not.toBeInTheDocument()
   })
 })

@@ -8,6 +8,7 @@ import { useStoredState } from '../hooks/useStoredState'
 import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
 import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps } from '../lib/albumArt'
+import { TagBadge } from './library/LibraryAlbumList'
 
 const EMPTY_ARRAY = []
 const DEFAULT_SORT = { key: 'added_at', dir: 'desc' }
@@ -72,7 +73,7 @@ function buildNavList(sorted, expanded) {
 
 const HIGHLIGHT_MS = 2000
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, dragHandleProps, sortableRef, sortableStyle, onEditTags, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -143,14 +144,8 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center text-text-dim">{listenCount ?? 0}</td>
       <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis align-middle text-center">
         <div className="flex items-center justify-center gap-2">
-        {onToggleSelect && (
-          <button
-            className={`bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
-            aria-label={isSelected ? 'Selected' : collectionCount > 0 ? `${collectionCount} collections` : 'Add to collection'}
-            onClick={(e) => { e.stopPropagation(); onToggleSelect(album.service_id) }}
-          >
-            {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
-          </button>
+        {onEditTags && (
+          <TagBadge album={album} count={collectionCount} onEditTags={onEditTags} />
         )}
         </div>
       </td>
@@ -322,8 +317,7 @@ export default function AlbumTable({
   albumCollectionMap,
   reorderable = false,
   onReorder,
-  selectedIds,
-  onToggleSelect,
+  onEditTags,
   onArtistClick,
   listenCounts,
   onOpenAlbum,
@@ -525,8 +519,7 @@ export default function AlbumTable({
       playbackPaused,
       playingTrackName,
       onPlay,
-      isSelected: selectedIds?.has(album.service_id),
-      onToggleSelect,
+      onEditTags,
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
       onOpenAlbum,
@@ -554,8 +547,7 @@ export default function AlbumTable({
       onPlayTrack,
       onExpand: handleExpand,
       navigateRow,
-      isSelected: selectedIds?.has(album.service_id),
-      onToggleSelect,
+      onEditTags,
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
       listenCount: (listenCounts || {})[album.service_id] || 0,
@@ -645,7 +637,7 @@ export default function AlbumTable({
           <th
             className="sticky top-0 z-[2] bg-bg px-2 py-2.5 text-center text-xs font-semibold tracking-wider uppercase text-text-dim border-b border-border select-none whitespace-nowrap"
             style={{ cursor: 'default', width: 120 }}
-          >Collections</th>
+          >Tags</th>
         </tr>
       </thead>
       {spacer(paddingTop, listRef)}

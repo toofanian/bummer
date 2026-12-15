@@ -118,12 +118,13 @@ describe('SearchOverlay', () => {
       expect(screen.getByText(/no results/i)).toBeInTheDocument()
     })
 
-    it('shows collection add button when onToggleSelect provided', async () => {
+    it('shows the tag badge when onEditTags is provided', async () => {
       const user = userEvent.setup()
-      const onToggleSelect = vi.fn()
-      render(<SearchOverlay {...defaultProps} mode="albums" onToggleSelect={onToggleSelect} />)
+      const onEditTags = vi.fn()
+      render(<SearchOverlay {...defaultProps} mode="albums" onEditTags={onEditTags} />)
       await user.type(screen.getByPlaceholderText(/search/i), 'Love')
-      expect(screen.getByLabelText(/add to collection/i)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /tag/i }))
+      expect(onEditTags).toHaveBeenCalled()
     })
   })
 
@@ -184,7 +185,7 @@ describe('SearchOverlay', () => {
 
     it('shows empty hint when query is blank', () => {
       render(<SearchOverlay {...collectionProps} />)
-      expect(screen.getByText(/search your collections/i)).toBeInTheDocument()
+      expect(screen.getByText(/search your tags/i)).toBeInTheDocument()
     })
 
     it('filters collections by name', async () => {

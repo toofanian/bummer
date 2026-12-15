@@ -103,14 +103,19 @@ describe('App layout', () => {
     expect(screen.getByLabelText('Settings')).toBeInTheDocument()
   })
 
-  it('mobile header clears the notch with its own padding on top', async () => {
+  it('mobile header starts right below the status bar, with no extra padding (#266)', async () => {
     mockMatchMedia(true)
     render(<App />)
     const header = await waitFor(() => document.querySelector('header'))
-    // py-2 alone is overridden by a bare env() padding-top, leaving the title
-    // flush against the status bar; the top padding must add both.
-    expect(header.className).toMatch(/pt-\[calc\(0\.5rem\+env\(safe-area-inset-top,0px\)\)\]/)
+    // The safe-area inset already leaves room under the status bar; adding
+    // padding on top of it was dead space.
+    expect(header.className).toMatch(/pt-\[env\(safe-area-inset-top,0px\)\]/)
+    expect(header.className).not.toMatch(/0\.5rem/)
     expect(header.getAttribute('style') ?? '').not.toMatch(/padding-top/)
+    // The 44px buttons overhang a 24px row instead of making it 32px tall.
+    for (const name of ['Search', 'Settings']) {
+      expect(screen.getByLabelText(name).className).toMatch(/-my-2\.5/)
+    }
   })
 
   it('mobile header buttons are 44px tap targets', async () => {
@@ -195,13 +200,11 @@ describe('App layout', () => {
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 
-  it('shows desktop search input on collections page', async () => {
+  it('shows desktop search input on the library page', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
     await waitFor(() => document.querySelector('header'))
-    // Navigate to collections
-    const collectionsBtn = screen.getByRole('button', { name: /collections/i })
-    await userEvent.click(collectionsBtn)
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 
@@ -213,14 +216,15 @@ describe('App layout', () => {
     // MiniPlaybackBar shows "Connect a device" when no track/device/playing,
     // so content area should reserve the full 106px (50px tab bar + 56px mini bar)
     expect(contentArea.style.paddingBottom).toContain('106px')
+    expect(contentArea.style.paddingBottom).toContain('var(--tab-bar-inset)')
   })
 
-  it('mobile collections view has a single vertical scroller that contains overscroll', async () => {
+  it('mobile library view has a single vertical scroller that contains overscroll', async () => {
     mockMatchMedia(true) // mobile
     render(<App />)
-    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
-    await userEvent.click(collectionsTab)
-    await waitFor(() => screen.getByTestId('collections-floating-controls'))
+    const libraryTab = await waitFor(() => screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(libraryTab)
+    await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …

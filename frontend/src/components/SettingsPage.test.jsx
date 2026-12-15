@@ -108,7 +108,7 @@ describe('SettingsPage', () => {
 
     it('renders export description', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText(/download your library and collections/i)).toBeInTheDocument()
+      expect(screen.getByText(/download your library and tags/i)).toBeInTheDocument()
     })
 
     it('calls GET /export and triggers download on click', async () => {

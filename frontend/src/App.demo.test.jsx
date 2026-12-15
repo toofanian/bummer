@@ -48,9 +48,9 @@ it('opens straight into the demo account with the seeded library', async () => {
   await waitFor(() => expect(screen.getAllByText(anyAlbum.name).length).toBeGreaterThan(0), { timeout: 3000 })
 })
 
-it('shows the nested folders on the Collections tab', async () => {
+it('shows the nested folders in the Library filter', async () => {
   render(<App />)
-  await userEvent.click((await screen.findAllByRole('button', { name: 'Collections' }))[0])
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Library' }))[0])
   expect((await screen.findAllByText('Moods', {}, { timeout: 3000 })).length).toBeGreaterThan(0)
   expect(screen.getAllByText('Empty folder').length).toBeGreaterThan(0)
 })
