@@ -14,21 +14,21 @@ describe('BottomTabBar', () => {
     render(<BottomTabBar {...defaultProps} />)
     expect(screen.getByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /library/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /collections/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /digest/i })).toBeInTheDocument()
   })
 
   it('highlights the active tab', () => {
     render(<BottomTabBar {...defaultProps} activeTab="library" />)
     const libraryBtn = screen.getByRole('button', { name: /library/i })
-    expect(libraryBtn.className).toContain('text-text')
+    expect(libraryBtn.className).toContain('text-accent')
   })
 
   it('calls onTabChange when a tab is clicked', async () => {
     const user = userEvent.setup()
     const onTabChange = vi.fn()
     render(<BottomTabBar {...defaultProps} onTabChange={onTabChange} />)
-    await user.click(screen.getByRole('button', { name: /collections/i }))
+    await user.click(screen.getByRole('button', { name: /^tags$/i }))
     expect(onTabChange).toHaveBeenCalledWith('collections')
   })
 

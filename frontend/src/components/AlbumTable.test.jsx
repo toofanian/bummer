@@ -662,48 +662,44 @@ describe('AlbumTable mobile card list', () => {
     expect(card).toHaveClass('now-playing')
   })
 
-  it('renders + button for each card when onToggleSelect is provided', () => {
-    const onToggleSelect = vi.fn()
+  it('renders + button for each card when onEditTags is provided', () => {
+    const onEditTags = vi.fn()
     render(
       <AlbumTable
         albums={ALBUMS}
         loading={false}
-        onToggleSelect={onToggleSelect}
-        selectedIds={new Set()}
+        onEditTags={onEditTags}
       />
     )
-    const buttons = screen.getAllByRole('button', { name: /collection/i })
+    const buttons = screen.getAllByRole('button', { name: /tag/i })
     expect(buttons).toHaveLength(ALBUMS.length)
   })
 
-  it('+ button calls onToggleSelect with album id when tapped on mobile', () => {
-    const onToggleSelect = vi.fn()
+  it('tag badge opens the tag picker for the album when tapped on mobile', () => {
+    const onEditTags = vi.fn()
     render(
       <AlbumTable
         albums={ALBUMS}
         loading={false}
-        onToggleSelect={onToggleSelect}
-        selectedIds={new Set()}
+        onEditTags={onEditTags}
       />
     )
-    const buttons = screen.getAllByRole('button', { name: /collection/i })
+    const buttons = screen.getAllByRole('button', { name: /tag/i })
     fireEvent.click(buttons[0])
-    expect(onToggleSelect).toHaveBeenCalledWith('id1')
+    expect(onEditTags).toHaveBeenCalledWith(ALBUMS[0], expect.any(HTMLElement))
   })
 
-  it('+ button shows checkmark when album is selected on mobile', () => {
+  it('badge shows the tag count, or + with none', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
         loading={false}
-        onToggleSelect={() => {}}
-        selectedIds={new Set(['id1'])}
+        onEditTags={() => {}}
+        albumCollectionMap={{ id1: ['c1', 'c2'] }}
       />
     )
-    const selected = screen.getByRole('button', { name: /selected/i })
-    expect(selected.textContent).toBe('✓')
-    const unselected = screen.getAllByRole('button', { name: /add to collection/i })
-    expect(unselected[0].textContent).toBe('+')
+    expect(screen.getByRole('button', { name: '2 tags' }).textContent).toBe('2')
+    expect(screen.getAllByRole('button', { name: 'Add tag' })[0].textContent).toBe('+')
   })
 
   it('shows equalizer overlay on album art when playing on mobile', () => {
@@ -809,54 +805,50 @@ describe('AlbumTable reorderable drag handles (mobile)', () => {
 describe('AlbumTable selection via + button (desktop)', () => {
   afterEach(() => useIsMobile.mockReturnValue(false))
 
-  it('renders + button for each album when onToggleSelect is provided', () => {
+  it('renders + button for each album when onEditTags is provided', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set()}
-        onToggleSelect={() => {}}
+        onEditTags={() => {}}
       />
     )
-    const buttons = screen.getAllByRole('button', { name: /collection/i })
+    const buttons = screen.getAllByRole('button', { name: /tag/i })
     expect(buttons).toHaveLength(ALBUMS.length)
   })
 
-  it('+ button calls onToggleSelect with album id', async () => {
-    const onToggleSelect = vi.fn()
+  it('tag badge opens the tag picker for the album', async () => {
+    const onEditTags = vi.fn()
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set()}
-        onToggleSelect={onToggleSelect}
+        onEditTags={onEditTags}
       />
     )
-    const buttons = screen.getAllByRole('button', { name: /collection/i })
+    const buttons = screen.getAllByRole('button', { name: /tag/i })
     await userEvent.click(buttons[0])
-    expect(onToggleSelect).toHaveBeenCalledWith('id1')
+    expect(onEditTags).toHaveBeenCalledWith(ALBUMS[0], expect.any(HTMLElement))
   })
 
-  it('+ button shows checkmark when album is selected', () => {
+  it('badge shows the tag count, or + with none', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set(['id1'])}
-        onToggleSelect={() => {}}
+        loading={false}
+        onEditTags={() => {}}
+        albumCollectionMap={{ id1: ['c1', 'c2'] }}
       />
     )
-    const selected = screen.getByRole('button', { name: /selected/i })
-    expect(selected.textContent).toBe('✓')
-    const unselected = screen.getAllByRole('button', { name: /add to collection/i })
-    expect(unselected[0].textContent).toBe('+')
+    expect(screen.getByRole('button', { name: '2 tags' }).textContent).toBe('2')
+    expect(screen.getAllByRole('button', { name: 'Add tag' })[0].textContent).toBe('+')
   })
 
-  it('does not render + button when onToggleSelect is not provided', () => {
+  it('does not render + button when onEditTags is not provided', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set()}
       />
     )
-    expect(screen.queryByRole('button', { name: /collection/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /tag/i })).not.toBeInTheDocument()
   })
 })
 
@@ -864,30 +856,28 @@ describe('AlbumTable selection via + button (mobile)', () => {
   beforeEach(() => useIsMobile.mockReturnValue(true))
   afterEach(() => useIsMobile.mockReturnValue(false))
 
-  it('album art click does not trigger selection', () => {
-    const onToggleSelect = vi.fn()
+  it('album art click does not open the tag picker', () => {
+    const onEditTags = vi.fn()
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set()}
-        onToggleSelect={onToggleSelect}
+        onEditTags={onEditTags}
       />
     )
     const card = document.querySelector('[data-testid="album-card-id1"]')
     const artWrapper = card.querySelector('img').parentElement
     fireEvent.click(artWrapper)
-    // onToggleSelect should NOT be called from art click (only from + button)
-    expect(onToggleSelect).not.toHaveBeenCalled()
+    // onEditTags should NOT be called from art click (only from + button)
+    expect(onEditTags).not.toHaveBeenCalled()
   })
 
-  it('does not render + button when onToggleSelect is not provided', () => {
+  it('does not render + button when onEditTags is not provided', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
-        selectedIds={new Set()}
       />
     )
-    expect(screen.queryByRole('button', { name: /collection/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /tag/i })).not.toBeInTheDocument()
   })
 })
 

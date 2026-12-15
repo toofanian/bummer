@@ -1,4 +1,4 @@
-import { test, expect, openApp, openLibrary, playbackBar, albumRow, editDemoState, playAlbum } from './fixtures'
+import { test, expect, openApp, openLibrary, playbackBar, albumRow, editDemoState, playAlbum, albumPage } from './fixtures'
 
 test('the playback bar shows the seeded now-playing track', async ({ page }) => {
   await openApp(page)
@@ -49,11 +49,12 @@ test('Play on an album page plays it from the first track', async ({ page }) => 
 
 test('clicking a track plays that track', async ({ page }) => {
   await openLibrary(page)
-  await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Expand' }).click()
-  const second = page.locator('tr.track-row').nth(1)
-  const name = await second.locator('td').nth(2).innerText()
+  await albumRow(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).first().click()
+  const second = albumPage(page).getByRole('listitem').nth(1)
+  await expect(second).toBeVisible()
   await second.click()
-  await expect(playbackBar(page)).toContainText(name)
+  await expect(playbackBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(playbackBar(page)).toContainText('Kwame Asante Big Band')
 })
 
 test('the now-playing album link opens that album\'s page', async ({ page }) => {
@@ -102,7 +103,7 @@ test('playing with no active device asks for one, then plays there', async ({ pa
 test('a play counts as a listen', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
-  const listens = () => albumRow(page, 'Brass Republic').locator('td').nth(6)
+  const listens = () => albumRow(page, 'Brass Republic').getByTestId('album-plays')
   const before = Number(await listens().innerText())
   await playAlbum(page, 'Brass Republic')
   await expect(listens()).toHaveText(String(before + 1))

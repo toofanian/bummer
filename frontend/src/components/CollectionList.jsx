@@ -235,7 +235,7 @@ export default function CollectionList({
   }
 
   if (!collections || collections.length === 0) {
-    return <p className="p-4 text-sm text-text-dim italic">No collections yet.</p>
+    return <p className="p-4 text-sm text-text-dim italic">No tags yet.</p>
   }
 
   const rowProps = {

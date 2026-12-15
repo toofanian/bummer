@@ -22,16 +22,16 @@ test('the now playing pane opens and closes', async ({ page }) => {
 
 test('demo Reset throws away changes', async ({ page }) => {
   await openApp(page)
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await page.getByRole('button', { name: 'Tags', exact: true }).click()
   await page.getByRole('button', { name: 'New', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'New collection' }).click()
-  await page.getByPlaceholder('Collection name…').fill('Throwaway')
-  await page.getByPlaceholder('Collection name…').press('Enter')
+  await page.getByRole('menuitem', { name: 'New tag' }).click()
+  await page.getByPlaceholder('Tag name…').fill('Throwaway')
+  await page.getByPlaceholder('Tag name…').press('Enter')
   await waitForSaved(page, state => state.collections.some(c => c.name === 'Throwaway'))
 
   await page.locator('[data-demo-badge]').getByRole('button', { name: 'Reset' }).click()
   await expect(page.locator('[data-demo-badge]')).toBeVisible()
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await page.getByRole('button', { name: 'Tags', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Open folder Moods' })).toBeVisible()
   await expect(page.getByText('Throwaway')).toHaveCount(0)
 })

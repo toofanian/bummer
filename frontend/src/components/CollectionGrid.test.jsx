@@ -28,7 +28,7 @@ describe('CollectionGrid', () => {
 
   it('shows empty state when collections empty', () => {
     render(<CollectionGrid collections={[]} albumsByCollection={{}} onOpen={() => {}} />)
-    expect(screen.getByText('No collections yet')).toBeInTheDocument()
+    expect(screen.getByText('No tags yet')).toBeInTheDocument()
   })
 
   it('passes correct albums to each card from albumsByCollection', () => {

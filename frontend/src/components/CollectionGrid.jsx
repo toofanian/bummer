@@ -8,7 +8,7 @@ export default function CollectionGrid({
   albumsByCollection,
   onOpen,
   onOpenFolder,
-  emptyMessage = 'No collections yet',
+  emptyMessage = 'No tags yet',
 }) {
   if ((!collections || collections.length === 0) && folders.length === 0) {
     return (

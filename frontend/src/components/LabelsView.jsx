@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import AlbumArtStrip from './AlbumArtStrip'
 import CoverMosaic from './CoverMosaic'
 import GroupBrowseToolbar from './GroupBrowseToolbar'
@@ -11,6 +11,7 @@ import {
   groupByLabel,
   sortLabelGroups,
   normalizeLabel,
+  splitLabels,
   LABEL_SORTS,
 } from '../lib/labels'
 import { artistNames, plural } from '../lib/libraryGroups'
@@ -57,14 +58,16 @@ export default function LabelsView({
   playingTrackName,
   playbackPaused = false,
   albumCollectionMap,
-  selectedIds,
-  onToggleSelect,
+  onEditTags,
   onArtistClick,
   listenCounts = EMPTY,
   aliases = EMPTY,
   onSetAlias,
   onDeleteAlias,
   onOpenAlbum,
+  // { label, albumId }: open the page of this album's label (from the Library row link)
+  targetLabel = null,
+  onClearTargetLabel,
 }) {
   const [selectedKey, setSelectedKey] = useState(null)
   const [sort, setSort] = useStoredState(SORT_KEY, v => LABEL_SORTS.some(s => s.value === v), 'albums')
@@ -81,6 +84,15 @@ export default function LabelsView({
     [albums, aliases, singletons, sort, listenCounts],
   )
   const filteredGroups = useMemo(() => filterLabelGroups(allGroups, search), [allGroups, search])
+
+  useEffect(() => {
+    if (!targetLabel) return
+    const wanted = normalizeLabel(splitLabels(targetLabel.label)[0] ?? '').key
+    const holding = labelGroups.filter(g => g.albums.some(a => a.service_id === targetLabel.albumId))
+    const group = labelGroups.find(g => g.key === wanted) ?? holding[0]
+    if (group) setSelectedKey(group.key)
+    onClearTargetLabel?.()
+  }, [targetLabel, labelGroups, onClearTargetLabel])
   const resetKey = `${sort}:${singletons}:${search}`
 
   const selectedGroup = selectedKey
@@ -111,8 +123,7 @@ export default function LabelsView({
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}
         albumCollectionMap={albumCollectionMap}
-        selectedIds={selectedIds}
-        onToggleSelect={onToggleSelect}
+        onEditTags={onEditTags}
         onArtistClick={onArtistClick}
       />
     )

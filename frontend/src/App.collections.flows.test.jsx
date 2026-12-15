@@ -54,12 +54,12 @@ async function goTo(tab) {
 async function openLibraryAndFind(title) {
   const user = await goTo('Library')
   await user.type(screen.getByPlaceholderText('Search…'), title)
-  const cell = await screen.findByRole('cell', { name: title }, { timeout: 3000 })
-  return { user, row: cell.closest('tr') }
+  const row = await screen.findByTestId(`library-row-${albumNamed(title).service_id}`, {}, { timeout: 3000 })
+  return { user, row }
 }
 
 async function openCollections() {
-  const user = await goTo('Collections')
+  const user = await goTo('Tags')
   await screen.findByRole('button', { name: 'Open folder Moods' }, { timeout: 3000 })
   return user
 }
@@ -69,27 +69,25 @@ function card(name) {
   return within(screen.getByTestId('collections-content')).queryByRole('button', { name: re })
 }
 
-describe('collection picker', () => {
-  it('"Create" in the picker makes the collection and adds the selected album to it', async () => {
+describe('tag picker', () => {
+  it('"New tag" in the picker makes the tag and adds the album to it', async () => {
     render(<App />)
     const { user, row } = await openLibraryAndFind('Bootleg')
-    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
-    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
-    const picker = await screen.findByRole('listbox', { name: 'Collection picker' })
-    await user.type(within(picker).getByPlaceholderText('Search or create collection...'), 'Late night drives')
-    await user.click(within(picker).getByRole('option', { name: 'Create "Late night drives"' }))
+    await user.click(within(row).getByRole('button', { name: 'Add tag' }))
+    const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    await user.type(within(picker).getByPlaceholderText('Find a tag…'), 'Late night drives')
+    await user.click(within(picker).getByRole('button', { name: 'New tag “Late night drives”' }))
 
     await waitFor(() => expect(collectionNamed('Late night drives')).toBeTruthy())
     await waitFor(() => expect(membersOf('Late night drives')).toEqual([albumNamed('Bootleg').service_id]))
-    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Collection picker' })).not.toBeInTheDocument())
-    expect(within(row).getByRole('button', { name: '1 collections' })).toBeInTheDocument()
+    await waitFor(() => expect(within(row).getByRole('button', { name: '1 tag' })).toBeInTheDocument())
   })
 })
 
 async function newFromMenu(user, kind, name) {
   await user.click(screen.getByRole('button', { name: 'New' }))
-  await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New collection' }))
-  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'Folder name…' : 'Collection name…'), `${name}{Enter}`)
+  await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
+  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'Folder name…' : 'Tag name…'), `${name}{Enter}`)
 }
 
 describe('creating collections', () => {
@@ -146,7 +144,7 @@ describe('editing a collection', () => {
   it('renames it from the detail header', async () => {
     render(<App />)
     const user = await openCollection('Car')
-    const input = screen.getByPlaceholderText('Collection name')
+    const input = screen.getByPlaceholderText('Tag name')
     await user.clear(input)
     await user.type(input, 'Road trip{Enter}')
     await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
@@ -158,7 +156,7 @@ describe('editing a collection', () => {
     harness.fail('PATCH', '/collections/[^/]+')
     render(<App />)
     const user = await openCollection('Car')
-    const input = screen.getByPlaceholderText('Collection name')
+    const input = screen.getByPlaceholderText('Tag name')
     await user.clear(input)
     await user.type(input, 'Road trip{Enter}')
     await waitFor(() => expect(harness.callsTo('PATCH', '/collections/[^/]+')).toHaveLength(1))
@@ -237,37 +235,50 @@ describe('deleting a collection', () => {
 })
 
 describe('adding albums', () => {
-  it('adds a selected album to an existing collection', async () => {
+  it('checking a tag in the picker adds the album to it', async () => {
     render(<App />)
     const { user, row } = await openLibraryAndFind('Bootleg')
-    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
-    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
-    await user.click(within(await screen.findByRole('listbox', { name: 'Collection picker' })).getByRole('option', { name: 'Car' }))
+    await user.click(within(row).getByRole('button', { name: 'Add tag' }))
+    const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).toContain(albumNamed('Bootleg').service_id))
-    expect(within(row).getByRole('button', { name: '1 collections' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
+    expect(within(picker).getByRole('checkbox', { name: 'Car' })).toBeChecked()
   })
 
-  it('keeps the selection when the bulk add fails', async () => {
-    harness.fail('POST', '/collections/[^/]+/albums/bulk')
+  it('unchecking a tag takes the album out of it', async () => {
+    render(<App />)
+    const car = collectionNamed('Car')
+    const id = membersOf('Car')[0]
+    const name = state().albums.find(a => a.service_id === id).name
+    const { user, row } = await openLibraryAndFind(name)
+    const badge = within(row).getByRole('button', { name: /\d+ tags?/ })
+    const before = Number(badge.textContent)
+    await user.click(badge)
+    const picker = await screen.findByRole('dialog', { name: `Tags for ${name}` })
+    await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
+    await waitFor(() => expect(membersOf('Car')).not.toContain(id))
+    expect(car).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: before - 1 === 0 ? 'Add tag' : `${before - 1} tag${before - 1 === 1 ? '' : 's'}` })).toBeInTheDocument()
+  })
+
+  it('leaves the album out of the tag when the save fails', async () => {
+    harness.fail('POST', '/collections/[^/]+/albums')
     render(<App />)
     const { user, row } = await openLibraryAndFind('Bootleg')
-    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
-    await user.click(screen.getByRole('button', { name: 'Add to Collection' }))
-    await user.click(within(await screen.findByRole('listbox', { name: 'Collection picker' })).getByRole('option', { name: 'Car' }))
-    await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums/bulk')).toHaveLength(1))
+    await user.click(within(row).getByRole('button', { name: 'Add tag' }))
+    const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
+    await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums')).toHaveLength(1))
     expect(membersOf('Car')).not.toContain(albumNamed('Bootleg').service_id)
-    expect(within(row).getByRole('button', { name: 'Selected' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: 'Add tag' })).toBeInTheDocument()
   })
 
-  it('Escape clears the selection', async () => {
+  it('has no multi-select', async () => {
     render(<App />)
-    const { user, row } = await openLibraryAndFind('Bootleg')
-    await user.click(within(row).getByRole('button', { name: 'Add to collection' }))
-    expect(screen.getByRole('button', { name: 'Clear selection' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
-    expect(within(row).getByRole('button', { name: 'Add to collection' })).toBeInTheDocument()
+    const { row } = await openLibraryAndFind('Bootleg')
+    expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
   })
 })
 

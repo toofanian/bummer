@@ -396,7 +396,7 @@ describe('App — Home nav integration', () => {
 
     expect(await screen.findByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^library( syncing)?$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /collections/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -734,7 +734,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     expect(await screen.findByTestId('artist-row-Test Artist')).toBeInTheDocument()
 
     // Navigate away to Collections
-    await userEvent.click(screen.getByRole('button', { name: /collections/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^tags$/i }))
 
     // Navigate back to Library — should reset to Albums (not persist Artists)
     await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
@@ -1726,7 +1726,7 @@ describe('App — sync/loading bug fixes', () => {
     })
 
     // Navigate to Collections tab — our collection should be visible
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     expect(await screen.findByText('My Collection')).toBeInTheDocument()
 
     clearLocalStorageCache()
@@ -1955,8 +1955,8 @@ describe('App — listen counts', () => {
   })
 })
 
-describe('App — BulkAddBar clears on view change', () => {
-  it('clears selected albums and hides BulkAddBar when navigating away from library', async () => {
+describe('App — tag picker', () => {
+  it('opens from a row badge and is gone after navigating away from the library', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -1993,18 +1993,14 @@ describe('App — BulkAddBar clears on view change', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
     expect(await screen.findByText('Selectable Album')).toBeInTheDocument()
 
-    // Select an album via the toggle button
-    const selectBtn = screen.getByRole('button', { name: /add to collection/i })
-    await userEvent.click(selectBtn)
-
-    // BulkAddBar should now be visible
-    expect(screen.getByRole('button', { name: /clear selection/i })).toBeInTheDocument()
+    // The badge opens the per-album tag picker; there is no selection
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    expect(screen.getByRole('dialog', { name: 'Tags for Selectable Album' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /clear selection/i })).not.toBeInTheDocument()
 
     // Navigate away to Home
-    await userEvent.click(screen.getByRole('button', { name: /home/i }))
-
-    // BulkAddBar should be gone (selection cleared)
-    expect(screen.queryByRole('button', { name: /clear selection/i })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
+    expect(screen.queryByRole('dialog', { name: 'Tags for Selectable Album' })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -2052,7 +2048,7 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     expect(screen.queryByRole('button', { name: /create collection/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
     clearLocalStorageCache()
@@ -2062,10 +2058,10 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
     await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
     expect(JSON.parse(createCollectionCalls()[0][1].body)).toEqual({ name: 'Road trip' })
     const folderPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/folders') && o?.method === 'PUT')
@@ -2077,11 +2073,11 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Escape}')
-    expect(screen.queryByPlaceholderText(/collection name/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Escape}')
+    expect(screen.queryByPlaceholderText(/tag name/i)).not.toBeInTheDocument()
     expect(createCollectionCalls()).toHaveLength(0)
     clearLocalStorageCache()
   })
@@ -2090,11 +2086,11 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
     await waitFor(() => {
       const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/folders') && o?.method === 'PUT')
       expect(put).toBeTruthy()
@@ -2107,7 +2103,7 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
@@ -2157,7 +2153,7 @@ describe('App — collection folder membership', () => {
 
   async function openPickerAndAddRock() {
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(await screen.findByText('Mix'))
     await userEvent.click(await screen.findByRole('button', { name: 'Add to folder' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to Folder' })).getByRole('button', { name: 'Rock' }))
@@ -2185,7 +2181,7 @@ describe('App — collection folder membership', () => {
       return inner(url, options)
     })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     // Mix is filed under Rock, so it shows inside that folder, not at the root.
     await userEvent.click(await screen.findByRole('button', { name: 'Open folder Rock' }))
     await userEvent.click(await screen.findByText('Mix'))
@@ -2262,7 +2258,7 @@ describe('App — collection mosaics cache', () => {
     seedLocalStorageCache()
     setup()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     expect(await screen.findByAltText('Cover One')).toHaveAttribute('src', 'http://img/a1.jpg')
     expect(indexCalls()).toHaveLength(1)
     expect(perCollectionAlbumGets()).toHaveLength(0)
@@ -2273,10 +2269,10 @@ describe('App — collection mosaics cache', () => {
     seedLocalStorageCache()
     setup()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await screen.findByAltText('Cover One')
     await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /collections/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^tags$/i }))
     // present synchronously on return — no loading round-trip
     expect(screen.getByAltText('Cover One')).toBeInTheDocument()
     expect(indexCalls()).toHaveLength(1)
@@ -2288,7 +2284,7 @@ describe('App — collection mosaics cache', () => {
     seedLocalStorageCache()
     setup({ indexFails: true })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     expect(await screen.findByText('Mix')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
     clearLocalStorageCache()
@@ -2298,11 +2294,11 @@ describe('App — collection mosaics cache', () => {
     seedLocalStorageCache()
     setup()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await screen.findByAltText('Cover One')
     await userEvent.click(await screen.findByRole('button', { name: /select fresh album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /add to collection/i }))
-    await userEvent.click(within(screen.getByRole('listbox', { name: 'Collection picker' })).getByText('Mix'))
+    await userEvent.click(screen.getByRole('button', { name: /add tag/i }))
+    await userEvent.click(within(screen.getByRole('listbox', { name: 'Tag picker' })).getByText('Mix'))
     await waitFor(() => expect(indexCalls().length).toBe(2), { timeout: 3000 })
     expect(perCollectionAlbumGets()).toHaveLength(0)
     clearLocalStorageCache()
@@ -2314,7 +2310,7 @@ describe('App — tag manager routing', () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(await screen.findByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
@@ -2367,7 +2363,7 @@ describe('App — collection open with object-shaped artists [#152]', () => {
 
     render(<App />)
 
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     const row = await screen.findByText('Trip')
     await userEvent.click(row)
 

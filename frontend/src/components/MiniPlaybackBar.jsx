@@ -11,7 +11,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
     return (
       <div
         data-testid="mini-playback-bar"
-        className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-surface border-t border-border h-14 cursor-pointer"
+        className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
         style={{ bottom: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
         onClick={onOpenDevicePicker}
       >
@@ -28,7 +28,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
   return (
     <div
       data-testid="mini-playback-bar"
-      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-surface border-t border-border h-14 cursor-pointer"
+      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
       style={{ bottom: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
       onClick={onExpand}
     >
@@ -60,7 +60,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
 
       <button
         aria-label={is_playing ? 'Pause' : 'Play'}
-        className="w-11 h-11 -mr-1 flex items-center justify-center flex-shrink-0 bg-transparent border-none text-text p-0 rounded-full transition-colors duration-150 hover:text-text-dim"
+        className="tap-target w-9 h-9 flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
         onClick={e => { e.stopPropagation(); onPlayPause() }}
       >
         {is_playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}

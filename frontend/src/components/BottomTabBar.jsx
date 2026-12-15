@@ -1,31 +1,34 @@
 // BottomTabBar.jsx
 
+// Equal-width icons with small plain labels (#263). The Collections tab is
+// called Tags in the UI; its id stays 'collections'.
 const TABS = [
   { id: 'home', label: 'Home', icon: (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-      <path d="M10 2L2 9h3v7h4v-4h2v4h4V9h3L10 2z" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
     </svg>
   )},
   { id: 'library', label: 'Library', icon: (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-      <path d="M4 3h2v14H4V3zm4 0h2v14H8V3zm4 2h2v12h-2V5zm4-2h2v14h-2V3z" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 4v16M9.5 4v16M14 4v16M17.5 4.5l3.5 15" />
     </svg>
   )},
-  { id: 'collections', label: 'Collections', icon: (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-      <path d="M3 3h6v6H3V3zm8 0h6v6h-6V3zm-8 8h6v6H3v-6zm8 0h6v6h-6v-6z" />
+  { id: 'collections', label: 'Tags', icon: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z" />
+      <circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" />
     </svg>
   )},
   { id: 'digest', label: 'Digest', icon: (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-      <path d="M4 4h12v2H4V4zm0 4h12v2H4V8zm0 4h8v2H4v-2z" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h10" />
     </svg>
   )},
 ]
 
 export default function BottomTabBar({ activeTab, onTabChange, syncing, collectionsLoading }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-[200] flex items-stretch justify-around bg-surface border-t border-border pb-[env(safe-area-inset-bottom,0px)]"
+    <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-4 items-stretch bg-bar border-t border-border pb-[env(safe-area-inset-bottom,0px)]"
          style={{ height: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
     >
       {TABS.map(tab => (
@@ -33,12 +36,12 @@ export default function BottomTabBar({ activeTab, onTabChange, syncing, collecti
           key={tab.id}
           aria-label={tab.label}
           onClick={() => onTabChange(tab.id)}
-          className={`flex flex-col items-center justify-center gap-0.5 flex-1 bg-transparent border-none p-0 rounded-none transition-colors duration-75 active:scale-90 active:opacity-70 ${
-            activeTab === tab.id ? 'text-text' : 'text-text-dim'
+          className={`flex flex-col items-center justify-center gap-0.5 min-w-0 bg-transparent border-none p-0 rounded-none transition-colors duration-75 hover:bg-transparent active:opacity-70 ${
+            activeTab === tab.id ? 'text-accent' : 'text-text-dim'
           }`}
         >
           {tab.icon}
-          <span className={`text-xs${(tab.id === 'library' && syncing) || (tab.id === 'collections' && collectionsLoading) ? ' animate-pulse' : ''}`}>{tab.label}</span>
+          <span className={`text-[10px] leading-none font-medium${(tab.id === 'library' && syncing) || (tab.id === 'collections' && collectionsLoading) ? ' animate-pulse' : ''}`}>{tab.label}</span>
         </button>
       ))}
     </nav>

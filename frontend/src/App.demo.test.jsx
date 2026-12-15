@@ -50,7 +50,7 @@ it('opens straight into the demo account with the seeded library', async () => {
 
 it('shows the nested folders on the Collections tab', async () => {
   render(<App />)
-  await userEvent.click((await screen.findAllByRole('button', { name: 'Collections' }))[0])
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Tags' }))[0])
   expect((await screen.findAllByText('Moods', {}, { timeout: 3000 })).length).toBeGreaterThan(0)
   expect(screen.getAllByText('Empty folder').length).toBeGreaterThan(0)
 })

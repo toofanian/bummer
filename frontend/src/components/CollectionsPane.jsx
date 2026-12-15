@@ -49,7 +49,7 @@ export default function CollectionsPane({
 
   const navigate = (id) => onSelectFolder?.(id ?? null)
   const isRoot = currentFolderId == null
-  const emptyMessage = isRoot ? 'No collections yet' : 'This folder is empty'
+  const emptyMessage = isRoot ? 'No tags yet' : 'This folder is empty'
   const effectiveViewMode = viewMode === 'list' ? 'list' : 'grid'
 
   return (

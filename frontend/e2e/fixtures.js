@@ -32,7 +32,7 @@ export async function openLibrary(page) {
 
 export async function openCollections(page) {
   await openApp(page)
-  await page.getByRole('button', { name: 'Collections', exact: true }).click()
+  await page.getByRole('button', { name: 'Tags', exact: true }).click()
   await expectCollectionsRoot(page)
 }
 
@@ -47,13 +47,13 @@ export function playbackBar(page) {
   return page.getByRole('region', { name: 'Playback bar' })
 }
 
-// Rows of the desktop album table, excluding the header row.
+// Album rows: the Library list's rows, or a tag's album table rows.
 export function albumRows(page) {
-  return page.locator('table tbody tr').filter({ has: page.getByRole('button', { name: 'Expand' }) })
+  return page.locator('[data-testid^="library-row-"], table tbody tr:has(button[aria-label="Expand"])')
 }
 
 export function albumRow(page, title) {
-  return albumRows(page).filter({ has: page.getByRole('cell', { name: title, exact: true }) })
+  return albumRows(page).filter({ has: page.getByText(title, { exact: true }) })
 }
 
 const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
@@ -83,11 +83,11 @@ export async function demoState(page) {
   return JSON.parse(await page.evaluate(key => localStorage.getItem(key), DEMO_STORAGE_KEY))
 }
 
-// Click the album's title cell (the middle of the row can land on an artist
-// button, which opens the artist instead) to open its album page, then press
+// Click the album's title (the middle of the row can land on an artist
+// link, which opens the artist instead) to open its album page, then press
 // the page's Play (#208).
 export async function playAlbum(page, title) {
-  await albumRow(page, title).getByRole('cell', { name: title, exact: true }).last().click()
+  await albumRow(page, title).getByText(title, { exact: true }).first().click()
   await albumPage(page).getByRole('button', { name: 'Play', exact: true }).click()
 }
 

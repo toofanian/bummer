@@ -1,0 +1,213 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, within, fireEvent } from '@testing-library/react'
+import LibraryView, { resetLibraryFilter } from './LibraryView'
+
+function setMobile(matches) {
+  window.matchMedia = vi.fn().mockImplementation(query => ({
+    matches,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+}
+
+const albums = [
+  { service_id: 'a1', name: 'Brass Republic', artists: ['Kwame Asante'], label: 'Blue Lantern', release_date: '2018-03-01', added_at: '2026-12-14T10:00:00Z', image_url: null },
+  { service_id: 'a2', name: 'Quarry', artists: ['Basalt'], label: 'Gravel Pit Records', release_date: '2013', added_at: '2026-11-22T10:00:00Z', image_url: null },
+  { service_id: 'a3', name: 'Anatolia', artists: ['Yusuf Demir'], label: null, release_date: '2019', added_at: '2026-10-15T10:00:00Z', image_url: null },
+]
+const folders = [{ id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 }]
+const collections = [
+  { id: 't-calm', name: 'Calm', album_count: 1 },
+  { id: 't-love', name: 'Everything I love', album_count: 2 },
+]
+const collectionFoldersMap = { 't-calm': ['f-moods'] }
+const albumCollectionMap = { a1: ['t-calm', 't-love'], a2: ['t-love'] }
+
+function renderView(props = {}) {
+  const handlers = {
+    onOpenAlbum: vi.fn(),
+    onArtistClick: vi.fn(),
+    onLabelClick: vi.fn(),
+    onEditTags: vi.fn(),
+    onCreateTag: vi.fn(),
+  }
+  render(
+    <LibraryView
+      albums={albums}
+      folders={folders}
+      collections={collections}
+      collectionFoldersMap={collectionFoldersMap}
+      albumCollectionMap={albumCollectionMap}
+      listenCounts={{ a1: 3, a2: 12 }}
+      {...handlers}
+      {...props}
+    />,
+  )
+  return handlers
+}
+
+const rowNames = () => screen.getAllByTestId(/^library-row-/).map(r => r.getAttribute('data-testid').replace('library-row-', ''))
+
+beforeEach(() => {
+  localStorage.clear()
+  resetLibraryFilter()
+  setMobile(false)
+})
+
+describe('LibraryView (desktop)', () => {
+  it('opens on All albums, organized by None: one flat list, newest added first', () => {
+    renderView()
+    expect(screen.getByTestId('library-title')).toHaveTextContent('All albums')
+    expect(screen.getByTestId('library-title')).toHaveTextContent('3')
+    expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(1)
+    // The single column bar has no group title.
+    const bar = screen.getByTestId('library-group-all')
+    expect(within(bar).getByText('Year')).toBeInTheDocument()
+    expect(within(bar).getByText('Tags')).toBeInTheDocument()
+  })
+
+  it('shows year, short added date, plays and a tag count per row', () => {
+    renderView()
+    const row = screen.getByTestId('library-row-a1')
+    expect(row).toHaveTextContent('2018')
+    expect(row).toHaveTextContent('12/14/26')
+    expect(row).toHaveTextContent('3')
+    expect(within(row).getByRole('button', { name: '2 tags' })).toHaveTextContent('2')
+    expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' })).toHaveTextContent('+')
+  })
+
+  it('links the artist and the label separately', () => {
+    const h = renderView()
+    const row = screen.getByTestId('library-row-a2')
+    fireEvent.click(within(row).getByRole('button', { name: 'Basalt' }))
+    expect(h.onArtistClick).toHaveBeenCalledWith('Basalt')
+    fireEvent.click(within(row).getByRole('button', { name: 'Gravel Pit Records' }))
+    expect(h.onLabelClick).toHaveBeenCalledWith('Gravel Pit Records', albums[1])
+    expect(h.onOpenAlbum).not.toHaveBeenCalled()
+  })
+
+  it('opens the album on a row click and the tag picker from the badge', () => {
+    const h = renderView()
+    fireEvent.click(screen.getByTestId('library-row-a2'))
+    expect(h.onOpenAlbum).toHaveBeenCalledWith('a2', albums[1])
+    fireEvent.click(within(screen.getByTestId('library-row-a1')).getByRole('button', { name: '2 tags' }))
+    expect(h.onEditTags).toHaveBeenCalledWith(albums[0], expect.any(HTMLElement))
+    expect(h.onOpenAlbum).toHaveBeenCalledTimes(1)
+  })
+
+  it('groups by month added with slim divider bars', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('radio', { name: 'Added' }))
+    const groups = screen.getAllByTestId(/^library-group-/)
+    expect(groups.map(g => g.textContent)).toEqual([
+      expect.stringContaining('December 2026'),
+      expect.stringContaining('November 2026'),
+      expect.stringContaining('October 2026'),
+    ])
+    expect(groups[0]).toHaveTextContent('1 album')
+    expect(localStorage.getItem('library_organize')).toBe('added')
+  })
+
+  it('labels decades as 2010s with a small s', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
+    const bar = screen.getByTestId('library-group-2010')
+    expect(bar).toHaveTextContent('2010s')
+    expect(bar.querySelector('.decade-s')).toHaveTextContent('s')
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
+  })
+
+  it('filters by a tag or a folder from the sidebar tree', () => {
+    renderView()
+    const tree = screen.getByRole('tree', { name: 'Tags' })
+    fireEvent.click(within(tree).getByText('Everything I love'))
+    expect(rowNames()).toEqual(['a1', 'a2'])
+    expect(screen.getByTestId('library-title')).toHaveTextContent('Everything I love')
+    fireEvent.click(within(tree).getByText('Moods'))
+    expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(tree).getByText('All albums'))
+    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+  })
+
+  it('expands a folder to show the tags in it', () => {
+    renderView()
+    const tree = screen.getByRole('tree', { name: 'Tags' })
+    expect(within(tree).queryByText('Calm')).not.toBeInTheDocument()
+    fireEvent.click(within(tree).getByRole('button', { name: 'Expand Moods' }))
+    expect(within(tree).getByText('Calm')).toBeInTheDocument()
+  })
+
+  it('creates a tag from the sidebar +', () => {
+    const h = renderView()
+    fireEvent.click(screen.getByRole('button', { name: 'New tag' }))
+    const input = screen.getByPlaceholderText('New tag name')
+    fireEvent.change(input, { target: { value: 'Late night' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(h.onCreateTag).toHaveBeenCalledWith('Late night')
+  })
+
+  it('switches to a grid of covers', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(screen.getByTestId('library-tile-a1')).toBeInTheDocument()
+    expect(screen.queryByTestId('library-row-a1')).not.toBeInTheDocument()
+    expect(localStorage.getItem('library_view_mode')).toBe('grid')
+  })
+
+  it('has no multi-select', () => {
+    renderView()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
+  })
+
+  it('applies the search text', () => {
+    renderView({ search: 'quar' })
+    expect(rowNames()).toEqual(['a2'])
+  })
+
+  it('shows an empty message for a tag with no albums', () => {
+    renderView({ albumCollectionMap: {} })
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
+    expect(screen.getByText('No albums with this tag yet.')).toBeInTheDocument()
+  })
+})
+
+describe('LibraryView (phone)', () => {
+  beforeEach(() => setMobile(true))
+
+  it('shows the tag button and Organize by in one row, no sidebar', () => {
+    renderView()
+    expect(screen.queryByRole('tree')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /All albums/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
+  })
+
+  it('picks a tag from the Tags sheet, which then closes', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: /All albums/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Tags' })
+    fireEvent.click(within(sheet).getByText('Everything I love'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Everything I love/ })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a1', 'a2'])
+  })
+
+  it('picks a mode from the Organize by sheet', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
+    const sheet = screen.getByRole('dialog', { name: 'Organize by' })
+    expect(within(sheet).getByText('Grouped by month added')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByText('Added'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('Added')
+    expect(screen.getAllByTestId(/^library-group-/)).toHaveLength(3)
+  })
+
+  it('shows no column bar when organized by None', () => {
+    renderView()
+    expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
+  })
+})

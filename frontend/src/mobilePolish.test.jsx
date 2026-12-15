@@ -9,7 +9,6 @@ import { render, screen } from '@testing-library/react'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import TabBar from './components/TabBar'
 import MobileAlbumCard from './components/MobileAlbumCard'
-import BulkAddBar from './components/BulkAddBar'
 import DevicePicker from './components/DevicePicker'
 import FullScreenNowPlaying from './components/FullScreenNowPlaying'
 import FolderManagerPage from './components/FolderManagerPage'
@@ -76,27 +75,19 @@ describe('TabBar', () => {
 
 describe('MobileAlbumCard', () => {
   const album = { service_id: 'a1', name: 'Quarry', artists: ['Basalt'], image_url: null }
-  it('collection badge and drag handle have 44px touch areas', () => {
+  it('tag badge and drag handle have 44px touch areas', () => {
     render(
       <MobileAlbumCard
         album={album}
         exp={{ loading: false, tracks: [] }}
         onExpand={() => {}}
-        onToggleSelect={() => {}}
+        onEditTags={() => {}}
         collectionCount={2}
         dragHandleProps={{}}
       />
     )
-    expect(isTouchSized(screen.getByRole('button', { name: '2 collections' }))).toBe(true)
+    expect(isTouchSized(screen.getByRole('button', { name: '2 tags' }))).toBe(true)
     expect(isTouchSized(screen.getByRole('button', { name: 'Drag to reorder' }))).toBe(true)
-  })
-})
-
-describe('BulkAddBar', () => {
-  it('add and clear buttons are touch sized', () => {
-    render(<BulkAddBar selectedAlbums={[]} onOpenPicker={() => {}} onClear={() => {}} bottomOffset={106} />)
-    expect(isTouchSized(screen.getByRole('button', { name: 'Add to Collection' }))).toBe(true)
-    expect(isTouchSized(screen.getByRole('button', { name: 'Clear selection' }))).toBe(true)
   })
 })
 

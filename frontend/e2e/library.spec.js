@@ -1,17 +1,18 @@
 import { test, expect, openLibrary, albumRows, albumRow } from './fixtures'
 
-async function columnValues(page, header) {
-  const headers = await page.locator('table thead th').allInnerTexts()
-  const idx = headers.findIndex(h => h.replace(/[↑↓]/g, '').trim() === header)
-  return albumRows(page).locator(`td:nth-child(${idx + 1})`).allInnerTexts()
-}
+const groupBars = page => page.locator('[data-testid^="library-group-"]')
+const years = async page => (await albumRows(page).getByTestId('album-year').allInnerTexts()).map(Number)
 
-test('lists the whole seeded library, newest first', async ({ page }) => {
+test('lists the whole seeded library, newest first, with no groups', async ({ page }) => {
   await openLibrary(page)
   const tab = page.getByRole('tab', { name: /^Albums \([1-9]\d*\)$/ })
   const count = Number((await tab.innerText()).match(/\d+/)[0])
   expect(count).toBeGreaterThan(100)
-  await expect(page.getByRole('columnheader', { name: 'Date Added ↓' })).toBeVisible()
+  await expect(page.getByTestId('library-title')).toContainText('All albums')
+  await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
+  // One slim bar with the column names, no group titles.
+  await expect(groupBars(page)).toHaveCount(1)
+  await expect(groupBars(page).first()).toContainText('Added')
   await expect(albumRows(page).first()).toContainText('Brass Republic')
 })
 
@@ -32,48 +33,59 @@ test('search filters albums by title and artist', async ({ page }) => {
   expect(await albumRows(page).count()).toBeGreaterThan(20)
 })
 
-test('sorting by a column toggles direction and survives a reload', async ({ page }) => {
+test('Organize by Year groups by decade, newest first, and survives a reload', async ({ page }) => {
   await openLibrary(page)
-  // A new column sorts ascending first, a second click flips it.
-  await page.getByRole('columnheader', { name: 'Year' }).click()
-  await expect(page.getByRole('columnheader', { name: 'Year ↑' })).toBeVisible()
-  let years = (await columnValues(page, 'Year')).slice(0, 15).map(Number)
-  expect(years).toEqual([...years].sort((a, b) => a - b))
-
-  await page.getByRole('columnheader', { name: 'Year ↑' }).click()
-  await expect(page.getByRole('columnheader', { name: 'Year ↓' })).toBeVisible()
-  years = (await columnValues(page, 'Year')).slice(0, 15).map(Number)
-  expect(years).toEqual([...years].sort((a, b) => b - a))
+  await page.getByRole('radio', { name: 'Year' }).click()
+  await expect(groupBars(page).first()).toHaveText(/^\d{3}0s/)
+  let ys = (await years(page)).slice(0, 15)
+  expect(ys).toEqual([...ys].sort((a, b) => b - a))
 
   await page.reload()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(page.getByRole('columnheader', { name: 'Year ↓' })).toBeVisible()
-  const after = (await columnValues(page, 'Year')).slice(0, 15).map(Number)
-  expect(after).toEqual(years)
+  await expect(page.getByRole('radio', { name: 'Year' })).toHaveAttribute('aria-checked', 'true')
+  const after = (await years(page)).slice(0, 15)
+  expect(after).toEqual(ys)
 })
 
-test('sorts by artist alphabetically', async ({ page }) => {
+test('Organize by Artist groups A to Z by letter', async ({ page }) => {
   await openLibrary(page)
-  await page.getByRole('columnheader', { name: 'Artist' }).click()
-  const header = page.getByRole('columnheader', { name: /^Artist [↑↓]$/ })
-  await expect(header).toBeVisible()
-  const dir = (await header.innerText()).includes('↑') ? 1 : -1
-  const artists = (await columnValues(page, 'Artist')).slice(0, 20)
-  const sorted = [...artists].sort((a, b) => dir * a.localeCompare(b, undefined, { sensitivity: 'base' }))
-  expect(artists.map(a => a.toLowerCase()[0])).toEqual(sorted.map(a => a.toLowerCase()[0]))
+  await page.getByRole('radio', { name: 'Artist' }).click()
+  await expect(groupBars(page).first()).toHaveText(/^A/)
+  const letters = (await groupBars(page).allInnerTexts()).map(t => t.trim()[0])
+  const real = letters.filter(l => l !== '#')
+  expect(real).toEqual([...real].sort())
 })
 
-test('expanding an album shows its tracks', async ({ page }) => {
+test('the tag tree filters the list', async ({ page }) => {
   await openLibrary(page)
-  const row = albumRow(page, 'Brass Republic')
-  await row.getByRole('button', { name: 'Expand' }).click()
-  await expect(page.getByRole('button', { name: 'Collapse' })).toBeVisible()
-  // The track rows render right below the album row.
-  const tracks = page.locator('tr.track-row')
-  await expect(tracks.first()).toContainText(/\d:\d\d/)
-  expect(await tracks.count()).toBeGreaterThan(1)
-  await page.getByRole('button', { name: 'Collapse' }).click()
-  await expect(tracks).toHaveCount(0)
+  const tree = page.getByRole('tree', { name: 'Tags' })
+  await tree.getByText('Just one', { exact: true }).click()
+  await expect(page.getByTestId('library-title')).toContainText('Just one')
+  await expect(albumRows(page)).toHaveCount(1)
+  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
+
+  // A folder shows the albums in any tag inside it.
+  await tree.getByRole('button', { name: 'Expand Moods' }).click()
+  await tree.getByText('Moods', { exact: true }).click()
+  expect(await albumRows(page).count()).toBeGreaterThan(1)
+
+  await tree.getByText('All albums', { exact: true }).click()
+  expect(await albumRows(page).count()).toBeGreaterThan(20)
+})
+
+test('grid view shows covers', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('radio', { name: 'Grid view' }).click()
+  await expect(page.locator('[data-testid^="library-tile-"]').first()).toBeVisible()
+  await expect(albumRows(page)).toHaveCount(0)
+})
+
+test('the label link opens the label page', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
+  await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Blue Lantern' }).click()
+  await expect(page.getByRole('tab', { name: /^Labels/, selected: true })).toBeVisible()
+  await expect(page.getByText('Blue Lantern').first()).toBeVisible()
 })
 
 test('clicking an artist opens the Artists view on that artist', async ({ page }) => {

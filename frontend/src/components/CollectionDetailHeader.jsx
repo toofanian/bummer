@@ -44,7 +44,7 @@ export default function CollectionDetailHeader({
         <div className="flex-1 min-w-0">
           <input
             className="text-base font-semibold bg-transparent border-none w-full p-0 outline-none"
-            placeholder="Collection name"
+            placeholder="Tag name"
             value={editName}
             onChange={e => setEditName(e.target.value)}
             onBlur={handleNameBlur}

@@ -25,7 +25,7 @@ function renderHeader(overrides = {}) {
 describe('BrowserHeader', () => {
   it('at root shows no top bar: no "Collections" title, breadcrumb or back button', () => {
     renderHeader()
-    expect(screen.queryByRole('heading', { name: 'Collections' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tags' })).not.toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('collections-top-bar')).not.toBeInTheDocument()
@@ -61,8 +61,8 @@ describe('BrowserHeader', () => {
   it('renders a breadcrumb with every segment tappable', async () => {
     const props = renderHeader({ path: PATH })
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
-    expect(nav.textContent).toMatch(/Collections.*Rock.*90s/)
-    await userEvent.click(screen.getByRole('button', { name: 'Collections' }))
+    expect(nav.textContent).toMatch(/Tags.*Rock.*90s/)
+    await userEvent.click(screen.getByRole('button', { name: 'Tags' }))
     expect(props.onNavigate).toHaveBeenLastCalledWith(null)
     await userEvent.click(screen.getByRole('button', { name: 'Rock' }))
     expect(props.onNavigate).toHaveBeenLastCalledWith('rock')
@@ -91,10 +91,10 @@ describe('BrowserHeader', () => {
   it('+ menu creates a collection by name', async () => {
     const props = renderHeader()
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText('Collection name…'), '  Road trip  {Enter}')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText('Tag name…'), '  Road trip  {Enter}')
     expect(props.onCreateCollection).toHaveBeenCalledWith('Road trip')
-    expect(screen.queryByPlaceholderText('Collection name…')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Tag name…')).not.toBeInTheDocument()
   })
 
   it('+ menu creates a folder by name', async () => {

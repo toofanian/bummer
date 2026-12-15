@@ -36,7 +36,7 @@ export default class ErrorBoundary extends Component {
       <div role="alert" className="flex flex-col items-center justify-center text-center gap-3 px-6 min-h-dvh bg-bg">
         <h2 className="font-mono text-sm font-bold tracking-widest uppercase text-text">Something went wrong</h2>
         <p className="max-w-xs text-sm text-text-dim">
-          Bummer hit a snag drawing this screen. Reloading usually fixes it. Your collections and folders are safe.
+          Bummer hit a snag drawing this screen. Reloading usually fixes it. Your tags and folders are safe.
         </p>
         <div className="flex items-center gap-3 mt-2">
           <button type="button" onClick={this.reload} className={`${button} bg-surface-2 text-text hover:bg-hover`}>

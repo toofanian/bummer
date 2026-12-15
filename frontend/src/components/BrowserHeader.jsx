@@ -73,7 +73,7 @@ export default function BrowserHeader({
             <input
               autoFocus
               className="flex-1 min-w-0 bg-surface-2 text-text border border-border rounded-full px-3 py-1 text-sm"
-              placeholder={creating === 'collection' ? 'Collection name…' : 'Folder name…'}
+              placeholder={creating === 'collection' ? 'Tag name…' : 'Folder name…'}
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
@@ -89,7 +89,7 @@ export default function BrowserHeader({
                 className="tap-target bg-transparent border-none px-0.5 py-0 text-sm leading-5 text-text-dim hover:text-text cursor-pointer flex-shrink-0"
                 onClick={() => onNavigate(null)}
               >
-                Collections
+                Tags
               </button>
               {path.map((seg, i) => {
                 const isLast = i === path.length - 1
@@ -141,7 +141,7 @@ export default function BrowserHeader({
                 className="absolute right-0 bottom-full mb-2 z-50 min-w-44 bg-surface border border-border rounded-md shadow-lg py-1 flex flex-col"
               >
                 {[
-                  ['New collection', () => startCreate('collection')],
+                  ['New tag', () => startCreate('collection')],
                   ['New folder', () => startCreate('folder')],
                   ['Manage folders', () => { setMenuOpen(false); onManageFolders?.() }],
                 ].map(([label, fn]) => (

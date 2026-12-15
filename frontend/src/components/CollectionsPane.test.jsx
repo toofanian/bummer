@@ -88,7 +88,7 @@ describe.each([
     expect(names).toHaveLength(2)
     expect(names[0]).toContain('90s')
     expect(names[1]).toContain('Rock classics')
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toMatch(/Collections.*Rock/)
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toMatch(/Tags.*Rock/)
   })
 
   it('tapping a collection opens it', async () => {
@@ -122,8 +122,8 @@ describe.each([
     const p = props({ selectedFolderId: 'rock' })
     render(<CollectionsPane {...p} />)
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText('Collection name…'), 'Live{Enter}')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText('Tag name…'), 'Live{Enter}')
     expect(p.onCreateCollection).toHaveBeenCalledWith('Live', 'rock')
   })
 

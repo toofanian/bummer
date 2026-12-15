@@ -116,14 +116,14 @@ export default function CollectionPicker({
             : 'relative w-[320px] max-h-[400px]'
         }`}
         role="listbox"
-        aria-label="Collection picker"
+        aria-label="Tag picker"
       >
         <input
           ref={inputRef}
           className={`w-full px-3 py-2.5 border-b border-border bg-surface ${
             isMobile ? 'text-base' : 'text-sm'
           }`}
-          placeholder="Search or create collection..."
+          placeholder="Search or create tag…"
           value={search}
           onChange={e => setSearch(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -166,7 +166,7 @@ export default function CollectionPicker({
             </div>
           )}
           {filtered.length === 0 && !showCreate && (
-            <div className="px-3 py-2.5 text-sm text-text-dim italic">No collections</div>
+            <div className="px-3 py-2.5 text-sm text-text-dim italic">No tags</div>
           )}
         </div>
       </div>

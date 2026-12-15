@@ -46,8 +46,7 @@ export default function SearchOverlay({
   playback,
   // album selection props (albums mode)
   albumCollectionMap,
-  selectedIds,
-  onToggleSelect,
+  onEditTags,
   onArtistClick,
   // artists mode
   onSelectArtist,
@@ -103,11 +102,11 @@ export default function SearchOverlay({
 
   const placeholder = mode === 'albums' ? 'Search albums…'
     : mode === 'artists' ? 'Search artists…'
-    : 'Search collections…'
+    : 'Search tags…'
 
   const emptyHint = mode === 'albums' ? 'Search your library'
     : mode === 'artists' ? 'Search by artist name'
-    : 'Search your collections'
+    : 'Search your tags'
 
   return (
     <div
@@ -156,8 +155,7 @@ export default function SearchOverlay({
             playbackPaused={playbackPaused}
             playingTrackName={playingTrackName}
             onPlay={onPlay}
-            isSelected={selectedIds?.has(album.service_id)}
-            onToggleSelect={onToggleSelect}
+            onEditTags={onEditTags}
             collectionCount={(albumCollectionMap?.[album.service_id] || []).length}
             onArtistClick={onArtistClick}
             onOpenAlbum={onOpenAlbum}

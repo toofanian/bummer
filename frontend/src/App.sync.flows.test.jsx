@@ -125,8 +125,8 @@ describe('library sync', () => {
     await user.type(screen.getByPlaceholderText('Search…'), 'Kōyō')
     const album = state().albums.find(a => a.name === 'Kōyō')
     const expected = state().playHistory.filter(p => p.album_id === album.service_id).length
-    const cell = (await screen.findAllByRole('cell', { name: 'Kōyō' }, { timeout: 3000 })).find(c => !c.querySelector('img'))
-    await waitFor(() => expect(within(cell.closest('tr')).getByRole('cell', { name: String(expected) })).toBeInTheDocument())
+    const row = await screen.findByTestId(`library-row-${album.service_id}`, {}, { timeout: 3000 })
+    await waitFor(() => expect(within(row).getByTestId('album-plays')).toHaveTextContent(String(expected)))
   })
 })
 

@@ -200,7 +200,7 @@ describe('App layout', () => {
     render(<App />)
     await waitFor(() => document.querySelector('header'))
     // Navigate to collections
-    const collectionsBtn = screen.getByRole('button', { name: /collections/i })
+    const collectionsBtn = screen.getByRole('button', { name: /^tags$/i })
     await userEvent.click(collectionsBtn)
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
@@ -218,7 +218,7 @@ describe('App layout', () => {
   it('mobile collections view has a single vertical scroller that contains overscroll', async () => {
     mockMatchMedia(true) // mobile
     render(<App />)
-    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
+    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Tags' }))
     await userEvent.click(collectionsTab)
     await waitFor(() => screen.getByTestId('collections-floating-controls'))
     const contentArea = screen.getByTestId('mobile-content-area')

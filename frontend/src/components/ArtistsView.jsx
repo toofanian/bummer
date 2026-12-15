@@ -35,8 +35,7 @@ export default function ArtistsView({
   playingTrackName,
   playbackPaused = false,
   albumCollectionMap,
-  selectedIds,
-  onToggleSelect,
+  onEditTags,
   targetArtist = null,
   onClearTargetArtist,
   listenCounts = EMPTY,
@@ -79,8 +78,7 @@ export default function ArtistsView({
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}
         albumCollectionMap={albumCollectionMap}
-        selectedIds={selectedIds}
-        onToggleSelect={onToggleSelect}
+        onEditTags={onEditTags}
         onOpenAlbum={onOpenAlbum}
       />
     )

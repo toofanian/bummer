@@ -96,7 +96,7 @@ export default function SettingsPage({ onLogout, session }) {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold text-text-dim uppercase tracking-wider">Export</h2>
           <p className="text-sm text-text-dim">
-            Download your library and collections as CSV and JSON.
+            Download your library and tags as CSV and JSON.
           </p>
           <button
             onClick={handleExport}
@@ -136,7 +136,7 @@ export default function SettingsPage({ onLogout, session }) {
             <h2 className="text-lg font-bold text-text">Delete account?</h2>
             <p className="text-sm text-text-dim">
               This will permanently delete your Bummer account and all associated data —
-              your Spotify tokens, collections, folders, ratings, play history, and library
+              your Spotify tokens, tags, folders, ratings, play history, and library
               snapshots. This cannot be undone.
             </p>
             <p className="text-sm text-text-dim">

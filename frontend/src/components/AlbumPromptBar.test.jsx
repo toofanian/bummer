@@ -102,7 +102,7 @@ describe('AlbumPromptBar', () => {
   it('does not render action button when no albums selected', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /add to collection/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /add tag/i })).not.toBeInTheDocument()
   })
 
   it('keeps the selection when switching between Added and Played', async () => {
@@ -110,14 +110,14 @@ describe('AlbumPromptBar', () => {
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
     await userEvent.click(screen.getByRole('button', { name: /showing recently added/i }))
-    expect(screen.getByRole('button', { name: /add to collection/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add tag/i })).toBeInTheDocument()
   })
 
   it('opens CollectionPicker when action button clicked', async () => {
     renderBar()
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /add to collection/i }))
+    await userEvent.click(screen.getByRole('button', { name: /add tag/i }))
     expect(screen.getByText('Chill')).toBeInTheDocument()
   })
 
@@ -136,11 +136,11 @@ describe('AlbumPromptBar', () => {
     renderBar({ onBulkAdd })
     await waitFor(() => expect(screen.getByAltText('New Album')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: /select new album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /add to collection/i }))
+    await userEvent.click(screen.getByRole('button', { name: /add tag/i }))
     await userEvent.click(screen.getByText('Chill'))
     expect(onBulkAdd).toHaveBeenCalledWith('col1', ['ra1'])
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /add to collection/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /add tag/i })).not.toBeInTheDocument()
     })
   })
 })

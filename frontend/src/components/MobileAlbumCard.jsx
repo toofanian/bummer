@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps } from '../lib/albumArt'
+import { TagBadge } from './library/LibraryAlbumList'
 
 export function ArtistLinks({ artists, onArtistClick }) {
   if (!onArtistClick) return artists.join(', ')
@@ -19,7 +20,7 @@ export function ArtistLinks({ artists, onArtistClick }) {
   ))
 }
 
-const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, isPlaying, playbackPaused = false, playingTrackName, onPlay, dragHandleProps, sortableRef, sortableStyle, isSelected, onToggleSelect, collectionCount, onArtistClick, onOpenAlbum }) {
+const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, isPlaying, playbackPaused = false, playingTrackName, onPlay, dragHandleProps, sortableRef, sortableStyle, onEditTags, collectionCount, onArtistClick, onOpenAlbum }) {
   return (
     <div ref={sortableRef} style={sortableStyle}>
       <div
@@ -50,14 +51,8 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
             <span className="text-[11px] leading-tight text-text-dim truncate" data-testid="now-playing-track">{playingTrackName}</span>
           )}
         </div>
-        {onToggleSelect && (
-          <button
-            className={`tap-target flex-shrink-0 bg-transparent border cursor-pointer w-[22px] h-[22px] rounded-full text-xs font-semibold flex items-center justify-center p-0${isSelected ? ' text-accent border-accent bg-surface-2' : collectionCount > 0 ? ' bg-surface-2 border-accent text-accent' : ' border-transparent text-text-dim'}`}
-            aria-label={isSelected ? 'Selected' : collectionCount > 0 ? `${collectionCount} collections` : 'Add to collection'}
-            onClick={(e) => { e.stopPropagation(); onToggleSelect(album.service_id) }}
-          >
-            {isSelected ? '✓' : collectionCount > 0 ? collectionCount : '+'}
-          </button>
+        {onEditTags && (
+          <TagBadge album={album} count={collectionCount} onEditTags={onEditTags} className="flex-shrink-0" />
         )}
       </div>
     </div>

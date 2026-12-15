@@ -67,10 +67,10 @@ export default function AlbumPromptBar({ albumCollectionMap, collections, sessio
         <div className="absolute left-1/2 -translate-x-1/2 -top-12 z-10">
           <button
             className="px-4 py-1.5 text-sm font-medium bg-text text-bg rounded-full shadow-lg"
-            aria-label="Add to Collection"
+            aria-label="Add tag"
             onClick={() => setPickerOpen(true)}
           >
-            Add to Collection
+            Add tag
           </button>
         </div>
       )}

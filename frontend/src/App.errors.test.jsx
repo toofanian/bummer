@@ -176,17 +176,17 @@ describe('failed saves are reported', () => {
   it('says so when creating a collection fails', async () => {
     mockBackend([[is('/collections', 'POST'), () => json(500, { code: 'server_error' })]])
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     await userEvent.click(await screen.findByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
     expect(await screen.findByText(/couldn.t create .road trip./i)).toBeInTheDocument()
   })
 
   it('shows an error state, not "No collections yet", when collections fail to load', async () => {
     mockBackend([[(u, m) => u.endsWith('/collections') && m === 'GET', () => json(503, { code: 'database_unavailable' })]])
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
     expect(await screen.findByRole('heading', { name: /our end/i })).toBeInTheDocument()
     expect(screen.queryByText(/no collections yet/i)).not.toBeInTheDocument()
   })

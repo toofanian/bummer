@@ -43,7 +43,7 @@ describe('CollectionList', () => {
 
   it('renders empty state when collections is empty', () => {
     renderList({ collections: [] })
-    expect(screen.getByText(/no collections/i)).toBeInTheDocument()
+    expect(screen.getByText(/no tags/i)).toBeInTheDocument()
   })
 
   it('row click fires onOpen with collection object', async () => {
