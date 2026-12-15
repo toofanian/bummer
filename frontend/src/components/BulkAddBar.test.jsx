@@ -35,7 +35,7 @@ describe('BulkAddBar', () => {
     expect(images[1]).toHaveAttribute('src', 'https://example.com/cover2.jpg')
   })
 
-  it('includes safe-area-inset-bottom in bottom offset when bottomOffset > 0', () => {
+  it('stacks on the tab bar (offset plus --tab-bar-inset) when bottomOffset > 0', () => {
     const { container } = render(
       <BulkAddBar
         selectedAlbums={SELECTED_ALBUMS}
@@ -47,7 +47,7 @@ describe('BulkAddBar', () => {
     const bar = container.firstChild
     expect(bar.style.bottom).toContain('calc')
     expect(bar.style.bottom).toContain('50px')
-    expect(bar.style.bottom).toContain('safe-area-inset-bottom')
+    expect(bar.style.bottom).toContain('var(--tab-bar-inset)')
   })
 
   it('uses bottom 0 when bottomOffset is 0', () => {

@@ -1268,12 +1268,12 @@ export default function App() {
     return (
       <div className="app flex flex-col h-dvh">
         {rateLimitNotice}
-        <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))]">
+        <header className="sticky top-0 z-[100] bg-surface border-b border-border flex items-center px-4 pb-2 pt-[env(safe-area-inset-top,0px)]">
           <h1 className="flex-1 text-base">Bummer</h1>
           <button
             onClick={() => setSearchOpen(true)}
             aria-label="Search"
-            className="w-11 h-11 -my-1.5 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 text-text-dim hover:text-text"
+            className="w-11 h-11 -my-2.5 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 text-text-dim hover:text-text"
             title="Search"
             style={{ visibility: (view === 'library' || view === 'collections') ? 'visible' : 'hidden' }}
           >
@@ -1285,7 +1285,7 @@ export default function App() {
           <button
             onClick={() => { closeAlbum(); setView('settings') }}
             aria-label="Settings"
-            className={`w-11 h-11 -my-1.5 -mr-2 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
+            className={`w-11 h-11 -my-2.5 -mr-2 p-0 flex items-center justify-center bg-transparent border-none cursor-pointer transition-colors duration-150 ${view === 'settings' ? 'text-text' : 'text-text-dim hover:text-text'}`}
             title="Settings"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1295,7 +1295,7 @@ export default function App() {
           </button>
         </header>
 
-        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + env(safe-area-inset-bottom, 0px))' : 'calc(50px + env(safe-area-inset-bottom, 0px))' }}>
+        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
           {view === 'home' && (
             <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
@@ -1574,7 +1574,7 @@ export default function App() {
             onArtistClick={handleArtistClick}
             onSelectArtist={(name) => { setTargetArtist(name); setSearchOpen(false) }}
             onEnterCollection={(col) => { handleEnterCollection(col); setSearchOpen(false) }}
-            bottomOffset="calc(106px + env(safe-area-inset-bottom, 0px))"
+            bottomOffset="calc(106px + var(--tab-bar-inset))"
           />
         )}
         {(devicePickerOpen || pendingPlayIntent) && (
@@ -1584,10 +1584,10 @@ export default function App() {
             onDeviceSelected={handleModalDeviceSelected}
             restrictedDevice={pickerRestrictedDevice}
             connectingDeviceId={connectingDeviceId}
-            bottom="calc(114px + env(safe-area-inset-bottom, 0px))"
+            bottom="calc(114px + var(--tab-bar-inset))"
           />
         )}
-        <Notices bottom="calc(120px + env(safe-area-inset-bottom, 0px))" />
+        <Notices bottom="calc(120px + var(--tab-bar-inset))" />
       </div>
     )
   }

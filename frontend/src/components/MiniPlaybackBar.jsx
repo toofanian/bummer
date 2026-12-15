@@ -12,7 +12,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
       <div
         data-testid="mini-playback-bar"
         className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-surface border-t border-border h-14 cursor-pointer"
-        style={{ bottom: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
+        style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
         onClick={onOpenDevicePicker}
       >
         <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
@@ -29,7 +29,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
     <div
       data-testid="mini-playback-bar"
       className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-surface border-t border-border h-14 cursor-pointer"
-      style={{ bottom: `calc(50px + env(safe-area-inset-bottom, 0px))` }}
+      style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
       {albumImageUrl ? (

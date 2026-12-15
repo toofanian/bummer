@@ -45,6 +45,13 @@
    The @theme block above registers these as Tailwind tokens (so bg-bg, text-text etc. work),
    and the @media block below swaps the underlying values at runtime.
    spotify-green and delete-red are mode-independent — same value in both modes. */
+/* The bottom tab bar, and every bar stacked on it, sits 14px into the
+   home-indicator inset instead of leaving all of it empty under the tab
+   labels (#266). Still clear of the home indicator itself. */
+:root {
+  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+}
+
 @media (prefers-color-scheme: light) {
   :root {
     --color-bg: #f5f5f5;
