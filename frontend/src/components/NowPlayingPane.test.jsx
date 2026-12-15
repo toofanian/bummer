@@ -321,7 +321,7 @@ describe('NowPlayingPane', () => {
     )
     const trackName = await screen.findByText('Feel No Pain')
     await userEvent.click(trackName.closest('.now-playing-track-row'))
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid2')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid2', 'spotify:album:abc123')
   })
 
   it('clicking the active track row also calls onPlayTrack', async () => {
@@ -338,7 +338,7 @@ describe('NowPlayingPane', () => {
     )
     const trackName = await screen.findByText('No Ordinary Love')
     await userEvent.click(trackName.closest('.now-playing-track-row'))
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1', 'spotify:album:abc123')
   })
 
   it('track rows have pointer cursor when onPlayTrack is provided', async () => {

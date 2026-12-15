@@ -279,6 +279,19 @@ describe('usePlayback', () => {
     }))
   })
 
+  it('playTrack() with an album URI plays the album from that track (#264)', async () => {
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+
+    await act(async () => {
+      await result.current.playTrack('spotify:track:xyz789', 'spotify:album:abc123')
+    })
+
+    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8000/playback/play', expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ track_uri: 'spotify:track:xyz789', context_uri: 'spotify:album:abc123' }),
+    }))
+  })
+
   it('playTrack() returns "no_device" when backend returns 409', async () => {
     fetchMock = vi.fn().mockImplementation((url) => {
       if (url.includes('/playback/state')) {

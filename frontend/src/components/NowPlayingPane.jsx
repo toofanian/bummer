@@ -157,7 +157,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
                   data-active={isActive ? 'true' : undefined}
                   className="now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150"
                   style={{ cursor: clickable ? 'pointer' : 'default' }}
-                  onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`) : undefined}
+                  onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${albumServiceId}`) : undefined}
                 >
                   <span className="text-xs text-text-dim min-w-[18px] text-right flex-shrink-0">{t.track_number}</span>
                   <span className={`text-sm flex-1 truncate ${isActive ? 'text-text font-semibold' : 'text-text-dim font-normal'}`}>{t.name}</span>

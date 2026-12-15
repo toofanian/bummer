@@ -272,7 +272,7 @@ describe('AlbumTable', () => {
     const trackRow = screen.getAllByRole('row').find(r => r.classList.contains('track-row'))
     await userEvent.click(trackRow)
 
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1', 'spotify:album:id1')
   })
 
   // --- Now playing row indicator ---
@@ -423,7 +423,7 @@ describe('AlbumTable', () => {
     trackRow.focus()
     await userEvent.keyboard('{Enter}')
 
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1', 'spotify:album:id1')
   })
 
   it('pressing Escape on a focused track row blurs it', async () => {

@@ -64,6 +64,17 @@ describe('FullScreenNowPlaying', () => {
     expect(screen.queryByRole('button', { name: /Open album/ })).not.toBeInTheDocument()
   })
 
+  it('tapping a track plays the album from that track (#264)', async () => {
+    const onPlayTrack = vi.fn()
+    const onFetchTracks = vi.fn().mockResolvedValue([
+      { service_id: 't1', track_number: 1, name: 'First', duration: '3:00' },
+      { service_id: 't2', track_number: 2, name: 'Second', duration: '4:00' },
+    ])
+    render(<FullScreenNowPlaying {...defaultProps} onFetchTracks={onFetchTracks} onPlayTrack={onPlayTrack} />)
+    await userEvent.click(await screen.findByText('Second'))
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:abc123')
+  })
+
   it('renders playback controls', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
     expect(screen.getByRole('button', { name: /previous/i })).toBeInTheDocument()

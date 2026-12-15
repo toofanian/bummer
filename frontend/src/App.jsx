@@ -689,7 +689,7 @@ export default function App() {
         // Retry playTrack up to 3 times — device may not be active yet after transfer
         for (let attempt = 0; attempt < 3; attempt++) {
           await new Promise(resolve => setTimeout(resolve, 500))
-          err = await playTrack(intent.trackUri)
+          err = await playTrack(intent.trackUri, intent.contextUri)
           if (err !== 'no_device') break
         }
       }
@@ -713,10 +713,10 @@ export default function App() {
     }
   }, [pendingPlayIntent, transferPlayback, play, playTrack])
 
-  const handlePlayTrack = useCallback(async (trackUri) => {
-    const err = await playTrack(trackUri)
+  const handlePlayTrack = useCallback(async (trackUri, contextUri = null) => {
+    const err = await playTrack(trackUri, contextUri)
     if (err === 'no_device') {
-      setPendingPlayIntent({ type: 'track', trackUri })
+      setPendingPlayIntent({ type: 'track', trackUri, contextUri })
       setDevicePickerOpen(true)
     }
     return err

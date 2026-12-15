@@ -123,7 +123,7 @@ describe('AlbumPage', () => {
   it('tapping a track plays it', async () => {
     const { onPlayTrack } = renderPage()
     await userEvent.click(screen.getByText('Paranoid Android'))
-    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2')
+    expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:alb1')
   })
 
   it('tapping an artist calls onArtistClick', async () => {

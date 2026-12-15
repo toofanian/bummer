@@ -60,7 +60,7 @@ export default function AlbumPage({
             key={t.service_id || t.track_number}
             aria-current={playing ? 'true' : undefined}
             className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
-            onClick={() => onPlayTrack(`spotify:track:${t.service_id}`)}
+            onClick={() => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)}
           >
             <span className="text-xs text-text-dim w-5 text-right flex-shrink-0 tabular-nums">{t.track_number}</span>
             <span className={`text-sm flex-1 min-w-0 truncate text-text${playing ? ' font-semibold' : ''}`}>{t.name}</span>
