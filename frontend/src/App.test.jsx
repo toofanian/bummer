@@ -2032,12 +2032,6 @@ async function openLibraryTab() {
   await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
 }
 
-async function openTagPage(name) {
-  await openLibraryTab()
-  await userEvent.click(await screen.findByRole('button', { name: `More for ${name}` }))
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
-}
-
 describe('App — Library filter "+" menu (tags and folders)', () => {
   it('the desktop nav has no Tags tab or create button of its own', async () => {
     seedLocalStorageCache()
@@ -2094,91 +2088,6 @@ describe('App — Library filter "+" menu (tags and folders)', () => {
   })
 })
 
-describe('App — collection folder membership', () => {
-  function setup(putResult) {
-    let resolvePut
-    const putPromise = new Promise(r => { resolvePut = r })
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.endsWith('/folders') && !url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'rock', name: 'Rock', parent_tag_id: null, position: 0 }]) })
-      }
-      if (url.endsWith('/collections/c1/folders') && options?.method === 'PUT') {
-        return putPromise.then(() => putResult)
-      }
-      if (url.includes('/collections') && url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 0 }]) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-    return () => resolvePut()
-  }
-
-  async function openPickerAndAddRock() {
-    render(<App />)
-    await openTagPage('Mix')
-    await userEvent.click(await screen.findByRole('button', { name: 'Add to folder' }))
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to Folder' })).getByRole('button', { name: 'Rock' }))
-  }
-
-  it('adds the collection to a folder immediately, before the server answers', async () => {
-    seedLocalStorageCache()
-    const resolvePut = setup({ ok: true, json: () => Promise.resolve({}) })
-    await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock')
-    resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock'))
-    clearLocalStorageCache()
-  })
-
-  it('loads folder membership from GET /collection-folders', async () => {
-    seedLocalStorageCache()
-    const base = global.fetch
-    setup({ ok: true, json: () => Promise.resolve({}) })
-    const inner = global.fetch
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.endsWith('/collection-folders')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ c1: ['rock'] }) })
-      }
-      return inner(url, options)
-    })
-    render(<App />)
-    await openLibraryTab()
-    // Mix is filed under Rock, so it shows inside that folder, not at the root.
-    await userEvent.click(await screen.findByRole('button', { name: 'Expand Rock' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'More for Mix' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock'))
-    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/collection-folders'))).toBe(true)
-    global.fetch = base
-    clearLocalStorageCache()
-  })
-
-  it('rolls back when the server rejects the change', async () => {
-    seedLocalStorageCache()
-    const resolvePut = setup({ ok: false, json: () => Promise.resolve({}) })
-    await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock')
-    resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('Not in a folder'))
-    clearLocalStorageCache()
-  })
-})
-
 describe('App — tag manager routing', () => {
   it('"Manage folders" in the + menu opens the FolderManagerPage view', async () => {
     seedLocalStorageCache()
@@ -2188,65 +2097,6 @@ describe('App — tag manager routing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(await screen.findByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
-    clearLocalStorageCache()
-  })
-})
-
-// Regression for #152 — opening a collection whose albums have artist
-// entries as objects ({id, name}) used to trigger React error #31 because
-// the artist objects were rendered directly. handleEnterCollection now
-// normalizes via flattenArtists.
-describe('App — collection open with object-shaped artists [#152]', () => {
-  it('opens a collection containing albums with artist objects without crashing', async () => {
-    seedLocalStorageCache([])
-
-    const collectionsData = [
-      { id: 'col-1', name: 'Trip', album_count: 1, updated_at: '2025-01-01T00:00:00Z' },
-    ]
-    const albumWithArtistObjects = {
-      service_id: 'alb-obj-1',
-      name: 'Object Artist Album',
-      artists: [{ id: 'art-1', name: 'Cached Artist' }],
-      image_url: null,
-      release_date: '2020',
-      total_tracks: 10,
-      added_at: '2021-01-01T00:00:00Z',
-    }
-
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/collections/col-1/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [albumWithArtistObjects] }) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(collectionsData) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-
-    render(<App />)
-
-    await openTagPage('Trip')
-
-    // CollectionDetailHeader appears with the collection name input — proves
-    // the detail view rendered without throwing. The artist name should
-    // appear as text rather than crashing the tree.
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('Trip')).toBeInTheDocument()
-    })
-    expect(screen.getByText(/Cached Artist/)).toBeInTheDocument()
-
     clearLocalStorageCache()
   })
 })

@@ -1,6 +1,6 @@
 // Tags (UI name for collections) and folders, managed from the Library
 // filter (#263).
-import { test, expect, openCollections, openLibrary, albumRow, albumRows, waitForSaved, tagRow, tagMenu, newFromFilter, filterTree } from './fixtures'
+import { test, expect, openCollections, openLibrary, albumRow, albumRows, albumPage, waitForSaved, tagRow, tagMenu, newFromFilter, filterTree } from './fixtures'
 
 const hasCollection = name => state => state.collections.some(c => c.name === name)
 
@@ -14,11 +14,6 @@ async function addToCollectionFromLibrary(page, albumTitle, collectionName) {
   // The picker stays open for more tags; a click outside closes it.
   await page.getByTestId('tag-picker-backdrop').click({ position: { x: 10, y: 300 } })
   await expect(picker).toHaveCount(0)
-}
-
-async function backToLibrary(page) {
-  await page.getByRole('button', { name: '← Back' }).click()
-  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
 }
 
 test('the filter shows seeded folders and tags', async ({ page }) => {
@@ -50,14 +45,17 @@ test('picking a tag filters the album list; All albums clears it', async ({ page
   await expect.poll(() => albumRows(page).count()).toBeGreaterThan(1)
 })
 
-test('open a tag page, see its albums, and go back', async ({ page }) => {
-  await openCollections(page)
-  await tagMenu(page, 'Just one', 'Open tag page')
-  await expect(page.getByPlaceholder('Tag name')).toHaveValue('Just one')
-  await expect(page.getByText('1 albums')).toBeVisible()
+test('a tag on an album page opens the Library filtered to that tag', async ({ page }) => {
+  await openLibrary(page)
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Cumbia del Sol')
+  await albumRow(page, 'Cumbia del Sol').getByText('Cumbia del Sol', { exact: true }).first().click()
+  await albumPage(page).getByRole('button', { name: 'Just one', exact: true }).click()
+  await expect(albumPage(page)).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await expect(tagRow(page, 'Just one')).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('textbox', { name: 'Search…' }).fill('')
   await expect(albumRows(page)).toHaveCount(1)
   await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
-  await backToLibrary(page)
 })
 
 test('an empty tag says so', async ({ page }) => {
@@ -94,25 +92,21 @@ test('create a new tag from the tag picker', async ({ page }) => {
   await expect(albumRows(page).first()).toContainText('Bootleg')
 })
 
-test('rename a tag and set its description', async ({ page }) => {
+test('rename a tag in Edit mode, and the name survives a reload', async ({ page }) => {
   await openCollections(page)
-  await tagMenu(page, 'Car', 'Open tag page')
-  const name = page.getByPlaceholder('Tag name')
+  await page.getByRole('button', { name: 'Edit tags' }).click()
+  await tagRow(page, 'Car').click()
+  const name = page.getByRole('textbox', { name: 'Rename Car' })
+  await expect(name).toHaveValue('Car')
   await name.fill('Road trip')
   await name.press('Enter')
-  const desc = page.getByPlaceholder('Add a description…')
-  await desc.fill('For long drives')
-  await desc.press('Enter')
-
-  await backToLibrary(page)
   await expect(tagRow(page, 'Road trip')).toBeVisible()
   await expect(tagRow(page, 'Car')).toHaveCount(0)
-  await waitForSaved(page, state => state.collections.some(c => c.name === 'Road trip' && c.description === 'For long drives'))
+  await waitForSaved(page, hasCollection('Road trip'))
 
   await page.reload()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await tagMenu(page, 'Road trip', 'Open tag page')
-  await expect(page.getByPlaceholder('Add a description…')).toHaveValue('For long drives')
+  await expect(tagRow(page, 'Road trip')).toBeVisible()
 })
 
 test('delete a tag from its menu', async ({ page }) => {
@@ -150,25 +144,11 @@ test('picking an empty folder says so', async ({ page }) => {
   await expect(page.getByText('No albums in this folder yet.')).toBeVisible()
 })
 
-test('create a folder and file a tag in it', async ({ page }) => {
+test('create a folder', async ({ page }) => {
   await openCollections(page)
   await newFromFilter(page, 'folder', 'Seasonal')
   await expect(filterTree(page).getByRole('button', { name: 'Expand Seasonal' })).toBeVisible()
-
-  await tagMenu(page, 'Empty for now', 'Open tag page')
-  await expect(page.getByTestId('collection-folder-picker')).toContainText('Not in a folder')
-  await page.getByRole('button', { name: 'Add to folder' }).click()
-  const picker = page.getByRole('dialog', { name: 'Add to Folder' }).or(page.getByLabel('Add to Folder'))
-  await picker.getByRole('button', { name: 'Seasonal', exact: true }).click()
-  await picker.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByTestId('collection-folder-picker')).toContainText('In: Seasonal')
-
-  await backToLibrary(page)
-  // Filed tags leave the top level...
-  await expect(tagRow(page, 'Empty for now')).toHaveCount(0)
-  // ...and show up inside the folder.
-  await filterTree(page).getByRole('button', { name: 'Expand Seasonal' }).click()
-  await expect(tagRow(page, 'Empty for now')).toBeVisible()
+  await waitForSaved(page, state => state.tags.some(t => t.name === 'Seasonal'))
 })
 
 test('a folder made while a folder is picked goes inside it', async ({ page }) => {

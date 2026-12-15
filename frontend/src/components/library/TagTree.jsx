@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DndContext,
@@ -34,7 +34,39 @@ function collide(args) {
   return hits.length ? hits : closestCenter(args)
 }
 
-function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, onToggle, renderExtra }) {
+// The name box for renaming a tag in Edit mode (#283). Enter or leaving the
+// box saves a new, non-empty name; Escape keeps the old one.
+function RenameInput({ name, sheet, onSave, onDone }) {
+  const [value, setValue] = useState(name)
+  const done = useRef(false)
+  function finish(save) {
+    if (done.current) return
+    done.current = true
+    const next = value.trim()
+    if (save && next && next !== name) onSave(next)
+    onDone()
+  }
+  return (
+    <input
+      autoFocus
+      aria-label={`Rename ${name}`}
+      className={`flex-1 min-w-0 !py-0.5 ${sheet ? '!text-[15px]' : '!text-[13px]'}`}
+      value={value}
+      onFocus={e => e.target.select()}
+      onChange={e => setValue(e.target.value)}
+      onClick={e => e.stopPropagation()}
+      onPointerDown={e => e.stopPropagation()}
+      onBlur={() => finish(true)}
+      onKeyDown={e => {
+        e.stopPropagation()
+        if (e.key === 'Enter') finish(true)
+        else if (e.key === 'Escape') finish(false)
+      }}
+    />
+  )
+}
+
+function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, onToggle, renderExtra, renaming, onRename, onRenameDone }) {
   const { key, label, icon, depth, folder, node, parentId } = row
   const data = { kind: node.kind, id: node.id, parentId, open: !!isOpen }
   const drag = useDraggable({ id: key, data, disabled: !editing })
@@ -82,7 +114,9 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
       {drop === 'after' && <span aria-hidden="true" className="absolute left-1 right-1 -bottom-px h-[2px] rounded-full bg-accent" />}
       {isSelected && !sheet && !editing && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
       {folderToggle || <span className={`flex-shrink-0 flex ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>}
-      <span className="flex-1 min-w-0 truncate">{label}</span>
+      {renaming
+        ? <RenameInput name={label} sheet={sheet} onSave={name => onRename(node.id, name)} onDone={onRenameDone} />
+        : <span className="flex-1 min-w-0 truncate">{label}</span>}
       {!editing && renderExtra?.(node)}
       {editing && (
         <button
@@ -110,14 +144,16 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
  * renderExtra(node) adds a control at the end of a row (the tag menu).
  *
  * editing (#275): rows get a drag handle instead of the menu and no longer
- * change the filter (a folder still opens and closes). Dropping a row calls
+ * change the filter (a folder still opens and closes). With onRename(id, name)
+ * (#283), tapping a tag turns its name into a box to rename it. Dropping a row calls
  * onDrop(drag, target): drag { kind, id, parentId }, target
  * { position: 'into', id } or { position: 'before'|'after', kind, id, parentId }.
  */
-export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop }) {
+export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop, onRename }) {
   const [open, setOpen] = useState(() => new Set(ancestorsOf(tree.folders, selected) ?? []))
   const [active, setActive] = useState(null) // the row being dragged
   const [over, setOver] = useState(null) // { key, position }
+  const [renaming, setRenaming] = useState(null) // key of the tag row being renamed
   const sheet = variant === 'sheet'
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -137,6 +173,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
     const { folder, filter } = row
     if (editing) {
       if (folder) toggle(folder.id)
+      else if (onRename) setRenaming(row.key)
       return
     }
     if (folder) {
@@ -208,6 +245,9 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
           onPick={pick}
           onToggle={toggle}
           renderExtra={renderExtra}
+          renaming={editing && renaming === row.key}
+          onRename={onRename}
+          onRenameDone={() => setRenaming(null)}
         />
       ))}
     </div>

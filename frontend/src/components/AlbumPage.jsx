@@ -35,7 +35,6 @@ export default function AlbumPage({
   tracks,
   stats,
   collections = [],
-  folders = [],
   playingTrackName = null,
   backLabel = 'Back',
   onBack,
@@ -136,7 +135,7 @@ export default function AlbumPage({
                     {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
                   </Row>
                 )}
-                {(collections.length > 0 || folders.length > 0) && (
+                {collections.length > 0 && (
                   <Row label="In">
                     <div className="flex flex-wrap gap-1.5">
                       {collections.map(c => (
@@ -148,11 +147,6 @@ export default function AlbumPage({
                         >
                           {c.name}
                         </button>
-                      ))}
-                      {folders.map(f => (
-                        <span key={f.id} className="px-2.5 py-1 rounded-full border border-dashed border-border text-xs text-text-dim">
-                          {f.name}
-                        </span>
                       ))}
                     </div>
                   </Row>
