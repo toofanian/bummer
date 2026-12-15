@@ -35,6 +35,14 @@ test('a label page shows a slim header and its albums', async ({ page }) => {
 })
 
 
+test('labels show their logo where one was found, covers otherwise', async ({ page }) => {
+  await openLabels(page)
+  await expect(page.getByTestId('label-row-Copperleaf').getByTestId('label-logo')).toBeVisible()
+  await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('label-logo')).toHaveCount(0)
+  await page.getByTestId('label-row-Copperleaf').click()
+  await expect(page.getByTestId('label-logo')).toBeVisible()
+})
+
 test('album, artist and label pages link to each other (#279)', async ({ page }) => {
   await openLabels(page)
   await page.getByTestId('label-row-Blue Lantern').click()
@@ -50,7 +58,7 @@ test('album, artist and label pages link to each other (#279)', async ({ page })
   await page.getByTestId('group-related').getByRole('button', { name: 'Blue Lantern' }).click()
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
 
-  // Album page → its label and its artist.
+  // Album page → its label.
   await albumRows(page).first().click()
   const albumPage = page.getByTestId('album-page')
   await expect(albumPage).toBeVisible()

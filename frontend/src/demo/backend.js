@@ -6,7 +6,7 @@
 // are saved to localStorage so they survive a reload; reset() starts over.
 // Nothing here talks to Supabase or Spotify.
 
-import { artistGenresFor, createSeed, tracksFor } from './seed'
+import { artistGenresFor, createSeed, labelLogoFor, tracksFor } from './seed'
 
 export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
@@ -349,6 +349,10 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],
+    ['POST', '/library/label-logos', (_, body) => ok({
+      label_logos: Object.fromEntries((body?.labels ?? []).map(l => [l.key, labelLogoFor(l.name)])),
+      pending: 0,
+    })],
     ['GET', '/library/artist-genres', () => ok({ artist_genres: artistGenresFor(state.albums) })],
 
     // home

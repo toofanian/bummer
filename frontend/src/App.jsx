@@ -57,6 +57,7 @@ import Notices from './components/Notices'
 import StatusBanner from './components/StatusBanner'
 import ErrorState from './components/ErrorState'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
+import { useLabelLogos } from './hooks/useLabelLogos'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -370,6 +371,20 @@ export default function App() {
         .catch(() => { artistImagesFetched.current = false })
     }
   }, [view, librarySubView, libraryPage, albums.length])
+
+  // Real label logos (#277) for the Labels tab and label pages: the backend
+  // looks labels up a few at a time, so the hook asks until all are answered.
+  const fetchLabelLogos = useCallback(labels => apiFetch('/library/label-logos', {
+    method: 'POST',
+    body: JSON.stringify({ labels }),
+    timeoutMs: 58_000,
+  }, sessionRef.current).then(jsonOrThrow), [])
+  const labelLogos = useLabelLogos({
+    enabled: view === 'library' && albums.length > 0 && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
+    albums,
+    aliases: labelAliases,
+    fetchLogos: fetchLabelLogos,
+  })
 
   // Fetch artist genres (for the Genres filter) when the Library opens, and
   // again when the library grows (new artists are looked up and cached
@@ -1206,6 +1221,7 @@ export default function App() {
           <div className={scroller}>
             <LabelPage
               group={group}
+              logo={labelLogos[group.key] ?? null}
               onArtistClick={handleArtistClick}
               {...pageProps}
             />
@@ -1230,6 +1246,7 @@ export default function App() {
         artistGenres={artistGenres ?? EMPTY_OBJECT}
         labelAliases={labelAliases}
         artistImages={artistImages}
+        labelLogos={labelLogos}
         search={mobile ? '' : search}
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}

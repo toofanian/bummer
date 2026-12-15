@@ -68,6 +68,29 @@ export function coverArt(title, artist) {
   )
 }
 
+// A made-up record-label logo (#277): a mark and the name, black on clear,
+// or white on clear (`dark`) for every third label. About a third of labels
+// get none, to show the cover fallback.
+export function labelLogoFor(name) {
+  const h = hashString(name.toLowerCase())
+  if (h % 3 === 0) return null
+  const dark = h % 7 === 0
+  const ink = dark ? '#fff' : `hsl(${h % 360},45%,28%)`
+  const text = escapeXml(name.length > 16 ? `${name.slice(0, 15)}…` : name)
+  const marks = [
+    `<circle cx="100" cy="70" r="38" fill="none" stroke="${ink}" stroke-width="10"/><circle cx="100" cy="70" r="10" fill="${ink}"/>`,
+    `<rect x="62" y="32" width="76" height="76" fill="${ink}"/><rect x="82" y="52" width="36" height="36" fill="${dark ? '#16161a' : '#f4f2ee'}"/>`,
+    `<path d="M100 28 L142 108 H58 Z" fill="${ink}"/>`,
+  ]
+  const url = svgUri(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160">` +
+    marks[(h >>> 5) % marks.length] +
+    `<text x="100" y="146" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="20" font-weight="800" letter-spacing="1" fill="${ink}">${text.toUpperCase()}</text>` +
+    `</svg>`
+  )
+  return { url, dark }
+}
+
 export function artistArt(name) {
   const h = hashString(name)
   const initials = escapeXml(name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())

@@ -116,6 +116,20 @@ describe('library', () => {
     expect(buildDecadeBins(albums).length).toBeGreaterThanOrEqual(3)
   })
 
+  it('returns label logos for the labels asked, some missing', () => {
+    const labels = ['Blue Lantern', 'Gravel Pit Records', 'Driftwood Records', 'Subframe', 'Copperleaf', 'Tideline', 'Kitchen Table Tapes']
+      .map(name => ({ key: name.toLowerCase(), name }))
+    const res = call('POST', '/library/label-logos', { labels })
+    expect(res.status).toBe(200)
+    expect(res.body.pending).toBe(0)
+    const logos = res.body.label_logos
+    expect(Object.keys(logos).sort()).toEqual(labels.map(l => l.key).sort())
+    const found = Object.values(logos).filter(Boolean)
+    expect(found.length).toBeGreaterThan(0)
+    expect(found.length).toBeLessThan(labels.length)
+    expect(found[0]).toEqual({ url: expect.stringMatching(/^data:image\/svg\+xml/), dark: expect.any(Boolean) })
+  })
+
   it('returns artist images', () => {
     const images = call('GET', '/library/artist-images').body.artist_images
     expect(Object.keys(images).length).toBeGreaterThan(30)
