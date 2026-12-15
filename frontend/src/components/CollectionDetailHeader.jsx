@@ -14,6 +14,9 @@ export default function CollectionDetailHeader({
   selectedFolderIds,
   onFoldersChange,
   onCreateFolder,
+  // Desktop only (#281): the page's own search box, now that the top bar is gone.
+  search = '',
+  onSearchChange,
 }) {
   const [editName, setEditName] = useState(name || '')
   const [desc, setDesc] = useState(description || '')
@@ -60,6 +63,15 @@ export default function CollectionDetailHeader({
           />
         </div>
         <span className="text-sm text-text-dim flex-shrink-0">{albumCount} albums</span>
+        {onSearchChange && (
+          <input
+            aria-label="Search…"
+            placeholder="Search…"
+            value={search}
+            onChange={e => onSearchChange(e.target.value)}
+            className="w-48 flex-shrink-0 bg-bg text-text border border-border rounded px-2.5 py-1 text-sm"
+          />
+        )}
       </div>
       {showFolderPicker && (() => {
         const paths = (selectedFolderIds ?? [])

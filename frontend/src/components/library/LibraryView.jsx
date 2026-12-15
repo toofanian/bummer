@@ -6,7 +6,7 @@ import { buildTagTree } from '../../lib/tagTree'
 import { builtInFilters, filterExistsIn, filterLabel, filterLibraryAlbums } from '../../lib/libraryFilter'
 import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
 import { filterAlbums } from '../../filterAlbums'
-import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon } from '../icons'
+import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import TabBar from '../TabBar'
 import LibraryFilter from './LibraryFilter'
@@ -168,6 +168,10 @@ export default function LibraryView({
   onFilterChange,
   tagsError = false,
   onRetryTags,
+  // Search lives in the view's own rows (#281): a box on desktop, an icon on
+  // the phone that opens the search overlay.
+  onSearchChange,
+  onSearch,
 }) {
   const isMobile = useIsMobile()
   const [ownFilter, setOwnFilter] = useState(null)
@@ -315,6 +319,17 @@ export default function LibraryView({
             <ChevronIcon size={10} direction="down" />
           </button>
           <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
+          {onSearch && (
+            <button
+              type="button"
+              aria-label="Search"
+              title="Search"
+              onClick={onSearch}
+              className="w-9 h-9 -mr-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none text-text-dim hover:bg-transparent hover:text-text"
+            >
+              <SearchIcon size={18} />
+            </button>
+          )}
         </div>
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
           {list}
@@ -353,6 +368,15 @@ export default function LibraryView({
             <OrganizeTabs value={mode} onChange={setMode} options={options} />
             <div className="w-px h-4 bg-border" />
             <ViewToggle value={viewMode} onChange={setViewMode} />
+            {onSearchChange && (
+              <input
+                aria-label="Search…"
+                placeholder="Search…"
+                value={search}
+                onChange={e => onSearchChange(e.target.value)}
+                className="w-48 bg-surface text-text border border-border rounded px-2.5 py-1 text-sm"
+              />
+            )}
           </div>
         </div>
         {list}
