@@ -195,13 +195,11 @@ describe('App layout', () => {
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 
-  it('shows desktop search input on collections page', async () => {
+  it('shows desktop search input on the library page', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
     await waitFor(() => document.querySelector('header'))
-    // Navigate to collections
-    const collectionsBtn = screen.getByRole('button', { name: /^tags$/i })
-    await userEvent.click(collectionsBtn)
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 
@@ -215,12 +213,12 @@ describe('App layout', () => {
     expect(contentArea.style.paddingBottom).toContain('106px')
   })
 
-  it('mobile collections view has a single vertical scroller that contains overscroll', async () => {
+  it('mobile library view has a single vertical scroller that contains overscroll', async () => {
     mockMatchMedia(true) // mobile
     render(<App />)
-    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Tags' }))
-    await userEvent.click(collectionsTab)
-    await waitFor(() => screen.getByTestId('collections-floating-controls'))
+    const libraryTab = await waitFor(() => screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(libraryTab)
+    await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
-import LibraryView, { resetLibraryFilter } from './LibraryView'
+import LibraryView from './LibraryView'
 
 function setMobile(matches) {
   window.matchMedia = vi.fn().mockImplementation(query => ({
@@ -31,6 +31,12 @@ function renderView(props = {}) {
     onLabelClick: vi.fn(),
     onEditTags: vi.fn(),
     onCreateTag: vi.fn(),
+    onCreateFolder: vi.fn(),
+    onOpenArtist: vi.fn(),
+    onOpenLabel: vi.fn(),
+    onOpenTag: vi.fn(),
+    onDeleteTag: vi.fn(),
+    onTabChange: vi.fn(),
   }
   render(
     <LibraryView
@@ -51,15 +57,14 @@ const rowNames = () => screen.getAllByTestId(/^library-row-/).map(r => r.getAttr
 
 beforeEach(() => {
   localStorage.clear()
-  resetLibraryFilter()
   setMobile(false)
 })
 
 describe('LibraryView (desktop)', () => {
   it('opens on All albums, organized by None: one flat list, newest added first', () => {
     renderView()
-    expect(screen.getByTestId('library-title')).toHaveTextContent('All albums')
-    expect(screen.getByTestId('library-title')).toHaveTextContent('3')
+    expect(screen.getByRole('button', { name: 'All albums' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('tab', { name: 'Albums' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
     expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(1)
@@ -125,10 +130,9 @@ describe('LibraryView (desktop)', () => {
     const tree = screen.getByRole('tree', { name: 'Tags' })
     fireEvent.click(within(tree).getByText('Everything I love'))
     expect(rowNames()).toEqual(['a1', 'a2'])
-    expect(screen.getByTestId('library-title')).toHaveTextContent('Everything I love')
     fireEvent.click(within(tree).getByText('Moods'))
     expect(rowNames()).toEqual(['a1'])
-    fireEvent.click(within(tree).getByText('All albums'))
+    fireEvent.click(screen.getByRole('button', { name: 'All albums' }))
     expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
   })
 
@@ -140,13 +144,69 @@ describe('LibraryView (desktop)', () => {
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
   })
 
-  it('creates a tag from the sidebar +', () => {
+  it('creates a tag from the filter +, inside the folder that is picked', () => {
     const h = renderView()
-    fireEvent.click(screen.getByRole('button', { name: 'New tag' }))
-    const input = screen.getByPlaceholderText('New tag name')
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    let input = screen.getByPlaceholderText('New tag name')
     fireEvent.change(input, { target: { value: 'Late night' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(h.onCreateTag).toHaveBeenCalledWith('Late night')
+    expect(h.onCreateTag).toHaveBeenCalledWith('Late night', null)
+
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
+    input = screen.getByPlaceholderText('New folder name')
+    fireEvent.change(input, { target: { value: 'Rainy' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(h.onCreateFolder).toHaveBeenCalledWith('Rainy', 'f-moods')
+  })
+
+  it('opens or deletes a tag from its menu', () => {
+    const h = renderView()
+    fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
+    expect(h.onOpenTag).toHaveBeenCalledWith('t-love')
+    fireEvent.click(screen.getByRole('button', { name: 'More for Everything I love' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
+    expect(h.onDeleteTag).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete “Everything I love”?' }))
+    expect(h.onDeleteTag).toHaveBeenCalledWith('t-love')
+  })
+
+  it('filters by a built-in decade and genre, set apart from tags', () => {
+    renderView({ artistGenres: { 'Kwame Asante': ['afrobeat jazz'], Basalt: ['jazz'], 'Yusuf Demir': ['jazz'] } })
+    const decades = screen.getByRole('group', { name: 'Decades' })
+    expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s'])
+    fireEvent.click(within(decades).getByRole('button', { name: '2010s' }))
+    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    const genres = screen.getByRole('group', { name: 'Genres' })
+    fireEvent.click(within(genres).getByRole('button', { name: 'Jazz' }))
+    expect(within(genres).getByRole('button', { name: 'Jazz' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rowNames()).toHaveLength(3)
+  })
+
+  it('shows artists with matching / total album counts under a filter', () => {
+    renderView({ tab: 'artists', albumCollectionMap: { a2: ['t-love'] }, albums: [...albums, { ...albums[1], service_id: 'a4', name: 'Shale' }] })
+    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('2')
+    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('Gravel Pit Records')
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
+    expect(screen.getByTestId('artist-row-Basalt')).toHaveTextContent('1 / 2')
+    expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
+  })
+
+  it('opens an artist or a label from its row', () => {
+    const h = renderView({ tab: 'labels' })
+    expect(screen.getByRole('radio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByTestId('label-row-Blue Lantern'))
+    expect(h.onOpenLabel).toHaveBeenCalledWith(expect.objectContaining({ name: 'Blue Lantern', kind: 'label' }))
+    expect(screen.getByTestId('library-group-B')).toHaveTextContent('1 label')
+  })
+
+  it('switches tabs through onTabChange', () => {
+    const h = renderView()
+    fireEvent.click(screen.getByRole('tab', { name: 'Artists' }))
+    expect(h.onTabChange).toHaveBeenCalledWith('artists')
   })
 
   it('switches to a grid of covers', () => {
@@ -178,20 +238,21 @@ describe('LibraryView (desktop)', () => {
 describe('LibraryView (phone)', () => {
   beforeEach(() => setMobile(true))
 
-  it('shows the tag button and Organize by in one row, no sidebar', () => {
+  it('shows full-width tabs, then the filter button and Organize by in one row, no sidebar', () => {
     renderView()
     expect(screen.queryByRole('tree')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /All albums/ })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Albums', 'Artists', 'Labels'])
+    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
   })
 
-  it('picks a tag from the Tags sheet, which then closes', () => {
+  it('picks a tag from the Filter sheet, which then closes', () => {
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: /All albums/ }))
-    const sheet = screen.getByRole('dialog', { name: 'Tags' })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filter' })
     fireEvent.click(within(sheet).getByText('Everything I love'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Everything I love/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter: Everything I love' })).toBeInTheDocument()
     expect(rowNames()).toEqual(['a1', 'a2'])
   })
 

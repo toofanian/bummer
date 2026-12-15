@@ -15,10 +15,10 @@ export const ORGANIZE_OPTIONS = [
 
 export const isOrganizeMode = v => ORGANIZE_OPTIONS.some(o => o.value === v)
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December']
 
-const PLAY_BUCKETS = [
+export const PLAY_BUCKETS = [
   { key: '20', min: 20, label: '20+ plays' },
   { key: '10', min: 10, label: '10–19 plays' },
   { key: '5', min: 5, label: '5–9 plays' },
@@ -26,7 +26,7 @@ const PLAY_BUCKETS = [
   { key: '0', min: 0, label: 'Not played' },
 ]
 
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+export const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
 
 const byAddedDesc = (a, b) => (b.added_at ?? '').localeCompare(a.added_at ?? '')
 
@@ -51,7 +51,7 @@ export function activeColumnFor(mode) {
 }
 
 // First letter A–Z (accents folded), or '#' for anything else.
-function letterOf(text) {
+export function letterOf(text) {
   const ch = (text ?? '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').charAt(0).toUpperCase()
   return ch >= 'A' && ch <= 'Z' ? ch : '#'
 }

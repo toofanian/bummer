@@ -10,12 +10,9 @@ describe('BottomTabBar', () => {
     onTabChange: vi.fn(),
   }
 
-  it('renders all four tabs', () => {
+  it('renders Home, Library and Digest only', () => {
     render(<BottomTabBar {...defaultProps} />)
-    expect(screen.getByRole('button', { name: /home/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /library/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /digest/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest'])
   })
 
   it('highlights the active tab', () => {
@@ -28,8 +25,8 @@ describe('BottomTabBar', () => {
     const user = userEvent.setup()
     const onTabChange = vi.fn()
     render(<BottomTabBar {...defaultProps} onTabChange={onTabChange} />)
-    await user.click(screen.getByRole('button', { name: /^tags$/i }))
-    expect(onTabChange).toHaveBeenCalledWith('collections')
+    await user.click(screen.getByRole('button', { name: /^digest$/i }))
+    expect(onTabChange).toHaveBeenCalledWith('digest')
   })
 
   it('applies animate-pulse to Library label when syncing is true', () => {

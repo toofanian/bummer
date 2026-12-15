@@ -50,8 +50,11 @@ async function openLibrary() {
   return user
 }
 
-const albumsTab = () => screen.findByRole('tab', { name: /^Albums \(\d+\)$/ }, { timeout: 3000 })
-const albumCount = async () => Number((await albumsTab()).textContent.match(/\d+/)[0])
+// Every Library row is rendered in jsdom (no layout, so no virtualization).
+const albumCount = async () => {
+  await screen.findByRole('tab', { name: 'Albums' }, { timeout: 3000 })
+  return document.querySelectorAll('[data-testid^="library-row-"]').length
+}
 
 describe('library sync', () => {
   it('pages through the whole library and commits it in one write', async () => {

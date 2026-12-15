@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { AllAlbumsIcon, ChevronIcon, FolderIcon, TagIcon } from '../icons'
-
-const sameFilter = (a, b) => (!a && !b) || (a && b && a.kind === b.kind && a.id === b.id)
+import { ChevronIcon, FolderIcon, TagIcon } from '../icons'
+import { sameFilter } from '../../lib/libraryFilter'
 
 // Folder ids on the way to the selected node, so it starts out visible.
 function ancestorsOf(nodes, filter, trail = []) {
@@ -16,12 +15,12 @@ function ancestorsOf(nodes, filter, trail = []) {
 }
 
 /**
- * The tag/folder tree that filters the Library (#263). No counts.
- * variant 'sidebar' (desktop, compact) or 'sheet' (phone, big touch rows with
- * Folders / Tags sections). Picking a row calls onSelect(filter | null);
- * the chevron opens or closes a folder.
+ * The tag/folder tree in the Library filter (#263). No counts.
+ * variant 'sidebar' (desktop, compact) or 'sheet' (phone, big touch rows).
+ * Picking a row calls onSelect(filter); the chevron opens or closes a folder.
+ * renderExtra(node) adds a control at the end of a row (the tag menu).
  */
-export default function TagTree({ tree, selected, onSelect, variant = 'sidebar' }) {
+export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra }) {
   const [open, setOpen] = useState(() => new Set(ancestorsOf(tree.folders, selected) ?? []))
   const sheet = variant === 'sheet'
 
@@ -34,7 +33,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar' 
     })
   }
 
-  function row({ key, label, icon, depth, filter, folder }) {
+  function row({ key, label, icon, depth, filter, folder, node }) {
     const isSelected = sameFilter(selected, filter)
     const isOpen = folder && open.has(folder.id)
     const chevron = folder && (
@@ -58,7 +57,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar' 
         className={`relative flex items-center cursor-pointer select-none transition-colors duration-100 ${
           sheet
             ? `min-h-11 gap-3 pr-3 mx-2 rounded-lg text-[15px] ${isSelected ? 'bg-selected font-semibold' : 'active:bg-hover'}`
-            : `h-[27px] gap-2 pr-2 rounded text-[13px] ${isSelected ? 'bg-selected text-text font-medium' : 'text-text hover:bg-hover'}`
+            : `h-[27px] gap-2 pr-2 rounded text-[13px] ${isSelected ? 'bg-selected text-text font-medium' : 'text-text hover:bg-hover'} group/row`
         }`}
         style={{ paddingLeft: indent }}
         onClick={() => onSelect(filter)}
@@ -73,6 +72,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar' 
         <span className={`flex-shrink-0 flex ${isSelected ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>
         <span className="flex-1 min-w-0 truncate">{label}</span>
         {sheet && chevron}
+        {node && renderExtra?.(node)}
       </div>
     )
   }
@@ -83,25 +83,17 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar' 
       const filter = { kind: node.kind, id: node.id }
       const key = `${prefix}/${node.kind}-${node.id}`
       if (node.kind === 'tag') {
-        return [row({ key, label: node.name, icon: <TagIcon size={iconSize} />, depth, filter })]
+        return [row({ key, label: node.name, icon: <TagIcon size={iconSize} />, depth, filter, node })]
       }
-      const out = [row({ key, label: node.name, icon: <FolderIcon size={iconSize} filled={sheet} />, depth, filter, folder: node })]
+      const out = [row({ key, label: node.name, icon: <FolderIcon size={iconSize} filled={sheet} />, depth, filter, folder: node, node })]
       if (open.has(node.id)) out.push(...renderNodes(node.children, depth + 1, key))
       return out
     })
   }
 
-  const sectionHead = text => (
-    <div className="px-6 pt-4 pb-1.5 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">{text}</div>
-  )
-
   return (
-    <div role="tree" aria-label="Tags" className={sheet ? 'py-2' : 'flex flex-col gap-px'}>
-      {row({ key: 'all', label: 'All albums', icon: <AllAlbumsIcon size={iconSize} />, depth: 0, filter: null })}
-      {!sheet && <div className="my-2 mx-1 border-t border-border" />}
-      {sheet && tree.folders.length > 0 && sectionHead('Folders')}
+    <div role="tree" aria-label="Tags" className={sheet ? '' : 'flex flex-col gap-px'}>
       {renderNodes(tree.folders, 0, 'root')}
-      {sheet && tree.tags.length > 0 && sectionHead('Tags')}
       {renderNodes(tree.tags, 0, 'loose')}
     </div>
   )

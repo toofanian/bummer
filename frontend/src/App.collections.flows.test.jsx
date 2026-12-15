@@ -58,15 +58,21 @@ async function openLibraryAndFind(title) {
   return { user, row }
 }
 
+// Tags and folders live in the Library filter sidebar (#263).
 async function openCollections() {
-  const user = await goTo('Tags')
-  await screen.findByRole('button', { name: 'Open folder Moods' }, { timeout: 3000 })
+  const user = await goTo('Library')
+  await screen.findByRole('button', { name: 'Expand Moods' }, { timeout: 3000 })
   return user
 }
 
+// The filter row for a tag, or null.
 function card(name) {
-  const re = new RegExp(`(^|\\s)${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
-  return within(screen.getByTestId('collections-content')).queryByRole('button', { name: re })
+  return screen.queryAllByRole('treeitem').find(el => el.querySelector('.truncate')?.textContent === name) ?? null
+}
+
+async function tagMenu(user, name, item) {
+  await user.click(await screen.findByRole('button', { name: `More for ${name}` }))
+  await user.click(screen.getByRole('menuitem', { name: item }))
 }
 
 describe('tag picker', () => {
@@ -85,9 +91,9 @@ describe('tag picker', () => {
 })
 
 async function newFromMenu(user, kind, name) {
-  await user.click(screen.getByRole('button', { name: 'New' }))
+  await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
   await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
-  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'Folder name…' : 'Tag name…'), `${name}{Enter}`)
+  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'), `${name}{Enter}`)
 }
 
 describe('creating collections', () => {
@@ -103,9 +109,9 @@ describe('creating collections', () => {
   it('creating inside a folder files the new collection in that folder', async () => {
     render(<App />)
     const user = await openCollections()
-    await user.click(screen.getByRole('button', { name: 'Open folder Moods' }))
+    // With the Moods folder picked in the filter, a new tag goes in it.
+    await user.click(card('Moods') ?? screen.getAllByRole('treeitem').find(el => el.textContent.includes('Moods')))
     await newFromMenu(user, 'collection', 'Rainy day')
-    await waitFor(() => expect(card('Rainy day')).toBeInTheDocument())
     const moods = state().tags.find(t => t.name === 'Moods')
     await waitFor(() => {
       const created = collectionNamed('Rainy day')
@@ -136,7 +142,7 @@ describe('creating collections', () => {
 describe('editing a collection', () => {
   async function openCollection(name) {
     const user = await openCollections()
-    await user.click(card(name))
+    await tagMenu(user, name, 'Open tag page')
     await screen.findByDisplayValue(name)
     return user
   }
@@ -205,12 +211,9 @@ describe('editing a collection', () => {
 
 describe('deleting a collection', () => {
   async function deleteFromList(user, name) {
-    await user.click(screen.getByRole('button', { name: 'List view' }))
-    const label = await screen.findByText(name)
-    const row = label.closest('.group')
-    await user.click(within(row).getByRole('button', { name: 'More options' }))
-    await user.click(within(row).getByRole('button', { name: 'Delete' }))
-    await user.click(within(row).getByRole('button', { name: 'Confirm delete' }))
+    await user.click(await screen.findByRole('button', { name: `More for ${name}` }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
+    await user.click(screen.getByRole('menuitem', { name: `Delete “${name}”?` }))
   }
 
   it('removes it and its album memberships', async () => {
@@ -219,7 +222,7 @@ describe('deleting a collection', () => {
     const members = membersOf('Gifts to buy on vinyl')
     expect(members.length).toBeGreaterThan(0)
     await deleteFromList(user, 'Gifts to buy on vinyl')
-    await waitFor(() => expect(screen.queryByText('Gifts to buy on vinyl')).not.toBeInTheDocument())
+    await waitFor(() => expect(card('Gifts to buy on vinyl')).toBeNull())
     await waitFor(() => expect(collectionNamed('Gifts to buy on vinyl')).toBeUndefined())
   })
 
@@ -229,7 +232,7 @@ describe('deleting a collection', () => {
     const user = await openCollections()
     await deleteFromList(user, 'Gifts to buy on vinyl')
     await waitFor(() => expect(harness.callsTo('DELETE', '/collections/[^/]+')).toHaveLength(1))
-    expect(await screen.findByText('Gifts to buy on vinyl')).toBeInTheDocument()
+    await waitFor(() => expect(card('Gifts to buy on vinyl')).not.toBeNull())
     expect(collectionNamed('Gifts to buy on vinyl')).toBeTruthy()
   })
 })
@@ -284,7 +287,7 @@ describe('adding albums', () => {
 
 describe('folders (tag manager)', () => {
   async function openFolderManager(user) {
-    await user.click(screen.getByRole('button', { name: 'New' }))
+    await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await user.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     await screen.findByRole('heading', { name: 'Folders' })
   }
@@ -294,7 +297,7 @@ describe('folders (tag manager)', () => {
     render(<App />)
     const user = await openCollections()
     await newFromMenu(user, 'folder', 'Seasonal')
-    expect(await screen.findByRole('button', { name: 'Open folder Seasonal' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Expand Seasonal' })).toBeInTheDocument()
     expect(tagNamed('Seasonal').parent_tag_id ?? null).toBeNull()
   })
 

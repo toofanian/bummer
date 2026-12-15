@@ -388,7 +388,7 @@ describe('App — Home nav integration', () => {
     clearLocalStorageCache()
   })
 
-  it('renders three nav buttons: Home, Library, Collections', async () => {
+  it('renders two nav buttons: Home and Library (tags live in the Library filter)', async () => {
     seedLocalStorageCache()
     setupSuccessfulFetch()
 
@@ -396,7 +396,7 @@ describe('App — Home nav integration', () => {
 
     expect(await screen.findByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^library( syncing)?$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(tags|collections)$/i })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -733,8 +733,8 @@ describe('App — localStorage cache + syncing pulse', () => {
     await userEvent.click(screen.getByRole('tab', { name: /artists/i }))
     expect(await screen.findByTestId('artist-row-Test Artist')).toBeInTheDocument()
 
-    // Navigate away to Collections
-    await userEvent.click(screen.getByRole('button', { name: /^tags$/i }))
+    // Navigate away to Home
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
 
     // Navigate back to Library — should reset to Albums (not persist Artists)
     await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
@@ -848,11 +848,8 @@ describe('App — localStorage cache + syncing pulse', () => {
     render(<App />)
 
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
-    const labelsTab = screen.getByRole('tab', { name: /labels/i })
-    expect(labelsTab).toHaveTextContent('Labels (2)')
-    await userEvent.click(labelsTab)
-    // One-album labels collapse into Singletons by default (#210)
-    expect(await screen.findByTestId('label-row-Singletons')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
+    expect(await screen.findByTestId('label-row-Warp')).toBeInTheDocument()
     expect(screen.getByTestId('label-row-Unknown')).toBeInTheDocument()
     expect(localStorage.getItem('library_view')).toBe('labels')
 
@@ -893,7 +890,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
     await userEvent.click(await screen.findByTestId('label-row-Warp Records'))
 
-    await userEvent.click(screen.getByRole('button', { name: /label options/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /label options/i }))
     await userEvent.click(screen.getByRole('menuitem', { name: /rename/i }))
     const input = screen.getByRole('textbox', { name: /new label name/i })
     await userEvent.clear(input)
@@ -1725,9 +1722,9 @@ describe('App — sync/loading bug fixes', () => {
       expect(syncCompleteCalls.length).toBeGreaterThanOrEqual(1)
     })
 
-    // Navigate to Collections tab — our collection should be visible
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    expect(await screen.findByText('My Collection')).toBeInTheDocument()
+    // Open the Library: our tag should be in the filter
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    expect(await screen.findByRole('treeitem', { name: /My Collection/ })).toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -2043,23 +2040,33 @@ const createCollectionCalls = () => global.fetch.mock.calls.filter(
   ([url, opts]) => url.includes('/collections') && opts?.method === 'POST' && !url.includes('/albums')
 )
 
-describe('App — collections browser "+" menu', () => {
-  it('the desktop nav no longer has its own create-collection button', async () => {
+async function openLibraryTab() {
+  await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+}
+
+async function openTagPage(name) {
+  await openLibraryTab()
+  await userEvent.click(await screen.findByRole('button', { name: `More for ${name}` }))
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
+}
+
+describe('App — Library filter "+" menu (tags and folders)', () => {
+  it('the desktop nav has no Tags tab or create button of its own', async () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
+    await openLibraryTab()
     expect(screen.queryByRole('button', { name: /create collection/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add tag or folder' })).toBeInTheDocument()
     clearLocalStorageCache()
   })
 
-  it('New collection at root creates it without a folder', async () => {
+  it('New tag creates it without a folder', async () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
     await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
     await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
@@ -2073,8 +2080,8 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
     await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Escape}')
     expect(screen.queryByPlaceholderText(/tag name/i)).not.toBeInTheDocument()
@@ -2082,36 +2089,18 @@ describe('App — collections browser "+" menu', () => {
     clearLocalStorageCache()
   })
 
-  it('New collection inside a folder puts it in that folder', async () => {
+  it('New folder creates a top-level folder', async () => {
     seedLocalStorageCache()
-    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
+    setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
-    await waitFor(() => {
-      const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/folders') && o?.method === 'PUT')
-      expect(put).toBeTruthy()
-      expect(JSON.parse(put[1].body)).toEqual({ folder_ids: ['tag-1'] })
-    })
-    clearLocalStorageCache()
-  })
-
-  it('New folder inside a folder creates a child tag', async () => {
-    seedLocalStorageCache()
-    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
     await userEvent.type(screen.getByPlaceholderText(/folder name/i), 'Chill{Enter}')
     await waitFor(() => {
       const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/folders') && o?.method === 'POST')
       expect(post).toBeTruthy()
-      expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: 'tag-1' })
+      expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: null })
     })
     clearLocalStorageCache()
   })
@@ -2153,8 +2142,7 @@ describe('App — collection folder membership', () => {
 
   async function openPickerAndAddRock() {
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(await screen.findByText('Mix'))
+    await openTagPage('Mix')
     await userEvent.click(await screen.findByRole('button', { name: 'Add to folder' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to Folder' })).getByRole('button', { name: 'Rock' }))
   }
@@ -2181,10 +2169,11 @@ describe('App — collection folder membership', () => {
       return inner(url, options)
     })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
+    await openLibraryTab()
     // Mix is filed under Rock, so it shows inside that folder, not at the root.
-    await userEvent.click(await screen.findByRole('button', { name: 'Open folder Rock' }))
-    await userEvent.click(await screen.findByText('Mix'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Expand Rock' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Mix' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open tag page' }))
     await waitFor(() => expect(screen.getByTestId('collection-folder-picker').textContent).toContain('In: Rock'))
     expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/collection-folders'))).toBe(true)
     global.fetch = base
@@ -2202,116 +2191,13 @@ describe('App — collection folder membership', () => {
   })
 })
 
-describe('App — collection mosaics cache', () => {
-  const INDEX = {
-    collections: {
-      c1: { album_ids: ['a1', 'a2'], covers: [
-        { service_id: 'a1', name: 'Cover One', image_url: 'http://img/a1.jpg' },
-        { service_id: 'a2', name: 'Cover Two', image_url: 'http://img/a2.jpg' },
-      ] },
-    },
-  }
-
-  function setup({ indexFails = false } = {}) {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.endsWith('/collections/album-index')) {
-        if (indexFails) return Promise.reject(new Error('index failed'))
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(INDEX) })
-      }
-      if (url.includes('/albums/bulk') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ album_count: 3 }) })
-      }
-      if (url.includes('/collections') && url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
-      }
-      if (url.endsWith('/folders')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 2 }]) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({
-          ...HOME_OK,
-          recently_added: [{ service_id: 'new1', name: 'Fresh Album', image_url: 'http://img/new1.jpg' }],
-          recently_played: [],
-        }) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-  }
-
-  const perCollectionAlbumGets = () =>
-    global.fetch.mock.calls.filter(([url, o]) => /\/collections\/[^/]+\/albums$/.test(url) && (!o?.method || o.method === 'GET'))
-  const indexCalls = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/collections/album-index'))
-
-  it('loads every collection\'s covers in one request, not one per collection', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    expect(await screen.findByAltText('Cover One')).toHaveAttribute('src', 'http://img/a1.jpg')
-    expect(indexCalls()).toHaveLength(1)
-    expect(perCollectionAlbumGets()).toHaveLength(0)
-    clearLocalStorageCache()
-  })
-
-  it('switching away and back to Collections shows mosaics instantly with no new requests', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await screen.findByAltText('Cover One')
-    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /^tags$/i }))
-    // present synchronously on return — no loading round-trip
-    expect(screen.getByAltText('Cover One')).toBeInTheDocument()
-    expect(indexCalls()).toHaveLength(1)
-    expect(perCollectionAlbumGets()).toHaveLength(0)
-    clearLocalStorageCache()
-  })
-
-  it('still loads when the album index request fails', async () => {
-    seedLocalStorageCache()
-    setup({ indexFails: true })
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    expect(await screen.findByText('Mix')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
-    clearLocalStorageCache()
-  })
-
-  it('refreshes covers in the background after collection membership changes', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await screen.findByAltText('Cover One')
-    await userEvent.click(await screen.findByRole('button', { name: /select fresh album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /add tag/i }))
-    await userEvent.click(within(screen.getByRole('listbox', { name: 'Tag picker' })).getByText('Mix'))
-    await waitFor(() => expect(indexCalls().length).toBe(2), { timeout: 3000 })
-    expect(perCollectionAlbumGets()).toHaveLength(0)
-    clearLocalStorageCache()
-  })
-})
-
 describe('App — tag manager routing', () => {
   it('"Manage folders" in the + menu opens the FolderManagerPage view', async () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(await screen.findByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
     clearLocalStorageCache()
@@ -2363,9 +2249,7 @@ describe('App — collection open with object-shaped artists [#152]', () => {
 
     render(<App />)
 
-    await userEvent.click(await screen.findByRole('button', { name: /^tags$/i }))
-    const row = await screen.findByText('Trip')
-    await userEvent.click(row)
+    await openTagPage('Trip')
 
     // CollectionDetailHeader appears with the collection name input — proves
     // the detail view rendered without throwing. The artist name should

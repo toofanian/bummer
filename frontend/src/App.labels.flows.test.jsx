@@ -41,7 +41,7 @@ const state = () => demo.backend.state
 async function openLabel(name) {
   const user = userEvent.setup()
   await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
-  await user.click(await screen.findByRole('tab', { name: /^Labels \(\d+\)$/ }, { timeout: 3000 }))
+  await user.click(await screen.findByRole('tab', { name: 'Labels' }, { timeout: 3000 }))
   await user.click(await screen.findByTestId(`label-row-${name}`, {}, { timeout: 3000 }))
   await screen.findByRole('heading', { name, level: 2 })
   return user

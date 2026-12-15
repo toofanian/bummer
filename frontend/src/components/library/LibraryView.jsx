@@ -2,17 +2,16 @@ import { useMemo, useRef, useState } from 'react'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useStoredState } from '../../hooks/useStoredState'
 import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/organize'
-import { buildTagTree, filterAlbumsByTag, filterExists, filterName } from '../../lib/tagTree'
+import { buildTagTree } from '../../lib/tagTree'
+import { builtInFilters, filterExistsIn, filterLabel, filterLibraryAlbums } from '../../lib/libraryFilter'
+import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
 import { filterAlbums } from '../../filterAlbums'
-import { ChevronIcon, GridIcon, ListIcon, PlusIcon, TagIcon, CheckIcon } from '../icons'
+import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon } from '../icons'
 import BottomSheet from './BottomSheet'
-import TagTree from './TagTree'
+import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
+import LibraryGroupList from './LibraryGroupList'
 
-// The tag filter lasts for the session (across tab switches), not across
-// reloads: the Library always opens on All albums.
-let sessionFilter = null
-export function resetLibraryFilter() { sessionFilter = null }
 
 const VIEW_MODES = [
   { value: 'list', label: 'List view', icon: ListIcon },
@@ -43,12 +42,44 @@ function ViewToggle({ value, onChange, size = 16 }) {
   )
 }
 
-function OrganizeTabs({ value, onChange }) {
+export const LIBRARY_TABS = [
+  { id: 'albums', label: 'Albums' },
+  { id: 'artists', label: 'Artists' },
+  { id: 'labels', label: 'Labels' },
+]
+export const isLibraryTab = v => LIBRARY_TABS.some(t => t.id === v)
+
+function LibraryTabs({ value, onChange, isMobile }) {
+  return (
+    <div role="tablist" aria-label="Library view" className={isMobile ? 'flex border-b border-border flex-shrink-0' : 'flex items-stretch gap-6 h-full'}>
+      {LIBRARY_TABS.map(t => {
+        const active = value === t.id
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            className={`relative bg-transparent border-none rounded-none p-0 font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${
+              isMobile ? 'flex-1 h-11 text-[17px]' : 'text-[20px]'
+            } ${active ? 'text-text' : 'text-text-dim hover:text-text'}`}
+            onClick={() => onChange(t.id)}
+          >
+            {t.label}
+            {active && <span aria-hidden="true" className={`absolute bottom-0 h-[2px] bg-accent ${isMobile ? 'left-1/4 right-1/4' : 'left-0 right-0'}`} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function OrganizeTabs({ value, onChange, options }) {
   return (
     <div className="flex items-center gap-3">
       <span className={`${smallCaps} text-text-dim`}>Organize by</span>
       <div role="radiogroup" aria-label="Organize by" className="flex items-center gap-1">
-        {ORGANIZE_OPTIONS.map(o => (
+        {options.map(o => (
           <button
             key={o.value}
             type="button"
@@ -68,36 +99,50 @@ function OrganizeTabs({ value, onChange }) {
   )
 }
 
-function NewTagInput({ onCreate, onDone }) {
-  const [name, setName] = useState('')
+
+const EMPTY = {}
+
+function OrganizeSheetBody({ options, value, onPick }) {
   return (
-    <input
-      autoFocus
-      className="w-full !text-[13px] !py-1 mb-1"
-      placeholder="New tag name"
-      value={name}
-      onChange={e => setName(e.target.value)}
-      onBlur={onDone}
-      onKeyDown={e => {
-        if (e.key === 'Enter' && name.trim()) { onCreate(name.trim()); onDone() }
-        else if (e.key === 'Escape') onDone()
-      }}
-    />
+    <div role="radiogroup" aria-label="Organize by" className="py-2">
+      {options.map(o => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          className="w-full flex items-center gap-3 px-6 py-2.5 bg-transparent border-none rounded-none text-left hover:bg-transparent active:bg-hover"
+          onClick={() => onPick(o.value)}
+        >
+          <span className="flex-1 min-w-0">
+            <span className={`block text-[15px] font-semibold ${value === o.value ? 'text-accent' : 'text-text'}`}>{o.label}</span>
+            <span className="block text-[13px] text-text-dim">{o.description}</span>
+          </span>
+          {value === o.value && <span className="text-accent flex"><CheckIcon size={16} /></span>}
+        </button>
+      ))}
+    </div>
   )
 }
 
 /**
- * Library (#263): one album list. Tags and folders filter it (desktop:
- * sidebar tree; phone: a button that opens a sheet), "Organize by" groups and
- * sorts it, and it shows as dense rows or a grid of covers.
+ * Library (#263): Albums / Artists / Labels over one filter. The filter
+ * (All albums, a tag or folder, or a built-in genre or decade) picks albums;
+ * artists and labels show when they have albums that pass it. "Organize by"
+ * groups and sorts, and each tab shows as dense rows or a grid.
  */
 export default function LibraryView({
+  tab = 'albums',
+  onTabChange,
   albums,
   folders = [],
   collections = [],
-  collectionFoldersMap = {},
-  albumCollectionMap = {},
-  listenCounts = {},
+  collectionFoldersMap = EMPTY,
+  albumCollectionMap = EMPTY,
+  listenCounts = EMPTY,
+  artistGenres = EMPTY,
+  labelAliases = EMPTY,
+  artistImages = EMPTY,
   search = '',
   emptyMessage = 'No albums found.',
   playingId = null,
@@ -105,33 +150,66 @@ export default function LibraryView({
   onOpenAlbum,
   onArtistClick,
   onLabelClick,
+  onOpenArtist,
+  onOpenLabel,
   onEditTags,
   onCreateTag,
+  onCreateFolder,
+  onManageFolders,
+  onOpenTag,
+  onDeleteTag,
+  // Controlled filter (App keeps it across screens for the session); without
+  // onFilterChange the view keeps its own.
+  filter: filterProp,
+  onFilterChange,
+  tagsError = false,
+  onRetryTags,
 }) {
   const isMobile = useIsMobile()
-  const [filterState, setFilterState] = useState(sessionFilter)
-  const [mode, setMode] = useStoredState('library_organize', isOrganizeMode, 'none')
+  const [ownFilter, setOwnFilter] = useState(null)
+  const filterState = onFilterChange ? (filterProp ?? null) : ownFilter
+  const [albumMode, setAlbumMode] = useStoredState('library_organize', isOrganizeMode, 'none')
+  const [artistMode, setArtistMode] = useStoredState('library_artists_organize', isGroupOrganizeMode, 'name')
+  const [labelMode, setLabelMode] = useStoredState('library_labels_organize', isGroupOrganizeMode, 'name')
   const [viewMode, setViewMode] = useStoredState('library_view_mode', isViewMode, 'list')
-  const [sheet, setSheet] = useState(null) // 'tags' | 'organize' | null
+  const [sheet, setSheet] = useState(null) // 'filter' | 'organize' | null
   const [sheetTop, setSheetTop] = useState(null)
-  const [creating, setCreating] = useState(false)
   const rowRef = useRef(null)
 
-  // A filter whose folder or tag was deleted falls back to All albums.
-  const filter = filterExists(filterState, folders, collections) ? filterState : null
+  const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
+  const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn }
+  // A filter whose tag, folder, genre or decade is gone falls back to All albums.
+  const filter = filterExistsIn(filterState, ctx) ? filterState : null
   function setFilter(next) {
-    sessionFilter = next
-    setFilterState(next)
+    if (onFilterChange) onFilterChange(next)
+    else setOwnFilter(next)
   }
 
   const tree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
   const shown = useMemo(() => {
-    const byTag = filterAlbumsByTag(albums, filter, folders, collectionFoldersMap, albumCollectionMap)
-    return filterAlbums(byTag, search)
-  }, [albums, filter, folders, collectionFoldersMap, albumCollectionMap, search])
-  const groups = useMemo(() => organizeAlbums(shown, mode, listenCounts), [shown, mode, listenCounts])
-  const name = filterName(filter, folders, collections)
-  const modeLabel = ORGANIZE_OPTIONS.find(o => o.value === mode)?.label
+    const filtered = filterLibraryAlbums(albums, filter, { folders, collectionFoldersMap, albumCollectionMap, builtIn })
+    return filterAlbums(filtered, search)
+  }, [albums, filter, folders, collectionFoldersMap, albumCollectionMap, builtIn, search])
+
+  const isAlbums = tab === 'albums'
+  const mode = tab === 'artists' ? artistMode : tab === 'labels' ? labelMode : albumMode
+  const setMode = tab === 'artists' ? setArtistMode : tab === 'labels' ? setLabelMode : setAlbumMode
+  const options = isAlbums ? ORGANIZE_OPTIONS : GROUP_ORGANIZE_OPTIONS
+
+  const albumGroups = useMemo(
+    () => (isAlbums ? organizeAlbums(shown, albumMode, listenCounts) : []),
+    [isAlbums, shown, albumMode, listenCounts],
+  )
+  const groupRows = useMemo(() => {
+    if (tab === 'artists') return buildArtistRows(albums, shown, listenCounts, labelAliases)
+    if (tab === 'labels') return buildLabelRows(albums, shown, listenCounts, labelAliases)
+    return []
+  }, [tab, albums, shown, listenCounts, labelAliases])
+  const groups = useMemo(() => (isAlbums ? [] : organizeGroupRows(groupRows, mode)), [isAlbums, groupRows, mode])
+
+  const name = filterLabel(filter, ctx)
+  const modeLabel = options.find(o => o.value === mode)?.label
+  const narrowed = !!filter || !!search
 
   function openSheet(which) {
     setSheetTop(rowRef.current ? Math.round(rowRef.current.getBoundingClientRect().bottom) : null)
@@ -140,45 +218,82 @@ export default function LibraryView({
 
   let empty = null
   if (!albums.length) empty = emptyMessage
-  else if (!shown.length) {
-    empty = search
-      ? `No albums match “${search}”.`
-      : filter?.kind === 'folder' ? 'No albums in this folder yet.' : 'No albums with this tag yet.'
+  else if (isAlbums && !shown.length) {
+    if (search) empty = `No albums match “${search}”.`
+    else if (filter?.kind === 'folder') empty = 'No albums in this folder yet.'
+    else if (filter?.kind === 'tag') empty = 'No albums with this tag yet.'
+    else empty = 'No albums here.'
+  } else if (!isAlbums && !groupRows.length) {
+    empty = search ? `No ${tab} match “${search}”.` : `No ${tab} here.`
   }
 
-  const list = empty ? (
-    <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
-  ) : (
-    <LibraryAlbumList
-      groups={groups}
-      mode={mode}
-      viewMode={viewMode}
-      isMobile={isMobile}
-      albumCollectionMap={albumCollectionMap}
-      listenCounts={listenCounts}
-      playingId={playingId}
-      playbackPaused={playbackPaused}
-      onOpenAlbum={onOpenAlbum}
-      onArtistClick={onArtistClick}
-      onLabelClick={onLabelClick}
-      onEditTags={onEditTags}
-      resetKey={`${mode}:${filter?.kind}:${filter?.id}:${search}`}
-      scrollKey={`library-albums:${filter?.kind ?? 'all'}:${filter?.id ?? ''}`}
-    />
-  )
+  const resetKey = `${tab}:${mode}:${filter?.kind}:${filter?.id}:${search}`
+  const scrollKey = `library-${tab}:${filter?.kind ?? 'all'}:${filter?.id ?? ''}`
+  let list
+  if (empty) list = <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
+  else if (isAlbums) {
+    list = (
+      <LibraryAlbumList
+        groups={albumGroups}
+        mode={albumMode}
+        viewMode={viewMode}
+        isMobile={isMobile}
+        albumCollectionMap={albumCollectionMap}
+        listenCounts={listenCounts}
+        playingId={playingId}
+        playbackPaused={playbackPaused}
+        onOpenAlbum={onOpenAlbum}
+        onArtistClick={onArtistClick}
+        onLabelClick={onLabelClick}
+        onEditTags={onEditTags}
+        resetKey={resetKey}
+        scrollKey={scrollKey}
+      />
+    )
+  } else {
+    list = (
+      <LibraryGroupList
+        groups={groups}
+        kind={tab === 'artists' ? 'artist' : 'label'}
+        mode={mode}
+        viewMode={viewMode}
+        isMobile={isMobile}
+        filtered={narrowed}
+        artistImages={artistImages}
+        onOpen={row => (tab === 'artists' ? onOpenArtist?.(row) : onOpenLabel?.(row))}
+        resetKey={resetKey}
+        scrollKey={scrollKey}
+      />
+    )
+  }
+
+  const filterProps = {
+    tree,
+    builtIn,
+    selected: filter,
+    onCreateTag,
+    onCreateFolder,
+    onManageFolders,
+    onOpenTag,
+    onDeleteTag,
+    tagsError,
+    onRetryTags,
+  }
 
   if (isMobile) {
     return (
       <div className="flex-1 flex flex-col min-h-0">
+        <LibraryTabs value={tab} onChange={onTabChange} isMobile />
         <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
           <button
             type="button"
-            className="flex items-center gap-2 min-w-0 h-9 px-1 bg-transparent border-none rounded-none text-text text-[15px] font-semibold hover:bg-transparent"
-            onClick={() => openSheet('tags')}
+            aria-label={`Filter: ${name}`}
+            className={`${smallCaps} flex items-center gap-1.5 min-w-0 h-9 px-1 bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text'}`}
+            onClick={() => openSheet('filter')}
           >
-            <span className={filter ? 'text-accent flex' : 'text-text-dim flex'}><TagIcon size={17} /></span>
+            <span className={`flex ${filter ? '' : 'text-text-dim'}`}><FilterIcon size={15} /></span>
             <span className="truncate">{name}</span>
-            <span className="text-text-dim flex"><ChevronIcon size={12} direction="down" /></span>
+            <span className="flex text-text-dim"><ChevronIcon size={10} direction="down" /></span>
           </button>
           <div className="flex-1" />
           <button
@@ -194,36 +309,20 @@ export default function LibraryView({
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3">
           {list}
         </div>
-        {sheet === 'tags' && (
-          <BottomSheet title="Tags" top={sheetTop} onClose={() => setSheet(null)}>
-            <TagTree
-              tree={tree}
-              selected={filter}
+        {sheet === 'filter' && (
+          <BottomSheet title="Filter" top={sheetTop} onClose={() => setSheet(null)}>
+            <LibraryFilter
+              {...filterProps}
               variant="sheet"
               onSelect={f => { setFilter(f); setSheet(null) }}
+              onOpenTag={onOpenTag && (id => { setSheet(null); onOpenTag(id) })}
+              onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />
           </BottomSheet>
         )}
         {sheet === 'organize' && (
           <BottomSheet title="Organize by" top={sheetTop} onClose={() => setSheet(null)}>
-            <div role="radiogroup" aria-label="Organize by" className="py-2">
-              {ORGANIZE_OPTIONS.map(o => (
-                <button
-                  key={o.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === o.value}
-                  className="w-full flex items-center gap-3 px-6 py-2.5 bg-transparent border-none rounded-none text-left hover:bg-transparent active:bg-hover"
-                  onClick={() => { setMode(o.value); setSheet(null) }}
-                >
-                  <span className="flex-1 min-w-0">
-                    <span className={`block text-[15px] font-semibold ${mode === o.value ? 'text-accent' : 'text-text'}`}>{o.label}</span>
-                    <span className="block text-[13px] text-text-dim">{o.description}</span>
-                  </span>
-                  {mode === o.value && <span className="text-accent flex"><CheckIcon size={16} /></span>}
-                </button>
-              ))}
-            </div>
+            <OrganizeSheetBody options={options} value={mode} onPick={v => { setMode(v); setSheet(null) }} />
           </BottomSheet>
         )}
       </div>
@@ -232,34 +331,19 @@ export default function LibraryView({
 
   return (
     <div className="flex-1 flex min-h-0">
-      <aside className="w-[232px] flex-shrink-0 border-r border-border overflow-y-auto px-3 py-4">
-        <div className="flex items-center justify-between px-1.5 mb-2">
-          <span className={`${smallCaps} text-text-dim`}>Tags</span>
-          {onCreateTag && (
-            <button
-              type="button"
-              aria-label="New tag"
-              title="New tag"
-              className="w-6 h-6 p-0 flex items-center justify-center bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent"
-              onClick={() => setCreating(true)}
-            >
-              <PlusIcon size={13} />
-            </button>
-          )}
-        </div>
-        {creating && <NewTagInput onCreate={n => onCreateTag(n)} onDone={() => setCreating(false)} />}
-        <TagTree tree={tree} selected={filter} onSelect={setFilter} variant="sidebar" />
+      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border overflow-y-auto px-3 pb-4">
+        <div className={`${smallCaps} sticky top-0 z-[2] bg-bg flex items-center h-12 px-1.5 mb-2 border-b border-border text-text-dim`}>Filter</div>
+        <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
       </aside>
       <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 pb-6">
-        <div className="sticky top-0 z-[3] bg-bg flex items-center gap-4 h-12">
-          <div data-testid="library-title" className="min-w-0 truncate text-[13px]">
-            <span className="font-semibold text-text">{name}</span>
-            <span className="text-text-dim"> · {shown.length}</span>
-          </div>
+        <div className="sticky top-0 z-[3] bg-bg flex items-stretch gap-4 h-12 mb-2 border-b border-border">
+          <LibraryTabs value={tab} onChange={onTabChange} />
           <div className="flex-1" />
-          <OrganizeTabs value={mode} onChange={setMode} />
-          <div className="w-px h-4 bg-border" />
-          <ViewToggle value={viewMode} onChange={setViewMode} />
+          <div className="flex items-center gap-4">
+            <OrganizeTabs value={mode} onChange={setMode} options={options} />
+            <div className="w-px h-4 bg-border" />
+            <ViewToggle value={viewMode} onChange={setViewMode} />
+          </div>
         </div>
         {list}
       </div>

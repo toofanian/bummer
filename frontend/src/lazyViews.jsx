@@ -34,9 +34,8 @@ export function lazyView(loader, fallback = <Spinner />) {
 
 // Main views: a spinner while the chunk loads.
 export const AlbumTable = lazyView(() => import('./components/AlbumTable'))
-export const ArtistsView = lazyView(() => import('./components/ArtistsView'))
-export const LabelsView = lazyView(() => import('./components/LabelsView'))
-export const CollectionsPane = lazyView(() => import('./components/CollectionsPane'))
+export const ArtistPage = lazyView(() => import('./components/ArtistPage'))
+export const LabelPage = lazyView(() => import('./components/LabelPage'))
 export const FolderManagerPage = lazyView(() => import('./components/FolderManagerPage'))
 export const DigestView = lazyView(() => import('./components/DigestView'))
 export const SettingsPage = lazyView(() => import('./components/SettingsPage'))
@@ -45,7 +44,6 @@ export const SignupScreen = lazyView(() => import('./components/SignupScreen'))
 
 // Overlays and panes: nothing while the chunk loads.
 export const SearchOverlay = lazyView(() => import('./components/SearchOverlay'), null)
-export const CollectionPicker = lazyView(() => import('./components/CollectionPicker'), null)
 export const FullScreenNowPlaying = lazyView(() => import('./components/FullScreenNowPlaying'), null)
 export const NowPlayingPane = lazyView(() => import('./components/NowPlayingPane'), null)
 
