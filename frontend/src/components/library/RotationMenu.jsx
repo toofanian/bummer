@@ -2,7 +2,42 @@ import { useEffect, useRef } from 'react'
 import { ROTATION_LEVELS } from '../../lib/rotation'
 import { CheckIcon } from '../icons'
 
-const MENU_W = 168
+const MENU_W = 184
+
+const FILLED_BARS = { core: 3, high: 2, low: 1 }
+
+/**
+ * A level's symbol (#312): rising bars, filled from the left (Core three, High
+ * two, Low one), and a diamond for Situational. Nothing for no level.
+ */
+export function RotationSymbol({ level, size = 14 }) {
+  if (level === 'situational') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" data-rotation-symbol={level}>
+        <path d="M7 1.8 12.2 7 7 12.2 1.8 7Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  const filled = FILLED_BARS[level]
+  if (!filled) return null
+  const bars = [{ x: 1, h: 5 }, { x: 5.5, h: 8.5 }, { x: 10, h: 12 }]
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" data-rotation-symbol={level}>
+      {bars.map((b, i) => (
+        <rect
+          key={b.x}
+          x={b.x}
+          y={13 - b.h}
+          width="3"
+          height={b.h}
+          rx="0.6"
+          fill="currentColor"
+          opacity={i < filled ? 1 : 0.25}
+        />
+      ))}
+    </svg>
+  )
+}
 const MENU_H = 200
 
 /** Core / High / Low / Situational / No rotation (#312), the current one checked. */
@@ -22,6 +57,9 @@ export function RotationOptions({ value, onPick, sheet = false }) {
         } ${on ? 'text-accent font-semibold' : item.value === null ? 'text-text-dim' : 'text-text'}`}
         onClick={() => onPick(item.value)}
       >
+        <span className={`w-4 flex justify-center ${on ? 'text-accent' : 'text-text'}`}>
+          <RotationSymbol level={item.value} size={sheet ? 16 : 14} />
+        </span>
         <span className="flex-1">{item.label}</span>
         {on && <span className="flex text-accent"><CheckIcon size={sheet ? 16 : 14} /></span>}
         </button>
@@ -53,10 +91,12 @@ export function RotationPopover({ anchor, value, onPick, onClose }) {
     }
   }, [onClose])
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200
   const below = !anchor || anchor.bottom + MENU_H < vh
   const style = anchor
     ? {
-      left: Math.max(8, anchor.left),
+      // Kept on screen: the Rotation column sits near the right edge.
+      left: Math.max(8, Math.min(anchor.left, vw - MENU_W - 8)),
       width: MENU_W,
       ...(below ? { top: anchor.bottom + 4 } : { bottom: vh - anchor.top + 4 }),
     }

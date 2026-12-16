@@ -196,16 +196,23 @@ describe('LibraryView (desktop)', () => {
   it('shows a Rotation column, and its menu sets or clears the level (#312)', () => {
     const onSetRotation = vi.fn()
     const h = renderView({ rotationMap: { a1: 'core' }, onSetRotation })
-    expect(screen.getByTestId('library-group-all')).toHaveTextContent('Rotation')
+    // Left of Tags, after Plays.
+    const bar = screen.getByTestId('library-group-all')
+    expect([...bar.children].map(c => c.textContent).filter(Boolean)).toEqual(['Year', 'Added', 'Plays', 'Rotation', 'Tags'])
     const row = screen.getByTestId('library-row-a1')
     const cell = within(row).getByRole('button', { name: 'Rotation: Core' })
-    expect(cell).toHaveTextContent('Core')
+    // A symbol, not the word.
+    expect(cell).not.toHaveTextContent('Core')
+    expect(cell.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
+    expect(cell.parentElement.nextElementSibling).toContainElement(within(row).getByRole('button', { name: '2 tags' }))
     expect(within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })).toBeInTheDocument()
     fireEvent.click(cell)
     // Opening the menu doesn't open the album.
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
     const menu = screen.getByRole('menu', { name: 'Rotation' })
     expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Situational', 'No rotation'])
+    // The picker shows each level's symbol next to its word.
+    expect(within(menu).getByRole('menuitemradio', { name: 'Situational' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
     expect(within(menu).getByRole('menuitemradio', { name: 'Core' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Situational' }))
     expect(onSetRotation).toHaveBeenCalledWith('a1', 'situational')
@@ -450,7 +457,7 @@ describe('LibraryView (phone)', () => {
     const onSetRotation = vi.fn()
     renderView({ rotationMap: { a2: 'high' }, onSetRotation })
     const cell = within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: High' })
-    expect(cell).toHaveTextContent('High')
+    expect(cell.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
     fireEvent.click(cell)
     const sheet = screen.getByRole('dialog', { name: 'Rotation' })
     expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')

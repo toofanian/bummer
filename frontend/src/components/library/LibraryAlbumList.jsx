@@ -5,13 +5,14 @@ import { formatAddedShort, activeColumnFor } from '../../lib/organize'
 import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
 import { rotationLabel } from '../../lib/rotation'
+import { RotationSymbol } from './RotationMenu'
 
-// Desktop list columns: cover, title/artist, Rotation (#312, when it can be
-// set), Year, Added, Plays, Tags. Phone: cover, title/artist, Rotation, Year, Tags.
+// Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
+// (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
 const columnsFor = (isMobile, rotation) => (isMobile
-  ? `40px minmax(0,1fr) ${rotation ? '76px ' : ''}40px 36px`
-  : `40px minmax(0,1fr) ${rotation ? '84px ' : ''}52px 72px 48px 64px`)
-const ROTATION_COLUMN = { key: 'rotation', label: 'Rotation', align: 'text-left' }
+  ? `40px minmax(0,1fr) 40px ${rotation ? '28px ' : ''}36px`
+  : `40px minmax(0,1fr) 52px 72px 48px ${rotation ? '72px ' : ''}64px`)
+const ROTATION_COLUMN = { key: 'rotation', label: 'Rotation', align: 'text-center' }
 const COLUMN_NAMES = [
   { key: 'year', label: 'Year', align: 'text-left' },
   { key: 'added', label: 'Added', align: 'text-left' },
@@ -35,7 +36,7 @@ function GroupLabel({ group }) {
 // the right, a thin amber rule under it. With no group name (Organize by
 // None) only the column names show.
 function GroupHeader({ group, isMobile, activeColumn, showColumns, showRotation }) {
-  const names = showRotation ? [ROTATION_COLUMN, ...COLUMN_NAMES] : COLUMN_NAMES
+  const names = showRotation ? [...COLUMN_NAMES.slice(0, -1), ROTATION_COLUMN, COLUMN_NAMES.at(-1)] : COLUMN_NAMES
   return (
     <div
       data-testid={`library-group-${group.key}`}
@@ -114,22 +115,22 @@ function Links({ album, onArtistClick, onLabelClick }) {
   return parts
 }
 
-// The row's rotation level (#312); a click opens the menu to set it.
+// The row's rotation level as a symbol (#312); a click opens the menu to set it.
 function RotationCell({ album, level, isMobile, onRotationClick }) {
   const label = rotationLabel(level)
   return (
-    <div className="min-w-0 flex">
+    <div className="flex justify-center">
       <button
         type="button"
         aria-label={`Rotation: ${label ?? 'none'}`}
         aria-haspopup="menu"
-        title="Set rotation"
-        className={`tap-target min-w-0 max-w-full truncate p-0 bg-transparent border-none rounded-none text-left hover:bg-transparent hover:text-accent ${
+        title={label ? `Rotation: ${label}` : 'Set rotation'}
+        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent ${
           isMobile ? 'text-[13px]' : 'text-xs'
         } ${label ? 'text-text' : 'text-text-dim'}`}
         onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
       >
-        {label ?? '—'}
+        {label ? <RotationSymbol level={level} size={isMobile ? 15 : 14} /> : '—'}
       </button>
     </div>
   )
@@ -157,10 +158,10 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
           <Links album={album} onArtistClick={onArtistClick} onLabelClick={onLabelClick} />
         </div>
       </div>
-      {showRotation && <RotationCell album={album} level={rotation} isMobile={isMobile} onRotationClick={onRotationClick} />}
       <div data-testid="album-year" className={`tabular-nums text-text-dim ${isMobile ? 'text-[13px] text-right' : 'text-xs'}`}>{year ?? '—'}</div>
       {!isMobile && <div className="tabular-nums text-xs text-text-dim">{formatAddedShort(album.added_at)}</div>}
       {!isMobile && <div data-testid="album-plays" className="tabular-nums text-xs text-text-dim text-right">{plays}</div>}
+      {showRotation && <RotationCell album={album} level={rotation} isMobile={isMobile} onRotationClick={onRotationClick} />}
       <div className="flex justify-center">
         <TagBadge album={album} count={tagCount} onEditTags={onEditTags} />
       </div>
