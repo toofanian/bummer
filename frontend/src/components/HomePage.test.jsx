@@ -387,3 +387,19 @@ describe('HomePage tab switching (#295)', () => {
   })
 })
 
+describe('HomePage warm-up (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+  })
+
+  it('loads while built hidden, so the first open shows it at once', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<HomePage onPlay={() => {}} active={false} />)
+    await screen.findByTestId('album-item-a1')
+    rerender(<HomePage onPlay={() => {}} active />)
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+  })
+})
+

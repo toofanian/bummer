@@ -351,18 +351,20 @@ export default function App() {
 
   const hasSession = !!session
 
-  // Fetch artist images when the Artists or Labels tab (label rows show artists) or an artist page opens
+  // Fetch artist images once the library is loaded, ahead of the Artists and
+  // Labels tabs (label rows show artists) and artist pages, so their first
+  // open shows the photos instead of letters that then swap (#295). The
+  // backend caches them; this is one request per session.
   const artistImagesFetched = useRef(false)
   useEffect(() => {
-    const wantImages = librarySubView === 'artists' || librarySubView === 'labels' || libraryPage?.kind === 'artist'
-    if (view === 'library' && wantImages && albums.length > 0 && !artistImagesFetched.current) {
+    if (albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
       apiFetch('/library/artist-images', {}, sessionRef.current)
         .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
     }
-  }, [view, librarySubView, libraryPage, albums.length])
+  }, [albums.length])
 
   // Real label logos (#277) for the Labels tab and label pages: the backend
   // looks labels up a few at a time, so the hook asks until all are answered.

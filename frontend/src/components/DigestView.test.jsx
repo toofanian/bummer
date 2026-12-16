@@ -365,3 +365,20 @@ describe('DigestView tab switching (#295)', () => {
   })
 })
 
+describe('DigestView warm-up (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mockFetchForAllEndpoints()
+  })
+
+  it('loads its data while built hidden, so the first open shows it at once', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<DigestView onPlay={() => {}} active={false} />)
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.includes('/digest/changelog'))).toBe(true))
+    await screen.findByText('New Album')
+    rerender(<DigestView onPlay={() => {}} active />)
+    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.getByText('New Album')).toBeInTheDocument()
+  })
+})
+

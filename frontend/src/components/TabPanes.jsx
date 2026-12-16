@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
 // Tab screens that stay mounted (#295). Switching tabs used to unmount the
 // old screen and build the new one from scratch, which flashed on the phone:
@@ -27,14 +27,31 @@ export function TabStack({ className = '', children }) {
 // readers away from a hidden pane.
 const HIDDEN = 'opacity-0 pointer-events-none'
 
+// Run fn once the browser is idle (or after a second without
+// requestIdleCallback, as in Safari). Returns a cancel function.
+function whenIdle(fn) {
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(fn, { timeout: 2000 })
+    return () => window.cancelIdleCallback?.(id)
+  }
+  const id = setTimeout(fn, 1000)
+  return () => clearTimeout(id)
+}
+
 /**
- * One tab's screen. Not mounted until the tab is first opened; after that
- * an inactive pane is transparent and inert (no taps, focus or screen reader)
- * but still in the page.
+ * One tab's screen. Built when its tab first opens, or before that, hidden,
+ * once the app is idle (preload), so even the first open of a tab shows a
+ * finished screen: its code, data and covers are already there. After that
+ * an inactive pane is transparent and inert (no taps, focus or screen
+ * reader) but still in the page.
  */
-export function TabPane({ active, className = '', children }) {
+export function TabPane({ active, preload = true, className = '', children }) {
   const [opened, setOpened] = useState(active)
   if (active && !opened) setOpened(true)
+  useEffect(() => {
+    if (!preload || opened) return
+    return whenIdle(() => setOpened(true))
+  }, [preload, opened])
   if (!opened && !active) return null
   return (
     <div

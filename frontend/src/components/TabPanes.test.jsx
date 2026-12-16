@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, act } from '@testing-library/react'
 import { TabStack, TabPane } from './TabPanes'
 
 // Tab screens stay mounted after their first visit and are only hidden when
@@ -57,3 +57,55 @@ describe('TabPane (#295)', () => {
     }
   })
 })
+
+// The first open of a tab flashed too (#295): its screen was only built on
+// that tap. Every pane is built ahead, hidden, once the browser is idle.
+describe('TabPane warm-up (#295)', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('builds the tabs not yet opened, hidden, once the app is idle', async () => {
+    vi.useFakeTimers()
+    const idle = window.requestIdleCallback
+    window.requestIdleCallback = undefined
+    try {
+      render(<Stack active="a" />)
+      expect(screen.queryByTestId('pane-b')).not.toBeInTheDocument()
+      await act(async () => { vi.advanceTimersByTime(2000) })
+      const b = screen.getByTestId('pane-b')
+      expect(b.parentElement).toHaveAttribute('inert')
+      expect(b.parentElement.className).toContain('opacity-0')
+    } finally {
+      window.requestIdleCallback = idle
+    }
+  })
+
+  it('uses requestIdleCallback when the browser has it', async () => {
+    const callbacks = []
+    const idle = window.requestIdleCallback
+    const cancel = window.cancelIdleCallback
+    window.requestIdleCallback = vi.fn(cb => { callbacks.push(cb); return callbacks.length })
+    window.cancelIdleCallback = vi.fn()
+    try {
+      render(<Stack active="a" />)
+      expect(screen.queryByTestId('pane-b')).not.toBeInTheDocument()
+      await act(async () => { callbacks.forEach(cb => cb()) })
+      expect(screen.getByTestId('pane-b')).toBeInTheDocument()
+    } finally {
+      window.requestIdleCallback = idle
+      window.cancelIdleCallback = cancel
+    }
+  })
+
+  it('can be told not to warm up', async () => {
+    vi.useFakeTimers()
+    render(
+      <TabStack>
+        <TabPane active><p>a</p></TabPane>
+        <TabPane active={false} preload={false}><p data-testid="cold">b</p></TabPane>
+      </TabStack>
+    )
+    await act(async () => { vi.advanceTimersByTime(5000) })
+    expect(screen.queryByTestId('cold')).not.toBeInTheDocument()
+  })
+})
+

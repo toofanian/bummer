@@ -254,5 +254,25 @@ describe('App layout', () => {
     expect(home.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(home.closest('[inert]')).not.toBeNull()
   })
+
+  it('loads artist photos ahead, so the first open of Artists shows them at once (#295)', async () => {
+    mockMatchMedia(true)
+    const base = global.fetch
+    global.fetch = vi.fn((url, options) => {
+      if (url.includes('/library/albums') && !url.includes('/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({
+          albums: [{ service_id: 'a1', name: 'Album', artists: ['Artist A'], image_url: null, added_at: '2026-01-01T00:00:00Z' }],
+          total: 1, last_synced: '2026-01-01T00:00:00Z',
+        }) })
+      }
+      if (url.includes('/library/artist-images')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ artist_images: {} }) })
+      }
+      return base(url, options)
+    })
+    render(<App />)
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.includes('/library/artist-images'))).toBe(true))
+  })
 })
 

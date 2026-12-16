@@ -61,10 +61,12 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
-  // Fetched when Home opens, and again (quietly, over what is shown) each time
-  // its tab is opened again: the screen itself stays mounted (#295).
+  // Fetched when Home is built (even hidden, ahead of time), and again
+  // (quietly, over what is shown) each time its tab is opened: the screen
+  // itself stays mounted (#295).
+  const hasData = data !== null
   useEffect(() => {
-    if (!active) return
+    if (!active && hasData) return
     let cancelled = false
     setError(null)
     apiFetch('/home', {}, session)

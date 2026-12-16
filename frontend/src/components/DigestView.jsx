@@ -18,8 +18,8 @@ function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   )
 }
 
-// One Digest section's data. Fetched when the section is first shown, and
-// again each time its tab is opened (#295): the screen stays mounted, so a
+// One Digest section's data. Fetched when the section is built, and again
+// each time its tab is opened (#295): the screen stays mounted, so a
 // refresh replaces what is shown without a loading line in between, and a
 // failed refresh keeps the last data.
 function useDigestData(path, session, active) {
@@ -29,8 +29,10 @@ function useDigestData(path, session, active) {
   const [attempt, setAttempt] = useState(0)
   const hasData = useRef(false)
 
+  // Also loaded when built hidden ahead of time (TabPane preload), so the
+  // first open of the tab shows data, not a loading line.
   useEffect(() => {
-    if (!active) return
+    if (!active && hasData.current) return
     let cancelled = false
     apiFetch(path, {}, session)
       .then(res => {
