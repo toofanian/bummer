@@ -193,6 +193,21 @@ describe('LibraryView (desktop)', () => {
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
   })
 
+  it('ends an artist\'s album strip with a +N tile when the covers run out of room', () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ ...albums[1], service_id: `m${i}`, name: `More ${i}`, image_url: 'x.jpg' }))
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    // Every strip measures 100px: room for 2 covers (32px + 3px gap).
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.dataset?.testid === 'group-albums' ? 100 : 0 } })
+    try {
+      renderView({ tab: 'artists', albums: [...albums, ...many] })
+      const strip = within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
+      expect(strip.children).toHaveLength(2)
+      expect(within(strip).getByTestId('group-albums-more')).toHaveTextContent('+5')
+    } finally {
+      if (desc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', desc)
+    }
+  })
+
   it('shows a label\'s artists as small pictures, with no names under the label', () => {
     renderView({ tab: 'labels' })
     expect(screen.getByTestId('label-row-Blue Lantern')).not.toHaveTextContent('Kwame Asante')

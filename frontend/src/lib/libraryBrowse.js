@@ -85,3 +85,15 @@ export function organizeGroupRows(rows, mode) {
   else if (mode === 'albums') compare = (a, b) => b.matching.length - a.matching.length || byName(a, b)
   return [{ key: 'all', label: null, rows: [...rows].sort(compare) }]
 }
+
+/**
+ * How a row's strip of `count` small tiles fits in `width` px: `shown` tiles,
+ * then a "+N" tile for the `more` that did not fit (#296). Width 0 (not
+ * measured yet) shows them all.
+ */
+export function fitStrip(count, width, tile, gap) {
+  if (!width) return { shown: count, more: 0 }
+  const slots = Math.max(1, Math.floor((width + gap) / (tile + gap)))
+  if (count <= slots) return { shown: count, more: 0 }
+  return { shown: slots - 1, more: count - (slots - 1) }
+}

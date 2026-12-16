@@ -1,7 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps } from '../../lib/albumArt'
 import { artistNames, plural } from '../../lib/libraryGroups'
+import { fitStrip } from '../../lib/libraryBrowse'
 import ArtistProfileImage from '../ArtistProfileImage'
 import LabelLogo from '../LabelLogo'
 
@@ -48,8 +49,8 @@ function GroupHeader({ group, noun, isMobile, activeColumn, showColumns }) {
 }
 
 // Small covers of an artist's albums (the ones that pass the filter), newest
-// added first: as many as fit, with room kept for at least MIN_TILES. Covers
-// that would not fit wrap onto a hidden second line.
+// added first: as many as fit, with room kept for at least MIN_TILES. When
+// they run out of room, the last slot shows "+N" for the rest.
 const TILE = 32
 const TILE_GAP = 3
 const MIN_TILES = 3
@@ -58,22 +59,54 @@ function stripStyle() {
   return { flex: '1 1 0', minWidth: MIN_TILES * TILE + (MIN_TILES - 1) * TILE_GAP, height: TILE, gap: TILE_GAP }
 }
 
+// The strip's width, kept up to date as the row resizes.
+function useWidth() {
+  const ref = useRef(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return undefined
+    setWidth(node.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => setWidth(node.clientWidth))
+    ro.observe(node)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+function MoreTile({ count }) {
+  return (
+    <div
+      data-testid="group-albums-more"
+      className="album-cover bg-surface-2 flex-shrink-0 flex items-center justify-center text-[11px] font-semibold tabular-nums text-text-dim"
+      style={{ width: TILE, height: TILE }}
+    >
+      +{count}
+    </div>
+  )
+}
+
 function AlbumStrip({ row, filtered }) {
+  const [ref, width] = useWidth()
   const albums = [...row.matching].sort((a, b) => (b.added_at ?? '').localeCompare(a.added_at ?? ''))
+  const { shown, more } = fitStrip(albums.length, width, TILE, TILE_GAP)
   const label = filtered ? `${row.matching.length} of ${row.total} albums` : plural(row.total, 'album')
   return (
     <div
+      ref={ref}
       data-testid="group-albums"
       aria-label={label}
       title={label}
       className="flex flex-wrap justify-end content-start overflow-hidden"
       style={stripStyle()}
     >
-      {albums.map(a => (
+      {albums.slice(0, shown).map(a => (
         a.image_url
           ? <img key={a.service_id} {...albumArtProps(a.image_url, TILE)} loading="lazy" decoding="async" alt="" className="album-cover object-cover block flex-shrink-0" style={{ width: TILE, height: TILE }} />
           : <div key={a.service_id} className="album-cover bg-surface-2 flex-shrink-0" style={{ width: TILE, height: TILE }} />
       ))}
+      {more > 0 && <MoreTile count={more} />}
     </div>
   )
 }
