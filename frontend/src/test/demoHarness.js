@@ -22,6 +22,19 @@ import { createDemoFetch } from '../demo/install'
 
 export const API_BASE = 'http://127.0.0.1:8000'
 
+// GET /startup (#317) answers what these routes answer, one part each. A
+// failure injected on one of them fails that part of /startup the way the
+// server does (null), or, with status 200, answers it with the given body.
+const STARTUP_PARTS = [
+  ['library', '/library/albums', b => b],
+  ['collections', '/collections', b => b],
+  ['album_index', '/collections/album-index', b => b?.collections],
+  ['collection_folders', '/collection-folders', b => b],
+  ['folders', '/folders', b => b],
+  ['label_aliases', '/labels/aliases', b => b?.aliases],
+  ['listen_counts', '/library/listen-counts', b => b?.counts],
+]
+
 export function installDemoFetch(backend) {
   backend.reset()
   const realFetch = globalThis.fetch
@@ -34,6 +47,9 @@ export function installDemoFetch(backend) {
     delayMs: 0,
   })
 
+  const findFailure = (method, path) =>
+    failures.find(f => f.method === method && f.pattern.test(path) && f.times !== 0)
+
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input), 'http://localhost/')
     const path = url.pathname
@@ -43,7 +59,21 @@ export function installDemoFetch(backend) {
       try { body = JSON.parse(init.body) } catch { body = init.body }
     }
     calls.push({ method, path, body })
-    const failure = failures.find(f => f.method === method && f.pattern.test(path) && f.times !== 0)
+    if (method === 'GET' && path === '/startup' && !findFailure(method, path)) {
+      const res = await demoFetch(input, init)
+      const startup = await res.json()
+      for (const [key, partPath, pick] of STARTUP_PARTS) {
+        const failure = findFailure('GET', partPath)
+        if (!failure) continue
+        if (failure.times > 0) failure.times--
+        startup[key] = failure.status === 200 ? pick(failure.detail) : null
+      }
+      return new Response(JSON.stringify(startup), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+    const failure = findFailure(method, path)
     if (failure) {
       if (failure.times > 0) failure.times--
       if (failure.status === 'network') throw new TypeError('Failed to fetch')

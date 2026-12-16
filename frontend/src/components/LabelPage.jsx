@@ -1,9 +1,10 @@
+import { memo } from 'react'
 import GroupPage from './GroupPage'
 import CoverMosaic from './CoverMosaic'
 import LabelLogo from './LabelLogo'
 import { artistNames } from '../lib/libraryGroups'
 
-export default function LabelPage({
+function LabelPage({
   group,
   logo = null,
   listenCounts = {},
@@ -34,3 +35,7 @@ export default function LabelPage({
     />
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(LabelPage)

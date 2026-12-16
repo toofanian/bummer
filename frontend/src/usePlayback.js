@@ -1,19 +1,54 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { apiFetch, isSpotifyRateLimited } from './api'
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
+import { apiFetch, spotifyRateLimitedUntil } from './api'
 
-const POLL_INTERVAL_MS = 3000
+// Adaptive polling (#317). Spotify is asked often only while music plays;
+// paused or idle, a change made elsewhere (the phone) shows within
+// POLL_IDLE_MS, and at once when this window gets focus or is shown again.
+export const POLL_PLAYING_MS = 5_000
+export const POLL_IDLE_MS = 10_000
+// Failed polls back off from POLL_IDLE_MS, doubling up to this.
+export const POLL_MAX_BACKOFF_MS = 60_000
+// While playing, poll this long after the track should end, so the next
+// track shows promptly instead of up to POLL_PLAYING_MS later.
+export const TRACK_END_SLACK_MS = 750
+// A progress further than this from where the clock says it should be is a
+// seek (here or on another device), so it's news.
+const PROGRESS_DRIFT_MS = 2_000
+
+// Where the snapshot's track should be now, by the clock.
+function expectedProgress(snapshot, now) {
+  const progress = snapshot?.track?.progress_ms
+  if (progress == null) return null
+  if (!snapshot.is_playing || !snapshot.progress_at) return progress
+  return progress + (now - snapshot.progress_at)
+}
 
 /**
- * Compare poll data ignoring progress_ms (which changes every poll during playback).
- * Uses JSON.stringify on the rest of the fields so nested objects like `track` are
- * compared by value, not by reference.
+ * Is the polled data news? Progress that moved with the clock is not: the
+ * progress bars advance it themselves (useLiveProgress), so a poll during
+ * playback doesn't re-render the app every few seconds.
  */
-function pollDataEqual(a, b) {
-  if (a === b) return true
-  if (!a || !b) return false
-  const { progress_ms: _pa, ...restA } = a
-  const { progress_ms: _pb, ...restB } = b
-  return JSON.stringify(restA) === JSON.stringify(restB)
+function pollIsNews(data, last, now) {
+  if (!last) return true
+  const { track: trackA, ...restA } = data
+  const { track: trackB, progress_at: _at, ...restB } = last
+  if (JSON.stringify(restA) !== JSON.stringify(restB)) return true
+  if (!trackA || !trackB) return trackA !== trackB
+  const { progress_ms: pa, ...tA } = trackA
+  const { progress_ms: _pb, ...tB } = trackB
+  if (JSON.stringify(tA) !== JSON.stringify(tB)) return true
+  const expected = expectedProgress(last, now)
+  return pa != null && expected != null && Math.abs(pa - expected) > PROGRESS_DRIFT_MS
+}
+
+function nextPollDelay(snapshot, failures, now) {
+  if (failures > 0) return Math.min(POLL_IDLE_MS * 2 ** (failures - 1), POLL_MAX_BACKOFF_MS)
+  if (!snapshot?.is_playing || !snapshot.track) return POLL_IDLE_MS
+  const progress = expectedProgress(snapshot, now)
+  const duration = snapshot.track.duration_ms
+  if (progress == null || !duration) return POLL_PLAYING_MS
+  const untilEnd = Math.max(0, duration - progress) + TRACK_END_SLACK_MS
+  return Math.min(POLL_PLAYING_MS, untilEnd)
 }
 
 // A request that never throws: network failures and timeouts come back as null.
@@ -27,63 +62,100 @@ async function request(path, options, session) {
 
 export function usePlayback(session = null) {
   const [state, setState] = useState({ is_playing: false, track: null, device: null })
+  // The last snapshot from Spotify, stamped with when it was taken.
   const lastPollDataRef = useRef(null)
   const stateRef = useRef(state)
-  stateRef.current = state
+  useLayoutEffect(() => { stateRef.current = state })
   const sessionRef = useRef(session)
-  sessionRef.current = session
+  useLayoutEffect(() => { sessionRef.current = session })
+  const hasSession = !!session
+  // Restarts the poll timer from now, for the latest state. Set while polling.
+  const reschedulePollRef = useRef(null)
+
+  const applySnapshot = useCallback((data) => {
+    const snapshot = { ...data, progress_at: Date.now() }
+    lastPollDataRef.current = snapshot
+    setState(prev => ({ ...prev, ...snapshot }))
+    reschedulePollRef.current?.()
+  }, [])
 
   // Reconciliation fetch after a control: Spotify needs a moment to apply it.
   const refreshSoon = useCallback((delayMs = 500) => {
     setTimeout(async () => {
       try {
         const stateRes = await apiFetch('/playback/state', {}, sessionRef.current)
-        if (stateRes.ok) {
-          const data = await stateRes.json()
-          lastPollDataRef.current = data
-          setState(prev => ({ ...prev, ...data }))
-        }
-      } catch {}
+        if (stateRes.ok) applySnapshot(await stateRes.json())
+      } catch { /* the next poll reconciles */ }
     }, delayMs)
-  }, [])
+  }, [applySnapshot])
 
   useEffect(() => {
-    if (!session) return
+    if (!hasSession) return
 
     let mounted = true
+    let timer = null
+    let failures = 0
+    let inFlight = false
+
+    function schedule(delayMs) {
+      clearTimeout(timer)
+      timer = setTimeout(poll, delayMs)
+    }
+
+    function scheduleNext() {
+      if (!mounted) return
+      const now = Date.now()
+      // Spotify quota/rate limit: no polls until the backoff ends rather than
+      // adding to the request count (#232).
+      const limitedFor = spotifyRateLimitedUntil() - now
+      schedule(limitedFor > 0
+        ? limitedFor
+        : nextPollDelay(lastPollDataRef.current ?? stateRef.current, failures, now))
+    }
 
     async function poll() {
-      // Spotify quota/rate limit: skip polls until the backoff ends rather
-      // than adding to the request count every few seconds.
-      if (isSpotifyRateLimited()) return
+      if (!mounted) return
       // Nobody is looking (background tab, phone locked): don't spend
       // requests or Spotify quota. A poll runs as soon as it is shown (#232).
-      if (document.visibilityState === 'hidden') return
+      if (document.visibilityState === 'hidden' || spotifyRateLimitedUntil() > Date.now() || inFlight) {
+        scheduleNext()
+        return
+      }
+      inFlight = true
       try {
         const res = await apiFetch('/playback/state', {}, sessionRef.current)
-        if (res.ok && mounted) {
+        if (!mounted) return
+        if (res.ok) {
+          failures = 0
           const data = await res.json()
-          // Only update state if the polled data actually changed (ignoring progress_ms)
-          if (!pollDataEqual(data, lastPollDataRef.current)) {
-            lastPollDataRef.current = data
-            setState(prev => ({ ...prev, ...data }))
-          }
+          if (!mounted) return
+          if (pollIsNews(data, lastPollDataRef.current, Date.now())) applySnapshot(data)
+        } else {
+          failures++
         }
-      } catch {}
+      } catch {
+        failures++
+      } finally {
+        inFlight = false
+      }
+      scheduleNext()
     }
 
+    reschedulePollRef.current = scheduleNext
     poll()
-    const interval = setInterval(poll, POLL_INTERVAL_MS)
-    function onVisibilityChange() {
+    function pollNowIfShown() {
       if (document.visibilityState === 'visible') poll()
     }
-    document.addEventListener('visibilitychange', onVisibilityChange)
+    document.addEventListener('visibilitychange', pollNowIfShown)
+    window.addEventListener('focus', pollNowIfShown)
     return () => {
       mounted = false
-      clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
+      clearTimeout(timer)
+      reschedulePollRef.current = null
+      document.removeEventListener('visibilitychange', pollNowIfShown)
+      window.removeEventListener('focus', pollNowIfShown)
     }
-  }, [!!session])
+  }, [hasSession, applySnapshot])
 
   const startPlayback = useCallback(async (body) => {
     const res = await request('/playback/play', {
@@ -195,13 +267,9 @@ export function usePlayback(session = null) {
     // Give Spotify time to process the transfer before refreshing state
     await new Promise(resolve => setTimeout(resolve, 500))
     const res = await request('/playback/state', {}, sessionRef.current)
-    if (res?.ok) {
-      const data = await res.json()
-      lastPollDataRef.current = data
-      setState(prev => ({ ...prev, ...data }))
-    }
+    if (res?.ok) applySnapshot(await res.json())
     return null
-  }, [])
+  }, [applySnapshot])
 
   const seek = useCallback((positionMs) => control('/playback/seek', {
     method: 'PUT',

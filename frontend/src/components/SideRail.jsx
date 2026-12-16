@@ -4,6 +4,7 @@
 // old top bar. Same icons and plain labels as the phone's bottom bar; Settings
 // sits at the bottom.
 
+import { memo } from 'react'
 import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon } from './icons'
 
 const TOP = [
@@ -13,7 +14,7 @@ const TOP = [
 ]
 const SETTINGS = { id: 'settings', label: 'Settings', icon: <SettingsIcon size={20} /> }
 
-export default function SideRail({ active, onChange, syncing = false }) {
+function SideRail({ active, onChange, syncing = false }) {
   const item = ({ id, label, icon }) => {
     const on = active === id
     return (
@@ -41,3 +42,7 @@ export default function SideRail({ active, onChange, syncing = false }) {
     </nav>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(SideRail)
