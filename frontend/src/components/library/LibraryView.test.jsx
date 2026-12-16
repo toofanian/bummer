@@ -292,8 +292,7 @@ describe('LibraryView (phone)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
     const box = screen.getByRole('textbox', { name: 'Search…' })
     expect(box).toHaveFocus()
-    // The bar takes over the row; tabs and list stay on screen.
-    expect(screen.queryByRole('button', { name: /^Filter:/ })).not.toBeInTheDocument()
+    // The bar takes over the row (only the filter icon stays); tabs and list stay on screen.
     expect(screen.queryByRole('button', { name: /Organize by/ })).not.toBeInTheDocument()
     expect(screen.getAllByRole('tab')).toHaveLength(3)
     expect(document.querySelector('.fixed')).toBeNull()
@@ -326,6 +325,23 @@ describe('LibraryView (phone)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'basalt' } })
     expect(screen.getByText('Basalt')).toBeInTheDocument()
     expect(screen.queryByText('Yusuf Demir')).not.toBeInTheDocument()
+  })
+
+  it('keeps the filter icon in the search bar, showing an active filter and opening the Filter sheet (#292)', () => {
+    render(<SearchHarness tab="albums" filter={{ kind: 'tag', id: 't-love' }} onFilterChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const btn = screen.getByRole('button', { name: 'Filter: Everything I love' })
+    expect(btn.className).toContain('text-accent')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'quar' } })
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(btn)
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+  })
+
+  it('shows the filter icon dimmed in the search bar when no filter is set (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('button', { name: 'Filter: All albums' }).className).not.toContain('text-accent')
   })
 
   it('keeps the bar open when it comes back with search text (#292)', () => {

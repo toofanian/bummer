@@ -306,7 +306,16 @@ export default function LibraryView({
         <LibraryTabs value={tab} onChange={onTabChange} isMobile />
         {searchOpen ? (
           <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
-            <span className="flex text-text-dim"><SearchIcon size={16} /></span>
+            {/* The filter stays in the bar, so an active filter is visible while searching. */}
+            <button
+              type="button"
+              aria-label={`Filter: ${name}`}
+              title={`Filter: ${name}`}
+              onClick={() => openSheet('filter')}
+              className={`w-9 h-9 -ml-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text-dim'}`}
+            >
+              <FilterIcon size={16} />
+            </button>
             <input
               aria-label="Search…"
               placeholder="Search…"
