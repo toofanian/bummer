@@ -12,6 +12,7 @@ export const GROUP_ORGANIZE_OPTIONS = [
   { value: 'none', label: 'None', description: 'A–Z by name' },
   { value: 'added', label: 'Added', description: 'Latest album added first' },
   { value: 'plays', label: 'Plays', description: 'Most played first' },
+  { value: 'albums', label: 'Albums', description: 'Most albums first' },
 ]
 export const isGroupOrganizeMode = v => GROUP_ORGANIZE_OPTIONS.some(o => o.value === v)
 
@@ -80,5 +81,19 @@ export function organizeGroupRows(rows, mode) {
   let compare = byName
   if (mode === 'added') compare = (a, b) => b.latestAdded.localeCompare(a.latestAdded) || byName(a, b)
   else if (mode === 'plays') compare = (a, b) => b.plays - a.plays || byName(a, b)
+  // Counts the albums that pass the filter, the same number the row shows.
+  else if (mode === 'albums') compare = (a, b) => b.matching.length - a.matching.length || byName(a, b)
   return [{ key: 'all', label: null, rows: [...rows].sort(compare) }]
+}
+
+/**
+ * How a row's strip of `count` small tiles fits in `width` px: `shown` tiles,
+ * then a "+N" tile for the `more` that did not fit (#296). Width 0 (not
+ * measured yet) shows them all.
+ */
+export function fitStrip(count, width, tile, gap) {
+  if (!width) return { shown: count, more: 0 }
+  const slots = Math.max(1, Math.floor((width + gap) / (tile + gap)))
+  if (count <= slots) return { shown: count, more: 0 }
+  return { shown: slots - 1, more: count - (slots - 1) }
 }
