@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
+import { PlayIcon, PauseIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
 import useSwipeDown from '../hooks/useSwipeDown'
 
@@ -181,6 +182,11 @@ export default function FullScreenNowPlaying({
       <div className="relative h-14 flex-shrink-0">
         <div
           aria-hidden="true"
+          className={`absolute inset-x-0 bottom-0 bg-bar transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
+          style={{ top: 'calc(-1 * env(safe-area-inset-top, 0px))' }}
+        />
+        <div
+          aria-hidden="true"
           className={`absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
         />
         {track?.duration_ms > 0 && (
@@ -194,7 +200,7 @@ export default function FullScreenNowPlaying({
           data-testid="now-playing-compact"
           aria-hidden={compact ? undefined : 'true'}
           inert={!compact}
-          className={`absolute inset-y-0 left-14 right-4 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
+          className={`absolute inset-y-0 left-14 right-3 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
             compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
           }`}
         >
@@ -204,6 +210,7 @@ export default function FullScreenNowPlaying({
             onClick={() => scrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' })}
             className="flex-1 min-w-0 h-11 flex items-center gap-3 p-0 bg-transparent border-none text-left cursor-pointer"
           >
+            {/* Same art, text and controls as the docked MiniPlaybackBar. */}
             {albumImageUrl ? (
               <img src={albumImageUrl} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
             ) : (
@@ -214,12 +221,22 @@ export default function FullScreenNowPlaying({
               <span className="text-xs text-text-dim truncate">{track?.artists?.join(', ') ?? ''}</span>
             </span>
           </button>
+          {device && onOpenDevicePicker && (
+            <button
+              aria-label="Select playback device"
+              className="bg-transparent border-none cursor-pointer p-0 w-11 h-11 rounded flex items-center justify-center flex-shrink-0"
+              style={{ color: device.type !== 'Computer' ? 'var(--color-accent)' : 'var(--color-text-dim)' }}
+              onClick={onOpenDevicePicker}
+            >
+              <DeviceTypeIcon type={device.type} />
+            </button>
+          )}
           <button
             aria-label={is_playing ? 'Pause' : 'Play'}
             onClick={() => is_playing ? onPause() : onPlay()}
-            className="w-11 h-11 flex items-center justify-center flex-shrink-0 bg-accent text-on-accent border-none rounded-full transition-transform duration-100 active:scale-95"
+            className="tap-target w-9 h-9 flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:brightness-110"
           >
-            {is_playing ? <PauseGlyph size={18} /> : <PlayGlyph size={18} />}
+            {is_playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
           </button>
         </div>
         <button

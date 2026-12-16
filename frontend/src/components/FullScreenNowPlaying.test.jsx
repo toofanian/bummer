@@ -209,6 +209,20 @@ describe('polish (#324)', () => {
     expect(bar).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('the compact player matches the docked mini player', () => {
+    const onOpenDevicePicker = vi.fn()
+    render(<FullScreenNowPlaying {...props} onOpenDevicePicker={onOpenDevicePicker} />)
+    scrollPast(40)
+    const bar = screen.getByTestId('now-playing-compact')
+    const play = within(bar).getByRole('button', { name: 'Pause' })
+    expect(play.className).toMatch(/\bw-9 h-9\b/)
+    expect(play.querySelector('svg').getAttribute('width')).toBe('18')
+    expect(play.querySelector('svg').getAttribute('viewBox')).toBe('0 0 16 16')
+    expect(bar.querySelector('img').className).toMatch(/\bw-10 h-10 rounded\b/)
+    fireEvent.click(within(bar).getByRole('button', { name: 'Select playback device' }))
+    expect(onOpenDevicePicker).toHaveBeenCalledTimes(1)
+  })
+
   it('the compact player stays out of the tab order while hidden', () => {
     render(<FullScreenNowPlaying {...props} />)
     expect(screen.getByTestId('now-playing-compact')).toHaveAttribute('inert')
