@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { apiFetch, isSpotifyRateLimited } from './api'
 
 const POLL_INTERVAL_MS = 3000
@@ -29,9 +29,10 @@ export function usePlayback(session = null) {
   const [state, setState] = useState({ is_playing: false, track: null, device: null })
   const lastPollDataRef = useRef(null)
   const stateRef = useRef(state)
-  stateRef.current = state
+  useLayoutEffect(() => { stateRef.current = state })
   const sessionRef = useRef(session)
-  sessionRef.current = session
+  useLayoutEffect(() => { sessionRef.current = session })
+  const hasSession = !!session
 
   // Reconciliation fetch after a control: Spotify needs a moment to apply it.
   const refreshSoon = useCallback((delayMs = 500) => {
@@ -43,12 +44,12 @@ export function usePlayback(session = null) {
           lastPollDataRef.current = data
           setState(prev => ({ ...prev, ...data }))
         }
-      } catch {}
+      } catch { /* the next poll reconciles */ }
     }, delayMs)
   }, [])
 
   useEffect(() => {
-    if (!session) return
+    if (!hasSession) return
 
     let mounted = true
 
@@ -69,7 +70,7 @@ export function usePlayback(session = null) {
             setState(prev => ({ ...prev, ...data }))
           }
         }
-      } catch {}
+      } catch { /* network error: try again on the next poll */ }
     }
 
     poll()
@@ -83,7 +84,7 @@ export function usePlayback(session = null) {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [!!session])
+  }, [hasSession])
 
   const startPlayback = useCallback(async (body) => {
     const res = await request('/playback/play', {
