@@ -39,7 +39,7 @@ def _resp(status=200, payload=None):
     return r
 
 
-def _row(name, item, logo=None, mbid=None):
+def _row(name, item, logo=None, mbid=None, title=None):
     b = {
         "name": {"value": name},
         "item": {"value": f"http://www.wikidata.org/entity/{item}"},
@@ -48,14 +48,20 @@ def _row(name, item, logo=None, mbid=None):
         b["logo"] = {"value": COMMONS + logo}
     if mbid:
         b["mbid"] = {"value": mbid}
+    if title:
+        b["title"] = {"value": title}
     return b
 
 
 class FakeHttp:
     """Answers Wikidata SPARQL (rows whose ?name is in the query) and fanart.tv."""
 
-    def __init__(self, rows=(), fanart=None, sparql_status=200):
+    def __init__(
+        self, rows=(), fanart=None, sparql_status=200, wiki=None, wiki_status=200
+    ):
         self.rows = list(rows)
+        self.wiki = wiki or {}  # article title -> lead image thumbnail URL
+        self.wiki_status = wiki_status
         self.fanart = fanart or {}
         self.sparql_status = sparql_status
         self.calls = []
@@ -68,6 +74,16 @@ class FakeHttp:
             q = params["query"]
             rows = [r for r in self.rows if f'"{r["name"]["value"]}"@' in q]
             return _resp(payload={"results": {"bindings": rows}})
+        if "en.wikipedia.org" in url:
+            if self.wiki_status != 200:
+                return _resp(status=self.wiki_status)
+            pages = []
+            for t in params["titles"].split("|"):
+                page = {"title": t}
+                if t in self.wiki:
+                    page["thumbnail"] = {"source": self.wiki[t]}
+                pages.append(page)
+            return _resp(payload={"query": {"pages": pages}})
         if "fanart.tv" in url:
             mbid = url.rstrip("/").split("/")[-1]
             if mbid in self.fanart:
@@ -95,6 +111,23 @@ def test_normalize_strips_case_punctuation_and_suffixes():
 
 def test_normalize_keeps_a_name_that_is_only_a_suffix():
     assert normalize_label_name("Music") == "music"
+
+
+def test_name_variants_try_each_part_of_a_co_label():
+    assert name_variants("Rhino/Warner Records") == [
+        "Rhino/Warner Records",
+        "Rhino",
+        "Rhino Records",
+        "Warner Records",
+        "Warner",
+    ]
+    assert name_variants("Anti/Epitaph") == [
+        "Anti/Epitaph",
+        "Anti",
+        "Anti Records",
+        "Epitaph",
+        "Epitaph Records",
+    ]
 
 
 def test_name_variants_try_the_name_then_common_spellings():
@@ -142,9 +175,10 @@ def test_wikidata_matches_one_query_for_many_labels():
                 "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/"
                 "Atlantic%20logo.svg?width=330",
                 "mbid": "mb-atl",
+                "title": None,
             }
         ],
-        "reprise": [{"logo": None, "mbid": "mb-rep"}],
+        "reprise": [{"logo": None, "mbid": "mb-rep", "title": None}],
     }
 
 
@@ -171,6 +205,7 @@ def test_wikidata_matches_merge_rows_of_one_item():
         {
             "logo": "https://commons.wikimedia.org/wiki/Special:FilePath/Rhino.svg?width=330",
             "mbid": "mb-rhino",
+            "title": None,
         }
     ]
 
@@ -190,6 +225,113 @@ def test_wikidata_matches_raise_on_http_error():
     except requests.RequestException:
         return
     raise AssertionError("expected RequestException")
+
+
+# --- Wikipedia ----------------------------------------------------------------
+
+
+def test_wikidata_matches_return_the_english_wikipedia_title():
+    http = FakeHttp(rows=[_row("Matador", "Q7", None, "mb-mat", "Matador Records")])
+    out = wikidata_matches([{"key": "matador", "name": "Matador"}], http)
+    assert out["matador"] == [
+        {"logo": None, "mbid": "mb-mat", "title": "Matador Records"}
+    ]
+    assert "en.wikipedia.org" in http.calls[0][1]["query"]
+
+
+def test_wikipedia_images_batch_titles_and_follow_redirects():
+    from label_logos import wikipedia_images
+
+    http = FakeHttp()
+
+    def get(url, params=None, headers=None, timeout=None):
+        http.calls.append((url, params, headers))
+        return _resp(
+            payload={
+                "query": {
+                    "normalized": [{"from": "4ad", "to": "4ad"}],
+                    "redirects": [
+                        {"from": "Warp Records", "to": "Warp (record label)"}
+                    ],
+                    "pages": [
+                        {
+                            "title": "Warp (record label)",
+                            "thumbnail": {
+                                "source": "https://upload.wikimedia.org/w.png"
+                            },
+                        },
+                        {"title": "Matador Records"},
+                    ],
+                }
+            }
+        )
+
+    http.get = get
+    out = wikipedia_images(["Warp Records", "Matador Records"], http)
+    assert out == {"Warp Records": "https://upload.wikimedia.org/w.png"}
+    url, params, headers = http.calls[0]
+    assert url == "https://en.wikipedia.org/w/api.php"
+    assert params["titles"] == "Warp Records|Matador Records"
+    assert params["prop"] == "pageimages"
+    assert params["pilicense"] == "any"
+    assert params["pithumbsize"] == 330
+    assert headers["User-Agent"].startswith("Bummer/")
+
+
+def test_wikipedia_images_split_into_requests_of_50():
+    from label_logos import wikipedia_images
+
+    http = FakeHttp()
+    wikipedia_images([f"T{i}" for i in range(120)], http)
+    assert [len(c[1]["titles"].split("|")) for c in http.calls] == [50, 50, 20]
+
+
+def test_resolve_uses_the_wikipedia_image_when_commons_has_no_logo():
+    http = FakeHttp(
+        rows=[
+            _row("Sub Pop", "Q1", "SubPop.svg", "mb-1", "Sub Pop"),
+            _row("Matador", "Q2", None, "mb-2", "Matador Records"),
+            _row("Nonesuch", "Q3", None, "mb-3", "Nonesuch Records"),
+        ],
+        wiki={"Matador Records": "https://upload.wikimedia.org/matador.png"},
+    )
+    resolved, pending = resolve_label_logos(
+        [
+            {"key": "sub pop", "name": "Sub Pop"},
+            {"key": "matador", "name": "Matador"},
+            {"key": "nonesuch", "name": "Nonesuch"},
+        ],
+        http,
+        budget=30,
+    )
+    assert pending == 0
+    assert resolved["matador"] == {
+        "url": "https://upload.wikimedia.org/matador.png",
+        "dark": False,
+    }
+    assert resolved["nonesuch"] is None
+    assert resolved["sub pop"]["url"].endswith("SubPop.svg?width=330")
+    wiki_calls = [c for c in http.calls if "wikipedia" in c[0]]
+    assert len(wiki_calls) == 1
+    assert wiki_calls[0][1]["titles"] == "Matador Records|Nonesuch Records"
+
+
+def test_resolve_leaves_labels_uncached_when_wikipedia_fails():
+    http = FakeHttp(
+        rows=[
+            _row("Matador", "Q2", None, "mb-2", "Matador Records"),
+            _row("Sub Pop", "Q1", "S.svg"),
+        ],
+        wiki_status=503,
+    )
+    resolved, pending = resolve_label_logos(
+        [{"key": "matador", "name": "Matador"}, {"key": "sub pop", "name": "Sub Pop"}],
+        http,
+        budget=30,
+    )
+    assert "matador" not in resolved
+    assert resolved["sub pop"]["url"].endswith("S.svg?width=330")
+    assert pending == 1
 
 
 # --- fanart.tv ----------------------------------------------------------------
@@ -379,7 +521,7 @@ def _setup(db):
 
 def _recent_miss(fanart=False, days_ago=1):
     day = (date.today() - timedelta(days=days_ago)).isoformat()
-    return {"url": None, "checked": day, "fanart": fanart, "v": 2}
+    return {"url": None, "checked": day, "fanart": fanart, "v": 3}
 
 
 def test_endpoint_returns_cached_logos_without_lookups(monkeypatch):
@@ -451,7 +593,7 @@ def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
                     "url": None,
                     "checked": date.today().isoformat(),
                     "fanart": True,
-                    "v": 2,
+                    "v": 3,
                 },
             }
         }
@@ -510,6 +652,24 @@ def test_endpoint_retries_misses_from_the_musicbrainz_lookup(monkeypatch):
         json={"labels": [{"key": "rca", "name": "RCA"}, {"key": "new", "name": "N"}]},
     )
     assert seen["keys"] == ["rca"]
+
+
+def test_endpoint_retries_misses_from_the_commons_only_lookup(monkeypatch):
+    """v2 misses (Commons logos only) are looked up again with Wikipedia."""
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    v2 = {**_recent_miss(), "v": 2}
+    _setup(_logos_db({"matador": v2, "new": _recent_miss()}))
+    seen = _capture_resolve(monkeypatch)
+    client.post(
+        "/library/label-logos",
+        json={
+            "labels": [
+                {"key": "matador", "name": "Matador"},
+                {"key": "new", "name": "N"},
+            ]
+        },
+    )
+    assert seen["keys"] == ["matador"]
 
 
 def test_endpoint_retries_bare_or_malformed_misses(monkeypatch):

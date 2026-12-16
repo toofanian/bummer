@@ -372,8 +372,9 @@ LABEL_LOOKUP_BUDGET = 20.0
 # Days before a label with no logo found is looked up again.
 MISS_RETRY_DAYS = 30
 # Bumped when the lookup changes, so misses from the old one are retried
-# (2: Wikidata name search instead of MusicBrainz, #294).
-LABEL_LOOKUP_VERSION = 2
+# (2: Wikidata name search instead of MusicBrainz, #294; 3: Wikipedia lead
+# images and co-label parts).
+LABEL_LOOKUP_VERSION = 3
 
 
 class LabelRef(BaseModel):

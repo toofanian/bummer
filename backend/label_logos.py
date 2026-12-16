@@ -2,8 +2,10 @@
 
 Spotify has no label images. Label names are matched on Wikidata, many at a
 time in one SPARQL query, to record-label items (English label or alias,
-trying a few common spellings); the logo is the item's P154 image, served by
-Wikimedia Commons. fanart.tv label logos, keyed by the item's MusicBrainz id
+trying a few common spellings and each part of a co-label); the logo is the
+item's P154 image, served by Wikimedia Commons, or else the lead image of its
+English Wikipedia article (most label logos are not free, so only Wikipedia
+has them). fanart.tv label logos, keyed by the item's MusicBrainz id
 (P966), are the fallback when FANART_TV_API_KEY is set.
 
 Requests carry only label names and send a descriptive User-Agent, as
@@ -20,6 +22,8 @@ HEADERS = {"User-Agent": USER_AGENT, "Accept": "application/json"}
 TIMEOUT = 15
 
 SPARQL_URL = "https://query.wikidata.org/sparql"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+WIKI_BATCH = 50
 FANART_URL = "https://webservice.fanart.tv/v3/music/labels/"
 LOGO_WIDTH = 330
 BATCH = 40  # labels per SPARQL query
@@ -58,13 +62,25 @@ def _base_name(name: str) -> str:
         s = stripped
 
 
-def name_variants(name: str) -> list[str]:
-    """Spellings to look a label up by, best first."""
-    name = re.sub(r"\s+", " ", (name or "").strip())
+def _spellings(name: str) -> list[str]:
     base = _base_name(name)
     out = [name, base, f"{base} Records"]
     if re.search(r"\sCo\.?$", name):
         out.append(re.sub(r"\sCo\.?$", " Company", name))
+    return out
+
+
+def name_variants(name: str) -> list[str]:
+    """Spellings to look a label up by, best first.
+
+    A co-label name such as "Rhino/Elektra" is also tried part by part.
+    """
+    name = re.sub(r"\s+", " ", (name or "").strip())
+    parts = [p.strip() for p in name.split("/") if p.strip()]
+    if len(parts) > 1:
+        out = [name] + [v for part in parts for v in _spellings(part)]
+    else:
+        out = _spellings(name)
     seen, result = set(), []
     for v in out:
         if v and v not in seen:
@@ -86,8 +102,8 @@ def _thumb(url: str) -> str:
 def wikidata_matches(labels: list[dict], http) -> dict[str, list[dict]]:
     """Label key -> Wikidata record-label items matching its name, best first.
 
-    Each item is {"logo": thumbnail URL or None, "mbid": MusicBrainz id or
-    None}. One SPARQL query for all `labels`. Raises on HTTP errors.
+    Each item is {"logo": Commons thumbnail URL or None, "mbid": MusicBrainz
+    id or None, "title": English Wikipedia article title or None}. One SPARQL query for all `labels`. Raises on HTTP errors.
     """
     wanted = {}  # spelling -> [(key, rank)]
     for label in labels:
@@ -97,12 +113,14 @@ def wikidata_matches(labels: list[dict], http) -> dict[str, list[dict]]:
         return {}
     values = " ".join(f"{_literal(v)}@{lang}" for v in wanted for lang in ("en", "mul"))
     query = (
-        "SELECT ?name ?item ?logo ?mbid WHERE { "
+        "SELECT ?name ?item ?logo ?mbid ?title WHERE { "
         f"VALUES ?name {{ {values} }} "
         "?item rdfs:label|skos:altLabel ?name . "
         "{ ?item wdt:P31 wd:Q18127 } UNION { ?item wdt:P966 [] } "
         "OPTIONAL { ?item wdt:P154 ?logo } "
-        "OPTIONAL { ?item wdt:P966 ?mbid } }"
+        "OPTIONAL { ?item wdt:P966 ?mbid } "
+        "OPTIONAL { ?article schema:about ?item; "
+        "schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title } }"
     )
     resp = http.get(
         SPARQL_URL,
@@ -120,22 +138,76 @@ def wikidata_matches(labels: list[dict], http) -> dict[str, list[dict]]:
             continue
         logo = b.get("logo", {}).get("value")
         mbid = b.get("mbid", {}).get("value")
+        title = b.get("title", {}).get("value")
         for key, rank in wanted.get(name, []):
             entry = found.setdefault(key, {}).get(item)
             if entry is None:
                 order += 1
-                entry = {"rank": rank, "order": order, "logo": None, "mbid": None}
+                entry = {
+                    "rank": rank,
+                    "order": order,
+                    "logo": None,
+                    "mbid": None,
+                    "title": None,
+                }
                 found[key][item] = entry
             entry["rank"] = min(entry["rank"], rank)
             entry["logo"] = entry["logo"] or (_thumb(logo) if logo else None)
             entry["mbid"] = entry["mbid"] or mbid
+            entry["title"] = entry["title"] or title
     return {
         key: [
-            {"logo": e["logo"], "mbid": e["mbid"]}
+            {"logo": e["logo"], "mbid": e["mbid"], "title": e["title"]}
             for e in sorted(items.values(), key=lambda e: (e["rank"], e["order"]))
         ]
         for key, items in found.items()
     }
+
+
+def wikipedia_images(titles: list[str], http) -> dict[str, str]:
+    """English Wikipedia article title -> its lead image thumbnail URL.
+
+    For a record label the lead image is its logo, which is usually not
+    freely licensed and so is on Wikipedia but not on Commons/Wikidata
+    (pilicense=any includes those). 50 titles per request. Raises on HTTP
+    errors.
+    """
+    out = {}
+    for i in range(0, len(titles), WIKI_BATCH):
+        chunk = titles[i : i + WIKI_BATCH]
+        resp = http.get(
+            WIKIPEDIA_API,
+            params={
+                "action": "query",
+                "format": "json",
+                "formatversion": 2,
+                "prop": "pageimages",
+                "piprop": "thumbnail",
+                "pithumbsize": LOGO_WIDTH,
+                "pilicense": "any",
+                "redirects": 1,
+                "titles": "|".join(chunk),
+            },
+            headers=HEADERS,
+            timeout=TIMEOUT,
+        )
+        resp.raise_for_status()
+        q = resp.json().get("query", {})
+        to_final = {}
+        for step in ("normalized", "redirects"):
+            for m in q.get(step) or []:
+                to_final[m.get("from")] = m.get("to")
+        thumbs = {
+            p.get("title"): p.get("thumbnail", {}).get("source")
+            for p in q.get("pages") or []
+        }
+        for t in chunk:
+            final = t
+            for _ in range(3):
+                final = to_final.get(final, final)
+            if thumbs.get(final):
+                out[t] = thumbs[final]
+    return out
 
 
 def fanart_logo(mbid: str, api_key: str, http) -> dict | None:
@@ -194,9 +266,24 @@ def resolve_label_logos(
             matches = wikidata_matches(chunk, http)
         except (requests.RequestException, ValueError):
             break  # Wikidata is down or throttling: stop this round
+        titles = []
+        for label in chunk:
+            items = matches.get(label["key"], [])
+            if not any(it["logo"] for it in items):
+                titles += [it["title"] for it in items if it["title"]]
+        try:
+            wiki = wikipedia_images(list(dict.fromkeys(titles)), http) if titles else {}
+        except (requests.RequestException, ValueError):
+            wiki = None  # labels that needed Wikipedia are retried later
         for label in chunk:
             items = matches.get(label["key"], [])
             logo = next((it["logo"] for it in items if it["logo"]), None)
+            if not logo and any(it["title"] for it in items):
+                if wiki is None:
+                    continue
+                logo = next(
+                    (wiki[it["title"]] for it in items if it["title"] in wiki), None
+                )
             if logo:
                 resolved[label["key"]] = {"url": logo, "dark": False}
                 continue
