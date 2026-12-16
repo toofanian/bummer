@@ -9,6 +9,15 @@ function albumBackLabel(view) {
   return VIEW_LABELS[view] || 'Back'
 }
 
+// Back is named after the screen it returns to (#336): the last one left, or
+// the tab the page was opened over when there is none.
+function backLabelFor(entry, fallback) {
+  if (!entry) return fallback
+  if (entry.detailsAlbumId) return 'Album'
+  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind === 'artist' ? 'Artist' : 'Label'
+  return albumBackLabel(entry.view)
+}
+
 function flattenArtists(albums) {
   return albums.map(a => ({
     ...a,
@@ -60,6 +69,8 @@ import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
+import { useNavStack } from './hooks/useNavStack'
+import PageBar from './components/PageBar'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -455,17 +466,45 @@ export default function App() {
   const [detailsFallback, setDetailsFallback] = useState(null)
   const [detailsTracks, setDetailsTracks] = useState(null)
   const [detailsStats, setDetailsStats] = useState(null)
-  const openAlbum = useCallback((albumId, album = null) => {
-    setDetailsFallback(album)
-    setDetailsAlbumId(albumId)
-    setNowPlayingOpen(false)
-  }, [])
   const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
 
   // Changing view resets what belonged to the old one. Adjusted during render
   // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes);
   // null makes it run on the first render too.
   const [resetForView, setResetForView] = useState(null)
+
+  // The trail of screens Back returns through (#336): album -> artist ->
+  // album -> label, then Back, Back, Back. Switching tabs drops it.
+  const nav = useNavStack({
+    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search }),
+    restore: s => {
+      // The screen comes back whole, so the view-change reset below must not
+      // run on it.
+      setResetForView(s.view)
+      setView(s.view)
+      setTagPicker(null)
+      setNowPlayingOpen(false)
+      setLibrarySubView(s.librarySubView)
+      setLibraryPage(s.libraryPage)
+      setLibraryFilter(s.libraryFilter)
+      setSearch(s.search)
+      setDetailsFallback(s.detailsFallback)
+      setDetailsAlbumId(s.detailsAlbumId)
+    },
+  })
+  const navPush = nav.push
+  const navBack = nav.back
+  const navClear = nav.clear
+  const detailsAlbumIdRef = useRef(detailsAlbumId)
+  detailsAlbumIdRef.current = detailsAlbumId
+  const openAlbum = useCallback((albumId, album = null) => {
+    setNowPlayingOpen(false)
+    if (albumId === detailsAlbumIdRef.current) return
+    navPush()
+    setDetailsFallback(album)
+    setDetailsAlbumId(albumId)
+  }, [navPush])
+  const albumBack = useCallback(() => { if (!navBack()) setDetailsAlbumId(null) }, [navBack])
   if (view !== resetForView) {
     setResetForView(view)
     // The tag picker belongs to the screen it was opened on.
@@ -649,6 +688,7 @@ export default function App() {
 
   // An artist link anywhere opens that artist's page in the Library.
   function handleArtistClick(artistName) {
+    navPush()
     setView('library')
     setLibrarySubView('artists')
     setLibraryPage({ kind: 'artist', key: artistName })
@@ -661,6 +701,7 @@ export default function App() {
     const wanted = normalizeLabel(splitLabels(label)[0] ?? '').key
     const group = groups.find(g => g.key === wanted || g.aliasedFrom?.some(f => f.rawKey === wanted))
       ?? groups.find(g => g.albums.some(a => a.service_id === album?.service_id))
+    navPush()
     setView('library')
     setLibrarySubView('labels')
     if (group) setLibraryPage({ kind: 'label', key: group.key })
@@ -669,6 +710,7 @@ export default function App() {
   // A tag link anywhere (album page, search) opens the Library's Albums
   // filtered to that tag (#283).
   function handleOpenTag(id) {
+    navPush()
     closeAlbum()
     setView('library')
     setLibrarySubView('albums')
@@ -1020,16 +1062,17 @@ export default function App() {
   const onRenameTag = useStableCallback(handleRenameCollection)
   const onDeleteTag = useStableCallback(handleDeleteCollection)
   const onTreeDrop = useStableCallback(handleTagTreeDrop)
-  const onLibraryTabChange = useStableCallback(v => { closeAlbum(); setLibrarySubView(v) })
+  const onLibraryTabChange = useStableCallback(v => { navClear(); closeAlbum(); setLibrarySubView(v) })
   const switchTab = useCallback(tab => {
+    navClear()
     closeAlbum()
     setView(tab)
     if (tab === 'library') setLibraryPage(null)
     setSearch('')
-  }, [closeAlbum])
-  const openArtistPage = useCallback(row => setLibraryPage({ kind: 'artist', key: row.key }), [])
-  const openLabelPage = useCallback(row => setLibraryPage({ kind: 'label', key: row.key }), [])
-  const closeLibraryPage = useCallback(() => setLibraryPage(null), [])
+  }, [closeAlbum, navClear])
+  const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
+  const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
+  const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
   const manageFolders = useCallback(() => setView('folder-manager'), [])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
@@ -1105,8 +1148,8 @@ export default function App() {
         stats={detailsStats}
         collections={detailsCollections}
         playingTrack={nowPlayingServiceId === detailsAlbumId ? playback.track : null}
-        backLabel={albumBackLabel(view)}
-        onBack={closeAlbum}
+        backLabel={backLabelFor(nav.top, albumBackLabel(view))}
+        onBack={albumBack}
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
@@ -1131,6 +1174,7 @@ export default function App() {
     const pageProps = {
       listenCounts,
       onBack: closeLibraryPage,
+      backLabel: backLabelFor(nav.top, 'Back'),
       onPlay,
       onFetchTracks: handleFetchTracks,
       onPlayTrack,
@@ -1168,7 +1212,7 @@ export default function App() {
         )
       }
     }
-    const view = (
+    const libraryList = (
       <LibraryView
         tab={librarySubView}
         filter={libraryFilter}
@@ -1207,7 +1251,17 @@ export default function App() {
         onTreeDrop={onTreeDrop}
       />
     )
-    return mobile ? view : <div className="flex-1 flex min-h-0 pb-20">{view}</div>
+    const list = mobile ? libraryList : <div className="flex-1 flex min-h-0 pb-20">{libraryList}</div>
+    // Reached from another screen (a tag link on an album page): a bar with
+    // Back to it, as on the album, artist and label pages (#336).
+    // Always in the same wrapper, so the list isn't rebuilt when the bar comes or goes.
+    const showBar = !!nav.top && view === 'library' && !detailsAlbumId
+    return (
+      <div className="flex-1 min-h-0 flex flex-col">
+        {showBar && <PageBar title={libraryFilter?.kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
+        {list}
+      </div>
+    )
   }
 
   // Mobile layout

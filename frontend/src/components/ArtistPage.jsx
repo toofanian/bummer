@@ -9,6 +9,7 @@ function ArtistPage({
   imageUrl = null,
   listenCounts = {},
   onBack,
+  backLabel,
   onPlay,
   onLabelClick,
   labelAliases = {},
@@ -29,6 +30,7 @@ function ArtistPage({
       albums={group.albums}
       listenCounts={listenCounts}
       onBack={onBack}
+      backLabel={backLabel}
       onPlay={onPlay}
       tableProps={tableProps}
     />
