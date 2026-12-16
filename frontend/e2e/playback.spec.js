@@ -14,11 +14,21 @@ test('pause and resume', async ({ page }) => {
   const bar = playbackBar(page)
   await bar.getByRole('button', { name: 'Pause' }).click()
   await expect(bar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  // Still paused after the next state poll (every 3 s).
-  await page.waitForTimeout(3500)
+  // Still paused after the next state poll (every 5 s while playing).
+  await page.waitForTimeout(5500)
   await expect(bar.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await bar.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible()
+})
+
+test('the progress bar moves on its own between playback polls (#317)', async ({ page }) => {
+  await openApp(page)
+  const slider = playbackBar(page).getByRole('slider', { name: 'Track progress' })
+  await expect(slider).toBeVisible()
+  const at = async () => Number(await slider.getAttribute('aria-valuenow'))
+  const start = await at()
+  // Polls are 5 s apart while playing; the bar still advances every second.
+  await expect.poll(at, { timeout: 2500 }).toBeGreaterThanOrEqual(start + 1000)
 })
 
 test('next and previous track', async ({ page }) => {

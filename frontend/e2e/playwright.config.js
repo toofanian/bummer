@@ -1,4 +1,3 @@
-/* global process */
 import { defineConfig, devices } from '@playwright/test'
 
 // End-to-end tests run against preview demo mode (src/demo/): a fake signed-in

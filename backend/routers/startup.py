@@ -1,0 +1,87 @@
+"""GET /startup: everything the app loads when it opens, in one request (#317).
+
+It replaces seven first-load requests (/library/albums, /collections,
+/collections/album-index, /collection-folders, /folders, /labels/aliases and
+/library/listen-counts). One request means one function invocation and one
+sign-in check instead of seven, and one cold start when the deployment is cold.
+The queries run at the same time, and the library cache (the biggest row) is
+read once instead of twice.
+
+Each part is answered the way its own route answers it. A part whose query
+fails comes back as null, so one failing table never blanks the rest; the app
+treats a null part the way it treated that request failing. The separate
+routes stay for refreshes after edits.
+"""
+
+import logging
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+
+from auth_middleware import get_authed_db, get_current_user
+from db import Client, run_concurrently
+from routers.folders import folder_rows
+from routers.library import library_state, listen_count_map
+from routers.metadata import (
+    add_index_covers,
+    album_index_ids,
+    collection_folder_map,
+    collections_with_counts,
+    label_alias_map,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["startup"])
+
+
+def _part(name: str, load):
+    """Run one query; on failure log it and answer None."""
+
+    def run():
+        try:
+            return load()
+        except Exception:  # noqa: BLE001 - one part must not fail the rest
+            logger.exception("GET /startup: %s failed", name)
+            return None
+
+    return run
+
+
+@router.get("/startup")
+def startup(
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    user_id = user["user_id"]
+    (
+        library,
+        collections,
+        album_index,
+        collection_folders,
+        folders,
+        label_aliases,
+        listen_counts,
+    ) = run_concurrently(
+        _part("library", lambda: library_state(db, user_id)),
+        _part("collections", lambda: collections_with_counts(db)),
+        _part("album_index", lambda: album_index_ids(db, user_id)),
+        _part("collection_folders", lambda: collection_folder_map(db, user_id)),
+        _part("folders", lambda: folder_rows(db, user_id)),
+        _part("label_aliases", lambda: label_alias_map(db, user_id)),
+        _part("listen_counts", lambda: listen_count_map(db, user_id)),
+    )
+    if album_index is not None:
+        add_index_covers(album_index, library["albums"] if library else [])
+    # JSONResponse skips jsonable_encoder: it is PostgREST JSON already (#234).
+    return JSONResponse(
+        {
+            "library": library,
+            "collections": collections,
+            "album_index": album_index,
+            "collection_folders": collection_folders,
+            "folders": folders,
+            "label_aliases": label_aliases,
+            "listen_counts": listen_counts,
+        }
+    )

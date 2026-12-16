@@ -21,6 +21,7 @@ vi.mock('./supabaseClient', () => ({
 
 import App from './App'
 import { resetSpotifyRateLimit } from './api'
+import { withStartup } from './test/startupMock'
 
 const CACHE_KEY = 'bsi_albums_cache'
 const CACHED_ALBUMS = [
@@ -36,8 +37,10 @@ const PLAYING = {
 const json = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
 
 // Route table: first matching [test, responder] wins; default is a healthy app.
+// An override on /startup answers it whole; overrides on the routes it
+// gathers (/library/albums, /collections, ...) answer those parts.
 function mockBackend(overrides = []) {
-  global.fetch = vi.fn().mockImplementation((url, options = {}) => {
+  const route = (url, options = {}) => {
     const method = options.method ?? 'GET'
     for (const [match, respond] of overrides) {
       if (match(url, method)) return respond(url, options)
@@ -50,6 +53,13 @@ function mockBackend(overrides = []) {
     if (url.includes('/playback/state')) return json(200, PLAYING)
     if (url.includes('/folders')) return json(200, [])
     return json(200, {})
+  }
+  const startup = withStartup(route)
+  global.fetch = vi.fn().mockImplementation((url, options = {}) => {
+    if (url.endsWith('/startup') && overrides.some(([match]) => match(url, options.method ?? 'GET'))) {
+      return route(url, options)
+    }
+    return startup(url, options)
   })
 }
 
@@ -75,7 +85,7 @@ afterEach(() => {
 
 describe('cold start failures', () => {
   it('explains a Spotify outage instead of showing a raw error', async () => {
-    mockBackend([[is('/library/albums'), () => json(502, { detail: 'Spotify API error', code: 'spotify_unavailable' })]])
+    mockBackend([[is('/startup'), () => json(502, { detail: 'Spotify API error', code: 'spotify_unavailable' })]])
     render(<App />)
     expect(await screen.findByRole('heading', { name: /spotify isn.t responding/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()

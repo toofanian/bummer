@@ -16,12 +16,13 @@ vi.mock('./supabaseClient', () => ({
 }))
 
 import App from './App'
+import { mockFetchImpl } from './test/startupMock'
 
 // Mock fetch to handle the full loadData chain
 beforeEach(() => {
   // Ensure tests don't hit onboarding gate
   localStorage.setItem('spotify_client_id', 'test-client-id')
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }

@@ -14,7 +14,7 @@ const ID_IN_TEXT_RE = /(?:^|[^0-9a-f])([0-9a-f]{32})(?:[^0-9a-f]|$)/
 
 // Spaces of every kind, zero-width characters, BOM, and quotes that sneak in
 // when copying from a web page or a notes app.
-const JUNK_RE = /[\s​-‍⁠﻿"'`‘’“”]/g
+const JUNK_RE = /[\s\u200B-\u200D\u2060\uFEFF"'`\u2018\u2019\u201C\u201D]/g
 
 export function parseClientId(raw) {
   const text = String(raw ?? '').trim().toLowerCase()

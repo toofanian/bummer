@@ -15,6 +15,7 @@ vi.mock('./supabaseClient', () => ({
 }))
 
 import App from './App'
+import { mockFetchImpl } from './test/startupMock'
 
 // Suppress React act() warnings for async state updates in these tests
 beforeEach(() => {
@@ -65,7 +66,7 @@ function setupSuccessfulFetch() {
   // library/sync-complete → ok
   // collections → empty list
   // home → empty sections
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }
@@ -99,7 +100,7 @@ describe('App — onboarding auth gate', () => {
     // and can't be asserted directly without mocking the hook module, so we
     // verify its observable side effects.
     let statusCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -147,7 +148,7 @@ describe('App — onboarding auth gate', () => {
   })
 
   it('shows OnboardingWizard when backend reports no credentials', async () => {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -177,7 +178,7 @@ describe('App — onboarding auth gate', () => {
   })
 
   it('offers a retry, not the OnboardingWizard, when spotify-status fetch fails (#236)', async () => {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -226,7 +227,7 @@ describe('App — Spotify re-auth', () => {
   it('routes into the Spotify connect flow on spotify_reauth_required', async () => {
     localStorage.setItem('spotify_access_token', 'stale-token')
     localStorage.setItem('spotify_expires_at', String(Date.now() + 3600_000))
-    global.fetch = vi.fn().mockImplementation((url) => {
+    global.fetch = mockFetchImpl((url) => {
       if (url.includes('/auth/spotify-status')) {
         return Promise.resolve({
           ok: true,
@@ -249,7 +250,7 @@ describe('App — Spotify re-auth', () => {
   })
 
   it('does not show the connect flow for an ordinary failed request', async () => {
-    global.fetch = vi.fn().mockImplementation(() =>
+    global.fetch = mockFetchImpl(() =>
       Promise.resolve(
         new Response(JSON.stringify({ detail: 'boom' }), { status: 500 }),
       ),
@@ -290,7 +291,7 @@ describe('App — load failure handling', () => {
   it('clicking Retry re-triggers the data load and clears the error on success', async () => {
     // Track whether library/albums has been called yet — first time fails, after that succeeds
     let libraryCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -339,7 +340,7 @@ describe('App — load failure handling', () => {
       { id: 'col-1', name: 'Road trip', album_count: 2, updated_at: '2025-01-01T00:00:00Z' },
     ]
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -405,7 +406,7 @@ describe('App — Home nav integration', () => {
 describe('App — localStorage cache + syncing pulse', () => {
   it('renders albums immediately from localStorage cache without showing loading screen', async () => {
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -435,7 +436,7 @@ describe('App — localStorage cache + syncing pulse', () => {
   it('pulses Library label while background fetch is in progress', async () => {
     seedLocalStorageCache()
     let resolveSync
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Gate the sync endpoint: keep syncing=true until the test releases it.
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return new Promise(resolve => { resolveSync = resolve })
@@ -474,7 +475,7 @@ describe('App — localStorage cache + syncing pulse', () => {
 
   it('stops pulsing Library label after background fetch completes', async () => {
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -511,7 +512,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -556,7 +557,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -644,7 +645,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(albumsWithArtists)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -677,7 +678,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -714,7 +715,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(albumsWithArtists)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -756,7 +757,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       ...CACHED_ALBUMS,
       { service_id: 'new123', name: 'New Album', artists: ['New Artist'], image_url: null, release_date: '2025', total_tracks: 8, added_at: '2025-01-01T00:00:00Z' }
     ]
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -798,7 +799,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     seedLocalStorageCache(albumsWithArtists)
     localStorage.setItem('library_view', 'artists')
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -835,7 +836,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     ]
     seedLocalStorageCache(albumsWithLabels)
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -870,7 +871,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     ]
     seedLocalStorageCache(albumsWithLabels)
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -908,7 +909,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     ]
     seedLocalStorageCache(albumsWithArtists)
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -956,7 +957,7 @@ describe('App — playback state persistence on reload', () => {
   }
 
   function setupFetchWithPlayback(playbackState, albums = PLAYING_ALBUMS) {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -1173,7 +1174,7 @@ describe('App — library sync loop', () => {
       added_at: '2021-01-01T00:00:00Z',
     }
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
       }
@@ -1256,7 +1257,7 @@ describe('App — library sync loop', () => {
 
     seedLocalStorageCache([CACHED_ALBUM])
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
       }
@@ -1327,7 +1328,7 @@ describe('App — library sync loop', () => {
 
     seedLocalStorageCache([CACHED_ALBUM])
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         // Sync fails
         return Promise.reject(new Error('Network error'))
@@ -1375,7 +1376,7 @@ describe('App — sync/loading bug fixes', () => {
     let syncPage1Resolve
     const syncPage1Promise = new Promise(res => { syncPage1Resolve = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Sync page 1: returns ALBUM_B, not done yet — blocks until released
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         const body = JSON.parse(options.body)
@@ -1445,7 +1446,7 @@ describe('App — sync/loading bug fixes', () => {
     let syncResolve
     const syncPromise = new Promise(res => { syncResolve = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         fetchOrder.push('sync-complete')
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
@@ -1505,7 +1506,7 @@ describe('App — sync/loading bug fixes', () => {
 
     let syncCompleteBody = null
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         syncCompleteBody = JSON.parse(options.body)
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
@@ -1567,7 +1568,7 @@ describe('App — sync/loading bug fixes', () => {
     let resolveSync
     const syncPromise = new Promise(res => { resolveSync = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Sync hangs until explicitly resolved
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return syncPromise
@@ -1632,7 +1633,7 @@ describe('App — sync/loading bug fixes', () => {
     let resolveCollections
     const collectionsPromise = new Promise(res => { resolveCollections = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/albums') && !url.includes('/tracks')) {
         return libraryPromise
       }
@@ -1673,7 +1674,7 @@ describe('App — sync/loading bug fixes', () => {
       { id: 'col-1', name: 'My Collection', album_count: 1, updated_at: '2025-01-01T00:00:00Z' },
     ]
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({
           albums: [ALBUM_A],
@@ -1723,7 +1724,7 @@ describe('App — listen counts', () => {
     seedLocalStorageCache()
 
     let listenCountsFetched = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         listenCountsFetched = true
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { abc123: 5 } }) })
@@ -1769,7 +1770,7 @@ describe('App — listen counts', () => {
     seedLocalStorageCache(TEST_ALBUMS)
 
     let historyLogCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'play-test-1': 3 } }) })
       }
@@ -1847,7 +1848,7 @@ describe('App — listen counts', () => {
 
     let historyLogCalled = false
     let playCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'play-test-1': 3 } }) })
       }
@@ -1908,7 +1909,7 @@ describe('App — listen counts', () => {
   it('does not block library loading if listen-counts fails', async () => {
     seedLocalStorageCache()
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.reject(new Error('listen-counts failed'))
       }
@@ -1953,7 +1954,7 @@ describe('App — tag picker', () => {
       { service_id: 'sel-1', name: 'Selectable Album', artists: ['Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(TEST_ALBUMS)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -1992,7 +1993,7 @@ describe('App — tag picker', () => {
 })
 
 function setupBrowserFetch({ tags = [] } = {}) {
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }
@@ -2103,7 +2104,7 @@ describe('App — tag manager routing', () => {
 
 describe('App — Spotify rate limit', () => {
   function quotaFetch() {
-    return vi.fn().mockImplementation((url, options) => {
+    return mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve(
           new Response(
@@ -2168,7 +2169,7 @@ describe('App — album page', () => {
     ]
     seedLocalStorageCache(albums)
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -2217,7 +2218,7 @@ describe('App — album page', () => {
     }))
     const albums = [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 1, added_at: '2021-01-01T00:00:00Z' }]
     seedLocalStorageCache(albums)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -2257,7 +2258,7 @@ describe('App — album page from Home tiles', () => {
       recommended: [{ service_id: 'zzz999', name: 'Not In Library', artists: ['Someone'], image_url: null }],
       rediscover: [],
     }
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -2292,7 +2293,7 @@ describe('App — album page from now playing', () => {
       matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
     }))
     seedLocalStorageCache(albums)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -2330,7 +2331,7 @@ describe('App — album page from now playing', () => {
     setup({ is_playing: false, track: null, device: null }, [])
     const digest = { days: [{ date: '2026-04-16', plays: [{ album: { service_id: 'h1', name: 'Played Album', artists: ['A'], image_url: null }, played_at: '2026-04-16T15:30:00Z' }] }], has_more: false, next_cursor: null }
     const base = global.fetch
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(digest) })
       if (url.includes('/digest/')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ days: [], top_albums: [], top_artists: [] }) })
       return base(url, options)

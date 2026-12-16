@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Splide, SplideSlide } from '@splidejs/react-splide'
 import '@splidejs/splide/css/core'
 
@@ -14,13 +14,15 @@ export default function LandingPage() {
 
   function closeLightbox() { setLightbox(null) }
 
-  if (typeof window !== 'undefined') {
-    window.onkeydown = (e) => {
-      if (e.key === 'Escape') closeLightbox()
-      if (lightbox !== null && e.key === 'ArrowRight') setLightbox((lightbox + 1) % screenshots.length)
-      if (lightbox !== null && e.key === 'ArrowLeft') setLightbox((lightbox - 1 + screenshots.length) % screenshots.length)
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setLightbox(null)
+      if (e.key === 'ArrowRight') setLightbox(i => i === null ? null : (i + 1) % screenshots.length)
+      if (e.key === 'ArrowLeft') setLightbox(i => i === null ? null : (i - 1 + screenshots.length) % screenshots.length)
     }
-  }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   return (
     <>

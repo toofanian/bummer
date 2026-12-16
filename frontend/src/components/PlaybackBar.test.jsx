@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PlaybackBar from './PlaybackBar'
 
@@ -664,6 +664,26 @@ describe('PlaybackBar', () => {
     // Should show formatted times: 0:45 and 4:00
     expect(center).toHaveTextContent('0:45')
     expect(center).toHaveTextContent('4:00')
+  })
+
+  it('moves the progress on with the clock between playback polls (#317)', async () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <PlaybackBar
+          state={{ ...PLAYING_STATE, progress_at: Date.now() }}
+          onPlay={vi.fn()}
+          onPause={vi.fn()}
+          paneOpen={false}
+          onTogglePane={vi.fn()}
+        />
+      )
+      expect(screen.getByTestId('playback-center')).toHaveTextContent('0:45')
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+      expect(screen.getByTestId('playback-center')).toHaveTextContent('0:48')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders a progress slider element', () => {
