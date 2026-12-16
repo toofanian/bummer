@@ -1123,12 +1123,13 @@ export default function App() {
       albumCollectionMap,
       onEditTags: handleEditTags,
     }
-    const scroller = mobile ? 'flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain' : 'flex-1 overflow-y-auto pb-20'
+    // The artist and label pages scroll inside themselves, below their bar (#291).
+    const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
     if (libraryPage?.kind === 'artist') {
       const group = groupByArtist(albums).find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
+          <div className={pageWrap}>
             <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={handleLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
@@ -1139,7 +1140,7 @@ export default function App() {
       const group = labelGroups.find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
+          <div className={pageWrap}>
             <LabelPage
               group={group}
               logo={labelLogos[group.key] ?? null}

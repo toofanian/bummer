@@ -115,6 +115,16 @@
     html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
   }
 
+  /* While a page bar (album, artist, label) is on screen, the phone's
+     status-bar strip above it takes the bar's colour, so the bar runs up to
+     the top edge instead of leaving a darker band over it (#291). Only the
+     safe-area strip is painted; the rest of the page keeps --color-bg. */
+  .app:has(.page-bar) {
+    background-image: linear-gradient(var(--color-bar), var(--color-bar));
+    background-size: 100% env(safe-area-inset-top, 0px);
+    background-repeat: no-repeat;
+  }
+
   #root {
     height: var(--app-height);
     display: flex;
