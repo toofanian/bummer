@@ -75,11 +75,11 @@ function useWidth() {
   return [ref, width]
 }
 
-function MoreTile({ count }) {
+function MoreTile({ count, round = false }) {
   return (
     <div
       data-testid="group-albums-more"
-      className="album-cover bg-surface-2 flex-shrink-0 flex items-center justify-center text-[11px] font-semibold tabular-nums text-text-dim"
+      className={`${round ? 'rounded-full' : 'album-cover'} bg-surface-2 flex-shrink-0 flex items-center justify-center text-[11px] font-semibold tabular-nums text-text-dim`}
       style={{ width: TILE, height: TILE }}
     >
       +{count}
@@ -112,24 +112,29 @@ function AlbumStrip({ row, filtered }) {
 }
 
 // A label's artists (from the albums that pass the filter), most albums
-// first, as small round pictures; same fitting rule as the album strip.
+// first, as small round pictures; same fitting rule (and +N tile) as the
+// album strip.
 function ArtistStrip({ row, filtered, artistImages }) {
+  const [ref, width] = useWidth()
   const counts = new Map()
   for (const a of row.matching) for (const n of artistNames(a)) counts.set(n, (counts.get(n) ?? 0) + 1)
   const names = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b))
   const albumsLabel = filtered ? `${row.matching.length} of ${row.total} albums` : plural(row.total, 'album')
   const label = `${plural(names.length, 'artist')}, ${albumsLabel}`
+  const { shown, more } = fitStrip(names.length, width, TILE, TILE_GAP)
   return (
     <div
+      ref={ref}
       data-testid="group-albums"
       aria-label={label}
       title={names.join(', ')}
       className="flex flex-wrap justify-end content-start overflow-hidden"
       style={stripStyle()}
     >
-      {names.map(n => (
+      {names.slice(0, shown).map(n => (
         <div key={n} className="flex-shrink-0"><ArtistProfileImage name={n} imageUrl={artistImages[n]} size={TILE} /></div>
       ))}
+      {more > 0 && <MoreTile count={more} round />}
     </div>
   )
 }
