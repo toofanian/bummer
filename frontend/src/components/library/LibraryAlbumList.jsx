@@ -4,10 +4,15 @@ import { albumArtProps } from '../../lib/albumArt'
 import { formatAddedShort, activeColumnFor } from '../../lib/organize'
 import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
+import { rotationLabel } from '../../lib/rotation'
+import { RotationSymbol } from './RotationMenu'
 
-// Desktop list columns: cover, title/artist, Year, Added, Plays, Tags.
-const DESKTOP_COLUMNS = '40px minmax(0,1fr) 52px 72px 48px 64px'
-const PHONE_COLUMNS = '40px minmax(0,1fr) 40px 36px'
+// Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
+// (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
+const columnsFor = (isMobile, rotation) => (isMobile
+  ? `40px minmax(0,1fr) 40px ${rotation ? '28px ' : ''}36px`
+  : `40px minmax(0,1fr) 52px 72px 48px ${rotation ? '72px ' : ''}64px`)
+const ROTATION_COLUMN = { key: 'rotation', label: 'Rotation', align: 'text-center' }
 const COLUMN_NAMES = [
   { key: 'year', label: 'Year', align: 'text-left' },
   { key: 'added', label: 'Added', align: 'text-left' },
@@ -30,12 +35,13 @@ function GroupLabel({ group }) {
 // Slim one-line divider: group name and count on the left, column names on
 // the right, a thin amber rule under it. With no group name (Organize by
 // None) only the column names show.
-function GroupHeader({ group, isMobile, activeColumn, showColumns }) {
+function GroupHeader({ group, isMobile, activeColumn, showColumns, showRotation }) {
+  const names = showRotation ? [...COLUMN_NAMES.slice(0, -1), ROTATION_COLUMN, COLUMN_NAMES.at(-1)] : COLUMN_NAMES
   return (
     <div
       data-testid={`library-group-${group.key}`}
       className="grid items-end gap-3 h-[30px] pb-1 border-b border-accent font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-text-dim"
-      style={{ gridTemplateColumns: showColumns ? DESKTOP_COLUMNS : '1fr' }}
+      style={{ gridTemplateColumns: showColumns ? columnsFor(false, showRotation) : '1fr' }}
     >
       <div className="min-w-0 truncate" style={showColumns ? { gridColumn: '1 / 3' } : undefined}>
         {group.label != null && (
@@ -45,7 +51,7 @@ function GroupHeader({ group, isMobile, activeColumn, showColumns }) {
           </>
         )}
       </div>
-      {showColumns && !isMobile && COLUMN_NAMES.map(c => (
+      {showColumns && !isMobile && names.map(c => (
         <div key={c.key} className={`${c.align} ${activeColumn === c.key ? 'text-accent' : ''}`}>{c.label}</div>
       ))}
     </div>
@@ -109,7 +115,28 @@ function Links({ album, onArtistClick, onLabelClick }) {
   return parts
 }
 
-const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, plays, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onLabelClick, onEditTags, onKeyNav }) {
+// The row's rotation level as a symbol (#312); a click opens the menu to set it.
+function RotationCell({ album, level, isMobile, onRotationClick }) {
+  const label = rotationLabel(level)
+  return (
+    <div className="flex justify-center">
+      <button
+        type="button"
+        aria-label={`Rotation: ${label ?? 'none'}`}
+        aria-haspopup="menu"
+        title={label ? `Rotation: ${label}` : 'Set rotation'}
+        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent ${
+          isMobile ? 'text-[13px]' : 'text-xs'
+        } ${label ? 'text-text' : 'text-text-dim'}`}
+        onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
+      >
+        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : '—'}
+      </button>
+    </div>
+  )
+}
+
+const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, plays, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onLabelClick, onEditTags, onKeyNav, showRotation, rotation, onRotationClick }) {
   const year = yearOf(album)
   return (
     <div
@@ -117,7 +144,7 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
       data-testid={`library-row-${album.service_id}`}
       tabIndex={0}
       className={`album-row grid items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
-      style={{ gridTemplateColumns: isMobile ? PHONE_COLUMNS : DESKTOP_COLUMNS }}
+      style={{ gridTemplateColumns: columnsFor(isMobile, showRotation) }}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => {
         if (e.key === 'Enter') { e.preventDefault(); onOpenAlbum?.(album.service_id, album) }
@@ -134,6 +161,7 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
       <div data-testid="album-year" className={`tabular-nums text-text-dim ${isMobile ? 'text-[13px] text-right' : 'text-xs'}`}>{year ?? '—'}</div>
       {!isMobile && <div className="tabular-nums text-xs text-text-dim">{formatAddedShort(album.added_at)}</div>}
       {!isMobile && <div data-testid="album-plays" className="tabular-nums text-xs text-text-dim text-right">{plays}</div>}
+      {showRotation && <RotationCell album={album} level={rotation} isMobile={isMobile} onRotationClick={onRotationClick} />}
       <div className="flex justify-center">
         <TagBadge album={album} count={tagCount} onEditTags={onEditTags} />
       </div>
@@ -141,7 +169,25 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
   )
 })
 
-const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags }) {
+// A tile's rotation symbol over the top right of its cover (#312); a click opens the menu.
+function RotationBadge({ album, level, onRotationClick }) {
+  const label = rotationLabel(level)
+  if (!label) return null
+  return (
+    <button
+      type="button"
+      aria-label={`Rotation: ${label}`}
+      aria-haspopup="menu"
+      title={`Rotation: ${label}`}
+      className="absolute top-1 right-1 w-6 h-6 p-0 flex items-center justify-center rounded bg-black/60 text-white border-none hover:bg-black/75"
+      onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
+    >
+      <RotationSymbol level={level} size={16} />
+    </button>
+  )
+}
+
+const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick }) {
   return (
     <div
       data-testid={`library-tile-${album.service_id}`}
@@ -156,6 +202,7 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
           ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
           : <div className="album-cover w-full h-full bg-surface-2" />}
         {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 left-1.5" />}
+        {onRotationClick && <RotationBadge album={album} level={rotation} onRotationClick={onRotationClick} />}
       </div>
       <div className={`pt-1 flex items-center gap-1.5 leading-tight ${isMobile ? 'px-0.5' : ''}`}>
         <div className="flex-1 min-w-0">
@@ -201,9 +248,12 @@ export default function LibraryAlbumList({
   onArtistClick,
   onLabelClick,
   onEditTags,
+  rotationMap = null,
+  onRotationClick,
   resetKey,
   scrollKey,
 }) {
+  const showRotation = !!onRotationClick
   const [width, setWidth] = useState(0)
   const [el, setEl] = useState(null)
   useEffect(() => {
@@ -272,7 +322,7 @@ export default function LibraryAlbumList({
     if (item.type === 'header') {
       return (
         <div className={grid ? 'pt-2' : ''}>
-          <GroupHeader group={item.group} isMobile={isMobile} activeColumn={activeColumn} showColumns={!isMobile && !grid} />
+          <GroupHeader group={item.group} isMobile={isMobile} activeColumn={activeColumn} showColumns={!isMobile && !grid} showRotation={showRotation} />
         </div>
       )
     }
@@ -290,6 +340,8 @@ export default function LibraryAlbumList({
               onOpenAlbum={onOpenAlbum}
               onArtistClick={onArtistClick}
               onEditTags={onEditTags}
+              rotation={rotationMap?.[album.service_id] ?? null}
+              onRotationClick={onRotationClick}
             />
           ))}
         </div>
@@ -309,6 +361,9 @@ export default function LibraryAlbumList({
         onLabelClick={onLabelClick}
         onEditTags={onEditTags}
         onKeyNav={onKeyNav}
+        showRotation={showRotation}
+        rotation={rotationMap?.[album.service_id] ?? null}
+        onRotationClick={onRotationClick}
       />
     )
   }

@@ -319,6 +319,16 @@ const COLLECTIONS = [
   ['Unlistened', [], 18, null],
 ]
 
+// Rotation levels (#312) for about half the albums, the rest unassigned.
+export function seedRotations(albums) {
+  const levels = ['core', 'high', 'high', 'low', 'low', 'situational']
+  const out = {}
+  albums.forEach((album, i) => {
+    if (i % 2 === 0) out[album.service_id] = levels[(i / 2) % levels.length]
+  })
+  return out
+}
+
 export function createSeed(now = new Date()) {
   const nowMs = now.getTime()
   const rng = mulberry32(224)
@@ -516,6 +526,7 @@ export function createSeed(now = new Date()) {
     libraryChanges,
     artistImages,
     labelAliases: { hinterland: 'Hinterland Sound' },
+    rotations: seedRotations(albums),
     devices,
     playback,
   }
