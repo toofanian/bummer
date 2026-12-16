@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import DigestView from './DigestView'
 import { stubLayout } from '../test/layout'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { swipeHorizontally } from '../test/swipe'
+import { swipeToPage } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
@@ -127,7 +127,7 @@ describe('DigestView', () => {
     useIsMobile.mockReturnValue(true)
     render(<DigestView onPlay={() => {}} />)
     const album = await screen.findByText('New Album')
-    swipeHorizontally(album, -150)
+    swipeToPage(album, 1)
     await waitFor(() => expect(screen.getByRole('tab', { name: /history/i })).toHaveAttribute('aria-selected', 'true'))
   })
 

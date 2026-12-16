@@ -137,17 +137,19 @@ test('the page never scrolls sideways', async ({ page }) => {
   }
 })
 
-// One-finger horizontal swipe through CDP touch events (#326).
-async function swipe(page, locator, dx) {
-  // From the middle of the screen, so the finger stays on it.
+// One-finger swipe of 70% of the width through CDP touch events (#326):
+// dir -1 = towards the next tab, 1 = the previous one. The tabs page through
+// the browser's own scroll-snap, which settles on the nearest page.
+async function swipe(page, locator, dir) {
   const box = await locator.boundingBox()
-  const x = page.viewportSize().width / 2
+  const width = page.viewportSize().width
   const y = box.y + Math.min(box.height / 2, 200)
+  const from = dir < 0 ? width * 0.85 : width * 0.15
   const cdp = await page.context().newCDPSession(page)
   const point = px => [{ x: px, y }]
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(x) })
-  for (let i = 1; i <= 8; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x + (dx * i) / 8) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from) })
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from + (dir * width * 0.7 * i) / 10) })
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await cdp.detach()
@@ -157,17 +159,17 @@ test('swiping left/right on the content switches Home and Library tabs (#326)', 
   await openApp(page)
   const homeList = page.locator('[data-testid^="album-item-"]:visible').first()
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
-  await swipe(page, homeList, -150)
+  await swipe(page, homeList, -1)
   await expect(page.getByRole('tab', { name: 'Played', selected: true })).toBeVisible()
-  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 150)
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 1)
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
   // Past the first tab nothing happens.
-  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 150)
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 1)
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
 
   await tab(page, 'Library')
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
-  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -150)
+  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -1)
   await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
 })
 

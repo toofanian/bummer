@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
-import { swipeHorizontally } from '../../test/swipe'
+import { swipeToPage } from '../../test/swipe'
 
 function setMobile(matches) {
   window.matchMedia = vi.fn().mockImplementation(query => ({
@@ -320,9 +320,9 @@ describe('LibraryView (desktop)', () => {
   it('on the phone, swiping the list left or right switches tabs (#326)', async () => {
     setMobile(true)
     const h = renderView({ tab: 'artists' })
-    swipeHorizontally(screen.getAllByTestId(/^artist-row-/)[0], -150)
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 2)
     await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('labels'))
-    swipeHorizontally(screen.getAllByTestId(/^artist-row-/)[0], 150)
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 0)
     await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('albums'))
   })
 

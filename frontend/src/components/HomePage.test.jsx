@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
 import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { swipeHorizontally } from '../test/swipe'
+import { swipeToPage } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
@@ -157,10 +157,10 @@ describe('HomePage', () => {
     const added = await screen.findByAltText('New Album')
     expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true')
 
-    swipeHorizontally(added, -150)
+    swipeToPage(added, 1)
     await waitFor(() => expect(screen.getByRole('tab', { name: /played/i })).toHaveAttribute('aria-selected', 'true'))
 
-    swipeHorizontally(screen.getByAltText('Today Album'), 150)
+    swipeToPage(screen.getByAltText('Today Album'), 0)
     await waitFor(() => expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true'))
   })
 

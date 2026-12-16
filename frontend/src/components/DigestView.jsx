@@ -10,7 +10,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
 import { TabStack, TabPane } from './TabPanes'
-import { useTabSwipe } from '../hooks/useTabSwipe'
+import { useScrollPager } from '../hooks/useScrollPager'
 // A Digest album row: tap opens the album page.
 function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
@@ -242,7 +242,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
   // Phone: swipe left/right for the next/previous sub-tab (#326).
-  const swipeRef = useTabSwipe({ tabs: SUB_TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
+  const swipeRef = useScrollPager({ tabs: SUB_TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
 
   if (!isMobile) {
     return (
@@ -279,9 +279,9 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
         onTabChange={setActiveTab}
       />
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
-      <TabStack ref={swipeRef} className="flex-1">
+      <TabStack ref={swipeRef} paged className="flex-1">
         {SUB_TABS.map(({ id, Section }) => (
-          <TabPane key={id} tabId={id} active={activeTab === id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <TabPane key={id} tabId={id} paged active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
             <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </TabPane>
         ))}

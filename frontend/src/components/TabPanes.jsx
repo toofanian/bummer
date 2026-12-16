@@ -12,9 +12,15 @@ import { Component, useState, useEffect } from 'react'
  * keeps its size (and its scroll position and virtual-list rows) and
  * nothing has to be measured again when it is shown.
  */
-export function TabStack({ className = '', ref, children }) {
+export function TabStack({ className = '', ref, paged = false, children }) {
+  // paged (#326): the panes sit side by side in a sideways scroller that
+  // snaps one pane at a time, so swiping between tabs is the phone's own
+  // scrolling (finger tracking, momentum, settling). See useScrollPager.
+  const layout = paged
+    ? 'flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain'
+    : 'grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
   return (
-    <div ref={ref} className={`grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] min-h-0 min-w-0 ${className}`}>
+    <div ref={ref} className={`${layout} min-h-0 min-w-0 ${className}`}>
       {children}
     </div>
   )
@@ -70,7 +76,7 @@ class AheadBoundary extends Component {
  * an inactive pane is transparent and inert (no taps, focus or screen
  * reader) but still in the page.
  */
-export function TabPane({ active, preload = true, tabId, className = '', children }) {
+export function TabPane({ active, preload = true, tabId, paged = false, className = '', children }) {
   const [opened, setOpened] = useState(active)
   // Built ahead and not opened since; false once the tab has been open.
   const [ahead, setAhead] = useState(false)
@@ -84,10 +90,14 @@ export function TabPane({ active, preload = true, tabId, className = '', childre
       setOpened(true)
     })
   }, [preload, opened, aheadFailed])
-  if (!opened && !active) return null
+  // In a paged stack every pane keeps its slot, so one not built yet stands
+  // in as an empty page; the others are visible beside the open one while
+  // a swipe is under way, so they are not faded out.
+  const slot = paged ? 'w-full flex-shrink-0 snap-start snap-always' : '[grid-area:1/1]'
+  if (!opened && !active) return paged ? <div className={slot} data-tab={tabId} aria-hidden="true" /> : null
   return (
     <div
-      className={`[grid-area:1/1] min-h-0 min-w-0 ${active ? '' : HIDDEN} ${className}`}
+      className={`${slot} min-h-0 min-w-0 ${active ? '' : paged ? 'pointer-events-none' : HIDDEN} ${className}`}
       inert={!active}
       aria-hidden={active ? undefined : 'true'}
       data-tab={tabId}

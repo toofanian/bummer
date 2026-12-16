@@ -9,7 +9,7 @@ import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import TabBar from '../TabBar'
-import { useTabSwipe } from '../../hooks/useTabSwipe'
+import { useScrollPager } from '../../hooks/useScrollPager'
 import { TabStack, TabPane } from '../TabPanes'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
@@ -183,7 +183,7 @@ function LibraryView({
 }) {
   const isMobile = useIsMobile()
   // Phone: swipe the list left/right for the next/previous tab (#326).
-  const swipeRef = useTabSwipe({ tabs: LIBRARY_TAB_IDS, activeTab: tab, onChange: onTabChange, enabled: isMobile && !!onTabChange })
+  const swipeRef = useScrollPager({ tabs: LIBRARY_TAB_IDS, activeTab: tab, onChange: onTabChange, enabled: isMobile && !!onTabChange })
   const [ownFilter, setOwnFilter] = useState(null)
   const filterState = onFilterChange ? (filterProp ?? null) : ownFilter
   const [albumMode, setAlbumMode] = useStoredState('library_organize', isOrganizeMode, 'none')
@@ -419,9 +419,9 @@ function LibraryView({
           </div>
         )}
         {/* One pane per tab, all built, so a swipe slides the next list in drawn (#326). */}
-        <TabStack ref={swipeRef} className="flex-1">
+        <TabStack ref={swipeRef} paged className="flex-1">
           {LIBRARY_TAB_IDS.map(id => (
-            <TabPane key={id} tabId={id} active={tab === id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
+            <TabPane key={id} tabId={id} paged active={tab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
               {renderList(id)}
             </TabPane>
           ))}

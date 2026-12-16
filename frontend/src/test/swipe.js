@@ -1,11 +1,12 @@
 import { fireEvent } from '@testing-library/react'
 
-// A horizontal one-finger swipe on el (#326): negative dx = swipe left.
-export function swipeHorizontally(el, dx, { x = 200, y = 300 } = {}) {
-  fireEvent.touchStart(el, { touches: [{ clientX: x, clientY: y }] })
-  const steps = 5
-  for (let i = 1; i <= steps; i++) {
-    fireEvent.touchMove(el, { touches: [{ clientX: x + (dx * i) / steps, clientY: y }] })
-  }
-  fireEvent.touchEnd(el, { changedTouches: [{ clientX: x + dx, clientY: y }], touches: [] })
+// A swipe on a paged TabStack (#326) as jsdom can show it: the pager comes to
+// rest on page `index` (the browser's own scroll-snap does this on a phone).
+// el: any element inside the stack. Width is faked as 400px.
+export function swipeToPage(el, index, width = 400) {
+  const stack = el.closest('[data-tab]').parentElement
+  Object.defineProperty(stack, 'clientWidth', { configurable: true, value: width })
+  stack.scrollLeft = index * width
+  fireEvent.scroll(stack)
+  fireEvent(stack, new Event('scrollend'))
 }

@@ -11,7 +11,7 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 import { TabStack, TabPane } from './TabPanes'
-import { useTabSwipe } from '../hooks/useTabSwipe'
+import { useScrollPager } from '../hooks/useScrollPager'
 
 function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
@@ -63,7 +63,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
   const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('added')
   // Phone: swipe the list left/right for the next/previous tab (#326).
-  const swipeRef = useTabSwipe({ tabs: TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
+  const swipeRef = useScrollPager({ tabs: TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -130,9 +130,9 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
           onTabChange={setActiveTab}
         />
         {/* Each list stays built once opened; switching only hides it (#295). */}
-        <TabStack ref={swipeRef} className="flex-1">
+        <TabStack ref={swipeRef} paged className="flex-1">
           {TABS.map(tab => (
-            <TabPane key={tab.id} tabId={tab.id} active={activeTab === tab.id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
+            <TabPane key={tab.id} tabId={tab.id} paged active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
               <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
             </TabPane>
           ))}
