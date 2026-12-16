@@ -14,6 +14,11 @@ export const USER_DATA_KEYS = [
   'spotify_client_id',
   'spotify_pkce_verifier',
   'spotify_oauth_state',
+  'spotify_pending_client_id',
+  'bsi_home_cache',
+  'bsi_sync_fingerprint',
+  // Onboarding wizard step and Client ID; not keyed by user (#318).
+  'bummer_onboarding',
 ]
 
 export function clearUserData(storage = globalThis.localStorage) {

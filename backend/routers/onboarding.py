@@ -25,16 +25,15 @@ import spotipy
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, field_validator
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
-from auth_middleware import get_current_user
+from auth_middleware import get_current_user, rate_limit_key
 from db import get_service_db
 from routers.auth_proxy import _SPOTIFY_SCOPES
 from spotify_client import get_spotify_for_user, is_spotify_rate_limit
 
 logger = logging.getLogger(__name__)
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 

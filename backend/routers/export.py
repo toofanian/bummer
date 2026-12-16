@@ -11,6 +11,21 @@ from auth_middleware import get_authed_db, get_current_user
 
 router = APIRouter(tags=["export"])
 
+# A spreadsheet runs a cell starting with one of these as a formula. Album
+# titles come from Spotify and names from the user, so prefix such cells with
+# ' in the CSVs (OWASP "CSV injection", #318). export.json keeps real values.
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cell(value):
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value
+
+
+def _safe_row(row: dict) -> dict:
+    return {k: _cell(v) for k, v in row.items()}
+
 
 @router.get("/export")
 def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
@@ -88,7 +103,7 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
             ],
         )
         writer.writeheader()
-        writer.writerows(flat_albums)
+        writer.writerows(_safe_row(a) for a in flat_albums)
         zf.writestr("albums.csv", albums_csv.getvalue())
 
         # collections.csv
@@ -99,11 +114,13 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
         writer.writeheader()
         for c in collections:
             writer.writerow(
-                {
-                    "name": c["name"],
-                    "description": c.get("description", ""),
-                    "created_at": c.get("created_at", ""),
-                }
+                _safe_row(
+                    {
+                        "name": c["name"],
+                        "description": c.get("description", ""),
+                        "created_at": c.get("created_at", ""),
+                    }
+                )
             )
         zf.writestr("collections.csv", coll_csv.getvalue())
 
@@ -117,12 +134,14 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
         for ca in collection_albums:
             sid = ca["service_id"]
             writer.writerow(
-                {
-                    "collection_name": collection_map.get(ca["collection_id"], ""),
-                    "album_title": album_lookup.get(sid, {}).get("title", ""),
-                    "spotify_id": sid,
-                    "position": ca["position"],
-                }
+                _safe_row(
+                    {
+                        "collection_name": collection_map.get(ca["collection_id"], ""),
+                        "album_title": album_lookup.get(sid, {}).get("title", ""),
+                        "spotify_id": sid,
+                        "position": ca["position"],
+                    }
+                )
             )
         zf.writestr("collection_albums.csv", ca_csv.getvalue())
 
