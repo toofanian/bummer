@@ -1,6 +1,6 @@
 // FullScreenNowPlaying.test.jsx
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import FullScreenNowPlaying from './FullScreenNowPlaying'
 
@@ -30,8 +30,8 @@ describe('FullScreenNowPlaying', () => {
 
   it('renders album art and track info when open', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
-    expect(screen.getByText('Test Track')).toBeInTheDocument()
-    expect(screen.getByText('Artist 1')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Test Track' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('now-playing-scroll')).getByText('Artist 1')).toBeInTheDocument()
     expect(screen.getByAltText('Album art')).toBeInTheDocument()
   })
 
@@ -103,6 +103,148 @@ describe('FullScreenNowPlaying', () => {
   })
 })
 
+describe('polish (#324)', () => {
+  const track = { name: 'Second', artists: ['Artist 1'], progress_ms: 60000, duration_ms: 180000 }
+  const props = {
+    state: { is_playing: true, track, device: { name: 'TV', type: 'TV' } },
+    open: true,
+    onClose: vi.fn(),
+    onPlay: vi.fn(),
+    onPause: vi.fn(),
+    onPrevious: vi.fn(),
+    onNext: vi.fn(),
+    onSetVolume: vi.fn(),
+    onFetchTracks: vi.fn().mockResolvedValue([
+      { service_id: 't1', track_number: 1, name: 'First', duration: '3:00' },
+      { service_id: 't2', track_number: 2, name: 'Second', duration: '4:00' },
+    ]),
+    onPlayTrack: vi.fn(),
+    albumSpotifyId: 'abc123',
+    albumImageUrl: 'https://example.com/art.jpg',
+    onOpenDevicePicker: vi.fn(),
+  }
+  const box = el => Object.defineProperty(el, 'getBoundingClientRect', {
+    value: () => ({ left: 0, width: 200, top: 0, bottom: 10, right: 200 }),
+  })
+
+  it('has no browser-default range input', () => {
+    const { container } = render(<FullScreenNowPlaying {...props} />)
+    expect(container.querySelector('input[type="range"]')).toBeNull()
+  })
+
+  it('dragging the volume slider sets the volume', () => {
+    vi.useFakeTimers()
+    const onSetVolume = vi.fn()
+    render(<FullScreenNowPlaying {...props} onSetVolume={onSetVolume} />)
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    box(slider)
+    fireEvent.pointerDown(slider, { clientX: 150, pointerId: 1 })
+    expect(slider).toHaveAttribute('aria-valuenow', '75')
+    vi.advanceTimersByTime(400)
+    expect(onSetVolume).toHaveBeenCalledWith(75)
+    vi.useRealTimers()
+  })
+
+  it('arrow keys step the volume', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(slider).toHaveAttribute('aria-valuenow', '55')
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' })
+    expect(slider).toHaveAttribute('aria-valuenow', '45')
+  })
+
+  it('arrow keys seek by 5 seconds', () => {
+    const onSeek = vi.fn()
+    render(<FullScreenNowPlaying {...props} onSeek={onSeek} />)
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Track progress' }), { key: 'ArrowRight' })
+    expect(onSeek).toHaveBeenCalledWith(65000)
+  })
+
+  it('shows the time left as a countdown', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    expect(screen.getByText('1:00')).toBeInTheDocument()
+    expect(screen.getByText('-2:00')).toBeInTheDocument()
+  })
+
+  it('sets the track title in the display font', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    const title = screen.getByRole('heading', { name: 'Second' })
+    expect(title.className).toMatch(/font-display/)
+    expect(title.className).toMatch(/normal-case/)
+  })
+
+  it('marks the playing track in the list', async () => {
+    render(<FullScreenNowPlaying {...props} />)
+    const rows = await screen.findAllByRole('button', { name: /^Play / })
+    expect(rows[1]).toHaveAttribute('aria-current', 'true')
+    expect(rows[1].className).toMatch(/text-accent/)
+    expect(rows[0]).not.toHaveAttribute('aria-current')
+  })
+
+  function scrollPast(controlsBottom) {
+    const scroller = screen.getByTestId('now-playing-scroll')
+    Object.defineProperty(scroller, 'getBoundingClientRect', { configurable: true, value: () => ({ top: 56, bottom: 900, left: 0, right: 400, width: 400, height: 844 }) })
+    Object.defineProperty(screen.getByTestId('now-playing-controls'), 'getBoundingClientRect', { configurable: true, value: () => ({ top: controlsBottom - 72, bottom: controlsBottom, left: 0, right: 400, width: 400, height: 72 }) })
+    fireEvent.scroll(scroller)
+  }
+
+  it('shows a compact player at the top once the controls scroll out of view', () => {
+    const onPause = vi.fn()
+    render(<FullScreenNowPlaying {...props} onPause={onPause} />)
+    const bar = screen.getByTestId('now-playing-compact')
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    scrollPast(400)
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    scrollPast(40)
+    expect(bar).not.toHaveAttribute('aria-hidden')
+    expect(within(bar).getByText('Second')).toBeInTheDocument()
+    expect(within(bar).getByText('Artist 1')).toBeInTheDocument()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Pause' }))
+    expect(onPause).toHaveBeenCalledTimes(1)
+    scrollPast(300)
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('the compact player matches the docked mini player', () => {
+    const onOpenDevicePicker = vi.fn()
+    render(<FullScreenNowPlaying {...props} onOpenDevicePicker={onOpenDevicePicker} />)
+    scrollPast(40)
+    const bar = screen.getByTestId('now-playing-compact')
+    const play = within(bar).getByRole('button', { name: 'Pause' })
+    expect(play.className).toMatch(/\bw-9 h-9\b/)
+    expect(play.querySelector('svg').getAttribute('width')).toBe('18')
+    expect(play.querySelector('svg').getAttribute('viewBox')).toBe('0 0 16 16')
+    expect(bar.querySelector('img').className).toMatch(/\bw-10 h-10 rounded\b/)
+    fireEvent.click(within(bar).getByRole('button', { name: 'Select playback device' }))
+    expect(onOpenDevicePicker).toHaveBeenCalledTimes(1)
+  })
+
+  it('the compact player stays out of the tab order while hidden', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    expect(screen.getByTestId('now-playing-compact')).toHaveAttribute('inert')
+    scrollPast(40)
+    expect(screen.getByTestId('now-playing-compact')).not.toHaveAttribute('inert')
+  })
+
+  it('swiping down closes it', () => {
+    const onClose = vi.fn()
+    let now = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    render(<FullScreenNowPlaying {...props} onClose={onClose} />)
+    const target = screen.getByRole('heading', { name: 'Second' })
+    const t = y => ({ touches: [{ clientX: 100, clientY: y }], changedTouches: [{ clientX: 100, clientY: y }] })
+    fireEvent.touchStart(target, t(100))
+    now = 200; fireEvent.touchMove(target, t(200))
+    expect(screen.getByRole('dialog').style.transform).toBe('translateY(100px)')
+    now = 400; fireEvent.touchMove(target, t(300))
+    fireEvent.touchEnd(target, t(300))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    spy.mockRestore()
+  })
+})
+
 describe('device indicator', () => {
   const track = {
     name: 'Test Track',
@@ -135,7 +277,7 @@ describe('device indicator', () => {
         onOpenDevicePicker={vi.fn()}
       />
     )
-    expect(screen.getByText(/listening on/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "Listening on Alex's iPhone" })).toBeInTheDocument()
     expect(screen.getByText("Alex's iPhone")).toBeInTheDocument()
   })
 
@@ -147,7 +289,7 @@ describe('device indicator', () => {
         onOpenDevicePicker={vi.fn()}
       />
     )
-    expect(screen.queryByText(/listening on/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /listening on/i })).not.toBeInTheDocument()
   })
 
   it('calls onOpenDevicePicker when banner tapped', async () => {
@@ -160,7 +302,7 @@ describe('device indicator', () => {
         onOpenDevicePicker={onOpenDevicePicker}
       />
     )
-    await user.click(screen.getByText(/listening on/i))
+    await user.click(screen.getByRole('button', { name: /listening on/i }))
     expect(onOpenDevicePicker).toHaveBeenCalledTimes(1)
   })
 })
