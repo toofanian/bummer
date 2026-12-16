@@ -208,6 +208,15 @@ async def preview_login(
 
     _validate_origin(origin)
 
+    # Login CSRF (#318): a page on another site could auto-submit this form
+    # with the attacker's Supabase token, so the victim's browser starts the
+    # flow and the victim's Spotify tokens land on the attacker's account.
+    # Browsers always send Origin on a cross-site form POST, so it must be
+    # the preview that the flow returns to.
+    sent_origin = request.headers.get("origin")
+    if sent_origin is not None and sent_origin != origin:
+        raise HTTPException(status_code=403, detail="Origin mismatch")
+
     # Verify the Supabase JWT to get the user_id
     try:
         user_id = verify_supabase_jwt(supabase_token)

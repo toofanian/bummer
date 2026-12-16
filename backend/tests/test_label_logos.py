@@ -699,3 +699,20 @@ def test_endpoint_rejects_oversized_requests():
     assert (
         client.post("/library/label-logos", json={"labels": labels}).status_code == 422
     )
+
+
+def test_endpoint_is_rate_limited(monkeypatch):
+    """Each call can spend up to 20 s on Wikidata/Wikipedia/fanart.tv, so the
+    route is rate limited: a loop can't get Bummer's user agent blocked (#318)."""
+    from routers import library
+
+    library.limiter.reset()
+    _setup(_logos_db({}))
+    monkeypatch.setattr(label_logos, "resolve_label_logos", lambda *a, **k: ({}, 0))
+    body = {"labels": [{"key": "a", "name": "A"}]}
+    codes = [
+        client.post("/library/label-logos", json=body).status_code for _ in range(21)
+    ]
+    library.limiter.reset()
+    assert codes[:20] == [200] * 20
+    assert codes[20] == 429

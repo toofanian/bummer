@@ -3,15 +3,19 @@ from datetime import date
 
 import requests
 import spotipy
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 
 import label_logos
 from auth_middleware import get_authed_db, get_current_user
 from db import Client
 from spotify_client import get_user_spotify
 from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
+
+limiter = Limiter(key_func=get_remote_address)
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -238,7 +242,7 @@ def get_album_tracks(
 
 @router.get("/albums/{album_id}/stats")
 def get_album_stats(
-    album_id: str,
+    album_id: ServiceIdPath,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -368,6 +372,8 @@ def get_artist_genres(
 
 
 # Seconds of MusicBrainz lookups per /library/label-logos call (1 label/s).
+# The route is also rate limited, so a loop can't hammer Wikidata, Wikipedia
+# and fanart.tv under Bummer's user agent (#318).
 LABEL_LOOKUP_BUDGET = 20.0
 # Days before a label with no logo found is looked up again.
 MISS_RETRY_DAYS = 30
@@ -387,7 +393,9 @@ class LabelLogosRequest(BaseModel):
 
 
 @router.post("/label-logos")
+@limiter.limit("20/minute")
 def get_label_logos(
+    request: Request,
     body: LabelLogosRequest,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
