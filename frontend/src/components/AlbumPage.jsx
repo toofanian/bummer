@@ -1,3 +1,4 @@
+import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
@@ -35,7 +36,7 @@ export default function AlbumPage({
   tracks,
   stats,
   collections = [],
-  playingTrackName = null,
+  playingTrack = null,
   backLabel = 'Back',
   onBack,
   onPlay,
@@ -57,7 +58,7 @@ export default function AlbumPage({
   ) : (
     <ol>
       {tracks.map(t => {
-        const playing = playingTrackName != null && t.name === playingTrackName
+        const playing = isPlayingTrack(t, playingTrack)
         return (
           <li
             key={t.service_id || t.track_number}

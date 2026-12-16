@@ -149,7 +149,13 @@ describe('AlbumPage', () => {
   })
 
   it('marks the playing track', () => {
-    renderPage({ playingTrackName: 'Paranoid Android' })
+    renderPage({ playingTrack: { name: 'Paranoid Android' } })
+    expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('marks a relinked playing track by its original id (#308)', () => {
+    renderPage({ playingTrack: { service_id: 'other-release', linked_from_service_id: 't2', name: 'Paranoid Android (Remastered)' } })
     expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })

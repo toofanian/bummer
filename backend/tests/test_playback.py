@@ -74,6 +74,44 @@ def test_get_playback_state_returns_simplified_shape():
     clear_overrides()
 
 
+def test_get_playback_state_returns_track_ids_and_context():
+    """Relinked tracks (#308): the album page needs the original track id
+    (linked_from) and the album being played (context) to find the track."""
+    item = {
+        **PLAYBACK_STATE["item"],
+        "id": "relinked-track-id",
+        "linked_from": {"id": "original-track-id"},
+    }
+    sp = make_sp(
+        playback={
+            **PLAYBACK_STATE,
+            "item": item,
+            "context": {"uri": "spotify:album:original-album-id"},
+        }
+    )
+    override_spotify(sp)
+
+    data = client.get("/playback/state").json()
+
+    assert data["track"]["service_id"] == "relinked-track-id"
+    assert data["track"]["linked_from_service_id"] == "original-track-id"
+    assert data["context_uri"] == "spotify:album:original-album-id"
+
+    clear_overrides()
+
+
+def test_get_playback_state_without_link_or_context():
+    sp = make_sp()
+    override_spotify(sp)
+
+    data = client.get("/playback/state").json()
+
+    assert data["track"]["linked_from_service_id"] is None
+    assert data["context_uri"] is None
+
+    clear_overrides()
+
+
 def test_get_playback_state_idle_when_nothing_playing():
     sp = make_sp(playback=None)
     override_spotify(sp)
@@ -83,6 +121,7 @@ def test_get_playback_state_idle_when_nothing_playing():
     assert response.status_code == 200
     data = response.json()
     assert data["is_playing"] is False
+    assert data["context_uri"] is None
     assert data["track"] is None
     assert data["device"] is None
 
