@@ -110,12 +110,27 @@ describe('HomePage', () => {
     })
   })
 
-  it('defaults to Recently Played tab on mobile', async () => {
+  it('orders the mobile tabs Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await screen.findByRole('tab', { name: /added/i })
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Added', 'Played', 'Related', 'Lost'])
+  })
+
+  it('orders the desktop columns Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(false)
+    render(<HomePage onPlay={() => {}} />)
+    const added = await screen.findByText('Recently Added')
+    const played = screen.getByText('Recently Played')
+    expect(added.compareDocumentPosition(played) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('defaults to Recently Added tab on mobile (#303)', async () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
-      expect(screen.queryByAltText('Old Gem')).not.toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
+      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
     })
   })
 
@@ -124,14 +139,14 @@ describe('HomePage', () => {
     const user = userEvent.setup()
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('tab', { name: /lost/i }))
     await waitFor(() => {
       expect(screen.getByAltText('Old Gem')).toBeInTheDocument()
-      // The Played list stays mounted but hidden (#295).
-      expect(screen.queryByRole('img', { name: 'Today Album' })).not.toBeInTheDocument()
+      // The Added list stays mounted but hidden (#295).
+      expect(screen.queryByRole('img', { name: 'New Album' })).not.toBeInTheDocument()
     })
   })
 
@@ -174,7 +189,7 @@ describe('HomePage', () => {
   it('renders only first 30 albums initially when section has more', async () => {
     const largeData = {
       ...HOME_DATA,
-      recently_played: LARGE_SECTION,
+      recently_added: LARGE_SECTION,
     }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
@@ -191,7 +206,7 @@ describe('HomePage', () => {
   it('renders remaining albums when sentinel becomes visible', async () => {
     const largeData = {
       ...HOME_DATA,
-      recently_played: LARGE_SECTION,
+      recently_added: LARGE_SECTION,
     }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
@@ -216,7 +231,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+      expect(screen.getByTestId('album-item-a5')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
@@ -255,7 +270,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     const { container } = render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
     const scrollContainers = container.querySelectorAll('.overflow-y-auto')
     expect(scrollContainers).toHaveLength(1)
@@ -369,16 +384,16 @@ describe('HomePage tab switching (#295)', () => {
     useIsMobile.mockReturnValue(true)
     const user = userEvent.setup()
     render(<HomePage onPlay={() => {}} />)
-    const tile = await screen.findByTestId('album-item-a1')
-    await user.click(screen.getByRole('tab', { name: 'Added' }))
+    const tile = await screen.findByTestId('album-item-a5')
     await user.click(screen.getByRole('tab', { name: 'Played' }))
-    expect(screen.getByTestId('album-item-a1')).toBe(tile)
+    await user.click(screen.getByRole('tab', { name: 'Added' }))
+    expect(screen.getByTestId('album-item-a5')).toBe(tile)
   })
 
   it('refreshes quietly when its tab is opened again', async () => {
     useIsMobile.mockReturnValue(true)
     const { rerender } = render(<HomePage onPlay={() => {}} active />)
-    await screen.findByTestId('album-item-a1')
+    await screen.findByTestId('album-item-a5')
     expect(global.fetch).toHaveBeenCalledTimes(1)
     rerender(<HomePage onPlay={() => {}} active={false} />)
     rerender(<HomePage onPlay={() => {}} active />)
@@ -397,7 +412,7 @@ describe('HomePage warm-up (#295)', () => {
   it('loads while built hidden, so the first open shows it at once', async () => {
     useIsMobile.mockReturnValue(true)
     const { rerender } = render(<HomePage onPlay={() => {}} active={false} />)
-    await screen.findByTestId('album-item-a1')
+    await screen.findByTestId('album-item-a5')
     rerender(<HomePage onPlay={() => {}} active />)
     expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
   })
