@@ -3,42 +3,40 @@ import { ROTATION_LEVELS } from '../../lib/rotation'
 import { CheckIcon } from '../icons'
 
 const MENU_W = 184
+const MENU_H = 200
 
-const FILLED_BARS = { core: 3, high: 2, low: 1 }
+const LIT = { core: 3, high: 2, low: 1 }
+// Bottom, middle and top chevron, as filled shapes in a 16×16 box.
+const CHEVRON_Y = [14.5, 10.25, 6]
 
 /**
- * A level's symbol (#312): rising bars, filled from the left (Core three, High
- * two, Low one), and a diamond for Situational. Nothing for no level.
+ * A level's symbol (#312), like rank chevrons: three slots, lit from the
+ * bottom (Core all three, High two, Low one) with the rest faint, and a solid
+ * diamond for Situational. Nothing for no level.
  */
-export function RotationSymbol({ level, size = 14 }) {
+export function RotationSymbol({ level, size = 16 }) {
   if (level === 'situational') {
     return (
-      <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" data-rotation-symbol={level}>
-        <path d="M7 1.8 12.2 7 7 12.2 1.8 7Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol={level}>
+        <path d="M8 2.5 13.5 8 8 13.5 2.5 8Z" fill="currentColor" />
       </svg>
     )
   }
-  const filled = FILLED_BARS[level]
-  if (!filled) return null
-  const bars = [{ x: 1, h: 5 }, { x: 5.5, h: 8.5 }, { x: 10, h: 12 }]
+  const lit = LIT[level]
+  if (!lit) return null
   return (
-    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true" data-rotation-symbol={level}>
-      {bars.map((b, i) => (
-        <rect
-          key={b.x}
-          x={b.x}
-          y={13 - b.h}
-          width="3"
-          height={b.h}
-          rx="0.6"
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol={level}>
+      {CHEVRON_Y.map((y, i) => (
+        <path
+          key={y}
+          d={`M2 ${y} 8 ${y - 4.5} 14 ${y} 14 ${y - 2.4} 8 ${y - 6.9} 2 ${y - 2.4}Z`}
           fill="currentColor"
-          opacity={i < filled ? 1 : 0.25}
+          opacity={i < lit ? 1 : 0.22}
         />
       ))}
     </svg>
   )
 }
-const MENU_H = 200
 
 /** Core / High / Low / Situational / No rotation (#312), the current one checked. */
 export function RotationOptions({ value, onPick, sheet = false }) {
@@ -58,7 +56,7 @@ export function RotationOptions({ value, onPick, sheet = false }) {
         onClick={() => onPick(item.value)}
       >
         <span className={`w-4 flex justify-center ${on ? 'text-accent' : 'text-text'}`}>
-          <RotationSymbol level={item.value} size={sheet ? 16 : 14} />
+          <RotationSymbol level={item.value} size={sheet ? 18 : 16} />
         </span>
         <span className="flex-1">{item.label}</span>
         {on && <span className="flex text-accent"><CheckIcon size={sheet ? 16 : 14} /></span>}

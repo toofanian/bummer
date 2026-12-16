@@ -130,7 +130,7 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
         } ${label ? 'text-text' : 'text-text-dim'}`}
         onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
       >
-        {label ? <RotationSymbol level={level} size={isMobile ? 15 : 14} /> : '—'}
+        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : '—'}
       </button>
     </div>
   )
@@ -182,7 +182,7 @@ function RotationBadge({ album, level, onRotationClick }) {
       className="absolute top-1 right-1 w-6 h-6 p-0 flex items-center justify-center rounded bg-black/60 text-white border-none hover:bg-black/75"
       onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
     >
-      <RotationSymbol level={level} size={14} />
+      <RotationSymbol level={level} size={16} />
     </button>
   )
 }
