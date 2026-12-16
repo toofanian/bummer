@@ -188,7 +188,7 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
   return (
     <div>
       <div className="px-4 pt-2 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Albums</div>
-      {stats.top_albums.map((item, i) => (
+      {(stats.top_albums ?? EMPTY).map((item, i) => (
         <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.album.image_url && <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
@@ -201,7 +201,7 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
       ))}
 
       <div className="px-4 pt-4 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Artists</div>
-      {stats.top_artists.map((item, i) => (
+      {(stats.top_artists ?? EMPTY).map((item, i) => (
         <div key={item.artist} className="flex items-center gap-2.5 px-4 py-1.5">
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.image_url ? (

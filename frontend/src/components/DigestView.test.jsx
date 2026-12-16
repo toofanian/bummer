@@ -382,3 +382,12 @@ describe('DigestView warm-up (#295)', () => {
   })
 })
 
+describe('DigestView with partial data (#295)', () => {
+  it('does not crash when stats come back without lists', async () => {
+    useIsMobile.mockReturnValue(false)
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }))
+    render(<DigestView onPlay={() => {}} />)
+    expect(await screen.findByText('Top Albums')).toBeInTheDocument()
+  })
+})
+

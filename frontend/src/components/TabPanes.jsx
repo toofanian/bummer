@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { Component, useState, useEffect } from 'react'
 
 // Tab screens that stay mounted (#295). Switching tabs used to unmount the
 // old screen and build the new one from scratch, which flashed on the phone:
@@ -38,6 +38,31 @@ function whenIdle(fn) {
   return () => clearTimeout(id)
 }
 
+// A screen built ahead (never opened yet) that crashes is dropped quietly and
+// built afresh when its tab opens, as it was before panes were built ahead.
+// A crash in an opened pane goes on to the app's ErrorBoundary as usual.
+class AheadBoundary extends Component {
+  state = { error: null }
+
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+
+  componentDidCatch(error) {
+    if (!this.props.ahead) return
+    console.error('Tab built ahead crashed; it will be built again when opened:', error)
+    this.props.onAheadCrash()
+  }
+
+  render() {
+    if (this.state.error) {
+      if (!this.props.ahead) throw this.state.error
+      return null
+    }
+    return this.props.children
+  }
+}
+
 /**
  * One tab's screen. Built when its tab first opens, or before that, hidden,
  * once the app is idle (preload), so even the first open of a tab shows a
@@ -47,11 +72,18 @@ function whenIdle(fn) {
  */
 export function TabPane({ active, preload = true, className = '', children }) {
   const [opened, setOpened] = useState(active)
+  // Built ahead and not opened since; false once the tab has been open.
+  const [ahead, setAhead] = useState(false)
+  const [aheadFailed, setAheadFailed] = useState(false)
   if (active && !opened) setOpened(true)
+  if (active && ahead) setAhead(false)
   useEffect(() => {
-    if (!preload || opened) return
-    return whenIdle(() => setOpened(true))
-  }, [preload, opened])
+    if (!preload || opened || aheadFailed) return
+    return whenIdle(() => {
+      setAhead(true)
+      setOpened(true)
+    })
+  }, [preload, opened, aheadFailed])
   if (!opened && !active) return null
   return (
     <div
@@ -59,7 +91,16 @@ export function TabPane({ active, preload = true, className = '', children }) {
       inert={!active}
       aria-hidden={active ? undefined : 'true'}
     >
-      {children}
+      <AheadBoundary
+        ahead={ahead && !active}
+        onAheadCrash={() => {
+          setAheadFailed(true)
+          setAhead(false)
+          setOpened(false)
+        }}
+      >
+        {children}
+      </AheadBoundary>
     </div>
   )
 }

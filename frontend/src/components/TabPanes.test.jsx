@@ -109,3 +109,39 @@ describe('TabPane warm-up (#295)', () => {
   })
 })
 
+// A screen built ahead in the background must never break the app: it was
+// never opened, so a crash there is dropped and the tab is built afresh when
+// it is opened (#295).
+describe('TabPane crash while built ahead (#295)', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('drops a hidden pane that crashes, and builds it again when opened', async () => {
+    vi.useFakeTimers()
+    const idle = window.requestIdleCallback
+    window.requestIdleCallback = undefined
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let crash = true
+    function Fragile() {
+      if (crash) throw new Error('boom')
+      return <p data-testid="fragile">ok</p>
+    }
+    const view = active => (
+      <TabStack>
+        <TabPane active={active === 'a'}><p data-testid="pane-a">a</p></TabPane>
+        <TabPane active={active === 'b'}><Fragile /></TabPane>
+      </TabStack>
+    )
+    try {
+      const { rerender } = render(view('a'))
+      await act(async () => { vi.advanceTimersByTime(2000) })
+      expect(screen.getByTestId('pane-a')).toBeInTheDocument()
+      crash = false
+      rerender(view('b'))
+      expect(screen.getByTestId('fragile')).toBeInTheDocument()
+    } finally {
+      window.requestIdleCallback = idle
+      err.mockRestore()
+    }
+  })
+})
+
