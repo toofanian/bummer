@@ -155,11 +155,13 @@ export default function PlaybackBar({
   const { is_playing, track, device } = state
   const [volume, setVolume] = useState(state?.device?.volume_percent ?? 50)
 
-  useEffect(() => {
-    if (state?.device?.volume_percent != null) {
-      setVolume(state.device.volume_percent)
-    }
-  }, [state?.device?.volume_percent])
+  // Follow the device's volume when Spotify reports a new one.
+  const deviceVolume = state?.device?.volume_percent
+  const [lastDeviceVolume, setLastDeviceVolume] = useState(deviceVolume)
+  if (deviceVolume !== lastDeviceVolume) {
+    setLastDeviceVolume(deviceVolume)
+    if (deviceVolume != null) setVolume(deviceVolume)
+  }
 
   const artistLine = track ? track.artists.join(', ') : null
 

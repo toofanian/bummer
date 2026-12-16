@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { apiFetch, spotifyRateLimitedUntil } from './api'
 
 // Adaptive polling (#317). Spotify is asked often only while music plays;
@@ -65,9 +65,10 @@ export function usePlayback(session = null) {
   // The last snapshot from Spotify, stamped with when it was taken.
   const lastPollDataRef = useRef(null)
   const stateRef = useRef(state)
-  stateRef.current = state
+  useLayoutEffect(() => { stateRef.current = state })
   const sessionRef = useRef(session)
-  sessionRef.current = session
+  useLayoutEffect(() => { sessionRef.current = session })
+  const hasSession = !!session
   // Restarts the poll timer from now, for the latest state. Set while polling.
   const reschedulePollRef = useRef(null)
 
@@ -84,12 +85,12 @@ export function usePlayback(session = null) {
       try {
         const stateRes = await apiFetch('/playback/state', {}, sessionRef.current)
         if (stateRes.ok) applySnapshot(await stateRes.json())
-      } catch {}
+      } catch { /* the next poll reconciles */ }
     }, delayMs)
   }, [applySnapshot])
 
   useEffect(() => {
-    if (!session) return
+    if (!hasSession) return
 
     let mounted = true
     let timer = null
@@ -154,7 +155,7 @@ export function usePlayback(session = null) {
       document.removeEventListener('visibilitychange', pollNowIfShown)
       window.removeEventListener('focus', pollNowIfShown)
     }
-  }, [!!session])
+  }, [hasSession, applySnapshot])
 
   const startPlayback = useCallback(async (body) => {
     const res = await request('/playback/play', {

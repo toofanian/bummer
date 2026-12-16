@@ -1,4 +1,4 @@
-import { test, expect, openLibrary, albumRows, waitForSaved } from './fixtures'
+import { test, expect, openLibrary, albumRows } from './fixtures'
 
 async function openLabels(page) {
   await openLibrary(page)

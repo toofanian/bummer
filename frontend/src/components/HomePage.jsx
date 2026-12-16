@@ -68,6 +68,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
   useEffect(() => {
     if (!active && hasData) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last error before refetching
     setError(null)
     apiFetch('/home', {}, session)
       .then(jsonOrThrow)
@@ -123,7 +124,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
 
   return (
     <div className="flex h-full">
-      {TABS.map((tab, i) => (
+      {TABS.map((tab) => (
         <div key={tab.id} className="flex-1 flex flex-col">
           <div className="px-4 py-2 font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 44 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">

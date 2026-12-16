@@ -93,36 +93,25 @@ export default function App() {
     deleteCollection: removeCollectionFromMap,
   } = useCollectionMembership({})
   const [albumsLoading, setAlbumsLoading] = useState(true)
-  const [collectionsLoading, setCollectionsLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
   const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
-  const [librarySubView, setLibrarySubViewRaw] = useState(() => {
+  const [librarySubView, setLibrarySubView] = useState(() => {
     try {
       const stored = localStorage.getItem('library_view')
-      const val = stored === 'artists' || stored === 'labels' ? stored : 'albums'
-      localStorage.setItem('library_view', val)
-      return val
+      return stored === 'artists' || stored === 'labels' ? stored : 'albums'
     } catch { return 'albums' }
   }) // 'albums' | 'artists' | 'labels'
-  const setLibrarySubView = (val) => {
-    try { localStorage.setItem('library_view', val) } catch {}
-    setLibrarySubViewRaw(val)
-  }
+  useEffect(() => {
+    try { localStorage.setItem('library_view', librarySubView) } catch { /* storage unavailable */ }
+  }, [librarySubView])
   // An artist or label page opened from the Library (#263):
   // null | { kind: 'artist' | 'label', key }
   const [libraryPage, setLibraryPage] = useState(null)
   // The Library filter lasts for the session (across screens), not across
   // reloads: the Library always opens on All albums.
   const [libraryFilter, setLibraryFilter] = useState(null)
-  // The Library opens on Albums again after leaving it.
-  useEffect(() => {
-    if (view !== 'library') {
-      setLibraryPage(null)
-      setLibrarySubView('albums')
-    }
-  }, [view])  // eslint-disable-line react-hooks/exhaustive-deps
   // Artist name -> Spotify genres, for the Genres filter. null until loaded.
   const [artistGenres, setArtistGenres] = useState(null)
   const [playingId, setPlayingId] = useState(null)
@@ -192,11 +181,9 @@ export default function App() {
     : null
 
   // Restore playingId from Spotify playback state on reload
-  useEffect(() => {
-    if (playingId === null && nowPlayingServiceId && playback.is_playing) {
-      setPlayingId(nowPlayingServiceId)
-    }
-  }, [nowPlayingServiceId, playback.is_playing, playingId])
+  if (playingId === null && nowPlayingServiceId && playback.is_playing) {
+    setPlayingId(nowPlayingServiceId)
+  }
 
   const loadData = useCallback(async () => {
     setError(null)
@@ -263,7 +250,6 @@ export default function App() {
         // error state rather than "No tags yet".
         setCollectionsError(startupError ?? new Error('Tags failed to load'))
       }
-      setCollectionsLoading(false)
 
       if (startupError) throw startupError
       // The server couldn't read the saved library: a server error.
@@ -324,7 +310,7 @@ export default function App() {
       setAlbumsLoading(false)
       setSyncing(false)
     }
-  }, [])
+  }, [setAlbumCollectionMap])
   const loadDataRef = useRef(loadData)
   loadDataRef.current = loadData
 
@@ -376,10 +362,6 @@ export default function App() {
       })
   }, [view, albums.length])
 
-  // The tag picker belongs to the screen it was opened on.
-  useEffect(() => {
-    setTagPicker(null)
-  }, [view])
 
   async function handleCreateCollection(name) {
     // Optimistic update: add a temporary collection immediately so the UI
@@ -479,10 +461,26 @@ export default function App() {
     setNowPlayingOpen(false)
   }, [])
   const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
-  // Navigating to another view (tab, artist, collection) leaves the album page.
-  useEffect(() => { setDetailsAlbumId(null) }, [view])
+
+  // Changing view resets what belonged to the old one. Adjusted during render
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes);
+  // null makes it run on the first render too.
+  const [resetForView, setResetForView] = useState(null)
+  if (view !== resetForView) {
+    setResetForView(view)
+    // The tag picker belongs to the screen it was opened on.
+    setTagPicker(null)
+    // Navigating to another view (tab, artist, collection) leaves the album page.
+    setDetailsAlbumId(null)
+    // The Library opens on Albums again after leaving it.
+    if (view !== 'library') {
+      setLibraryPage(null)
+      setLibrarySubView('albums')
+    }
+  }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the previous album before fetching the new one
     setDetailsTracks(null)
     setDetailsStats(null)
     if (!detailsAlbumId) return
@@ -866,8 +864,7 @@ export default function App() {
   })
 
   // Transition from 'idle' once session arrives
-  useEffect(() => {
-    if (onboardingCheckState !== 'idle' || !session) return
+  if (onboardingCheckState === 'idle' && session) {
     if (isSpotifyCallback) {
       setOnboardingCheckState('needs_onboarding')
     } else if (hasLocalClientId) {
@@ -875,7 +872,7 @@ export default function App() {
     } else {
       setOnboardingCheckState('checking')
     }
-  }, [onboardingCheckState, session, isSpotifyCallback, hasLocalClientId])
+  }
 
   useEffect(() => {
     if (onboardingCheckState !== 'checking' || !session) return
@@ -987,6 +984,7 @@ export default function App() {
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
     if (hasSession && onboardingCheckState === 'ready') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data once signed in and onboarded
       loadData()
       // Warm the other views' code once the first screen is up (#232).
       prefetchViews()
@@ -1259,8 +1257,6 @@ export default function App() {
           onPlayTrack={handlePlayTrack}
           albumSpotifyId={nowPlayingServiceId}
           albumImageUrl={nowPlayingImageUrl}
-          onFetchDevices={fetchDevices}
-          onTransferPlayback={transferPlayback}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
           onSeek={guardedSeek}
         />
