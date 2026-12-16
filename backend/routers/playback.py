@@ -55,16 +55,29 @@ def get_playback_state(sp: spotipy.Spotify = Depends(get_user_spotify)):
     state = sp.current_playback()
 
     if not state or not state.get("item"):
-        return {"is_playing": False, "track": None, "device": None}
+        return {
+            "is_playing": False,
+            "context_uri": None,
+            "track": None,
+            "device": None,
+        }
 
     item = state["item"]
     device = state.get("device")
     images = item.get("album", {}).get("images") or []
     image_url = images[0]["url"] if images else None
+    # Spotify relinks a track for the user's market: the item can then be
+    # another release, with its own track and album ids. linked_from keeps
+    # the id the album's track list has, and context the album played (#308).
+    linked_from = item.get("linked_from") or {}
+    context = state.get("context") or {}
 
     return {
         "is_playing": state.get("is_playing", False),
+        "context_uri": context.get("uri"),
         "track": {
+            "service_id": item.get("id"),
+            "linked_from_service_id": linked_from.get("id"),
             "name": item["name"],
             "album": item["album"]["name"],
             "album_service_id": item["album"].get("id"),
