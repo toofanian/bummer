@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react'
+import { useState, useMemo, useCallback, useRef, useEffect, memo, useLayoutEffect } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useVirtualRows } from '../hooks/useVirtualRows'
 import { useStoredState } from '../hooks/useStoredState'
@@ -272,7 +272,7 @@ export default function AlbumTable({
   const [sortDir, setSortDir] = useStoredState(`${sortStorageKey}_dir`, isSortDir, defaultSort.dir)
   const [expanded, setExpanded] = useState({})
   const expandedRef = useRef(expanded)
-  expandedRef.current = expanded
+  useLayoutEffect(() => { expandedRef.current = expanded })
   const isMobile = useIsMobile()
 
   function handleHeaderClick(key) {
@@ -387,6 +387,7 @@ export default function AlbumTable({
     if (focusIndex === -1) {
       // Keep waiting while the list is empty (still loading); give up otherwise.
       if (sortableIds.length) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- waits on the DOM and the parent; the request is dropped once the list has loaded without it
         setPendingFocusId(null)
         onFocusRequestHandled?.()
       }

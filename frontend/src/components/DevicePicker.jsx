@@ -73,6 +73,7 @@ export default function DevicePicker({
   }, [onFetchDevices])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches devices when the picker opens
     fetchAndShow()
   }, [fetchAndShow])
 

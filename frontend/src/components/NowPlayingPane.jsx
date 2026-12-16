@@ -63,6 +63,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
 
   useEffect(() => {
     if (!albumServiceId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the track list when nothing is playing
       setTracks([])
       return
     }

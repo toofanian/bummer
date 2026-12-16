@@ -43,12 +43,11 @@ function ViewToggle({ value, onChange, size = 16 }) {
   )
 }
 
-export const LIBRARY_TABS = [
+const LIBRARY_TABS = [
   { id: 'albums', label: 'Albums' },
   { id: 'artists', label: 'Artists' },
   { id: 'labels', label: 'Labels' },
 ]
-export const isLibraryTab = v => LIBRARY_TABS.some(t => t.id === v)
 
 function LibraryTabs({ value, onChange, isMobile }) {
   // Phone: the same tab bar as Home (small caps, full-width underline).

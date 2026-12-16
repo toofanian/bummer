@@ -71,8 +71,6 @@ export default function FullScreenNowPlaying({
   onPlayTrack,
   albumSpotifyId,
   albumImageUrl,
-  onFetchDevices,
-  onTransferPlayback,
   onOpenDevicePicker,
   onSeek,
   detailsAlbum,
@@ -89,6 +87,7 @@ export default function FullScreenNowPlaying({
   )
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the track list when nothing is playing
     if (!albumSpotifyId) { setTracks([]); return }
     let cancelled = false
     setTracksLoading(true)
