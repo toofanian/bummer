@@ -41,6 +41,20 @@ describe('auth', () => {
   })
 })
 
+describe('startup', () => {
+  it('answers everything the app loads on open, as the separate routes do', () => {
+    const body = call('GET', '/startup').body
+    expect(body.library).toEqual(call('GET', '/library/albums').body)
+    expect(body.collections).toEqual(call('GET', '/collections').body)
+    expect(body.album_index).toEqual(call('GET', '/collections/album-index').body.collections)
+    expect(body.collection_folders).toEqual(call('GET', '/collection-folders').body)
+    expect(body.folders).toEqual(call('GET', '/folders').body)
+    expect(body.label_aliases).toEqual(call('GET', '/labels/aliases').body.aliases)
+    expect(body.listen_counts).toEqual(call('GET', '/library/listen-counts').body.counts)
+    expect(body.library.albums.length).toBeGreaterThan(0)
+  })
+})
+
 describe('library', () => {
   it('returns the cached library with artists as {name, id}', () => {
     const res = call('GET', '/library/albums')

@@ -25,7 +25,7 @@ describe('parseClientId', () => {
 
   it('trims spaces, newlines, quotes and invisible characters', () => {
     expect(parseClientId(`  "${ID}"\n`).value).toBe(ID)
-    expect(parseClientId(`​${ID} `).value).toBe(ID)
+    expect(parseClientId(`\u200B${ID}\u00A0`).value).toBe(ID)
   })
 
   it('lowercases an uppercase paste', () => {
