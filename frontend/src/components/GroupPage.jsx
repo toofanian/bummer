@@ -62,7 +62,7 @@ export default function GroupPage({
             <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               <div className="mt-1 flex justify-center md:block">{art}</div>
               <div className="text-center md:text-left">
-                <h2 className={`font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
+                <h2 className={`font-display font-normal text-[22px] uppercase tracking-[0.02em] leading-[1.1] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
                 <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
               </div>
             </div>
