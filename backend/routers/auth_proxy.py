@@ -19,13 +19,13 @@ import requests
 from fastapi import APIRouter, Cookie, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
+from auth_middleware import rate_limit_key
 from crypto import encrypt_token
 from db import get_service_db
 from spotify_client import forget_spotify_token
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

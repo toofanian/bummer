@@ -716,3 +716,30 @@ def test_endpoint_is_rate_limited(monkeypatch):
     library.limiter.reset()
     assert codes[:20] == [200] * 20
     assert codes[20] == 429
+
+
+def test_rate_limit_is_per_signed_in_user(monkeypatch):
+    """Limits are keyed on the signed-in user, not the client IP, so users
+    behind one address (or a proxy) don't share a limit (#318)."""
+    from routers import library
+    from tests.test_auth_middleware import _mock_jwks_client, make_token
+
+    library.limiter.reset()
+    db = _logos_db({})
+    app.dependency_overrides[get_authed_db] = lambda: db
+    monkeypatch.setattr(label_logos, "resolve_label_logos", lambda *a, **k: ({}, 0))
+    monkeypatch.setattr("auth_middleware._get_jwks_client", lambda: _mock_jwks_client())
+    body = {"labels": [{"key": "a", "name": "A"}]}
+
+    def post(user):
+        headers = {"Authorization": f"Bearer {make_token(user_id=user)}"}
+        return client.post("/library/label-logos", json=body, headers=headers)
+
+    try:
+        a = [post("user-a").status_code for _ in range(21)]
+        b = post("user-b").status_code
+    finally:
+        library.limiter.reset()
+        app.dependency_overrides.clear()
+    assert a[20] == 429
+    assert b == 200

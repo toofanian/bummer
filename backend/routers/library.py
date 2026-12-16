@@ -7,15 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
 import label_logos
-from auth_middleware import get_authed_db, get_current_user
+from auth_middleware import get_authed_db, get_current_user, rate_limit_key
 from db import Client
 from spotify_client import get_user_spotify
 from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/library", tags=["library"])
 
