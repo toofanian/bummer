@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useStoredState } from '../../hooks/useStoredState'
 import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/organize'
@@ -133,7 +133,7 @@ function OrganizeSheetBody({ options, value, onPick }) {
  * artists and labels show when they have albums that pass it. "Organize by"
  * groups and sorts, and each tab shows as dense rows or a grid.
  */
-export default function LibraryView({
+function LibraryView({
   tab = 'albums',
   onTabChange,
   albums,
@@ -428,3 +428,7 @@ export default function LibraryView({
     </div>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(LibraryView)

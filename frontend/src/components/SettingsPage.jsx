@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
 import { demoActive } from '../demo/install'
@@ -21,7 +21,7 @@ function getInstallInstructions() {
   return 'Look for an "Install" or "Add to Home Screen" option in your browser\'s menu.'
 }
 
-export default function SettingsPage({ onLogout, session }) {
+function SettingsPage({ onLogout, session }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -176,3 +176,7 @@ export default function SettingsPage({ onLogout, session }) {
     </div>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(SettingsPage)

@@ -33,19 +33,23 @@ class FolderReorder(BaseModel):
     folder_ids: list[UUID] = Field(..., max_length=1000)
 
 
+def folder_rows(db, user_id: str) -> list[dict]:
+    res = (
+        db.table("tags")
+        .select("id, name, parent_tag_id, position, created_at")
+        .eq("user_id", user_id)
+        .order("position")
+        .execute()
+    )
+    return res.data
+
+
 @router.get("/folders")
 def list_folders(
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    res = (
-        db.table("tags")
-        .select("id, name, parent_tag_id, position, created_at")
-        .eq("user_id", user["user_id"])
-        .order("position")
-        .execute()
-    )
-    return res.data
+    return folder_rows(db, user["user_id"])
 
 
 @router.post("/folders", status_code=201)
