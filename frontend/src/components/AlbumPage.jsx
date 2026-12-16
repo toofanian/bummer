@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
@@ -53,18 +54,34 @@ export default function AlbumPage({
   const added = formatDay(album.added_at)
   const lastPlayed = formatDay(stats?.last_played_at)
 
+  // The tapped track stays marked until Spotify reports it, so the row
+  // doesn't flicker off while playback starts (#308). Dropped if the play
+  // fails, and after a while in case Spotify never reports it.
+  const [pendingTrack, setPendingTrack] = useState(null)
+  if (pendingTrack && isPlayingTrack(pendingTrack, playingTrack)) setPendingTrack(null)
+  const pendingTimer = useRef(null)
+  useEffect(() => () => clearTimeout(pendingTimer.current), [])
+
+  async function playTrack(t) {
+    setPendingTrack(t)
+    clearTimeout(pendingTimer.current)
+    pendingTimer.current = setTimeout(() => setPendingTrack(p => (p === t ? null : p)), 10000)
+    const err = await onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)
+    if (err) setPendingTrack(p => (p === t ? null : p))
+  }
+
   const trackList = tracks == null ? (
     <p className="text-xs text-text-dim py-2">Loading tracks…</p>
   ) : (
     <ol>
       {tracks.map(t => {
-        const playing = isPlayingTrack(t, playingTrack)
+        const playing = pendingTrack ? t === pendingTrack : isPlayingTrack(t, playingTrack)
         return (
           <li
             key={t.service_id || t.track_number}
             aria-current={playing ? 'true' : undefined}
             className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
-            onClick={() => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)}
+            onClick={() => playTrack(t)}
           >
             <span className="text-xs text-text-dim w-5 text-right flex-shrink-0 tabular-nums">{t.track_number}</span>
             <span className={`text-sm flex-1 min-w-0 truncate text-text${playing ? ' font-semibold' : ''}`}>{t.name}</span>

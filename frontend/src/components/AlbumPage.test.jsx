@@ -125,6 +125,32 @@ describe('AlbumPage', () => {
     expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:alb1')
   })
 
+  it('keeps a tapped track highlighted while playback starts (#308)', async () => {
+    renderPage({ playingTrack: { service_id: 't1', name: 'Airbag' } })
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    // Spotify still reports the old track; the tapped one stays marked.
+    expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('drops the tapped highlight when playback fails', async () => {
+    renderPage({ onPlayTrack: vi.fn().mockResolvedValue('play_failed') })
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    expect(screen.getByText('Paranoid Android').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('hands the highlight back to playback once it reports the tapped track', async () => {
+    const { rerender } = render(
+      <AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn().mockResolvedValue(null)} playingTrack={null} />
+    )
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    rerender(<AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn()} playingTrack={{ service_id: 't2', name: 'Paranoid Android' }} />)
+    // Playback later moves on to the next track: follow it.
+    rerender(<AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn()} playingTrack={{ service_id: 't1', name: 'Airbag' }} />)
+    expect(screen.getByText('Airbag').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Paranoid Android').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
   it('tapping an artist calls onArtistClick', async () => {
     const { onArtistClick } = renderPage()
     await userEvent.click(screen.getByText('Radiohead'))
