@@ -28,7 +28,7 @@ test('home sections switch with the tabs', async ({ page }) => {
   for (const name of ['Added', 'Related', 'Lost', 'Played']) {
     await page.getByRole('tab', { name }).tap()
     await expect(page.getByRole('tab', { name, selected: true })).toBeVisible()
-    await expect(page.locator('[data-testid^="album-item-"]').first()).toBeVisible()
+    await expect(page.locator('[data-testid^="album-item-"]:visible').first()).toBeVisible()
   }
 })
 
@@ -54,19 +54,22 @@ test('the mini player opens the full-screen player, which controls playback', as
   await expect(miniBar(page)).not.toContainText('Atlas (Interlude)')
 })
 
-test('search finds an album from the Library row', async ({ page }) => {
+test('search opens a bar in the Library row and filters the list in place', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await page.getByRole('button', { name: 'Search' }).tap()
-  const input = page.getByPlaceholder('Search albums…')
-  const overlay = page.locator('div.fixed').filter({ has: input })
+  const input = page.getByRole('textbox', { name: 'Search…' })
+  await expect(input).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Organize by/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filter: All albums' })).toBeVisible()
   await input.fill('Brass Republic')
-  await expect(overlay.locator('[data-testid^="album-card-"]')).toHaveCount(1)
-  await expect(overlay).toContainText('Kwame Asante Big Band')
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+  await expect(card(page, 'Brass Republic')).toContainText('Kwame Asante Big Band')
   await input.fill('Kwame')
-  expect(await overlay.locator('[data-testid^="album-card-"]').count()).toBeGreaterThan(1)
+  expect(await page.locator('[data-testid^="library-row-"]').count()).toBeGreaterThan(1)
   await page.getByRole('button', { name: 'Cancel' }).tap()
   await expect(input).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Filter:/ })).toBeVisible()
   await expect(card(page, '1999')).toBeVisible()
 })
 

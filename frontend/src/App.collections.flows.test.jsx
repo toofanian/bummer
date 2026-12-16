@@ -293,13 +293,15 @@ describe('folders (tag manager)', () => {
     await user.type(renameInput, 'Seventies{Enter}')
     await waitFor(() => expect(tagNamed('Seventies')).toBeTruthy())
 
-    const decadesRow = screen.getByTestId(`folder-row-${tagNamed('Decades').id}`)
+    const decadesId = tagNamed('Decades').id
+    const decadesRow = screen.getByTestId(`folder-row-${decadesId}`)
     await user.click(within(decadesRow).getAllByRole('button', { name: 'Delete' })[0])
     await user.click(within(decadesRow).getByRole('button', { name: 'Confirm delete' }))
     await waitFor(() => expect(tagNamed('Decades')).toBeUndefined())
     // Children go with their parent.
     expect(tagNamed('Seventies')).toBeUndefined()
-    await waitFor(() => expect(screen.queryByText('Decades')).not.toBeInTheDocument())
+    // (The hidden Library's built-in Decades filter section stays mounted, #295.)
+    await waitFor(() => expect(screen.queryByTestId(`folder-row-${decadesId}`)).not.toBeInTheDocument())
   })
 
   it('deleting a folder frees its collections back to the root', async () => {
