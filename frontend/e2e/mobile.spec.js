@@ -288,9 +288,13 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
   await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
   const label = album.getByRole('button', { name: 'Blue Lantern' })
   const pane = album.locator('[data-nav-scroll="album"]')
-  await pane.evaluate(el => { el.scrollTop = el.scrollHeight })
+  // To the bottom, once the tracks have loaded and the page stopped growing.
+  await expect.poll(async () => {
+    const before = await pane.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop })
+    await page.waitForTimeout(200)
+    return before > 50 && before === await pane.evaluate(el => el.scrollTop)
+  }).toBe(true)
   const scrolled = await pane.evaluate(el => el.scrollTop)
-  expect(scrolled).toBeGreaterThan(50)
 
   await label.tap()
   await expect(page.getByTestId('label-meta')).toBeVisible()

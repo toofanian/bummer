@@ -67,6 +67,19 @@ async function expectLibraryList() {
 }
 
 describe('Back returns to where you came from', () => {
+  it('a reload starts a fresh trail: Back still reaches the first screen', async () => {
+    // A history entry left by an earlier page (a reload keeps its state).
+    window.history.pushState({ bummerNav: 5 }, '')
+    render(<App />)
+    const user = await openAlbumFromLibrary('Brass Republic')
+    await user.click(within(screen.getByTestId('album-page')).getByRole('button', { name: 'Blue Lantern' }))
+    await groupHeading('Blue Lantern')
+    act(() => window.history.back())
+    await expectAlbumPage('Brass Republic')
+    act(() => window.history.back())
+    await expectLibraryList()
+  })
+
   it('album -> artist: Back returns to the album, then to the list', async () => {
     render(<App />)
     const user = await openAlbumFromLibrary('Brass Republic')
@@ -92,7 +105,7 @@ describe('Back returns to where you came from', () => {
     await user.click(within(screen.getByTestId('album-page')).getByRole('button', { name: 'Kwame Asante Big Band' }))
     await groupHeading('Kwame Asante Big Band')
 
-    await user.click(await screen.findByText('Swing Kumasi'))
+    await user.click(await within(screen.getByTestId('group-page')).findByText('Swing Kumasi'))
     const page = await expectAlbumPage('Swing Kumasi')
     expect(backButton()).toHaveTextContent('Artist')
     await user.click(within(page).getByRole('button', { name: 'Blue Lantern' }))

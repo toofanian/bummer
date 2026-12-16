@@ -116,6 +116,14 @@ export function useNavStack({ snapshot, restore }) {
   // The browser's back (or forward) lands on an entry of a given depth; go
   // back to that screen. Entries deeper than the trail (forward, or what
   // clear() is stepping back over) change nothing.
+  // The page starts with an empty trail. A reload keeps the history entry's
+  // state, so mark it as the bottom again, or Back to it would be ignored.
+  useEffect(() => {
+    try {
+      if (historyDepth() !== 0) window.history.replaceState({ ...window.history.state, [KEY]: 0 }, '')
+    } catch { /* history unavailable */ }
+  }, [])
+
   useEffect(() => {
     const onPop = e => { popTo(e.state?.[KEY] ?? 0) }
     window.addEventListener('popstate', onPop)
