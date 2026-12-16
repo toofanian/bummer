@@ -18,9 +18,18 @@ function Spinner() {
 
 export function lazyView(loader, fallback = <Spinner />) {
   let promise = null
-  const load = () => (promise ??= loader())
+  // The loaded component, once its chunk is in. Rendered directly from then
+  // on: React.lazy suspends on its first render even when the chunk has
+  // already arrived, which showed the fallback for a frame the first time a
+  // tab opened (#295).
+  let Loaded = null
+  const load = () => (promise ??= loader().then(mod => {
+    Loaded = mod.default
+    return mod
+  }))
   const Lazy = lazy(load)
   function LazyView(props) {
+    if (Loaded) return <Loaded {...props} />
     return (
       <Suspense fallback={fallback}>
         <Lazy {...props} />
