@@ -9,6 +9,7 @@ import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import TabBar from '../TabBar'
+import { useTabSwipe } from '../../hooks/useTabSwipe'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
@@ -48,6 +49,7 @@ const LIBRARY_TABS = [
   { id: 'artists', label: 'Artists' },
   { id: 'labels', label: 'Labels' },
 ]
+const LIBRARY_TAB_IDS = LIBRARY_TABS.map(t => t.id)
 
 function LibraryTabs({ value, onChange, isMobile }) {
   // Phone: the same tab bar as Home (small caps, full-width underline).
@@ -173,6 +175,8 @@ function LibraryView({
   onSearchChange,
 }) {
   const isMobile = useIsMobile()
+  // Phone: swipe the list left/right for the next/previous tab (#326).
+  const swipeRef = useTabSwipe({ tabs: LIBRARY_TAB_IDS, activeTab: tab, onChange: onTabChange, enabled: isMobile && !!onTabChange })
   const [ownFilter, setOwnFilter] = useState(null)
   const filterState = onFilterChange ? (filterProp ?? null) : ownFilter
   const [albumMode, setAlbumMode] = useStoredState('library_organize', isOrganizeMode, 'none')
@@ -301,7 +305,7 @@ function LibraryView({
 
   if (isMobile) {
     return (
-      <div className="flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <LibraryTabs value={tab} onChange={onTabChange} isMobile />
         {searchOpen ? (
           <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
@@ -370,7 +374,7 @@ function LibraryView({
             )}
           </div>
         )}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
+        <div ref={swipeRef} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
           {list}
         </div>
         {sheet === 'filter' && (

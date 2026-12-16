@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import DigestView from './DigestView'
 import { stubLayout } from '../test/layout'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { swipeHorizontally } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
@@ -120,6 +121,14 @@ describe('DigestView', () => {
     await waitFor(() => {
       expect(screen.getByText('Top Albums')).toBeInTheDocument()
     })
+  })
+
+  it('swiping left switches to the next sub-tab on narrow viewport (#326)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<DigestView onPlay={() => {}} />)
+    const album = await screen.findByText('New Album')
+    swipeHorizontally(album, -150)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /history/i })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('does not repeat the selected tab as a heading on narrow viewport', async () => {

@@ -12,9 +12,9 @@ import { Component, useState, useEffect } from 'react'
  * keeps its size (and its scroll position and virtual-list rows) and
  * nothing has to be measured again when it is shown.
  */
-export function TabStack({ className = '', children }) {
+export function TabStack({ className = '', ref, children }) {
   return (
-    <div className={`grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] min-h-0 min-w-0 ${className}`}>
+    <div ref={ref} className={`grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] min-h-0 min-w-0 ${className}`}>
       {children}
     </div>
   )

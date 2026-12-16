@@ -136,3 +136,51 @@ test('the page never scrolls sideways', async ({ page }) => {
     expect(overflow, `${name} overflows horizontally`).toBeLessThanOrEqual(0)
   }
 })
+
+// One-finger horizontal swipe through CDP touch events (#326).
+async function swipe(page, locator, dx) {
+  const box = await locator.boundingBox()
+  const x = box.x + box.width / 2
+  const y = box.y + Math.min(box.height / 2, 200)
+  const cdp = await page.context().newCDPSession(page)
+  const point = px => [{ x: px, y }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(x) })
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x + (dx * i) / 8) })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+test('swiping left/right on the content switches Home and Library tabs (#326)', async ({ page }) => {
+  await openApp(page)
+  const homeList = page.locator('[data-testid^="album-item-"]:visible').first()
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  await swipe(page, homeList, -220)
+  await expect(page.getByRole('tab', { name: 'Played', selected: true })).toBeVisible()
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 220)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  // Past the first tab nothing happens.
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 220)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -220)
+  await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
+})
+
+test('a vertical scroll on Home does not switch tabs (#326)', async ({ page }) => {
+  await openApp(page)
+  const item = page.locator('[data-testid^="album-item-"]:visible').first()
+  const box = await item.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const x = box.x + box.width / 2
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 500 }] })
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - i * 8, y: 500 - i * 40 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+})
