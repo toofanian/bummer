@@ -203,3 +203,14 @@ def test_preview_login_rejects_bad_client_id():
             },
         )
     assert r.status_code == 422
+
+
+# --- round 2 (#318) -----------------------------------------------------------
+
+
+def test_album_stats_path_id_is_validated(db):
+    r = client.get(f"/library/albums/{'a' * 200}/stats")
+    assert r.status_code == 422
+    r = client.get("/library/albums/bad%20id/stats")
+    assert r.status_code == 422
+    db.table.assert_not_called()
