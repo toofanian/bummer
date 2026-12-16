@@ -39,6 +39,7 @@ import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import AlbumPage from './components/AlbumPage'
+import { findNowPlayingAlbum } from './lib/nowPlaying'
 import { groupByLabel, normalizeLabel, splitLabels } from './lib/labels'
 import { groupByArtist } from './lib/artists'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -151,14 +152,11 @@ export default function App() {
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
   const [artistImages, setArtistImages] = useState({})
-  const nowPlayingAlbum = useMemo(() => {
-    const trackAlbumServiceId = playback.track?.album_service_id
-    if (trackAlbumServiceId) {
-      return albums.find(a => a.service_id === trackAlbumServiceId)
-    }
-    // Fallback (older backend responses without album_service_id)
-    return albums.find(a => a.name === playback.track?.album)
-  }, [albums, playback.track?.album_service_id, playback.track?.album])
+  const nowPlayingAlbum = useMemo(
+    () => findNowPlayingAlbum(albums, playback),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [albums, playback.track?.album_service_id, playback.track?.album, playback.context_uri],
+  )
   const nowPlayingServiceId = nowPlayingAlbum?.service_id ?? playback.track?.album_service_id ?? null
   const nowPlayingImageUrl = nowPlayingAlbum?.image_url ?? playback.track?.image_url ?? null
   // Album for the album page from the now-playing views: the library copy,
@@ -1089,7 +1087,7 @@ export default function App() {
         tracks={detailsTracks}
         stats={detailsStats}
         collections={detailsCollections}
-        playingTrackName={nowPlayingServiceId === detailsAlbumId ? (playback.track?.name ?? null) : null}
+        playingTrack={nowPlayingServiceId === detailsAlbumId ? playback.track : null}
         backLabel={albumBackLabel(view)}
         onBack={closeAlbum}
         onPlay={handlePlay}
