@@ -1,5 +1,5 @@
 import { albumArtProps } from '../lib/albumArt'
-import { useState, useEffect } from 'react'
+import { memo, useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { jsonOrThrow } from '../errors'
 import ErrorState from './ErrorState'
@@ -51,7 +51,7 @@ const TABS = [
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
 
-export default function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
+function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
   const isMobile = useIsMobile()
   const userId = session?.user?.id ?? null
   // Last Home data, shown at once while it refreshes in the background (#232).
@@ -134,3 +134,7 @@ export default function HomePage({ onPlay, session, onOpenAlbum, playingId = nul
     </div>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(HomePage)

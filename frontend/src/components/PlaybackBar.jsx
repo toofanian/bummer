@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function VinylIcon() {
   return (
@@ -16,8 +17,9 @@ function VinylIcon() {
 
 const THUMB = 12
 
-function ProgressBar({ progressMs, durationMs, onSeek }) {
+function ProgressBar({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
   const barRef = useRef(null)
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
   const pct = durationMs > 0 ? Math.min(1, (progressMs || 0) / durationMs) : 0
 
   const getPositionFromPointer = useCallback((e) => {
@@ -274,7 +276,7 @@ export default function PlaybackBar({
         </div>
 
         {track && track.duration_ms != null && (
-          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} onSeek={onSeek} />
+          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} playing={!!state.is_playing} at={state.progress_at} onSeek={onSeek} />
         )}
 
         {message && (
