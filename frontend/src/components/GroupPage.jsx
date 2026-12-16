@@ -53,53 +53,56 @@ export default function GroupPage({
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
-    <div data-testid="group-page" className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+    <div data-testid="group-page" className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
+      {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title={title} onBack={onBack} right={menu} />
-      <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
-        <aside className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-          <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
-            <div className="mt-1 flex justify-center md:block">{art}</div>
-            <div className="text-center md:text-left">
-              <h2 className={`font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
-              <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
+      <div data-testid="group-page-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+        <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
+          <aside className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
+            <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+              <div className="mt-1 flex justify-center md:block">{art}</div>
+              <div className="text-center md:text-left">
+                <h2 className={`font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
+                <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
+              </div>
             </div>
-          </div>
 
-          <div className="order-3 px-5 md:px-0 pb-40 md:pb-0">
-            <section>
-              <SectionTitle>Your library</SectionTitle>
-              <dl>
-                <Row label="Plays" testId="group-plays-total">{plays}</Row>
-                {latest && <Row label="Last added">{formatDay(latest)}</Row>}
-                {related?.names?.length > 0 && (
-                  <Row label={related.label} testId="group-related">
-                    <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
-                    {!showAllRelated && related.names.length > RELATED_MAX && (
-                      <>
-                        {' '}
-                        <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
-                          {`+${related.names.length - RELATED_MAX} more`}
-                        </span>
-                      </>
-                    )}
-                  </Row>
-                )}
-              </dl>
-            </section>
-          </div>
-        </aside>
+            <div className="order-3 px-5 md:px-0 pb-40 md:pb-0">
+              <section>
+                <SectionTitle>Your library</SectionTitle>
+                <dl>
+                  <Row label="Plays" testId="group-plays-total">{plays}</Row>
+                  {latest && <Row label="Last added">{formatDay(latest)}</Row>}
+                  {related?.names?.length > 0 && (
+                    <Row label={related.label} testId="group-related">
+                      <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
+                      {!showAllRelated && related.names.length > RELATED_MAX && (
+                        <>
+                          {' '}
+                          <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
+                            {`+${related.names.length - RELATED_MAX} more`}
+                          </span>
+                        </>
+                      )}
+                    </Row>
+                  )}
+                </dl>
+              </section>
+            </div>
+          </aside>
 
-        <section aria-label="Albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
-          <AlbumTable
-            albums={albums}
-            loading={false}
-            onPlay={onPlay}
-            listenCounts={listenCounts}
-            sortStorageKey="group_album_sort"
-            defaultSort={NEWEST_FIRST}
-            {...tableProps}
-          />
-        </section>
+          <section aria-label="Albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+            <AlbumTable
+              albums={albums}
+              loading={false}
+              onPlay={onPlay}
+              listenCounts={listenCounts}
+              sortStorageKey="group_album_sort"
+              defaultSort={NEWEST_FIRST}
+              {...tableProps}
+            />
+          </section>
+        </div>
       </div>
     </div>
   )
