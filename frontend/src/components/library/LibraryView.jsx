@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useStoredState } from '../../hooks/useStoredState'
 import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/organize'
@@ -12,6 +12,8 @@ import TabBar from '../TabBar'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
+import { RotationOptions, RotationPopover } from './RotationMenu'
+import { rotationCounts } from '../../lib/rotation'
 
 
 const VIEW_MODES = [
@@ -20,7 +22,8 @@ const VIEW_MODES = [
 ]
 const isViewMode = v => v === 'list' || v === 'grid'
 
-const smallCaps = 'font-mono text-[11px] font-semibold uppercase tracking-[0.14em]'
+// Small control and section labels: body type, sentence case (#314).
+const smallCaps = 'text-[13px] font-semibold'
 
 function ViewToggle({ value, onChange, size = 16 }) {
   return (
@@ -50,7 +53,7 @@ const LIBRARY_TABS = [
 ]
 
 function LibraryTabs({ value, onChange, isMobile }) {
-  // Phone: the same tab bar as Home (small caps, full-width underline).
+  // Phone: the same tab bar as Home (full-width underline).
   if (isMobile) return <TabBar tabs={LIBRARY_TABS} activeTab={value} onTabChange={onChange} ariaLabel="Library view" />
   return (
     <div role="tablist" aria-label="Library view" className={isMobile ? 'flex border-b border-border flex-shrink-0' : 'flex items-stretch gap-6 h-full'}>
@@ -63,7 +66,7 @@ function LibraryTabs({ value, onChange, isMobile }) {
             role="tab"
             aria-selected={active}
             className={`relative bg-transparent border-none rounded-none p-0 font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${
-              isMobile ? 'flex-1 h-11 text-[17px]' : 'text-[20px]'
+              isMobile ? 'flex-1 h-11 text-[15px]' : 'text-[18px]'
             } ${active ? 'text-text' : 'text-text-dim hover:text-text'}`}
             onClick={() => onChange(t.id)}
           >
@@ -146,6 +149,9 @@ function LibraryView({
   labelAliases = EMPTY,
   artistImages = EMPTY,
   labelLogos = EMPTY,
+  // Rotation (#312): { service_id: level }, and onSetRotation(id, level|null).
+  rotationMap = EMPTY,
+  onSetRotation,
   search = '',
   emptyMessage = 'No albums found.',
   playingId = null,
@@ -193,7 +199,7 @@ function LibraryView({
   }
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
-  const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn }
+  const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap }
   // A filter whose tag, folder, genre or decade is gone falls back to All albums.
   const filter = filterExistsIn(filterState, ctx) ? filterState : null
   function setFilter(next) {
@@ -203,9 +209,26 @@ function LibraryView({
 
   const tree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
   const shown = useMemo(() => {
-    const filtered = filterLibraryAlbums(albums, filter, { folders, collectionFoldersMap, albumCollectionMap, builtIn })
+    const filtered = filterLibraryAlbums(albums, filter, { folders, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap })
     return filterAlbums(filtered, search)
-  }, [albums, filter, folders, collectionFoldersMap, albumCollectionMap, builtIn, search])
+  }, [albums, filter, folders, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap, search])
+  const rotationCountsAll = useMemo(() => rotationCounts(albums, rotationMap), [albums, rotationMap])
+
+  // The Rotation menu for one row (#312): a popover on desktop, a sheet on the phone.
+  const [rotationMenu, setRotationMenu] = useState(null) // { album, anchor }
+  const [rotationSheetOpen, setRotationSheetOpen] = useState(true)
+  const openRotationMenu = useCallback((album, el) => {
+    setRotationSheetOpen(true)
+    setRotationMenu({ album, anchor: el?.getBoundingClientRect?.() ?? null })
+  }, [])
+  const closeRotationMenu = useCallback(() => setRotationMenu(null), [])
+  function pickRotation(level) {
+    if (!rotationMenu) return
+    onSetRotation?.(rotationMenu.album.service_id, level)
+    if (isMobile) setRotationSheetOpen(false)
+    else setRotationMenu(null)
+  }
+  const currentRotation = rotationMenu ? (rotationMap[rotationMenu.album.service_id] ?? null) : null
 
   const isAlbums = tab === 'albums'
   const mode = tab === 'artists' ? artistMode : tab === 'labels' ? labelMode : albumMode
@@ -239,6 +262,7 @@ function LibraryView({
     if (search) empty = `No albums match “${search}”.`
     else if (filter?.kind === 'folder') empty = 'No albums in this folder yet.'
     else if (filter?.kind === 'tag') empty = 'No albums with this tag yet.'
+    else if (filter?.kind === 'rotation') empty = filter.id === 'none' ? 'Every album has a rotation.' : 'No albums at this rotation yet.'
     else empty = 'No albums here.'
   } else if (!isAlbums && !groupRows.length) {
     empty = search ? `No ${tab} match “${search}”.` : `No ${tab} here.`
@@ -263,6 +287,8 @@ function LibraryView({
         onArtistClick={onArtistClick}
         onLabelClick={onLabelClick}
         onEditTags={onEditTags}
+        rotationMap={rotationMap}
+        onRotationClick={onSetRotation ? openRotationMenu : undefined}
         resetKey={resetKey}
         scrollKey={scrollKey}
       />
@@ -297,6 +323,7 @@ function LibraryView({
     onTreeDrop,
     tagsError,
     onRetryTags,
+    rotationCounts: rotationCountsAll,
   }
 
   if (isMobile) {
@@ -353,7 +380,7 @@ function LibraryView({
               onClick={() => openSheet('organize')}
             >
               <span className="flex"><SortIcon size={15} /></span>
-              <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
+              <span className="text-text">{modeLabel}</span>
               <ChevronIcon size={10} direction="down" />
             </button>
             <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
@@ -381,6 +408,13 @@ function LibraryView({
               onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheetOpen(false) }}
               onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />
+          </BottomSheet>
+        )}
+        {rotationMenu && (
+          <BottomSheet title="Rotation" open={rotationSheetOpen} onClose={closeRotationMenu}>
+            <div role="menu" aria-label="Rotation" className="py-2">
+              <RotationOptions sheet value={currentRotation} onPick={pickRotation} />
+            </div>
           </BottomSheet>
         )}
         {sheet === 'organize' && (
@@ -421,6 +455,9 @@ function LibraryView({
             )}
           </div>
         </div>
+        {rotationMenu && (
+          <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
+        )}
         <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
           {list}
         </div>

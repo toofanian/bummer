@@ -48,3 +48,15 @@ describe('Notices', () => {
     expect(screen.getByText('d')).toBeInTheDocument()
   })
 })
+
+describe('Notices look (#314)', () => {
+  it('toasts are rounded with a sentence-case accent action, not tracked caps', async () => {
+    const { notify } = await import('../notices')
+    render(<Notices />)
+    act(() => { notify('Saved.', { action: { label: 'Undo', onClick: () => {} } }) })
+    const action = screen.getByRole('button', { name: 'Undo' })
+    expect(action.className).not.toMatch(/uppercase|tracking/)
+    expect(action.className).toMatch(/text-accent/)
+    expect(screen.getByRole('status').className).toMatch(/rounded-xl/)
+  })
+})

@@ -54,31 +54,34 @@ def find_duplicates(albums: list[dict]) -> list[tuple[dict, list[dict]]]:
 
 
 def _migrate_metadata(db: Client, user_id: str, old_id: str, new_id: str) -> None:
-    """Migrate tier and collection memberships from old to new service_id."""
-    # Migrate tier (only if new doesn't have one)
-    new_tier = (
+    """Migrate tier, rotation and collection memberships from old to new service_id."""
+    # Carry over each value the new album doesn't have yet, then drop the old row.
+    new_meta = (
         db.table("album_metadata")
-        .select("tier")
+        .select("tier, rotation")
         .eq("service_id", new_id)
         .eq("user_id", user_id)
         .execute()
     )
-    old_tier = (
+    old_meta = (
         db.table("album_metadata")
-        .select("tier")
+        .select("tier, rotation")
         .eq("service_id", old_id)
         .eq("user_id", user_id)
         .execute()
     )
-    if old_tier.data and old_tier.data[0].get("tier"):
-        if not new_tier.data or not new_tier.data[0].get("tier"):
-            db.table("album_metadata").upsert(
-                {
-                    "service_id": new_id,
-                    "tier": old_tier.data[0]["tier"],
-                    "user_id": user_id,
-                }
-            ).execute()
+    old_row = old_meta.data[0] if old_meta.data else {}
+    new_row = new_meta.data[0] if new_meta.data else {}
+    carried = {
+        field: old_row[field]
+        for field in ("tier", "rotation")
+        if old_row.get(field) and not new_row.get(field)
+    }
+    if carried:
+        db.table("album_metadata").upsert(
+            {"service_id": new_id, **carried, "user_id": user_id}
+        ).execute()
+    if old_row.get("tier") or old_row.get("rotation"):
         db.table("album_metadata").delete().eq("service_id", old_id).eq(
             "user_id", user_id
         ).execute()

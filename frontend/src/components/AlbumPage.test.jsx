@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumPage from './AlbumPage'
 
@@ -69,6 +69,12 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Jun 1997')).toBeInTheDocument()
   })
 
+  it('section headings are plain, with no amber rule or tracked caps (#314)', () => {
+    renderPage()
+    const h = screen.getByRole('heading', { name: 'About' })
+    expect(h.className).not.toMatch(/border-accent|uppercase|tracking-/)
+  })
+
   it('hides About rows whose value is missing', () => {
     renderPage({
       album: { ...ALBUM, label: null, album_type: undefined, copyright: null, release_date: null },
@@ -88,7 +94,8 @@ describe('AlbumPage', () => {
   it('shows track count alone while tracks are loading', () => {
     renderPage({ tracks: null })
     expect(screen.getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks')
-    expect(screen.getByText('Loading tracks…')).toBeInTheDocument()
+    expect(screen.getByTestId('tracks-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).toBeNull()
   })
 
   it('shows added date and play stats', () => {
@@ -125,6 +132,39 @@ describe('AlbumPage', () => {
     expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:t2', 'spotify:album:alb1')
   })
 
+  it('keeps a tapped track highlighted while playback starts (#308)', async () => {
+    renderPage({ playingTrack: { service_id: 't1', name: 'Airbag' } })
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    // Spotify still reports the old track; the tapped one stays marked.
+    expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('presses a track in the now-playing colour, so the tap does not flicker (#308)', () => {
+    renderPage()
+    const row = screen.getByText('Airbag').closest('li')
+    expect(row.className).toContain('active:bg-now-playing')
+    expect(row.className).not.toContain('active:bg-selected')
+  })
+
+  it('drops the tapped highlight when playback fails', async () => {
+    renderPage({ onPlayTrack: vi.fn().mockResolvedValue('play_failed') })
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    expect(screen.getByText('Paranoid Android').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('hands the highlight back to playback once it reports the tapped track', async () => {
+    const { rerender } = render(
+      <AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn().mockResolvedValue(null)} playingTrack={null} />
+    )
+    await userEvent.click(screen.getByText('Paranoid Android'))
+    rerender(<AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn()} playingTrack={{ service_id: 't2', name: 'Paranoid Android' }} />)
+    // Playback later moves on to the next track: follow it.
+    rerender(<AlbumPage album={ALBUM} tracks={TRACKS} onPlayTrack={vi.fn()} playingTrack={{ service_id: 't1', name: 'Airbag' }} />)
+    expect(screen.getByText('Airbag').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Paranoid Android').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
   it('tapping an artist calls onArtistClick', async () => {
     const { onArtistClick } = renderPage()
     await userEvent.click(screen.getByText('Radiohead'))
@@ -149,7 +189,13 @@ describe('AlbumPage', () => {
   })
 
   it('marks the playing track', () => {
-    renderPage({ playingTrackName: 'Paranoid Android' })
+    renderPage({ playingTrack: { name: 'Paranoid Android' } })
+    expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
+  })
+
+  it('marks a relinked playing track by its original id (#308)', () => {
+    renderPage({ playingTrack: { service_id: 'other-release', linked_from_service_id: 't2', name: 'Paranoid Android (Remastered)' } })
     expect(screen.getByText('Paranoid Android').closest('li')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
@@ -245,5 +291,30 @@ describe('AlbumPage — label link (#279)', () => {
     renderPage({ onArtistClick, album: { ...ALBUM, artists: ['Jay-Z', 'Kanye West'] } })
     await userEvent.click(screen.getByTestId('artist-link-Kanye West'))
     expect(onArtistClick).toHaveBeenCalledWith('Kanye West')
+  })
+
+  it('sets the rotation from a four-way switch in Your library (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderPage({ rotation: null, onSetRotation })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    const options = within(group).getAllByRole('radio')
+    expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Situational'])
+    expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
+    await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
+    expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
+  })
+
+  it('tapping the chosen rotation clears it (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderPage({ rotation: 'core', onSetRotation })
+    const core = screen.getByRole('radio', { name: 'Core' })
+    expect(core).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(core)
+    expect(onSetRotation).toHaveBeenCalledWith('alb1', null)
+  })
+
+  it('hides the rotation switch when it cannot be set', () => {
+    renderPage()
+    expect(screen.queryByRole('radiogroup', { name: 'Rotation' })).not.toBeInTheDocument()
   })
 })

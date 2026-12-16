@@ -31,7 +31,7 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.error) return this.props.children
-    const button = 'px-5 py-2 border border-border rounded-[3px] font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150'
+    const button = 'h-11 px-5 border-none rounded-lg text-[15px] font-semibold cursor-pointer transition-opacity duration-150'
     return (
       <div role="alert" className="flex flex-col items-center justify-center text-center gap-3 px-6 min-h-dvh bg-bg">
         <h2 className="font-display font-normal text-[22px] tracking-[0.03em] uppercase text-text">Something went wrong</h2>
@@ -39,10 +39,10 @@ export default class ErrorBoundary extends Component {
           Bummer hit a snag drawing this screen. Reloading usually fixes it. Your tags and folders are safe.
         </p>
         <div className="flex items-center gap-3 mt-2">
-          <button type="button" onClick={this.reload} className={`${button} bg-surface-2 text-text hover:bg-hover`}>
+          <button type="button" onClick={this.reload} className={`${button} bg-accent text-on-accent hover:bg-accent hover:opacity-90`}>
             Reload
           </button>
-          <button type="button" onClick={this.clearAndReload} className={`${button} bg-transparent text-text-dim border-transparent hover:text-text`}>
+          <button type="button" onClick={this.clearAndReload} className={`${button} bg-transparent text-text-dim hover:bg-transparent hover:text-text`}>
             Clear saved data
           </button>
         </div>
