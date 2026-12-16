@@ -3,15 +3,18 @@ from datetime import date
 
 import requests
 import spotipy
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from slowapi import Limiter
 
 import label_logos
-from auth_middleware import get_authed_db, get_current_user
+from auth_middleware import get_authed_db, get_current_user, rate_limit_key
 from db import Client
 from spotify_client import get_user_spotify
 from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
+
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -113,20 +116,22 @@ def get_albums(
     The frontend is responsible for driving a sync loop via POST /library/sync
     when the cache is empty or stale.
     """
-    user_id = user["user_id"]
+    # JSONResponse skips jsonable_encoder: the album list is JSON from
+    # PostgREST already, and walking it costs ~30 ms for 1,500 albums (#234).
+    return JSONResponse(library_state(db, user["user_id"]))
+
+
+def library_state(db: Client, user_id: str) -> dict:
+    """The cached library as GET /library/albums returns it."""
     row = _get_supabase_cache(db, user_id=user_id, columns="albums, synced_at")
     if row is None:
         return {"albums": [], "total": 0, "last_synced": None}
     albums = row.get("albums") or []
-    # JSONResponse skips jsonable_encoder: the album list is JSON from
-    # PostgREST already, and walking it costs ~30 ms for 1,500 albums (#234).
-    return JSONResponse(
-        {
-            "albums": albums,
-            "total": len(albums),
-            "last_synced": row.get("synced_at"),
-        }
-    )
+    return {
+        "albums": albums,
+        "total": len(albums),
+        "last_synced": row.get("synced_at"),
+    }
 
 
 @router.post("/sync")
@@ -238,7 +243,7 @@ def get_album_tracks(
 
 @router.get("/albums/{album_id}/stats")
 def get_album_stats(
-    album_id: str,
+    album_id: ServiceIdPath,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -262,17 +267,19 @@ def get_listen_counts(
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    return JSONResponse({"counts": listen_count_map(db, user["user_id"])})
+
+
+def listen_count_map(db: Client, user_id: str) -> dict[str, int]:
+    """{album_id: plays} from the user's play history."""
     rows = (
-        db.table("play_history")
-        .select("album_id")
-        .eq("user_id", user["user_id"])
-        .execute()
+        db.table("play_history").select("album_id").eq("user_id", user_id).execute()
     ).data
     counts = {}
     for row in rows:
         aid = row["album_id"]
         counts[aid] = counts.get(aid, 0) + 1
-    return JSONResponse({"counts": counts})
+    return counts
 
 
 @router.get("/artist-images")
@@ -368,6 +375,8 @@ def get_artist_genres(
 
 
 # Seconds of MusicBrainz lookups per /library/label-logos call (1 label/s).
+# The route is also rate limited, so a loop can't hammer Wikidata, Wikipedia
+# and fanart.tv under Bummer's user agent (#318).
 LABEL_LOOKUP_BUDGET = 20.0
 # Days before a label with no logo found is looked up again.
 MISS_RETRY_DAYS = 30
@@ -387,7 +396,9 @@ class LabelLogosRequest(BaseModel):
 
 
 @router.post("/label-logos")
+@limiter.limit("20/minute")
 def get_label_logos(
+    request: Request,
     body: LabelLogosRequest,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),

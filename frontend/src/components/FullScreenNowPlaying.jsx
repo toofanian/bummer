@@ -5,6 +5,7 @@ import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
 import useSwipeDown from '../hooks/useSwipeDown'
+import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function ChevronDown() {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -85,6 +86,32 @@ function Slider({ label, value, max, step, onChange, className = '' }) {
   )
 }
 
+// Progress and the compact line tick on their own (#317), so only they
+// re-render each second while playing, not the whole screen.
+function TrackProgress({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
+  return (
+    <div className="w-full mt-3">
+      <Slider label="Track progress" value={progressMs || 0} max={durationMs} step={5000} onChange={onSeek} />
+      <div className="flex justify-between -mt-2.5 text-[11px] text-text-dim tabular-nums">
+        <span>{formatTime(progressMs)}</span>
+        <span>-{formatTime(Math.max(0, durationMs - (progressMs || 0)))}</span>
+      </div>
+    </div>
+  )
+}
+
+function CompactProgressLine({ visible, progressMs: snapshotMs, durationMs, playing, at }) {
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
+  return (
+    <div
+      aria-hidden="true"
+      className={`absolute left-0 bottom-0 h-px bg-accent transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}
+      style={{ width: `${Math.min(100, ((progressMs || 0) / durationMs) * 100)}%` }}
+    />
+  )
+}
+
 export default function FullScreenNowPlaying({
   state,
   open,
@@ -119,6 +146,7 @@ export default function FullScreenNowPlaying({
   )
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the track list when nothing is playing
     if (!albumSpotifyId) { setTracks([]); return }
     let cancelled = false
     setTracksLoading(true)
@@ -190,10 +218,12 @@ export default function FullScreenNowPlaying({
           className={`absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
         />
         {track?.duration_ms > 0 && (
-          <div
-            aria-hidden="true"
-            className={`absolute left-0 bottom-0 h-px bg-accent transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
-            style={{ width: `${Math.min(100, ((track.progress_ms || 0) / track.duration_ms) * 100)}%` }}
+          <CompactProgressLine
+            visible={compact}
+            progressMs={track.progress_ms}
+            durationMs={track.duration_ms}
+            playing={!!is_playing}
+            at={state.progress_at}
           />
         )}
         <div
@@ -279,19 +309,13 @@ export default function FullScreenNowPlaying({
 
           {/* Progress */}
           {track && track.duration_ms != null && (
-            <div className="w-full mt-3">
-              <Slider
-                label="Track progress"
-                value={track.progress_ms || 0}
-                max={track.duration_ms}
-                step={5000}
-                onChange={onSeek}
-              />
-              <div className="flex justify-between -mt-2.5 text-[11px] text-text-dim tabular-nums">
-                <span>{formatTime(track.progress_ms)}</span>
-                <span>-{formatTime(Math.max(0, track.duration_ms - (track.progress_ms || 0)))}</span>
-              </div>
-            </div>
+            <TrackProgress
+              progressMs={track.progress_ms}
+              durationMs={track.duration_ms}
+              playing={!!is_playing}
+              at={state.progress_at}
+              onSeek={onSeek}
+            />
           )}
 
           {/* Playback controls */}

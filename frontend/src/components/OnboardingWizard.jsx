@@ -581,6 +581,7 @@ function TestStep({ session, ready, clientId, onFinish }) {
   useEffect(() => {
     if (!ready) return
     let cancelled = false
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restarts the connection test on retry
     setState({ phase: 'running' })
     ;(async () => {
       let next = { phase: 'error' }
@@ -772,6 +773,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
     if (callback.type === 'proxy') {
       finishProxyLogin?.()
       clearProgress()
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- handles the Spotify redirect once, after mount
       setConnectionReady(true)
       return
     }
@@ -841,9 +843,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
   }, [reauth, knownClientId, session])
 
   // The connect step needs a Client ID.
-  useEffect(() => {
-    if (step === 'connect' && !clientId && !connectError) setStep('client_id')
-  }, [step, clientId, connectError])
+  if (step === 'connect' && !clientId && !connectError) setStep('client_id')
 
   if (showReconnect && knownClientId) {
     return (

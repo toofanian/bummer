@@ -574,3 +574,42 @@ class TestBindingCookieDomain:
         from routers.auth_proxy import _cookie_domain
 
         assert _cookie_domain(request_host, redirect_uri) == expected
+
+
+class TestPreviewLoginOrigin:
+    """A form posted from another site can't start a flow (login CSRF, #318).
+
+    The browser's Origin header must match the preview origin in the form, so
+    an attacker's page can't make a victim's browser start a flow that saves
+    the victim's Spotify tokens on the attacker's Bummer account.
+    """
+
+    def _post(self, headers):
+        with patch("routers.auth_proxy.verify_supabase_jwt", return_value=TEST_USER_ID):
+            return client.post(
+                "/auth/preview-login",
+                data={
+                    "origin": VALID_ORIGIN,
+                    "client_id": TEST_CLIENT_ID,
+                    "supabase_token": TEST_SUPABASE_TOKEN,
+                },
+                headers=headers,
+            )
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    def test_matching_origin_header_is_accepted(self):
+        assert self._post({"Origin": VALID_ORIGIN}).status_code == 302
+
+    @patch.dict("os.environ", _env_vars(), clear=False)
+    @pytest.mark.parametrize(
+        "header",
+        [
+            "https://evil.example.com",
+            "null",
+            "https://bummer-other-toofanians-projects.vercel.app",
+        ],
+    )
+    def test_other_origin_header_is_rejected(self, header):
+        response = self._post({"Origin": header})
+        assert response.status_code == 403
+        assert COOKIE_NAME not in response.cookies

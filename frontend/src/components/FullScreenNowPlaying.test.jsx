@@ -26,8 +26,6 @@ describe('FullScreenNowPlaying', () => {
     onPlayTrack: vi.fn(),
     albumSpotifyId: 'abc123',
     albumImageUrl: 'https://example.com/art.jpg',
-    onFetchDevices: vi.fn().mockResolvedValue([]),
-    onTransferPlayback: vi.fn(),
   }
 
   it('renders album art and track info when open', () => {
@@ -269,8 +267,6 @@ describe('device indicator', () => {
     onPlayTrack: vi.fn(),
     albumSpotifyId: 'abc123',
     albumImageUrl: 'https://example.com/art.jpg',
-    onFetchDevices: vi.fn().mockResolvedValue([]),
-    onTransferPlayback: vi.fn(),
   }
 
   it('shows "Listening on" banner when device is remote and onOpenDevicePicker provided', () => {

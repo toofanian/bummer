@@ -76,6 +76,23 @@ describe('useAuth', () => {
     expect(localStorage.getItem('library_view')).toBe('table')
   })
 
+  it('clears per-user caches added since #238 on logout (#318)', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
+    supabase.auth.signOut.mockResolvedValue({})
+    const userData = {
+      bsi_home_cache: '{"userId":"u","data":{}}',
+      bsi_sync_fingerprint: '{"u":"f"}',
+      spotify_pending_client_id: 'cid',
+      bummer_onboarding: '{"step":"connect","clientId":"cid"}',
+    }
+    for (const [k, v] of Object.entries(userData)) localStorage.setItem(k, v)
+
+    const { result } = renderHook(() => useAuth())
+    await act(async () => { await result.current.logout() })
+
+    for (const k of Object.keys(userData)) expect(localStorage.getItem(k)).toBeNull()
+  })
+
   it('clears user data even if signOut fails', async () => {
     supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
     supabase.auth.signOut.mockRejectedValue(new Error('offline'))

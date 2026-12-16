@@ -2,7 +2,7 @@ import NoCover from './ui/NoCover'
 import { dayLabel } from '../utils/dayLabel'
 import { RowsSkeleton } from './ui/Skeleton'
 import { albumArtProps } from '../lib/albumArt'
-import { useEffect, useState, useMemo, useRef } from 'react'
+import { memo, useEffect, useState, useMemo, useRef } from 'react'
 import { apiFetch } from '../api'
 import { errorFromResponse } from '../errors'
 import ErrorState from './ErrorState'
@@ -236,7 +236,7 @@ const SUB_TABS = [
   { id: 'stats', Section: StatsSection },
 ]
 
-export default function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
+function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
 
@@ -285,3 +285,7 @@ export default function DigestView({ onPlay, session, onOpenAlbum, active = true
     </div>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(DigestView)

@@ -48,6 +48,13 @@ describe('LabelPage — header', () => {
     expect(screen.getByTestId('label-meta')).toHaveTextContent(/^3 albums$/)
   })
 
+  it('sets the label name at 22px, not the old 30px (#310)', () => {
+    setup()
+    const h = screen.getByRole('heading', { name: 'Parlophone' })
+    expect(h).toHaveClass('text-[22px]')
+    expect(h).not.toHaveClass('text-[30px]')
+  })
+
   it('shows the label logo instead of the cover mosaic when there is one', () => {
     setup({ logo: { url: 'https://l/p.png', dark: false } })
     const logo = screen.getByTestId('label-logo')

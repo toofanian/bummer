@@ -9,9 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 from spotipy.exceptions import SpotifyException
 
+from auth_middleware import rate_limit_key
 from routers import (
     apple_music_auth,
     auth,
@@ -24,6 +24,7 @@ from routers import (
     metadata,
     onboarding,
     playback,
+    startup,
 )
 from spotify_client import (
     SpotifyReauthRequired,
@@ -46,7 +47,7 @@ class _SuppressPolling(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(_SuppressPolling())
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 # Interactive docs and the OpenAPI schema map every route; serve them only in
 # local development, never on a Vercel deploy (preview, rc or production).
@@ -207,6 +208,7 @@ app.include_router(digest.router)
 app.include_router(export.router)
 app.include_router(folders.router)
 app.include_router(onboarding.router)
+app.include_router(startup.router)
 
 
 @app.get("/health")

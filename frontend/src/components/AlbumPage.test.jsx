@@ -175,6 +175,13 @@ describe('AlbumPage', () => {
     expect(screen.queryByTestId('album-page-bar')).not.toBeInTheDocument()
   })
 
+  it('sets the album name at 22px, not the old 30px (#310)', () => {
+    renderPage()
+    const h = screen.getByRole('heading', { name: 'OK Computer' })
+    expect(h).toHaveClass('text-[22px]')
+    expect(h).not.toHaveClass('text-[30px]')
+  })
+
   it('has a bar across the top with Back and "Album info"', () => {
     renderPage()
     const bar = screen.getByTestId('page-bar')
