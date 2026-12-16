@@ -101,7 +101,7 @@ describe('App layout', () => {
     render(<App />)
     const settings = await waitFor(() => screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(settings)
-    expect(await screen.findByText('Install App')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Settings' }).className).toContain('text-accent')
   })
 
@@ -235,7 +235,7 @@ describe('App layout', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Home' }))
     await userEvent.click(screen.getByRole('button', { name: 'Digest' }))
     // Same screen, no loading line in between.
-    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
     expect(screen.getByText('No changes recorded yet.')).toBe(changes)
   })
 
@@ -246,7 +246,7 @@ describe('App layout', () => {
     await waitFor(() => expect(homeCalls()).toBe(1))
     await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     await userEvent.click(screen.getByRole('button', { name: 'Home' }))
-    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
     await waitFor(() => expect(homeCalls()).toBe(2))
   })
 

@@ -1,9 +1,11 @@
 // The Library filter (#263): All albums, a user tag or folder, or one of the
-// built-in Genres / Decades. Filters are { kind: 'tag'|'folder'|'genre'|'decade', id }
+// built-in Genres / Decades, or a rotation level (#312). Filters are
+// { kind: 'tag'|'folder'|'genre'|'decade'|'rotation', id }
 // or null for All albums. Pure functions only.
 
 import { filterAlbumsByTag } from './tagTree'
 import { decadeOf } from './organize'
+import { UNASSIGNED, isRotationLevel, rotationLabel } from './rotation'
 
 export const sameFilter = (a, b) => (!a && !b) || (!!a && !!b && a.kind === b.kind && a.id === b.id)
 
@@ -60,11 +62,18 @@ export function filterLibraryAlbums(albums, filter, ctx = {}) {
     return genre ? albums.filter(a => genre.albumIds.has(a.service_id)) : []
   }
   if (filter.kind === 'decade') return albums.filter(a => decadeOf(a) === filter.id)
+  if (filter.kind === 'rotation') {
+    const map = ctx.rotationMap ?? {}
+    return albums.filter(a => (map[a.service_id] ?? UNASSIGNED) === filter.id)
+  }
   return filterAlbumsByTag(albums, filter, ctx.folders ?? [], ctx.collectionFoldersMap ?? {}, ctx.albumCollectionMap ?? {})
 }
 
 function lookup(filter, ctx) {
   if (!filter) return null
+  if (filter.kind === 'rotation') {
+    return isRotationLevel(filter.id) || filter.id === UNASSIGNED ? { name: rotationLabel(filter.id) } : null
+  }
   const list = {
     tag: ctx.collections,
     folder: ctx.folders,

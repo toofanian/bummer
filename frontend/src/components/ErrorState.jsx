@@ -24,7 +24,7 @@ export default function ErrorState({ error, kind, onRetry, retrying = false, sec
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className="px-5 py-2 bg-surface-2 text-text border border-border rounded-[3px] font-mono text-xs font-bold tracking-wider uppercase cursor-pointer transition-colors duration-150 hover:bg-hover disabled:text-text-dim disabled:cursor-default"
+            className="h-11 px-6 bg-accent text-on-accent border-none rounded-lg text-[15px] font-semibold cursor-pointer transition-opacity duration-150 hover:bg-accent hover:opacity-90 disabled:opacity-50 disabled:cursor-default"
           >
             {retrying ? 'Trying…' : 'Try again'}
           </button>
@@ -33,7 +33,7 @@ export default function ErrorState({ error, kind, onRetry, retrying = false, sec
           <button
             type="button"
             onClick={secondaryAction.onClick}
-            className="px-3 py-2 bg-transparent text-text-dim border-none font-mono text-xs font-bold tracking-wider uppercase cursor-pointer hover:text-text"
+            className="h-11 px-4 bg-transparent text-text-dim border-none rounded-lg text-[15px] font-semibold cursor-pointer hover:bg-transparent hover:text-text"
           >
             {secondaryAction.label}
           </button>

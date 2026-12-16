@@ -1138,3 +1138,88 @@ def test_list_collections_works_without_spotify_token():
     assert data[0]["name"] == "Road trip"
 
     clear_overrides()
+
+
+# --- Rotation (#312) ---
+
+
+def test_set_rotation_upserts_only_rotation():
+    db = mock_db(execute_data=[{"service_id": "abc123", "rotation": "core"}])
+    override_db(db)
+
+    response = client.put("/metadata/abc123/rotation", json={"rotation": "core"})
+
+    assert response.status_code == 200
+    assert response.json()["rotation"] == "core"
+    row = db.table.return_value.upsert.call_args[0][0]
+    # The tier column is left alone.
+    assert row == {"service_id": "abc123", "rotation": "core", "user_id": FAKE_USER_ID}
+
+    clear_overrides()
+
+
+def test_set_rotation_accepts_all_levels():
+    for level in ["core", "high", "low", "situational"]:
+        db = mock_db(execute_data=[{"service_id": "abc123", "rotation": level}])
+        override_db(db)
+
+        response = client.put("/metadata/abc123/rotation", json={"rotation": level})
+
+        assert response.status_code == 200, level
+        clear_overrides()
+
+
+def test_set_rotation_rejects_invalid_value():
+    db = mock_db()
+    override_db(db)
+
+    response = client.put("/metadata/abc123/rotation", json={"rotation": "heavy"})
+
+    assert response.status_code == 422
+    db.table.return_value.upsert.assert_not_called()
+
+    clear_overrides()
+
+
+def test_clear_rotation_sets_rotation_to_null():
+    db = mock_db(execute_data=[{"service_id": "abc123", "rotation": None}])
+    override_db(db)
+
+    response = client.delete("/metadata/abc123/rotation")
+
+    assert response.status_code == 200
+    assert response.json()["rotation"] is None
+    row = db.table.return_value.upsert.call_args[0][0]
+    assert row == {"service_id": "abc123", "rotation": None, "user_id": FAKE_USER_ID}
+
+    clear_overrides()
+
+
+def test_get_all_metadata_includes_rotation():
+    db = mock_db()
+    db.table.return_value.select.return_value.execute.return_value = MagicMock(
+        data=[
+            {"service_id": "id1", "tier": None, "rotation": "high"},
+            {"service_id": "id2", "tier": "S"},
+        ]
+    )
+    override_db(db)
+
+    data = client.get("/metadata/all").json()
+
+    assert data["id1"] == {"tier": None, "rotation": "high"}
+    assert data["id2"] == {"tier": "S", "rotation": None}
+
+    clear_overrides()
+
+
+def test_set_rotation_returns_401_when_not_authenticated():
+    _setup_unauthenticated_overrides()
+
+    assert (
+        client.put("/metadata/abc123/rotation", json={"rotation": "core"}).status_code
+        == 401
+    )
+    assert client.delete("/metadata/abc123/rotation").status_code == 401
+
+    app.dependency_overrides.clear()

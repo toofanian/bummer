@@ -152,9 +152,9 @@ describe('DigestView', () => {
   it('renders change events grouped by date with type badges', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByText('2026-04-29')).toBeInTheDocument()
-      expect(screen.getByText('2026-04-28')).toBeInTheDocument()
-      expect(screen.getByText('2026-04-27')).toBeInTheDocument()
+      expect(screen.getByText('Wed, Apr 29')).toBeInTheDocument()
+      expect(screen.getByText('Tue, Apr 28')).toBeInTheDocument()
+      expect(screen.getByText('Mon, Apr 27')).toBeInTheDocument()
       expect(screen.getByText('New Album')).toBeInTheDocument()
       expect(screen.getByText('Old Album')).toBeInTheDocument()
       expect(screen.getByText('Tried Album')).toBeInTheDocument()
@@ -168,7 +168,7 @@ describe('DigestView', () => {
   it('renders listening history grouped by day', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByText('2026-04-16')).toBeInTheDocument()
+      expect(screen.getByText('Thu, Apr 16')).toBeInTheDocument()
       expect(screen.getByText('Played Album')).toBeInTheDocument()
       expect(screen.getByText('Another Play')).toBeInTheDocument()
     })
@@ -357,7 +357,7 @@ describe('DigestView tab switching (#295)', () => {
     await user.click(screen.getByRole('tab', { name: /history/i }))
     await screen.findByText('Played Album')
     await user.click(screen.getByRole('tab', { name: /changes/i }))
-    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
     expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBe(firstRow)
     expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(1)
   })
@@ -368,7 +368,7 @@ describe('DigestView tab switching (#295)', () => {
     await screen.findByText(changelogData.days[0].events[0].album.name)
     rerender(<DigestView onPlay={() => {}} active={false} />)
     rerender(<DigestView onPlay={() => {}} active />)
-    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
     expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBeInTheDocument()
     await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(2))
   })
@@ -386,7 +386,7 @@ describe('DigestView warm-up (#295)', () => {
     await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.includes('/digest/changelog'))).toBe(true))
     await screen.findByText('New Album')
     rerender(<DigestView onPlay={() => {}} active />)
-    expect(screen.queryByText('Loading changes...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
     expect(screen.getByText('New Album')).toBeInTheDocument()
   })
 })
@@ -400,3 +400,27 @@ describe('DigestView with partial data (#295)', () => {
   })
 })
 
+
+describe('DigestView loading (#314)', () => {
+  it('shows placeholder rows while loading, not a "Loading..." line', () => {
+    useIsMobile.mockReturnValue(true)
+    global.fetch = vi.fn(() => new Promise(() => {}))
+    render(<DigestView onPlay={() => {}} />)
+    expect(screen.getByTestId('digest-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).toBeNull()
+  })
+})
+
+describe('DigestView missing covers (#314)', () => {
+  it('keeps a cover placeholder when an album has no art, so rows line up', async () => {
+    useIsMobile.mockReturnValue(true)
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('changelog')
+        ? { days: [{ date: '2026-04-29', events: [{ type: 'added', album: { service_id: 'nc', name: 'No Art', artists: ['X'], image_url: null }, changed_at: '2026-04-29T10:00:00Z' }] }] }
+        : { days: [], has_more: false, next_cursor: null, top_albums: [], top_artists: [] },
+    ) }))
+    render(<DigestView onPlay={() => {}} />)
+    await screen.findByText('No Art')
+    expect(screen.getAllByTestId('no-cover').length).toBe(1)
+  })
+})

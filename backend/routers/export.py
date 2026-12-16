@@ -57,14 +57,15 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
     )
     tiers = (
         db.table("album_metadata")
-        .select("service_id,tier")
+        .select("service_id,tier,rotation")
         .eq("user_id", user["user_id"])
         .execute()
         .data
         or []
     )
 
-    tier_map = {t["service_id"]: t["tier"] for t in tiers}
+    tier_map = {t["service_id"]: t.get("tier") or "" for t in tiers}
+    rotation_map = {t["service_id"]: t.get("rotation") or "" for t in tiers}
     collection_map = {c["id"]: c["name"] for c in collections}
 
     # Build album lookup for collection_albums CSV
@@ -82,6 +83,7 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
             "spotify_id": spotify_id,
             "added_at": item.get("added_at", ""),
             "tier": tier_map.get(spotify_id, ""),
+            "rotation": rotation_map.get(spotify_id, ""),
         }
         flat_albums.append(flat)
         album_lookup[spotify_id] = flat
@@ -100,6 +102,7 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
                 "spotify_id",
                 "added_at",
                 "tier",
+                "rotation",
             ],
         )
         writer.writeheader()

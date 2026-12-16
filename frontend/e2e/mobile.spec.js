@@ -184,3 +184,12 @@ test('a vertical scroll on Home does not switch tabs (#326)', async ({ page }) =
   await page.waitForTimeout(500)
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
 })
+
+test('the device picker opens as a bottom sheet and switches device (#314)', async ({ page }) => {
+  await openApp(page)
+  await page.getByTestId('mini-device-indicator').click()
+  const sheet = page.getByRole('dialog', { name: 'Connect to a device' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('option', { name: /Demo iPhone/ }).click()
+  await expect(sheet).toHaveCount(0)
+})

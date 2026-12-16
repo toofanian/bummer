@@ -1,3 +1,5 @@
+import NoCover from './ui/NoCover'
+import { CoverGridSkeleton } from './ui/Skeleton'
 import { albumArtProps } from '../lib/albumArt'
 import { memo, useState, useEffect } from 'react'
 import { apiFetch } from '../api'
@@ -33,7 +35,7 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
             {album.image_url ? (
               <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-[3px] object-cover block" />
             ) : (
-              <div className="w-full aspect-square rounded-[3px] bg-surface-2" />
+              <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
             )}
             {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
           </div>
@@ -85,7 +87,20 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
     return () => { cancelled = true }
   }, [attempt, active])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (loading) return <p className="p-6 text-text-dim">Loading...</p>
+  if (loading) {
+    return isMobile
+      ? <CoverGridSkeleton testId="home-loading" count={18} />
+      : (
+        <div data-testid="home-loading" className="flex h-full">
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="flex-1 flex flex-col">
+              <div className="flex-shrink-0" style={{ height: 44 }} />
+              <CoverGridSkeleton count={15} />
+            </div>
+          ))}
+        </div>
+      )
+  }
   // A failed load is not an empty history: don't tell the user to start playing.
   if (error && !data) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
 

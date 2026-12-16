@@ -44,3 +44,14 @@ describe('TabBar — labels', () => {
     expect(document.querySelector('[data-testid="tab-count"]')).toBeNull()
   })
 })
+
+describe('TabBar — type (#314)', () => {
+  // Tabs keep the display face (Alex: it has flavor), now a semi-condensed
+  // one that isn't stretched tall, shared with the page titles.
+  it('uses the display font in caps', () => {
+    render(<TabBar tabs={[{ id: 'a', label: 'Added' }, { id: 'b', label: 'Played' }]} activeTab="a" onTabChange={() => {}} />)
+    const tab = screen.getByRole('tab', { name: 'Added' })
+    expect(tab.className).toMatch(/font-display/)
+    expect(tab.className).toMatch(/\buppercase\b/)
+  })
+})
