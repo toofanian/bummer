@@ -16,6 +16,10 @@ class TierBody(BaseModel):
     tier: Literal["S", "A", "B", "C", "D"]
 
 
+class RotationBody(BaseModel):
+    rotation: Literal["core", "high", "low", "situational"]
+
+
 class CollectionBody(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
 
@@ -79,7 +83,10 @@ def _require_own_collection(db, collection_id: UUID, user_id: str) -> None:
 @router.get("/metadata/all")
 def get_all_metadata(db=Depends(get_authed_db)):
     result = db.table("album_metadata").select("*").execute()
-    return {row["service_id"]: {"tier": row["tier"]} for row in result.data}
+    return {
+        row["service_id"]: {"tier": row.get("tier"), "rotation": row.get("rotation")}
+        for row in result.data
+    }
 
 
 # --- Tier ---
@@ -124,6 +131,38 @@ def clear_tier(
         .execute()
     )
     return result.data[0]
+
+
+# --- Rotation (#312) ---
+# Set by hand only. Upserts name just this column, so the tier is kept.
+
+
+def _upsert_rotation(db, album_id: str, user_id: str, rotation: str | None):
+    result = (
+        db.table("album_metadata")
+        .upsert({"service_id": album_id, "rotation": rotation, "user_id": user_id})
+        .execute()
+    )
+    return result.data[0]
+
+
+@router.put("/metadata/{album_id}/rotation")
+def set_rotation(
+    album_id: ServiceIdPath,
+    body: RotationBody,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _upsert_rotation(db, album_id, user["user_id"], body.rotation)
+
+
+@router.delete("/metadata/{album_id}/rotation")
+def clear_rotation(
+    album_id: ServiceIdPath,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _upsert_rotation(db, album_id, user["user_id"], None)
 
 
 # --- Collections ---

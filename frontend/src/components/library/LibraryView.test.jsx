@@ -182,6 +182,49 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toHaveLength(3)
   })
 
+  it('filters by rotation from chips with counts, Unassigned included (#312)', () => {
+    renderView({ rotationMap: { a1: 'core', a2: 'low' } })
+    const group = screen.getByRole('group', { name: 'Rotation' })
+    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Situational0', 'Unassigned1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
+    expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Unassigned' }))
+    expect(rowNames()).toEqual(['a3'])
+  })
+
+  it('shows a Rotation column, and its menu sets or clears the level (#312)', () => {
+    const onSetRotation = vi.fn()
+    const h = renderView({ rotationMap: { a1: 'core' }, onSetRotation })
+    expect(screen.getByTestId('library-group-all')).toHaveTextContent('Rotation')
+    const row = screen.getByTestId('library-row-a1')
+    const cell = within(row).getByRole('button', { name: 'Rotation: Core' })
+    expect(cell).toHaveTextContent('Core')
+    expect(within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })).toBeInTheDocument()
+    fireEvent.click(cell)
+    // Opening the menu doesn't open the album.
+    expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    const menu = screen.getByRole('menu', { name: 'Rotation' })
+    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Situational', 'No rotation'])
+    expect(within(menu).getByRole('menuitemradio', { name: 'Core' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Situational' }))
+    expect(onSetRotation).toHaveBeenCalledWith('a1', 'situational')
+    expect(screen.queryByRole('menu', { name: 'Rotation' })).not.toBeInTheDocument()
+    fireEvent.click(cell)
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Rotation' })).getByRole('menuitemradio', { name: 'No rotation' }))
+    expect(onSetRotation).toHaveBeenLastCalledWith('a1', null)
+  })
+
+  it('closes the Rotation menu with Escape or a click outside (#312)', () => {
+    renderView({ rotationMap: {}, onSetRotation: vi.fn() })
+    fireEvent.click(within(screen.getByTestId('library-row-a1')).getByRole('button', { name: 'Rotation: none' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('library-row-a1')).getByRole('button', { name: 'Rotation: none' }))
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('shows small covers of an artist\'s albums, only the matching ones under a filter', () => {
     renderView({ tab: 'artists', albumCollectionMap: { a2: ['t-love'] }, albums: [...albums, { ...albums[1], service_id: 'a4', name: 'Shale', image_url: 'x.jpg' }, ] })
     const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
@@ -401,6 +444,29 @@ describe('LibraryView (phone)', () => {
     fireEvent.click(within(sheet).getByText('Calm'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Filter: Calm' })).toBeInTheDocument()
+  })
+
+  it('sets rotation from a sheet opened on the row\'s Rotation cell (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderView({ rotationMap: { a2: 'high' }, onSetRotation })
+    const cell = within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: High' })
+    expect(cell).toHaveTextContent('High')
+    fireEvent.click(cell)
+    const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+    expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(sheet).getByRole('menuitemradio', { name: 'Low' }))
+    expect(onSetRotation).toHaveBeenCalledWith('a2', 'low')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('filters by rotation from the Filter sheet (#312)', async () => {
+    renderView({ rotationMap: { a2: 'high' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    fireEvent.click(within(within(sheet).getByRole('group', { name: 'Rotation' })).getByRole('button', { name: 'High' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Filter: High' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a2'])
   })
 
   it('picks a mode from the Organize by sheet', async () => {

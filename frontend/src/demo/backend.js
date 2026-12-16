@@ -6,7 +6,9 @@
 // are saved to localStorage so they survive a reload; reset() starts over.
 // Nothing here talks to Supabase or Spotify.
 
-import { artistGenresFor, createSeed, labelLogoFor, tracksFor } from './seed'
+import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
+
+const ROTATIONS = ['core', 'high', 'low', 'situational']
 
 export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
@@ -53,6 +55,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   function save() {
     try { storage?.setItem(DEMO_STORAGE_KEY, JSON.stringify(state)) } catch { /* storage full */ }
   }
+
+  // Saved demo states from before #312 have no rotations: seed them then.
+  const rotations = () => (state.rotations ||= seedRotations(state.albums))
 
   const albumById = id => state.albums.find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
@@ -383,8 +388,19 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ deleted: true })
     }],
 
-    // tiers (backend only, hidden in the UI)
-    ['GET', '/metadata/all', () => ok({})],
+    // album metadata: rotation (#312); tiers are backend only, hidden in the UI
+    ['GET', '/metadata/all', () => ok(Object.fromEntries(
+      Object.entries(rotations()).map(([id, rotation]) => [id, { tier: null, rotation }]),
+    ))],
+    ['PUT', '/metadata/:id/rotation', ({ id }, body) => {
+      if (!ROTATIONS.includes(body?.rotation)) return error(422, 'rotation must be core, high, low or situational')
+      rotations()[id] = body.rotation
+      return ok({ service_id: id, tier: null, rotation: body.rotation })
+    }],
+    ['DELETE', '/metadata/:id/rotation', ({ id }) => {
+      delete rotations()[id]
+      return ok({ service_id: id, tier: null, rotation: null })
+    }],
 
     // collections
     ['GET', '/collections', () => ok(

@@ -56,6 +56,7 @@ import StatusBanner from './components/StatusBanner'
 import ErrorState from './components/ErrorState'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
 import { useLabelLogos } from './hooks/useLabelLogos'
+import { useRotation } from './hooks/useRotation'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -512,6 +513,21 @@ export default function App() {
   const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
   // Navigating to another view (tab, artist, collection) leaves the album page.
   useEffect(() => { setDetailsAlbumId(null) }, [view])
+
+  // Album rotation levels (#312), set by hand: loaded once the Library or an
+  // album page is open; a change shows at once and is put back if it fails.
+  const fetchRotation = useCallback(() => apiFetch('/metadata/all', {}, sessionRef.current).then(jsonOrThrow), [])
+  const saveRotation = useCallback(async (albumId, level) => {
+    const res = level
+      ? await apiFetch(`/metadata/${albumId}/rotation`, { method: 'PUT', body: JSON.stringify({ rotation: level }) }, sessionRef.current)
+      : await apiFetch(`/metadata/${albumId}/rotation`, { method: 'DELETE' }, sessionRef.current)
+    if (!res.ok) throw await errorFromResponse(res)
+  }, [])
+  const { rotationMap, setRotation } = useRotation({
+    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId),
+    fetchAll: fetchRotation,
+    save: saveRotation,
+  })
 
   useEffect(() => {
     setDetailsTracks(null)
@@ -1096,6 +1112,8 @@ export default function App() {
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
         onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
         onOpenCollection={handleOpenTag}
+        rotation={rotationMap[detailsAlbumId] ?? null}
+        onSetRotation={setRotation}
       />
     )
   }
@@ -1169,6 +1187,8 @@ export default function App() {
         labelAliases={labelAliases}
         artistImages={artistImages}
         labelLogos={labelLogos}
+        rotationMap={rotationMap}
+        onSetRotation={setRotation}
         search={search}
         onSearchChange={setSearch}
         emptyMessage={LIBRARY_EMPTY}

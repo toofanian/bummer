@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumPage from './AlbumPage'
 
@@ -238,5 +238,30 @@ describe('AlbumPage — label link (#279)', () => {
     renderPage({ onArtistClick, album: { ...ALBUM, artists: ['Jay-Z', 'Kanye West'] } })
     await userEvent.click(screen.getByTestId('artist-link-Kanye West'))
     expect(onArtistClick).toHaveBeenCalledWith('Kanye West')
+  })
+
+  it('sets the rotation from a four-way switch in Your library (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderPage({ rotation: null, onSetRotation })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    const options = within(group).getAllByRole('radio')
+    expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Situational'])
+    expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
+    await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
+    expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
+  })
+
+  it('tapping the chosen rotation clears it (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderPage({ rotation: 'core', onSetRotation })
+    const core = screen.getByRole('radio', { name: 'Core' })
+    expect(core).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(core)
+    expect(onSetRotation).toHaveBeenCalledWith('alb1', null)
+  })
+
+  it('hides the rotation switch when it cannot be set', () => {
+    renderPage()
+    expect(screen.queryByRole('radiogroup', { name: 'Rotation' })).not.toBeInTheDocument()
   })
 })
