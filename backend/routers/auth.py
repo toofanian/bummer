@@ -7,9 +7,8 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
-from auth_middleware import get_current_user
+from auth_middleware import get_current_user, rate_limit_key
 from crypto import encrypt_token
 from db import get_auth_admin, get_service_db
 from spotify_client import (
@@ -19,7 +18,7 @@ from spotify_client import (
 )
 from validation import OAuthToken, SpotifyClientId
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

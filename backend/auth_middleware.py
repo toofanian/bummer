@@ -2,8 +2,9 @@ import os
 import threading
 
 import jwt as pyjwt
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from jwt import PyJWKClient
+from slowapi.util import get_remote_address
 
 from db import Client, get_user_db
 
@@ -48,7 +49,23 @@ def prefetch_jwks() -> threading.Thread | None:
     return thread
 
 
-async def get_current_user(authorization: str | None = Header(default=None)) -> dict:
+def rate_limit_key(request: Request) -> str:
+    """slowapi key: the signed-in user when known, else the client address.
+
+    Keying on the user means people behind one address (or a proxy that
+    hides the real client IP) don't share a limit (#318). get_current_user
+    records the verified user id before a limited route body runs.
+    """
+    user_id = getattr(request.state, "user_id", None)
+    if user_id:
+        return f"user:{user_id}"
+    return get_remote_address(request)
+
+
+async def get_current_user(
+    request: Request = None,
+    authorization: str | None = Header(default=None),
+) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Bearer token")
 
@@ -72,6 +89,8 @@ async def get_current_user(authorization: str | None = Header(default=None)) -> 
     if not user_id:
         raise HTTPException(status_code=401, detail="Token missing subject")
 
+    if request is not None:
+        request.state.user_id = user_id
     return {"user_id": user_id, "token": token}
 
 
