@@ -24,6 +24,8 @@ export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 
   const [logos, setLogos] = useState({})
   // Keys already answered; only touched inside the effect.
   const known = useRef(new Set())
+  // The lookup in flight, if any (a promise that never rejects).
+  const inFlight = useRef(null)
   const refs = useMemo(() => (enabled ? labelRefs(albums, aliases) : []), [enabled, albums, aliases])
 
   useEffect(() => {
@@ -37,24 +39,34 @@ export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 
       misses += 1
     }
     function round() {
-      const missing = refs.filter(r => !known.current.has(r.key))
-      if (missing.length === 0) return
-      Promise.resolve()
-        .then(() => fetchLogos(missing))
-        .then(data => {
-          if (cancelled) return
-          const found = data?.label_logos ?? {}
-          const keys = Object.keys(found)
-          if (keys.length === 0) {
-            if (data?.pending > 0) stalled()
-            return
-          }
-          misses = 0
-          for (const k of keys) known.current.add(k)
-          setLogos(prev => ({ ...prev, ...found }))
-          if (data?.pending > 0) later(retryMs)
-        })
-        .catch(() => { if (!cancelled) stalled() })
+      // Wait for a lookup still out from an earlier run (the library changed
+      // mid-lookup), so its labels are not asked for twice (#316).
+      Promise.resolve(inFlight.current).then(() => {
+        if (cancelled) return
+        const missing = refs.filter(r => !known.current.has(r.key))
+        if (missing.length === 0) return
+        const lookup = Promise.resolve()
+          .then(() => fetchLogos(missing))
+          .then(data => {
+            // Kept even if this run was replaced: the answer is still good.
+            const found = data?.label_logos ?? {}
+            for (const k of Object.keys(found)) known.current.add(k)
+            if (Object.keys(found).length > 0) setLogos(prev => ({ ...prev, ...found }))
+            return data
+          })
+        inFlight.current = lookup.catch(() => {})
+        lookup
+          .then(data => {
+            if (cancelled) return
+            if (Object.keys(data?.label_logos ?? {}).length === 0) {
+              if (data?.pending > 0) stalled()
+              return
+            }
+            misses = 0
+            if (data?.pending > 0) later(retryMs)
+          })
+          .catch(() => { if (!cancelled) stalled() })
+      })
     }
     round()
     return () => { cancelled = true; clearTimeout(timer) }
