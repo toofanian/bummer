@@ -151,6 +151,8 @@ test('swiping down on the full-screen player closes it (#324)', async ({ page })
   await miniBar(page).getByText('Atlas (Interlude)').tap()
   const full = page.getByRole('dialog', { name: 'Now playing' })
   await expect(full).toBeVisible()
+  // Wait for the slide-up to finish so the touch lands on the player.
+  await expect.poll(async () => (await full.boundingBox()).y).toBe(0)
   const cdp = await page.context().newCDPSession(page)
   const point = y => [{ x: 200, y }]
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(300) })
