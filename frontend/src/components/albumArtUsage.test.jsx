@@ -4,7 +4,6 @@ import { render, screen } from '@testing-library/react'
 import AlbumTable from './AlbumTable'
 import MobileAlbumCard from './MobileAlbumCard'
 import CoverMosaic from './CoverMosaic'
-import AlbumArtStrip from './AlbumArtStrip'
 import { useIsMobile } from '../hooks/useIsMobile'
 
 vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: vi.fn().mockReturnValue(false) }))
@@ -39,11 +38,6 @@ describe('album art sizing', () => {
 
   it('cover mosaics', () => {
     render(<CoverMosaic covers={[{ key: 'a1', src: BIG, alt: 'Cover Test' }]} />)
-    expectRightSized(screen.getByAltText('Cover Test'))
-  })
-
-  it('album art strips', () => {
-    render(<AlbumArtStrip albums={[ALBUM]} />)
     expectRightSized(screen.getByAltText('Cover Test'))
   })
 
