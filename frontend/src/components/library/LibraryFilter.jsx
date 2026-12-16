@@ -5,7 +5,8 @@ import { sameFilter } from '../../lib/libraryFilter'
 import { AllAlbumsIcon, ChevronIcon, MoreIcon, PlusIcon } from '../icons'
 import TagTree from './TagTree'
 
-const smallCaps = 'font-mono text-[11px] font-semibold uppercase tracking-[0.14em]'
+// Small control and section labels: body type, sentence case (#314).
+const smallCaps = 'text-[13px] font-semibold'
 const isBool = v => v === 'true' || v === 'false'
 
 function DecadeName({ decade }) {

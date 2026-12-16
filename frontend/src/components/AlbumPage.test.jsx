@@ -69,6 +69,12 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Jun 1997')).toBeInTheDocument()
   })
 
+  it('section headings are plain, with no amber rule or tracked caps (#314)', () => {
+    renderPage()
+    const h = screen.getByRole('heading', { name: 'About' })
+    expect(h.className).not.toMatch(/border-accent|uppercase|tracking-/)
+  })
+
   it('hides About rows whose value is missing', () => {
     renderPage({
       album: { ...ALBUM, label: null, album_type: undefined, copyright: null, release_date: null },
@@ -88,7 +94,8 @@ describe('AlbumPage', () => {
   it('shows track count alone while tracks are loading', () => {
     renderPage({ tracks: null })
     expect(screen.getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks')
-    expect(screen.getByText('Loading tracks…')).toBeInTheDocument()
+    expect(screen.getByTestId('tracks-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).toBeNull()
   })
 
   it('shows added date and play stats', () => {

@@ -1,3 +1,4 @@
+import { TrackRowsSkeleton } from './ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
@@ -50,7 +51,7 @@ function RotationSwitch({ value, onChange }) {
 }
 
 function SectionTitle({ children }) {
-  return <h3 className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim mt-6 mb-1 pb-1 border-b border-accent">{children}</h3>
+  return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
 /**
@@ -99,7 +100,7 @@ export default function AlbumPage({
   }
 
   const trackList = tracks == null ? (
-    <p className="text-xs text-text-dim py-2">Loading tracks…</p>
+    <TrackRowsSkeleton />
   ) : (
     <ol>
       {tracks.map(t => {

@@ -8,7 +8,7 @@ async function openSettings(page) {
 
 test('settings shows its sections and the nav leaves it', async ({ page }) => {
   await openSettings(page)
-  for (const h of ['Feedback', 'Export', 'Account']) {
+  for (const h of ['Library', 'Feedback', 'Account']) {
     await expect(page.getByRole('heading', { name: h })).toBeVisible()
   }
   await page.getByRole('button', { name: 'Library', exact: true }).click()
@@ -18,7 +18,7 @@ test('settings shows its sections and the nav leaves it', async ({ page }) => {
 
 test('export reports a failure instead of breaking (export is off in the demo)', async ({ page, errors }) => {
   await openSettings(page)
-  await page.getByRole('button', { name: 'Download Export' }).click()
+  await page.getByRole('button', { name: /Export library/ }).click()
   await expect(page.getByText('Export failed.')).toBeVisible()
   errors.length = 0 // the failed request logs a 501
 })

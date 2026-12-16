@@ -39,10 +39,12 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
 
-  /* Typography: Anton for display headings and the logo, Archivo for body
+  /* Typography: Barlow Semi Condensed (800) for display headings and tabs
+     (#314: Anton read as stretched), Anton for the logo, Archivo for body
      text, Archivo Narrow for small uppercase labels (font-mono). */
   --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --font-logo: 'Anton', Impact, 'Arial Narrow', sans-serif;
   --font-mono: 'Archivo Narrow', 'Arial Narrow', system-ui, sans-serif;
   --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
 }
@@ -176,7 +178,7 @@
 
   h1 { font-size: 1.2rem; font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase; }
   /* The logo: condensed display type in amber. */
-  .app-logo { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
+  .app-logo { font-family: var(--font-logo); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
   /* Plain decade labels ("2020s"): the s sits small next to the digits. */
   .decade-s { font-size: 0.68em; text-transform: none; }
   h2 { font-size: 1rem; font-weight: 700; font-family: var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }

@@ -136,3 +136,12 @@ test('the page never scrolls sideways', async ({ page }) => {
     expect(overflow, `${name} overflows horizontally`).toBeLessThanOrEqual(0)
   }
 })
+
+test('the device picker opens as a bottom sheet and switches device (#314)', async ({ page }) => {
+  await openApp(page)
+  await page.getByTestId('mini-device-indicator').click()
+  const sheet = page.getByRole('dialog', { name: 'Connect to a device' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('option', { name: /Demo iPhone/ }).click()
+  await expect(sheet).toHaveCount(0)
+})
