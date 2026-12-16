@@ -77,6 +77,7 @@ export default function DevicePicker({
   connectingDeviceId,
   bottom = '68px',
   sheet = false,
+  open = true,
 }) {
   const [devices, setDevices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -171,7 +172,7 @@ export default function DevicePicker({
 
   if (sheet) {
     return (
-      <BottomSheet title="Connect to a device" onClose={onClose}>
+      <BottomSheet title="Connect to a device" open={open} onClose={onClose}>
         <div className="pb-3">{body}</div>
       </BottomSheet>
     )

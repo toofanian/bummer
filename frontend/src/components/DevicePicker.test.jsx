@@ -339,4 +339,16 @@ describe('DevicePicker — look (#314)', () => {
     render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockReturnValue(new Promise(() => {}))} onDeviceSelected={vi.fn()} />)
     expect(screen.getByTestId('device-picker-loading').querySelectorAll('[data-testid="device-row-placeholder"]')).toHaveLength(1)
   })
+
+  it('on the phone, open={false} slides the sheet away before onClose (#332)', async () => {
+    const onClose = vi.fn()
+    const props = { sheet: true, onClose, onFetchDevices: vi.fn().mockResolvedValue(DEVICES), onDeviceSelected: vi.fn() }
+    const { rerender } = render(<DevicePicker {...props} />)
+    await screen.findByTestId('device-row-mac-id')
+    rerender(<DevicePicker {...props} open={false} />)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.getByRole('dialog').style.transform).toBe('translateY(100%)'))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
 })
+

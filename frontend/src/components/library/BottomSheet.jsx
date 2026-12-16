@@ -6,13 +6,22 @@ const DISMISS_PX = 100
 // A quick flick closes it too: at least this far, at this speed (px per ms).
 const FLICK_PX = 20
 const FLICK_SPEED = 0.5
-// The slide-out takes this long; onClose runs when it is done.
-const OUT_MS = 220
+const FLICK_WINDOW_MS = 100
+// The slide-out takes at most this long (less after a fast flick); onClose
+// runs when it is done.
+const OUT_MS = 300
+const OUT_MIN_MS = 140
+// A slow flick may take longer, so the sheet never outruns the finger.
+const FLICK_MAX_MS = 450
 // After a pick (open turns false) the new selection shows this long first.
 const PICK_HOLD_MS = 140
-// The slide-in, and the glide to a new height, use one iOS-like curve (#332).
+// Slide-in, slide-out and the glide to a new height all use one decelerating
+// curve (#332). It is fastest at its very start and only slows from there, so
+// a moving sheet never speeds up a second time. Its starting speed is
+// EASE_START_SPEED times its average speed.
 const IN_MS = 300
-const IN_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
+const IN_EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
+const EASE_START_SPEED = 3
 
 /**
  * Phone bottom sheet (#263): a drag bar, a centered title and a divider, no
@@ -41,8 +50,9 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   const [drag, setDrag] = useState(0)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [outMs, setOutMs] = useState(OUT_MS)
   const startRef = useRef(null)
-  // The last two pointer samples, { y, t }, to tell a flick from a slow drag.
+  // Recent pointer samples, { y, t }, to tell a flick from a slow drag.
   const samplesRef = useRef([])
   // Mirrors startRef != null for rendering (refs can't be read during render).
   const [dragging, setDragging] = useState(false)
@@ -51,12 +61,21 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   const leavingRef = useRef(false)
   const timers = useRef([])
 
-  function dismiss(hold = 0) {
+  // `speed` (px/ms) is the finger's speed on a flick: the slide-out starts at
+  // that speed and eases to a stop off screen, in one motion (#332).
+  function dismiss(hold = 0, speed = 0, dragged = 0) {
     if (leavingRef.current) return
     leavingRef.current = true
+    let ms = OUT_MS
+    const height = sheetRef.current?.offsetHeight || 0
+    if (speed > 0 && height) {
+      const left = Math.max(0, height - dragged)
+      ms = Math.round(Math.min(FLICK_MAX_MS, Math.max(OUT_MIN_MS, (EASE_START_SPEED * left) / speed)))
+    }
     timers.current.push(setTimeout(() => {
+      setOutMs(ms)
       setLeaving(true)
-      timers.current.push(setTimeout(() => onCloseRef.current?.(), OUT_MS))
+      timers.current.push(setTimeout(() => onCloseRef.current?.(), ms))
     }, hold))
   }
   const dismissRef = useRef(dismiss)
@@ -140,7 +159,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   }
   function onPointerMove(e) {
     if (startRef.current == null) return
-    samplesRef.current = [samplesRef.current.at(-1), { y: e.clientY, t: performance.now() }]
+    const t = performance.now()
+    samplesRef.current = [...samplesRef.current.filter(p => t - p.t <= FLICK_WINDOW_MS), { y: e.clientY, t }]
     setDrag(Math.max(0, e.clientY - startRef.current))
   }
   function onPointerUp(e) {
@@ -149,12 +169,14 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     startRef.current = null
     setDragging(false)
     e.currentTarget.releasePointerCapture?.(e.pointerId)
-    const prev = samplesRef.current.at(-1)
-    const dt = prev ? performance.now() - prev.t : 0
-    // Speed over the last move; a release right after a fast move counts.
-    const from = dt < 16 && samplesRef.current.length > 1 ? samplesRef.current[0] : prev
-    const speed = from ? (e.clientY - from.y) / Math.max(1, performance.now() - from.t) : 0
-    if (dy > DISMISS_PX || (dy > FLICK_PX && speed > FLICK_SPEED)) dismiss()
+    // Speed over the last FLICK_WINDOW_MS of movement. The release itself
+    // often comes a frame after the last move, at the same spot, so it counts
+    // as a sample too.
+    const now = performance.now()
+    const recent = [...samplesRef.current, { y: e.clientY, t: now }].filter(p => now - p.t <= FLICK_WINDOW_MS)
+    const first = recent[0]
+    const speed = recent.length > 1 ? (e.clientY - first.y) / Math.max(1, now - first.t) : 0
+    if (dy > DISMISS_PX || (dy > FLICK_PX && speed > FLICK_SPEED)) dismiss(0, Math.max(0, speed), Math.max(0, dy))
     else setDrag(0)
   }
 
@@ -168,7 +190,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     transition: dragging
       ? 'none'
       : leaving
-        ? `transform ${OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
+        ? `transform ${outMs}ms ${IN_EASE}`
         : anchored
           ? 'transform 0.22s ease-out, opacity 0.18s ease-out'
           : `transform ${IN_MS}ms ${IN_EASE}`,
@@ -181,7 +203,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
         ref={scrimRef}
         data-testid="sheet-scrim"
         className="fixed inset-0 z-[600] bg-scrim touch-none"
-        style={{ opacity: visible ? 1 : 0, transition: `opacity ${OUT_MS}ms ease-out` }}
+        style={{ opacity: visible ? 1 : 0, transition: leaving ? `opacity ${outMs}ms ${IN_EASE}` : `opacity ${IN_MS}ms ${IN_EASE}` }}
         onClick={() => dismiss()}
       />
       <div

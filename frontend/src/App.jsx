@@ -135,6 +135,11 @@ export default function App() {
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
   // Shape: null | { type: 'album'|'track', contextUri?, trackUri?, albumId? }
   const [devicePickerOpen, setDevicePickerOpen] = useState(false)
+  // Phone: the device sheet stays mounted after it is closed (by a pick) until
+  // it has slid out of sight, then its onClose unmounts it (#332).
+  const devicePickerShown = devicePickerOpen || !!pendingPlayIntent
+  const [devicePickerMounted, setDevicePickerMounted] = useState(false)
+  if (devicePickerShown && !devicePickerMounted) setDevicePickerMounted(true)
   const [pickerRestrictedDevice, setPickerRestrictedDevice] = useState(false)
   const [connectingDeviceId, setConnectingDeviceId] = useState(null)
   // Picker is shown when: devicePickerOpen OR pendingPlayIntent !== null
@@ -1294,9 +1299,10 @@ export default function App() {
           syncing={albumsLoading || syncing}
         />
 
-        {(devicePickerOpen || pendingPlayIntent) && (
+        {devicePickerMounted && (
           <DevicePicker
-            onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false) }}
+            open={devicePickerShown}
+            onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false); setDevicePickerMounted(false) }}
             onFetchDevices={fetchDevices}
             onDeviceSelected={handleModalDeviceSelected}
             restrictedDevice={pickerRestrictedDevice}
