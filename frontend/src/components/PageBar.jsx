@@ -3,13 +3,15 @@ import { ChevronLeftIcon } from 'lucide-react'
 /**
  * The bar across the top of the album, artist and label pages (#263): Back on
  * the left, the page's name ("Album info") in the middle, an optional control
- * on the right. Sticks to the top while the page scrolls on a phone.
+ * on the right. It sits above the page's scroll pane, never inside it, so a
+ * scroll bounce can't drag it down (#291); the phone status-bar strip above it
+ * takes its colour (.app:has(.page-bar) in tailwind.css).
  */
 export default function PageBar({ title, backLabel = 'Back', onBack, right = null }) {
   return (
     <div
       data-testid="page-bar"
-      className="sticky top-0 z-[5] flex-shrink-0 grid grid-cols-[1fr_auto_1fr] items-center h-11 px-2 md:px-4 bg-bar border-b border-border"
+      className="page-bar relative z-[5] flex-shrink-0 grid grid-cols-[1fr_auto_1fr] items-center h-11 px-2 md:px-4 bg-bar border-b border-border"
     >
       <div className="flex">
         <button
