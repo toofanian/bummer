@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import LibraryView from './LibraryView'
 
 function setMobile(matches) {
@@ -106,7 +107,7 @@ describe('LibraryView (desktop)', () => {
   it('sorts by the picked option without group bars', () => {
     renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Added' }))
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
     expect(screen.getAllByTestId(/^library-group-/).map(g => g.getAttribute('data-testid'))).toEqual(['library-group-all'])
     expect(localStorage.getItem('library_organize')).toBe('added')
     fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
@@ -311,12 +312,73 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
   })
 
-  it('opens search from an icon at the end of the filter row (#281)', () => {
-    const onSearch = vi.fn()
-    renderView({ onSearch })
+  function SearchHarness(props) {
+    const [search, setSearch] = useState('')
+    return <LibraryView albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} onTabChange={() => {}} {...props} search={search} onSearchChange={setSearch} />
+  }
+
+  it('turns the control row into a search bar, with no full-screen overlay (#292)', () => {
+    render(<SearchHarness tab="albums" />)
     expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(onSearch).toHaveBeenCalled()
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    expect(box).toHaveFocus()
+    // The bar takes over the row (only the filter icon stays); tabs and list stay on screen.
+    expect(screen.queryByRole('button', { name: /Organize by/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(document.querySelector('.fixed')).toBeNull()
+  })
+
+  it('filters the albums in place as you type, and Cancel restores the row (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'quar' } })
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
+  })
+
+  it('Escape closes the search bar and clears it (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    fireEvent.change(box, { target: { value: 'quar' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
+  })
+
+  it('filters the Artists tab in place too (#292)', () => {
+    render(<SearchHarness tab="artists" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'basalt' } })
+    expect(screen.getByText('Basalt')).toBeInTheDocument()
+    expect(screen.queryByText('Yusuf Demir')).not.toBeInTheDocument()
+  })
+
+  it('keeps the filter icon in the search bar, showing an active filter and opening the Filter sheet (#292)', () => {
+    render(<SearchHarness tab="albums" filter={{ kind: 'tag', id: 't-love' }} onFilterChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const btn = screen.getByRole('button', { name: 'Filter: Everything I love' })
+    expect(btn.className).toContain('text-accent')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'quar' } })
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(btn)
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+  })
+
+  it('shows the filter icon dimmed in the search bar when no filter is set (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('button', { name: 'Filter: All albums' }).className).not.toContain('text-accent')
+  })
+
+  it('keeps the bar open when it comes back with search text (#292)', () => {
+    renderView({ search: 'quar', onSearchChange: vi.fn() })
+    expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('quar')
+    expect(rowNames()).toEqual(['a2'])
   })
 
   it('picks a tag from the Filter sheet, which then closes', async () => {
@@ -350,7 +412,7 @@ describe('LibraryView (phone)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('Added')
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
   })
 
   it('shows no column bar when organized by None', () => {

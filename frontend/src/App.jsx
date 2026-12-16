@@ -27,7 +27,6 @@ import {
   SettingsPage,
   OnboardingWizard,
   SignupScreen,
-  SearchOverlay,
   FullScreenNowPlaying,
   NowPlayingPane,
   prefetchViews,
@@ -36,6 +35,7 @@ import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
+import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import AlbumPage from './components/AlbumPage'
@@ -97,7 +97,6 @@ export default function App() {
   const [error, setError] = useState(null)
   const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [librarySubView, setLibrarySubViewRaw] = useState(() => {
     try {
       const stored = localStorage.getItem('library_view')
@@ -350,18 +349,20 @@ export default function App() {
 
   const hasSession = !!session
 
-  // Fetch artist images when the Artists or Labels tab (label rows show artists) or an artist page opens
+  // Fetch artist images once the library is loaded, ahead of the Artists and
+  // Labels tabs (label rows show artists) and artist pages, so their first
+  // open shows the photos instead of letters that then swap (#295). The
+  // backend caches them; this is one request per session.
   const artistImagesFetched = useRef(false)
   useEffect(() => {
-    const wantImages = librarySubView === 'artists' || librarySubView === 'labels' || libraryPage?.kind === 'artist'
-    if (view === 'library' && wantImages && albums.length > 0 && !artistImagesFetched.current) {
+    if (albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
       apiFetch('/library/artist-images', {}, sessionRef.current)
         .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
     }
-  }, [view, librarySubView, libraryPage, albums.length])
+  }, [albums.length])
 
   // Real label logos (#277) for the Labels tab and label pages: the backend
   // looks labels up a few at a time, so the hook asks until all are answered.
@@ -506,7 +507,6 @@ export default function App() {
   const openAlbum = useCallback((albumId, album = null) => {
     setDetailsFallback(album)
     setDetailsAlbumId(albumId)
-    setSearchOpen(false)
     setNowPlayingOpen(false)
   }, [])
   const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
@@ -1123,12 +1123,13 @@ export default function App() {
       albumCollectionMap,
       onEditTags: handleEditTags,
     }
-    const scroller = mobile ? 'flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain' : 'flex-1 overflow-y-auto pb-20'
+    // The artist and label pages scroll inside themselves, below their bar (#291).
+    const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
     if (libraryPage?.kind === 'artist') {
       const group = groupByArtist(albums).find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
+          <div className={pageWrap}>
             <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={handleLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
@@ -1139,7 +1140,7 @@ export default function App() {
       const group = labelGroups.find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
+          <div className={pageWrap}>
             <LabelPage
               group={group}
               logo={labelLogos[group.key] ?? null}
@@ -1168,9 +1169,8 @@ export default function App() {
         labelAliases={labelAliases}
         artistImages={artistImages}
         labelLogos={labelLogos}
-        search={mobile ? '' : search}
-        onSearch={mobile ? () => setSearchOpen(true) : undefined}
-        onSearchChange={mobile ? undefined : setSearch}
+        search={search}
+        onSearchChange={setSearch}
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
@@ -1199,41 +1199,35 @@ export default function App() {
         {rateLimitNotice}
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
-          {view === 'home' && (
-            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'library' && (
-            <div className="flex-1 flex flex-col overflow-hidden">
+          {/* The tab screens stay built once opened; switching tabs only
+              hides and shows them, so nothing reloads or flashes (#295). */}
+          <TabStack className="flex-1">
+            <TabPane active={view === 'home'} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+            </TabPane>
+            <TabPane active={view === 'library'} className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
-            </div>
-          )}
-
-          {view === 'digest' && (
-            <div className="flex-1 overflow-hidden">
-              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'folder-manager' && (
-            <div className="flex-1 overflow-hidden">
-              <FolderManagerPage
-                allFolders={folders}
-                onCreate={createFolder}
-                onRename={handleRenameFolder}
-                onDelete={handleDeleteFolder}
-                onMove={handleMoveFolder}
-                onReorder={handleReorderFolders}
-                onClose={() => setView('library')}
-              />
-            </div>
-          )}
-
-          {view === 'settings' && (
-            <SettingsPage onLogout={handleLogout} session={session} />
-          )}
+            </TabPane>
+            <TabPane active={view === 'digest'} className="overflow-hidden">
+              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+            </TabPane>
+            <TabPane active={view === 'settings'} className="flex flex-col">
+              <SettingsPage onLogout={handleLogout} session={session} />
+            </TabPane>
+            {view === 'folder-manager' && (
+              <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+                <FolderManagerPage
+                  allFolders={folders}
+                  onCreate={createFolder}
+                  onRename={handleRenameFolder}
+                  onDelete={handleDeleteFolder}
+                  onMove={handleMoveFolder}
+                  onReorder={handleReorderFolders}
+                  onClose={() => setView('library')}
+                />
+              </div>
+            )}
+          </TabStack>
         </div>
 
         {tagPicker && (
@@ -1284,28 +1278,10 @@ export default function App() {
             setView(tab)
             if (tab === 'library') setLibraryPage(null)
             setSearch('')
-            setSearchOpen(false)
           }}
           syncing={albumsLoading || syncing}
         />
 
-        {searchOpen && (
-          <SearchOverlay
-            mode={librarySubView === 'artists' ? 'artists' : 'albums'}
-            albums={albums}
-            collections={collections}
-            onClose={() => { setSearchOpen(false); setSearch('') }}
-            onPlay={handlePlay}
-            onOpenAlbum={openAlbum}
-            playback={playback}
-            albumCollectionMap={albumCollectionMap}
-            onEditTags={handleEditTags}
-            onArtistClick={handleArtistClick}
-            onSelectArtist={(name) => { handleArtistClick(name); setSearchOpen(false) }}
-            onEnterCollection={(col) => { handleOpenTag(col.id); setSearchOpen(false) }}
-            bottomOffset="calc(106px + var(--tab-bar-inset))"
-          />
-        )}
         {(devicePickerOpen || pendingPlayIntent) && (
           <DevicePicker
             onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false) }}
@@ -1339,37 +1315,35 @@ export default function App() {
       />
       <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
-        {view === 'home' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-          </div>
-        )}
+        {/* Tab screens stay built once opened, only hidden (#295). */}
+        <TabStack className="flex-1">
+          <TabPane active={view === 'home'} className="overflow-y-auto pb-20">
+            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+          </TabPane>
+          <TabPane active={view === 'library'} className="flex flex-col">
+            {renderLibrary(false)}
+          </TabPane>
+          <TabPane active={view === 'digest'} className="overflow-y-auto pb-20">
+            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+          </TabPane>
+          <TabPane active={view === 'settings'} className="flex flex-col">
+            <SettingsPage onLogout={handleLogout} session={session} />
+          </TabPane>
+          {view === 'folder-manager' && (
+            <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+              <FolderManagerPage
+                allFolders={folders}
+                onCreate={createFolder}
+                onRename={handleRenameFolder}
+                onDelete={handleDeleteFolder}
+                onMove={handleMoveFolder}
+                onReorder={handleReorderFolders}
+                onClose={() => setView('library')}
+              />
+            </div>
+          )}
+        </TabStack>
 
-        {view === 'library' && renderLibrary(false)}
-
-        {view === 'digest' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-          </div>
-        )}
-
-        {view === 'folder-manager' && (
-          <div className="flex-1 overflow-hidden">
-            <FolderManagerPage
-              allFolders={folders}
-              onCreate={createFolder}
-              onRename={handleRenameFolder}
-              onDelete={handleDeleteFolder}
-              onMove={handleMoveFolder}
-              onReorder={handleReorderFolders}
-              onClose={() => setView('library')}
-            />
-          </div>
-        )}
-
-        {view === 'settings' && (
-          <SettingsPage onLogout={handleLogout} session={session} />
-        )}
       </div>
       </div>
       {tagPicker && (

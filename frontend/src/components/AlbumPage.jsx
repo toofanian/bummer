@@ -77,90 +77,93 @@ export default function AlbumPage({
   return (
     <div
       data-testid="album-page"
-      className="album-page absolute inset-0 z-[50] bg-bg text-text overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col md:pb-20"
+      className="album-page absolute inset-0 z-[50] bg-bg text-text flex flex-col overflow-hidden md:pb-20"
     >
+      {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
-      {/*
-        Desktop (md+): a 340px sidebar with Back, art, title, Play and the
-        details, scrolling on its own; the tracks fill the right column.
-        Phones: the sidebar is display: contents, so its header and details
-        sit above and below the tracks by their order classes.
-      */}
-      <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
-        <aside data-testid="album-page-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-          <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
-            {album.image_url
-              ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
-              : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
-            <div className="text-center md:text-left">
-              <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
-              <p className="text-base text-text-dim mt-1">
-                <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
-              </p>
-              <button
-                type="button"
-                onClick={() => onPlay(album.service_id)}
-                className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
-              >
-                <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
-                Play
-              </button>
+      <div data-testid="album-page-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+        {/*
+          Desktop (md+): a 340px sidebar with Back, art, title, Play and the
+          details, scrolling on its own; the tracks fill the right column.
+          Phones: the sidebar is display: contents, so its header and details
+          sit above and below the tracks by their order classes.
+        */}
+        <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
+          <aside data-testid="album-page-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
+            <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+              {album.image_url
+                ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
+                : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
+              <div className="text-center md:text-left">
+                <h2 className="font-display font-normal text-[30px] uppercase tracking-[0.01em] leading-[1.05] mt-4 text-text break-words">{album.name}</h2>
+                <p className="text-base text-text-dim mt-1">
+                  <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onPlay(album.service_id)}
+                  className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
+                >
+                  <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+                  Play
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
-            <section>
-              <SectionTitle>About</SectionTitle>
-              <dl>
-                {released && <Row label="Released">{released}</Row>}
-                {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
-                {type && <Row label="Type">{type}</Row>}
-                {trackCount != null && (
-                  <Row label="Tracks" testId="album-tracks-summary">
-                    {trackCount} {trackCount === 1 ? 'track' : 'tracks'}{length ? ` · ${length}` : ''}
-                  </Row>
+            <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
+              <section>
+                <SectionTitle>About</SectionTitle>
+                <dl>
+                  {released && <Row label="Released">{released}</Row>}
+                  {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
+                  {type && <Row label="Type">{type}</Row>}
+                  {trackCount != null && (
+                    <Row label="Tracks" testId="album-tracks-summary">
+                      {trackCount} {trackCount === 1 ? 'track' : 'tracks'}{length ? ` · ${length}` : ''}
+                    </Row>
+                  )}
+                </dl>
+                {album.copyright && (
+                  <p data-testid="album-copyright" className="text-xs text-text-dim mt-2">{album.copyright}</p>
                 )}
-              </dl>
-              {album.copyright && (
-                <p data-testid="album-copyright" className="text-xs text-text-dim mt-2">{album.copyright}</p>
-              )}
-            </section>
+              </section>
 
-            <section>
-              <SectionTitle>Your library</SectionTitle>
-              <dl>
-                {added && <Row label="Added">{added}</Row>}
-                {stats && (
-                  <Row label="Plays" testId="album-plays">
-                    {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
-                  </Row>
-                )}
-                {collections.length > 0 && (
-                  <Row label="In">
-                    <div className="flex flex-wrap gap-1.5">
-                      {collections.map(c => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          className="px-2.5 py-1 rounded-full bg-surface-2 border border-border text-xs text-text cursor-pointer hover:border-accent"
-                          onClick={() => onOpenCollection(c.id)}
-                        >
-                          {c.name}
-                        </button>
-                      ))}
-                    </div>
-                  </Row>
-                )}
-              </dl>
-            </section>
-          </div>
-        </aside>
+              <section>
+                <SectionTitle>Your library</SectionTitle>
+                <dl>
+                  {added && <Row label="Added">{added}</Row>}
+                  {stats && (
+                    <Row label="Plays" testId="album-plays">
+                      {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
+                    </Row>
+                  )}
+                  {collections.length > 0 && (
+                    <Row label="In">
+                      <div className="flex flex-wrap gap-1.5">
+                        {collections.map(c => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            className="px-2.5 py-1 rounded-full bg-surface-2 border border-border text-xs text-text cursor-pointer hover:border-accent"
+                            onClick={() => onOpenCollection(c.id)}
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                      </div>
+                    </Row>
+                  )}
+                </dl>
+              </section>
+            </div>
+          </aside>
 
-        <section data-testid="album-page-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
-          <div className="max-w-[760px]">
-            {trackList}
-          </div>
-        </section>
+          <section data-testid="album-page-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+            <div className="max-w-[760px]">
+              {trackList}
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   )

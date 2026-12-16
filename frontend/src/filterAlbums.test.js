@@ -31,3 +31,11 @@ test('returns empty array when albums is null or undefined', () => {
   expect(filterAlbums(undefined, 'sade')).toEqual([])
   expect(filterAlbums(null, '')).toEqual([])
 })
+
+test('matches the record label, so the Labels tab can be searched by name (#292)', () => {
+  const albums = [
+    { name: 'Quarry', artists: ['Basalt'], label: 'Gravel Pit Records' },
+    { name: 'Anatolia', artists: ['Yusuf Demir'], label: null },
+  ]
+  expect(filterAlbums(albums, 'gravel')).toEqual([albums[0]])
+})
