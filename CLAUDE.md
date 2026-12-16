@@ -10,6 +10,7 @@ A personal music library management app that syncs with Spotify and adds custom 
 - **Hosting**: Single Vercel project (monorepo). Backend FastAPI runs via `api/index.py` ASGI shim on Vercel Python 3.12; frontend is the Vite build from `frontend/dist/`. Supabase provides Postgres + Auth + branching.
 - **Function region**: `pdx1` (Portland, `regions` in `vercel.json`), next to the Supabase project in AWS `us-west-2`. Vercel's default `iad1` added ~250 ms to every DB query (#234). Keep them in the same region.
 - **Playback**: Spotify Connect API (controls the native Spotify client on phone/Mac)
+- **App startup**: the app loads everything it needs on open in one request, `GET /startup` (`backend/routers/startup.py`, #317): library cache, tags and their album index, folders, folder memberships, label aliases, listen counts. Each part is `null` if its query fails. To load something new on open, add a part there, to `frontend/src/demo/backend.js`, and to the test helpers that build `/startup` from per-route mocks (`frontend/src/test/startupMock.js`, `STARTUP_PARTS` in `frontend/src/test/demoHarness.js`). Playback state is polled adaptively (`frontend/src/usePlayback.js`: 5 s playing, 10 s paused or idle, backoff on errors); the progress bars advance on their own between polls (`useLiveProgress`)
 
 ## Project Structure
 
