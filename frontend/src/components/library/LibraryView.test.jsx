@@ -324,6 +324,20 @@ describe('LibraryView (desktop)', () => {
     expect(localStorage.getItem('library_view_mode')).toBe('grid')
   })
 
+  it('shows the rotation symbol over the top right of a tile\'s cover, and it opens the menu (#312)', () => {
+    const h = renderView({ rotationMap: { a1: 'high' }, onSetRotation: vi.fn() })
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    const badge = within(screen.getByTestId('library-tile-a1')).getByRole('button', { name: 'Rotation: High' })
+    expect(badge.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
+    expect(badge.className).toMatch(/top-1/)
+    expect(badge.className).toMatch(/right-1/)
+    // Nothing over the cover of an album with no rotation.
+    expect(within(screen.getByTestId('library-tile-a2')).queryByRole('button', { name: /^Rotation/ })).not.toBeInTheDocument()
+    fireEvent.click(badge)
+    expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu', { name: 'Rotation' })).toBeInTheDocument()
+  })
+
   it('has no multi-select', () => {
     renderView()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()

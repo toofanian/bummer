@@ -169,7 +169,25 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
   )
 })
 
-const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags }) {
+// A tile's rotation symbol over the top right of its cover (#312); a click opens the menu.
+function RotationBadge({ album, level, onRotationClick }) {
+  const label = rotationLabel(level)
+  if (!label) return null
+  return (
+    <button
+      type="button"
+      aria-label={`Rotation: ${label}`}
+      aria-haspopup="menu"
+      title={`Rotation: ${label}`}
+      className="absolute top-1 right-1 w-6 h-6 p-0 flex items-center justify-center rounded bg-black/60 text-white border-none hover:bg-black/75"
+      onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
+    >
+      <RotationSymbol level={level} size={14} />
+    </button>
+  )
+}
+
+const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick }) {
   return (
     <div
       data-testid={`library-tile-${album.service_id}`}
@@ -184,6 +202,7 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
           ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
           : <div className="album-cover w-full h-full bg-surface-2" />}
         {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 left-1.5" />}
+        {onRotationClick && <RotationBadge album={album} level={rotation} onRotationClick={onRotationClick} />}
       </div>
       <div className={`pt-1 flex items-center gap-1.5 leading-tight ${isMobile ? 'px-0.5' : ''}`}>
         <div className="flex-1 min-w-0">
@@ -320,6 +339,8 @@ export default function LibraryAlbumList({
               onOpenAlbum={onOpenAlbum}
               onArtistClick={onArtistClick}
               onEditTags={onEditTags}
+              rotation={rotationMap?.[album.service_id] ?? null}
+              onRotationClick={onRotationClick}
             />
           ))}
         </div>
