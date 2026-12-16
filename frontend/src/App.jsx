@@ -17,7 +17,7 @@ function flattenArtists(albums) {
 }
 
 import PlaybackBar from './components/PlaybackBar'
-import { syncLibrary } from './librarySync'
+import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
 import { cachedTracks } from './trackCache'
 import {
   ArtistPage,
@@ -50,7 +50,7 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
-import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
+import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
 import Notices from './components/Notices'
@@ -185,7 +185,16 @@ export default function App() {
     setPlayingId(nowPlayingServiceId)
   }
 
-  const loadData = useCallback(async () => {
+  // loadData runs by itself on open and when the device is back online, and
+  // when the user asks (a Try again or Retry button). Only a refresh the user
+  // asked for reports a failure; the automatic one keeps the saved library,
+  // retries quietly a few times and otherwise says nothing (#327).
+  const quietRetry = useRef({ attempt: 0, timer: null })
+  useEffect(() => () => clearTimeout(quietRetry.current.timer), [])
+  const loadData = useCallback(async ({ userInitiated = false, retryAttempt = 0 } = {}) => {
+    clearTimeout(quietRetry.current.timer)
+    quietRetry.current.attempt = retryAttempt
+    const background = !userInitiated
     setError(null)
     // Don't clear collections/albumCollectionMap — keep existing data visible
     // during background operations. Only replace when new data arrives.
@@ -217,7 +226,7 @@ export default function App() {
 
     try {
       let startupError = null
-      const startup = await apiFetch('/startup', {}, sessionRef.current).then(jsonOrThrow).catch(err => {
+      const startup = await apiFetch('/startup', { background }, sessionRef.current).then(jsonOrThrow).catch(err => {
         startupError = err
         return {}
       })
@@ -272,7 +281,7 @@ export default function App() {
       // unchanged since the last full sync on this device (#232).
       setSyncing(true)
       const { albums: syncedAlbums } = await syncLibrary(
-        (path, options) => apiFetch(path, options, sessionRef.current),
+        (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
       )
       const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
@@ -293,17 +302,28 @@ export default function App() {
       // user has nothing to show, so surface the error so they can retry.
       if (isColdStart) {
         setError(err)
-      } else {
-        console.warn('Background sync failed, keeping cached library:', err)
+      } else if (userInitiated) {
+        console.warn('Library refresh failed, keeping cached library:', err)
         // Offline, rate limiting and Spotify outages have their own banner;
         // anything else gets a notice so the stale library isn't a mystery.
         const kind = errorKind(err)
         if (!['offline', 'rate_limited', 'spotify_down', 'reauth'].includes(kind)) {
           notify("Couldn't refresh your library. Showing your saved copy.", {
             key: 'sync-failed',
-            action: { label: 'Retry', onClick: () => loadDataRef.current?.() },
+            action: { label: 'Retry', onClick: () => loadDataRef.current?.({ userInitiated: true }) },
             durationMs: 8000,
           })
+        }
+      } else {
+        console.warn('Background sync failed, keeping cached library:', err)
+        // Offline: the reconnect handler refreshes once the network is back.
+        // Rate limited: not before Spotify's backoff ends.
+        const delay = QUIET_RETRY_DELAYS_MS[retryAttempt]
+        if (delay !== undefined && errorKind(err) !== 'offline') {
+          quietRetry.current.timer = setTimeout(
+            () => loadDataRef.current?.({ retryAttempt: retryAttempt + 1 }),
+            Math.max(delay, rateLimitedUntilMs() - Date.now()),
+          )
         }
       }
     } finally {
@@ -313,6 +333,7 @@ export default function App() {
   }, [setAlbumCollectionMap])
   const loadDataRef = useRef(loadData)
   loadDataRef.current = loadData
+  const retryLoadData = useCallback(() => loadData({ userInitiated: true }), [loadData])
 
   const hasSession = !!session
 
@@ -324,7 +345,7 @@ export default function App() {
   useEffect(() => {
     if (albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
-      apiFetch('/library/artist-images', {}, sessionRef.current)
+      apiFetch('/library/artist-images', { background: true }, sessionRef.current)
         .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
@@ -337,6 +358,7 @@ export default function App() {
     method: 'POST',
     body: JSON.stringify({ labels }),
     timeoutMs: 58_000,
+    background: true,
   }, sessionRef.current).then(jsonOrThrow), [])
   const labelLogos = useLabelLogos({
     enabled: view === 'library' && albums.length > 0 && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
@@ -353,7 +375,7 @@ export default function App() {
     if (view !== 'library' || albums.length === 0) return
     if (artistGenresFetchedFor.current === albums.length) return
     artistGenresFetchedFor.current = albums.length
-    apiFetch('/library/artist-genres', {}, sessionRef.current)
+    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
       .then(jsonOrThrow)
       .then(data => setArtistGenres(data.artist_genres || {}))
       .catch(() => {
@@ -503,7 +525,7 @@ export default function App() {
     handleFetchTracks(detailsAlbumId)
       .then(tracks => { if (!cancelled) setDetailsTracks(tracks || []) })
       .catch(() => { if (!cancelled) setDetailsTracks([]) })
-    apiFetch(`/library/albums/${detailsAlbumId}/stats`, {}, sessionRef.current)
+    apiFetch(`/library/albums/${detailsAlbumId}/stats`, { background: true }, sessionRef.current)
       .then(r => r.json())
       .then(stats => { if (!cancelled) setDetailsStats(stats) })
       .catch(() => {})
@@ -526,6 +548,7 @@ export default function App() {
       // Log the play intent for history/recommendations
       apiFetch('/home/history/log', {
         method: 'POST',
+        background: true,
         body: JSON.stringify({ album_id: albumId }),
       }, sessionRef.current).catch(() => {})
       return null
@@ -556,6 +579,7 @@ export default function App() {
       if (!err) {
         apiFetch('/home/history/log', {
           method: 'POST',
+          background: true,
           body: JSON.stringify({ album_id: albumId }),
         }, sessionRef.current).catch(() => {})
         setListenCounts(prev => ({
@@ -947,7 +971,9 @@ export default function App() {
   // show a calm notice until the backoff ends. Polling pauses in api.js.
   const [spotifyRateLimitedUntil, setSpotifyRateLimitedUntil] = useState(0)
   useEffect(() => {
-    const onRateLimited = (e) => setSpotifyRateLimitedUntil(e.detail?.until ?? 0)
+    // A background request (polling, the automatic refresh) that hits the
+    // limit pauses polling (api.js) but puts up no banner (#327).
+    const onRateLimited = (e) => { if (!e.detail?.background) setSpotifyRateLimitedUntil(e.detail?.until ?? 0) }
     window.addEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
     return () => window.removeEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
   }, [])
@@ -964,7 +990,7 @@ export default function App() {
   // Backend says Spotify itself is down or timing out.
   const [spotifyDownUntil, setSpotifyDownUntil] = useState(0)
   useEffect(() => {
-    const onDown = () => setSpotifyDownUntil(Date.now() + SPOTIFY_DOWN_BANNER_MS)
+    const onDown = (e) => { if (!e.detail?.background) setSpotifyDownUntil(Date.now() + SPOTIFY_DOWN_BANNER_MS) }
     window.addEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
     return () => window.removeEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
   }, [])
@@ -1084,7 +1110,7 @@ export default function App() {
     <ErrorState
       error={error}
       kind={spotifyRateLimited ? 'rate_limited' : (!online ? 'offline' : undefined)}
-      onRetry={loadData}
+      onRetry={() => loadData({ userInitiated: true })}
       retrying={albumsLoading}
     />
   )
@@ -1174,7 +1200,7 @@ export default function App() {
         filter={libraryFilter}
         onFilterChange={setLibraryFilter}
         tagsError={!!collectionsError}
-        onRetryTags={loadData}
+        onRetryTags={retryLoadData}
         onTabChange={onLibraryTabChange}
         albums={albums}
         folders={folders}

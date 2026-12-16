@@ -72,7 +72,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
     let cancelled = false
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the last error before refetching
     setError(null)
-    apiFetch('/home', {}, session)
+    apiFetch('/home', { background: hasData }, session)
       .then(jsonOrThrow)
       .then(d => {
         if (cancelled) return

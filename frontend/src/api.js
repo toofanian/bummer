@@ -38,7 +38,7 @@ export function resetSpotifyRateLimit() {
   rateLimitedUntil = 0
 }
 
-async function signalIfRateLimited(res) {
+async function signalIfRateLimited(res, background) {
   if (res?.status !== 503 || typeof res.clone !== 'function') return
   try {
     const body = await res.clone().json()
@@ -49,7 +49,7 @@ async function signalIfRateLimited(res) {
     )
     rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + seconds * 1000)
     window.dispatchEvent(
-      new CustomEvent(SPOTIFY_RATE_LIMITED_EVENT, { detail: { until: rateLimitedUntil } })
+      new CustomEvent(SPOTIFY_RATE_LIMITED_EVENT, { detail: { until: rateLimitedUntil, background } })
     )
   } catch { /* non-JSON 503 — not ours */ }
 }
@@ -58,12 +58,12 @@ async function signalIfRateLimited(res) {
 // Spotify is down or timing out. The app shows a status banner for a while.
 export const SPOTIFY_UNAVAILABLE_EVENT = 'spotify-unavailable'
 
-async function signalIfSpotifyUnavailable(res) {
+async function signalIfSpotifyUnavailable(res, background) {
   if (res?.status !== 502 || typeof res.clone !== 'function') return
   try {
     const body = await res.clone().json()
     if (body?.code === 'spotify_unavailable') {
-      window.dispatchEvent(new Event(SPOTIFY_UNAVAILABLE_EVENT))
+      window.dispatchEvent(new CustomEvent(SPOTIFY_UNAVAILABLE_EVENT, { detail: { background } }))
     }
   } catch { /* non-JSON 502 — not ours */ }
 }
@@ -78,8 +78,41 @@ function timeoutError() {
   return err
 }
 
+// The access token lives an hour. The session the app holds in state can be
+// past that when a phone wakes the app up: Supabase refreshes it in the
+// background, but the first requests (the playback poll, the library refresh
+// on reconnect) would go out with the dead token and get 401 (#327). So a
+// token that has expired, or is about to, is swapped for a fresh one first.
+// useAuth registers the refresher (supabase.auth.getSession, which refreshes
+// an expired session); without one the token is sent as is.
+const TOKEN_REFRESH_MARGIN_S = 30
+let sessionRefresher = null
+
+export function setSessionRefresher(fn) {
+  sessionRefresher = fn
+}
+
+function tokenExpiring(session) {
+  const expiresAt = session?.expires_at
+  return Number.isFinite(expiresAt) && expiresAt - Date.now() / 1000 < TOKEN_REFRESH_MARGIN_S
+}
+
+// options.background: the request runs on its own (polling, the automatic
+// library refresh), not because the user did something. Its Spotify
+// rate-limit / outage signals say so, so the app doesn't put up a banner
+// about something the user didn't ask for (#327).
 export function apiFetch(path, options = {}, session = null) {
-  const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, ...rest } = options
+  if (sessionRefresher && tokenExpiring(session)) {
+    return Promise.resolve()
+      .then(() => sessionRefresher())
+      .catch(() => null)
+      .then(fresh => send(path, options, fresh?.access_token ? fresh : session))
+  }
+  return send(path, options, session)
+}
+
+function send(path, options, session) {
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, background = false, ...rest } = options
   const headers = {
     'Content-Type': 'application/json',
     ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
@@ -101,8 +134,8 @@ export function apiFetch(path, options = {}, session = null) {
     res => {
       cleanup()
       signalIfReauthRequired(res)
-      signalIfRateLimited(res)
-      signalIfSpotifyUnavailable(res)
+      signalIfRateLimited(res, background)
+      signalIfSpotifyUnavailable(res, background)
       return res
     },
     err => {
