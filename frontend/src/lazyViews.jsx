@@ -51,7 +51,6 @@ export const OnboardingWizard = lazyView(() => import('./components/OnboardingWi
 export const SignupScreen = lazyView(() => import('./components/SignupScreen'))
 
 // Overlays and panes: nothing while the chunk loads.
-export const SearchOverlay = lazyView(() => import('./components/SearchOverlay'), null)
 export const FullScreenNowPlaying = lazyView(() => import('./components/FullScreenNowPlaying'), null)
 export const NowPlayingPane = lazyView(() => import('./components/NowPlayingPane'), null)
 

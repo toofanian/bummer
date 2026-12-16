@@ -169,10 +169,9 @@ export default function LibraryView({
   onFilterChange,
   tagsError = false,
   onRetryTags,
-  // Search lives in the view's own rows (#281): a box on desktop, an icon on
-  // the phone that opens the search overlay.
+  // Search lives in the view's own rows (#281): a box on desktop; on the
+  // phone an icon that turns the control row into a search bar (#292).
   onSearchChange,
-  onSearch,
 }) {
   const isMobile = useIsMobile()
   const [ownFilter, setOwnFilter] = useState(null)
@@ -186,6 +185,13 @@ export default function LibraryView({
   const [sheetOpen, setSheetOpen] = useState(true)
   const [sheetTop, setSheetTop] = useState(null)
   const rowRef = useRef(null)
+  // Phone: the search bar replaces the control row while open. It stays open
+  // when the view comes back with search text.
+  const [searchOpen, setSearchOpen] = useState(() => !!search)
+  function closeSearch() {
+    setSearchOpen(false)
+    onSearchChange?.('')
+  }
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
   const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn }
@@ -298,41 +304,73 @@ export default function LibraryView({
     return (
       <div className="flex-1 flex flex-col min-h-0">
         <LibraryTabs value={tab} onChange={onTabChange} isMobile />
-        <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
-          <button
-            type="button"
-            aria-label={`Filter: ${name}`}
-            className={`${smallCaps} flex items-center gap-1.5 min-w-0 h-9 px-1 bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text'}`}
-            onClick={() => openSheet('filter')}
-          >
-            <span className={`flex ${filter ? '' : 'text-text-dim'}`}><FilterIcon size={15} /></span>
-            <span className="truncate">{name}</span>
-            <span className="flex text-text-dim"><ChevronIcon size={10} direction="down" /></span>
-          </button>
-          <div className="flex-1" />
-          <button
-            type="button"
-            aria-label={`Organize by ${modeLabel}`}
-            className={`${smallCaps} flex items-center gap-1.5 h-9 px-1 bg-transparent border-none rounded-none text-text-dim whitespace-nowrap hover:bg-transparent`}
-            onClick={() => openSheet('organize')}
-          >
-            <span className="flex"><SortIcon size={15} /></span>
-            <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
-            <ChevronIcon size={10} direction="down" />
-          </button>
-          <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
-          {onSearch && (
+        {searchOpen ? (
+          <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
+            {/* The filter stays in the bar, so an active filter is visible while searching. */}
             <button
               type="button"
-              aria-label="Search"
-              title="Search"
-              onClick={onSearch}
-              className="w-9 h-9 -mr-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none text-text-dim hover:bg-transparent hover:text-text"
+              aria-label={`Filter: ${name}`}
+              title={`Filter: ${name}`}
+              onClick={() => openSheet('filter')}
+              className={`w-9 h-9 -ml-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text-dim'}`}
             >
-              <SearchIcon size={18} />
+              <FilterIcon size={16} />
             </button>
-          )}
-        </div>
+            <input
+              aria-label="Search…"
+              placeholder="Search…"
+              autoFocus
+              enterKeyHint="search"
+              value={search}
+              onChange={e => onSearchChange?.(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') closeSearch() }}
+              className="flex-1 min-w-0 h-8 bg-transparent text-text border-none px-1 text-base focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={closeSearch}
+              className="h-9 px-1 -mr-1 bg-transparent border-none rounded-none text-sm font-medium text-accent hover:bg-transparent"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
+            <button
+              type="button"
+              aria-label={`Filter: ${name}`}
+              className={`${smallCaps} flex items-center gap-1.5 min-w-0 h-9 px-1 bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text'}`}
+              onClick={() => openSheet('filter')}
+            >
+              <span className={`flex ${filter ? '' : 'text-text-dim'}`}><FilterIcon size={15} /></span>
+              <span className="truncate">{name}</span>
+              <span className="flex text-text-dim"><ChevronIcon size={10} direction="down" /></span>
+            </button>
+            <div className="flex-1" />
+            <button
+              type="button"
+              aria-label={`Organize by ${modeLabel}`}
+              className={`${smallCaps} flex items-center gap-1.5 h-9 px-1 bg-transparent border-none rounded-none text-text-dim whitespace-nowrap hover:bg-transparent`}
+              onClick={() => openSheet('organize')}
+            >
+              <span className="flex"><SortIcon size={15} /></span>
+              <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
+              <ChevronIcon size={10} direction="down" />
+            </button>
+            <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
+            {onSearchChange && (
+              <button
+                type="button"
+                aria-label="Search"
+                title="Search"
+                onClick={() => setSearchOpen(true)}
+                className="w-9 h-9 -mr-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none text-text-dim hover:bg-transparent hover:text-text"
+              >
+                <SearchIcon size={18} />
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
           {list}
         </div>
@@ -357,12 +395,16 @@ export default function LibraryView({
 
   return (
     <div className="flex-1 flex min-h-0">
-      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border overflow-y-auto px-3 pb-4">
-        <div className={`${smallCaps} sticky top-0 z-[2] bg-bg flex items-center h-12 px-1.5 mb-2 border-b border-border text-text-dim`}>Filter</div>
-        <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
+      {/* Header rows sit above their scroll panes, not sticky inside them, so a
+          trackpad bounce can't drag them down (#291). */}
+      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
+        <div className={`${smallCaps} flex-shrink-0 mx-3 flex items-center h-12 px-1.5 border-b border-border text-text-dim`}>Filter</div>
+        <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
+          <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
+        </div>
       </aside>
-      <div className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 pb-6">
-        <div className="sticky top-0 z-[3] bg-bg flex items-stretch gap-4 h-12 mb-2 border-b border-border">
+      <div className="flex-1 min-w-0 flex flex-col min-h-0">
+        <div className="flex-shrink-0 mx-6 flex items-stretch gap-4 h-12 border-b border-border">
           <LibraryTabs value={tab} onChange={onTabChange} />
           <div className="flex-1" />
           <div className="flex items-center gap-4">
@@ -380,7 +422,9 @@ export default function LibraryView({
             )}
           </div>
         </div>
-        {list}
+        <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
+          {list}
+        </div>
       </div>
     </div>
   )

@@ -111,7 +111,12 @@ describe('App layout', () => {
     expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
-    expect(await screen.findByPlaceholderText(/search/i)).toBeInTheDocument()
+    // #292: the search bar opens in the Library row, not as a full-screen overlay.
+    const box = await screen.findByRole('textbox', { name: 'Search…' })
+    expect(box.closest('.fixed')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Albums' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
   })
 
   it('has no top bar on desktop: a left rail with Home, Library, Digest and Settings (#281)', async () => {

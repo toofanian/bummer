@@ -371,6 +371,10 @@ def get_artist_genres(
 LABEL_LOOKUP_BUDGET = 20.0
 # Days before a label with no logo found is looked up again.
 MISS_RETRY_DAYS = 30
+# Bumped when the lookup changes, so misses from the old one are retried
+# (2: Wikidata name search instead of MusicBrainz, #294; 3: Wikipedia lead
+# images and co-label parts).
+LABEL_LOOKUP_VERSION = 3
 
 
 class LabelRef(BaseModel):
@@ -423,6 +427,7 @@ def get_label_logos(
                 "url": None,
                 "checked": today.isoformat(),
                 "fanart": bool(fanart_key),
+                "v": LABEL_LOOKUP_VERSION,
             }
             logos = {**cached, **{k: v or miss for k, v in resolved.items()}}
             db.table("library_cache").update({"label_logos": logos}).eq(
@@ -450,6 +455,8 @@ def _label_logo_fresh(entry, today: date, has_fanart_key: bool) -> bool:
         checked = date.fromisoformat(entry.get("checked") or "")
     except (TypeError, ValueError):
         return False
+    if entry.get("v") != LABEL_LOOKUP_VERSION:
+        return False  # found by an older lookup: try the current one
     if has_fanart_key and not entry.get("fanart"):
         return False
     return (today - checked).days < MISS_RETRY_DAYS

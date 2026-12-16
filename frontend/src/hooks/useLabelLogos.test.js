@@ -49,17 +49,26 @@ describe('useLabelLogos', () => {
     expect(fetchLogos.mock.calls[1][0]).toEqual([{ key: 'warp', name: 'Warp Records' }])
   })
 
-  it('stops when a round resolves nothing', async () => {
+  it('backs off and asks again after a round that finds nothing, then gives up', async () => {
     const fetchLogos = vi.fn().mockResolvedValue({ label_logos: {}, pending: 2 })
-    renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, retryMs: 1 }))
-    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
+    renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, retryMs: 1, backoffMs: [2, 4] }))
+    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(3))
     await new Promise(r => setTimeout(r, 30))
-    expect(fetchLogos).toHaveBeenCalledTimes(1)
+    expect(fetchLogos).toHaveBeenCalledTimes(3)
   })
 
-  it('keeps going quietly after an error', async () => {
+  it('retries after an error and picks up where it left off', async () => {
+    const fetchLogos = vi.fn()
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce({ label_logos: { 'sub pop': null, warp: { url: 'https://l/w.png', dark: false } }, pending: 0 })
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, retryMs: 1, backoffMs: [2] }))
+    await waitFor(() => expect(result.current.warp).toEqual({ url: 'https://l/w.png', dark: false }))
+    expect(fetchLogos).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays quiet when every try fails', async () => {
     const fetchLogos = vi.fn().mockRejectedValue(new Error('down'))
-    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos }))
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, backoffMs: [] }))
     await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
     expect(result.current).toEqual({})
   })
