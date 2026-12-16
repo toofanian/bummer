@@ -44,3 +44,19 @@ test('sets and clears a rotation on the album page', async ({ page }) => {
   await rotation.getByRole('radio', { name: 'Situational' }).click()
   await expect(rotation.getByRole('radio', { name: 'Situational' })).toHaveAttribute('aria-checked', 'false')
 })
+
+test('shows the rotation symbol over the top right of grid tiles, and it opens the picker', async ({ page }) => {
+  await openLibrary(page)
+  await expect.poll(() => chipCount(page, 'Core')).toBeGreaterThan(0)
+  await page.getByRole('radio', { name: 'Grid view' }).click()
+  const tile = page.locator('[data-testid^="library-tile-"]').filter({ has: page.getByRole('button', { name: /^Rotation: / }) }).first()
+  const badge = tile.getByRole('button', { name: /^Rotation: / })
+  await expect(badge.locator('svg[data-rotation-symbol]')).toBeVisible()
+  // Top right of the cover.
+  const cover = await tile.locator('div.relative.aspect-square').boundingBox()
+  const box = await badge.boundingBox()
+  expect(box.x + box.width).toBeGreaterThan(cover.x + cover.width - 12)
+  expect(box.y).toBeLessThan(cover.y + 12)
+  await badge.click()
+  await expect(page.getByRole('menu', { name: 'Rotation' })).toBeVisible()
+})
