@@ -51,6 +51,24 @@ export function SpeakerIndicatorIcon() {
   )
 }
 
+// How many devices the last fetch found. The phone sheet is as tall as its
+// contents, so while loading it holds that many row-sized placeholders and
+// does not jump taller when the list arrives (#332).
+let lastDeviceCount = 2
+
+function DeviceRowsPlaceholder({ count }) {
+  return (
+    <div data-testid="device-picker-loading" role="status" aria-label="Finding devices">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} data-testid="device-row-placeholder" className="flex items-center gap-3 px-4 min-h-14">
+          <span className="w-9 h-9 rounded-lg bg-surface-2 animate-pulse flex-shrink-0" />
+          <span className="h-3 rounded-full bg-surface-2 animate-pulse" style={{ width: `${45 - (i % 3) * 8}%` }} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function DevicePicker({
   onClose,
   onFetchDevices,
@@ -69,6 +87,7 @@ export default function DevicePicker({
     setError(false)
     try {
       const list = await onFetchDevices()
+      if (Array.isArray(list)) lastDeviceCount = Math.max(1, list.length)
       setDevices(list)
     } catch {
       setError(true)
@@ -98,7 +117,9 @@ export default function DevicePicker({
         </div>
       )}
 
-      {loading ? (
+      {loading && sheet ? (
+        <DeviceRowsPlaceholder count={lastDeviceCount} />
+      ) : loading ? (
         <div data-testid="device-picker-loading" className="flex justify-center py-6">
           <Spinner size={20} label="Finding devices" />
         </div>

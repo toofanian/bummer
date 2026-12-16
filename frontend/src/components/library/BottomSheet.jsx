@@ -3,10 +3,16 @@ import { createPortal } from 'react-dom'
 
 // How far the sheet must be dragged down before it closes.
 const DISMISS_PX = 100
+// A quick flick closes it too: at least this far, at this speed (px per ms).
+const FLICK_PX = 20
+const FLICK_SPEED = 0.5
 // The slide-out takes this long; onClose runs when it is done.
 const OUT_MS = 220
 // After a pick (open turns false) the new selection shows this long first.
 const PICK_HOLD_MS = 140
+// The slide-in, and the glide to a new height, use one iOS-like curve (#332).
+const IN_MS = 300
+const IN_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 
 /**
  * Phone bottom sheet (#263): a drag bar, a centered title and a divider, no
@@ -18,12 +24,26 @@ const PICK_HOLD_MS = 140
  * bottom. Without it the sheet is as tall as its contents, up to most of the
  * screen. Either way a dimmed layer covers the whole page behind it: a tap
  * there only closes the sheet, and nothing behind it scrolls.
+ *
+ * A sheet sized to its contents slides up in one motion, and if its contents
+ * then change height it glides to the new height rather than jumping (#332).
  */
+// The sheet's vertical offset as drawn right now, in px.
+function currentY(el) {
+  const t = getComputedStyle(el).transform || ''
+  const m = t.match(/^matrix\(([^)]+)\)/)
+  if (m) return parseFloat(m[1].split(',')[5]) || 0
+  const y = t.match(/translateY\((-?[\d.]+)px\)/)
+  return y ? parseFloat(y[1]) : 0
+}
+
 export default function BottomSheet({ title, onClose, open = true, top = null, children, className = '' }) {
   const [drag, setDrag] = useState(0)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const startRef = useRef(null)
+  // The last two pointer samples, { y, t }, to tell a flick from a slow drag.
+  const samplesRef = useRef([])
   // Mirrors startRef != null for rendering (refs can't be read during render).
   const [dragging, setDragging] = useState(false)
   const onCloseRef = useRef(onClose)
@@ -71,6 +91,35 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     }
   }, [])
 
+  const anchored = top != null
+  const glideRef = useRef({ shown, leaving, dragging })
+  useLayoutEffect(() => { glideRef.current = { shown, leaving, dragging } })
+  useEffect(() => {
+    const sheet = sheetRef.current
+    if (anchored || !sheet || typeof ResizeObserver === 'undefined') return undefined
+    let prev = null
+    // Runs after layout, before paint: the jump in height is never drawn.
+    const ro = new ResizeObserver(() => {
+      const h = sheet.offsetHeight
+      const diff = prev == null ? 0 : h - prev
+      prev = h
+      const { shown: ok, leaving: out, dragging: held } = glideRef.current
+      if (!diff || !ok || out || held) return
+      // Put the top edge back where it was (the sheet may still be sliding
+      // in), then ease from there to rest. The styles set here are the same
+      // ones React renders at rest, so the next render leaves them alone.
+      const rest = sheet.style.transform
+      const transition = sheet.style.transition
+      sheet.style.transition = 'none'
+      sheet.style.transform = `translateY(${currentY(sheet) + diff}px)`
+      void sheet.offsetHeight
+      sheet.style.transition = transition
+      sheet.style.transform = rest
+    })
+    ro.observe(sheet)
+    return () => ro.disconnect()
+  }, [anchored])
+
   useEffect(() => {
     const raf = requestAnimationFrame(() => setShown(true))
     function onKey(e) {
@@ -85,11 +134,13 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
 
   function onPointerDown(e) {
     startRef.current = e.clientY
+    samplesRef.current = [{ y: e.clientY, t: performance.now() }]
     setDragging(true)
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   function onPointerMove(e) {
     if (startRef.current == null) return
+    samplesRef.current = [samplesRef.current.at(-1), { y: e.clientY, t: performance.now() }]
     setDrag(Math.max(0, e.clientY - startRef.current))
   }
   function onPointerUp(e) {
@@ -98,22 +149,29 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     startRef.current = null
     setDragging(false)
     e.currentTarget.releasePointerCapture?.(e.pointerId)
-    if (dy > DISMISS_PX) dismiss()
+    const prev = samplesRef.current.at(-1)
+    const dt = prev ? performance.now() - prev.t : 0
+    // Speed over the last move; a release right after a fast move counts.
+    const from = dt < 16 && samplesRef.current.length > 1 ? samplesRef.current[0] : prev
+    const speed = from ? (e.clientY - from.y) / Math.max(1, performance.now() - from.t) : 0
+    if (dy > DISMISS_PX || (dy > FLICK_PX && speed > FLICK_SPEED)) dismiss()
     else setDrag(0)
   }
 
-  const anchored = top != null
   const visible = shown && !leaving
   const sheetStyle = {
     ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: '80dvh' }),
-    // In: slide up from just below. Out: slide all the way down.
+    // In: an anchored sheet rises from just below with a fade; one sized to its
+    // contents slides up from off screen, no fade. Out: slide all the way down.
     transform: leaving ? 'translateY(100%)' : `translateY(${shown ? `${drag}px` : (anchored ? '40px' : '100%')})`,
-    opacity: shown && !leaving ? 1 : leaving ? 1 : 0,
+    opacity: anchored && !shown ? 0 : 1,
     transition: dragging
       ? 'none'
       : leaving
         ? `transform ${OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
-        : 'transform 0.22s ease-out, opacity 0.18s ease-out',
+        : anchored
+          ? 'transform 0.22s ease-out, opacity 0.18s ease-out'
+          : `transform ${IN_MS}ms ${IN_EASE}`,
     pointerEvents: leaving ? 'none' : undefined,
   }
 
