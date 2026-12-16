@@ -139,8 +139,9 @@ test('the page never scrolls sideways', async ({ page }) => {
 
 // One-finger horizontal swipe through CDP touch events (#326).
 async function swipe(page, locator, dx) {
+  // From the middle of the screen, so the finger stays on it.
   const box = await locator.boundingBox()
-  const x = box.x + box.width / 2
+  const x = page.viewportSize().width / 2
   const y = box.y + Math.min(box.height / 2, 200)
   const cdp = await page.context().newCDPSession(page)
   const point = px => [{ x: px, y }]
@@ -156,17 +157,17 @@ test('swiping left/right on the content switches Home and Library tabs (#326)', 
   await openApp(page)
   const homeList = page.locator('[data-testid^="album-item-"]:visible').first()
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
-  await swipe(page, homeList, -220)
+  await swipe(page, homeList, -150)
   await expect(page.getByRole('tab', { name: 'Played', selected: true })).toBeVisible()
-  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 220)
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 150)
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
   // Past the first tab nothing happens.
-  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 220)
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 150)
   await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
 
   await tab(page, 'Library')
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
-  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -220)
+  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -150)
   await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
 })
 

@@ -15,8 +15,12 @@ function Pager({ initial = 'b', onChange, children }) {
     <div>
       <div data-testid="tab">{tab}</div>
       <div ref={ref} data-testid="area">
-        <p data-testid="content">content</p>
-        {children}
+        {TABS.map(id => (
+          <div key={id} data-tab={id} data-testid={`pane-${id}`} className={id === tab ? '' : 'opacity-0'}>
+            {id === tab && <p data-testid="content">content</p>}
+            {id === tab && children}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -62,7 +66,8 @@ describe('useTabSwipe', () => {
     const { getByTestId } = render(<Pager onChange={onChange} />)
     swipe(getByTestId('content'), { to: [400, 300], ms: 800 })
     expect(onChange).not.toHaveBeenCalled()
-    expect(getByTestId('area').style.transform).toBe('')
+    expect(getByTestId('pane-b').style.transform).toBe('')
+    expect(getByTestId('pane-c').style.opacity).toBe('')
   })
 
   it('a quick flick switches even when short', () => {
@@ -132,13 +137,39 @@ describe('useTabSwipe', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('moves the content with the finger while dragging', () => {
+  it('moves the open tab with the finger and shows its neighbours beside it', () => {
     const { getByTestId } = render(<Pager />)
     const el = getByTestId('content')
     fireEvent.touchStart(el, { touches: [{ clientX: 500, clientY: 300 }] })
     fireEvent.touchMove(el, { touches: [{ clientX: 480, clientY: 300 }] })
     fireEvent.touchMove(el, { touches: [{ clientX: 400, clientY: 302 }] })
-    expect(getByTestId('area').style.transform).toMatch(/translate3d\(-\d+(\.\d+)?px/)
+    // Width falls back to the window's (1000) in jsdom.
+    expect(getByTestId('pane-b').style.transform).toBe('translate3d(-80px, 0, 0)')
+    expect(getByTestId('pane-c').style.transform).toBe('translate3d(920px, 0, 0)')
+    expect(getByTestId('pane-c').style.opacity).toBe('1')
+    expect(getByTestId('pane-a').style.transform).toBe('translate3d(-1080px, 0, 0)')
+  })
+
+  it('puts the panes back when the new tab renders', () => {
+    const { getByTestId } = render(<Pager />)
+    swipe(getByTestId('content'), { to: [100, 300] })
+    expect(getByTestId('tab')).toHaveTextContent('c')
+    for (const id of TABS) {
+      expect(getByTestId(`pane-${id}`).style.transform).toBe('')
+      expect(getByTestId(`pane-${id}`).style.opacity).toBe('')
+    }
+  })
+
+  it('leaves vertical touchmoves to the browser and takes sideways ones', () => {
+    const { getByTestId } = render(<Pager />)
+    const el = getByTestId('content')
+    fireEvent.touchStart(el, { touches: [{ clientX: 500, clientY: 300 }] })
+    expect(fireEvent.touchMove(el, { touches: [{ clientX: 502, clientY: 280 }] })).toBe(true)
+    expect(fireEvent.touchMove(el, { touches: [{ clientX: 505, clientY: 200 }] })).toBe(true)
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: 505, clientY: 200 }], touches: [] })
+    fireEvent.touchStart(el, { touches: [{ clientX: 500, clientY: 300 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 480, clientY: 300 }] })
+    expect(fireEvent.touchMove(el, { touches: [{ clientX: 300, clientY: 300 }] })).toBe(false)
   })
 
   it('ignores a second finger', () => {
@@ -169,7 +200,7 @@ describe('useTabSwipe, swiping again while it slides', () => {
     fireEvent.touchMove(el, { touches: [{ clientX: 300, clientY: 300 }] })
     fireEvent.touchEnd(el, { changedTouches: [{ clientX: 300, clientY: 300 }], touches: [] })
     act(() => { vi.advanceTimersByTime(50) }) // still sliding out
-    swipe(el, { from: [800, 300], to: [200, 300] })
+    swipe(getByTestId('pane-a'), { from: [800, 300], to: [200, 300] })
     expect(onChange.mock.calls.map(c => c[0])).toEqual(['b', 'c'])
     expect(getByTestId('tab')).toHaveTextContent('c')
   })

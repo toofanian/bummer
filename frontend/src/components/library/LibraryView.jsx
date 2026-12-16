@@ -10,6 +10,7 @@ import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, Searc
 import BottomSheet from './BottomSheet'
 import TabBar from '../TabBar'
 import { useTabSwipe } from '../../hooks/useTabSwipe'
+import { TabStack, TabPane } from '../TabPanes'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
@@ -239,16 +240,27 @@ function LibraryView({
   const setMode = tab === 'artists' ? setArtistMode : tab === 'labels' ? setLabelMode : setAlbumMode
   const options = isAlbums ? ORGANIZE_OPTIONS : GROUP_ORGANIZE_OPTIONS
 
+  // On the phone every tab's list is built (Albums, Artists, Labels), each in
+  // its own pane, so a swipe slides the next list in already drawn (#326).
+  // Desktop builds only the open tab's.
+  const builtTabs = isMobile ? LIBRARY_TAB_IDS : [tab]
+  const buildAlbums = builtTabs.includes('albums')
+  const buildArtists = builtTabs.includes('artists')
+  const buildLabels = builtTabs.includes('labels')
   const albumGroups = useMemo(
-    () => (isAlbums ? organizeAlbums(shown, albumMode, listenCounts) : []),
-    [isAlbums, shown, albumMode, listenCounts],
+    () => (buildAlbums ? organizeAlbums(shown, albumMode, listenCounts) : []),
+    [buildAlbums, shown, albumMode, listenCounts],
   )
-  const groupRows = useMemo(() => {
-    if (tab === 'artists') return buildArtistRows(albums, shown, listenCounts, labelAliases)
-    if (tab === 'labels') return buildLabelRows(albums, shown, listenCounts, labelAliases)
-    return []
-  }, [tab, albums, shown, listenCounts, labelAliases])
-  const groups = useMemo(() => (isAlbums ? [] : organizeGroupRows(groupRows, mode)), [isAlbums, groupRows, mode])
+  const artistRows = useMemo(
+    () => (buildArtists ? buildArtistRows(albums, shown, listenCounts, labelAliases) : []),
+    [buildArtists, albums, shown, listenCounts, labelAliases],
+  )
+  const labelRows = useMemo(
+    () => (buildLabels ? buildLabelRows(albums, shown, listenCounts, labelAliases) : []),
+    [buildLabels, albums, shown, listenCounts, labelAliases],
+  )
+  const artistGroups = useMemo(() => organizeGroupRows(artistRows, artistMode), [artistRows, artistMode])
+  const labelGroups = useMemo(() => organizeGroupRows(labelRows, labelMode), [labelRows, labelMode])
 
   const name = filterLabel(filter, ctx)
   const modeLabel = options.find(o => o.value === mode)?.label
@@ -260,55 +272,60 @@ function LibraryView({
     setSheet(which)
   }
 
-  let empty = null
-  if (!albums.length) empty = emptyMessage
-  else if (isAlbums && !shown.length) {
-    if (search) empty = `No albums match “${search}”.`
-    else if (filter?.kind === 'folder') empty = 'No albums in this folder yet.'
-    else if (filter?.kind === 'tag') empty = 'No albums with this tag yet.'
-    else if (filter?.kind === 'rotation') empty = filter.id === 'none' ? 'Every album has a rotation.' : 'No albums at this rotation yet.'
-    else empty = 'No albums here.'
-  } else if (!isAlbums && !groupRows.length) {
-    empty = search ? `No ${tab} match “${search}”.` : `No ${tab} here.`
+  function emptyFor(id) {
+    if (!albums.length) return emptyMessage
+    if (id === 'albums') {
+      if (shown.length) return null
+      if (search) return `No albums match “${search}”.`
+      if (filter?.kind === 'folder') return 'No albums in this folder yet.'
+      if (filter?.kind === 'tag') return 'No albums with this tag yet.'
+      if (filter?.kind === 'rotation') return filter.id === 'none' ? 'Every album has a rotation.' : 'No albums at this rotation yet.'
+      return 'No albums here.'
+    }
+    const rows = id === 'artists' ? artistRows : labelRows
+    if (rows.length) return null
+    return search ? `No ${id} match “${search}”.` : `No ${id} here.`
   }
 
-  const resetKey = `${tab}:${mode}:${filter?.kind}:${filter?.id}:${search}`
-  const scrollKey = `library-${tab}:${filter?.kind ?? 'all'}:${filter?.id ?? ''}`
-  let list
-  if (empty) list = <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
-  else if (isAlbums) {
-    list = (
-      <LibraryAlbumList
-        groups={albumGroups}
-        mode={albumMode}
-        viewMode={viewMode}
-        isMobile={isMobile}
-        albumCollectionMap={albumCollectionMap}
-        listenCounts={listenCounts}
-        playingId={playingId}
-        playbackPaused={playbackPaused}
-        onOpenAlbum={onOpenAlbum}
-        onArtistClick={onArtistClick}
-        onLabelClick={onLabelClick}
-        onEditTags={onEditTags}
-        rotationMap={rotationMap}
-        onRotationClick={onSetRotation ? openRotationMenu : undefined}
-        resetKey={resetKey}
-        scrollKey={scrollKey}
-      />
-    )
-  } else {
-    list = (
+  function renderList(id) {
+    const empty = emptyFor(id)
+    if (empty) return <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
+    const idMode = id === 'artists' ? artistMode : id === 'labels' ? labelMode : albumMode
+    const resetKey = `${id}:${idMode}:${filter?.kind}:${filter?.id}:${search}`
+    const scrollKey = `library-${id}:${filter?.kind ?? 'all'}:${filter?.id ?? ''}`
+    if (id === 'albums') {
+      return (
+        <LibraryAlbumList
+          groups={albumGroups}
+          mode={albumMode}
+          viewMode={viewMode}
+          isMobile={isMobile}
+          albumCollectionMap={albumCollectionMap}
+          listenCounts={listenCounts}
+          playingId={playingId}
+          playbackPaused={playbackPaused}
+          onOpenAlbum={onOpenAlbum}
+          onArtistClick={onArtistClick}
+          onLabelClick={onLabelClick}
+          onEditTags={onEditTags}
+          rotationMap={rotationMap}
+          onRotationClick={onSetRotation ? openRotationMenu : undefined}
+          resetKey={resetKey}
+          scrollKey={scrollKey}
+        />
+      )
+    }
+    return (
       <LibraryGroupList
-        groups={groups}
-        kind={tab === 'artists' ? 'artist' : 'label'}
-        mode={mode}
+        groups={id === 'artists' ? artistGroups : labelGroups}
+        kind={id === 'artists' ? 'artist' : 'label'}
+        mode={idMode}
         viewMode={viewMode}
         isMobile={isMobile}
         filtered={narrowed}
         artistImages={artistImages}
         labelLogos={labelLogos}
-        onOpen={row => (tab === 'artists' ? onOpenArtist?.(row) : onOpenLabel?.(row))}
+        onOpen={row => (id === 'artists' ? onOpenArtist?.(row) : onOpenLabel?.(row))}
         resetKey={resetKey}
         scrollKey={scrollKey}
       />
@@ -401,9 +418,14 @@ function LibraryView({
             )}
           </div>
         )}
-        <div ref={swipeRef} className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
-          {list}
-        </div>
+        {/* One pane per tab, all built, so a swipe slides the next list in drawn (#326). */}
+        <TabStack ref={swipeRef} className="flex-1">
+          {LIBRARY_TAB_IDS.map(id => (
+            <TabPane key={id} tabId={id} active={tab === id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
+              {renderList(id)}
+            </TabPane>
+          ))}
+        </TabStack>
         {sheet === 'filter' && (
           <BottomSheet title="Filter" top={sheetTop} open={sheetOpen} onClose={() => setSheet(null)}>
             <LibraryFilter
@@ -463,7 +485,7 @@ function LibraryView({
           <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
         )}
         <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
-          {list}
+          {renderList(tab)}
         </div>
       </div>
     </div>

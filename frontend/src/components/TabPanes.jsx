@@ -70,7 +70,7 @@ class AheadBoundary extends Component {
  * an inactive pane is transparent and inert (no taps, focus or screen
  * reader) but still in the page.
  */
-export function TabPane({ active, preload = true, className = '', children }) {
+export function TabPane({ active, preload = true, tabId, className = '', children }) {
   const [opened, setOpened] = useState(active)
   // Built ahead and not opened since; false once the tab has been open.
   const [ahead, setAhead] = useState(false)
@@ -90,6 +90,7 @@ export function TabPane({ active, preload = true, className = '', children }) {
       className={`[grid-area:1/1] min-h-0 min-w-0 ${active ? '' : HIDDEN} ${className}`}
       inert={!active}
       aria-hidden={active ? undefined : 'true'}
+      data-tab={tabId}
     >
       <AheadBoundary
         ahead={ahead && !active}

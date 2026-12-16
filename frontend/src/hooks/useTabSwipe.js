@@ -1,9 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-// Swipe left/right on a screen's content to switch its tabs (#326), like iOS:
-// the content follows the finger; let go past a third of the width, or flick,
-// and it slides out while the next tab slides in from the other side.
-// Otherwise it springs back. Phone only (touch events).
+// Swipe left/right on a screen's content to switch its tabs (#326), like an
+// iOS pager: the open tab and its neighbours move with the finger, so the
+// next tab (already built, see TabPanes) slides in drawn as you drag. Let go
+// past a third of the width, or flick, and it finishes the slide and then
+// switches the tab; otherwise it springs back.
+//
+// The ref goes on the TabStack. Its panes need tabId (data-tab) and the
+// touch-pan-y class, so the browser keeps vertical scrolling to itself and
+// sideways drags come here. Once a drag is sideways, its touchmoves are
+// cancelled so the browser starts no scroll or fling of its own (a fling left
+// behind eats the next tap). The handler is cheap and browsers stop waiting
+// on it once a vertical scroll is under way. Phone only (touch events).
 //
 // Left alone, so other gestures keep working:
 // - a gesture that starts vertical (scrolling wins),
@@ -12,14 +20,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 //   data-no-tab-swipe,
 // - two-finger touches.
 
-const LOCK_DISTANCE = 10 // px moved before deciding horizontal or vertical
+const LOCK_DISTANCE = 8 // px moved before deciding horizontal or vertical
 const EDGE = 24 // px from either screen edge left to the browser
 const COMMIT_FRACTION = 0.3 // of the width
-const FLICK_SPEED = 0.5 // px per ms
-const FLICK_MIN = 40 // px
+const FLICK_SPEED = 0.35 // px per ms, over the last 100 ms
+const FLICK_MIN = 30 // px
 const RESIST = 0.3 // drag factor past the first/last tab
-const OUT_MS = 160
-const IN_MS = 220
+const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
+const MAX_MS = 320
+const MIN_MS = 140
+const SPRING_MS = 220
 
 function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
@@ -28,6 +38,7 @@ function reducedMotion() {
 function hasOwnGesture(target, root) {
   for (let node = target; node && node !== root; node = node.parentElement) {
     if (node.matches?.('input, textarea, select, [contenteditable="true"], [data-no-tab-swipe]')) return true
+    if (node.dataset?.tab != null) continue // a pane only scrolls vertically
     if (node.scrollWidth > node.clientWidth + 1) {
       const overflowX = window.getComputedStyle(node).overflowX
       if (overflowX === 'auto' || overflowX === 'scroll') return true
@@ -36,121 +47,161 @@ function hasOwnGesture(target, root) {
   return false
 }
 
-/**
- * Returns a ref for the element that moves: put it on the content area under
- * the tab bar (not the tab bar). Its parent should clip (overflow-hidden).
- */
+function paneOf(root, id) {
+  if (id == null) return null
+  for (const child of root.children) if (child.dataset?.tab === id) return child
+  return null
+}
+
+function setPane(pane, x, ms) {
+  if (!pane) return
+  pane.style.transition = ms ? `transform ${ms}ms ${EASE}` : 'none'
+  pane.style.transform = `translate3d(${x}px, 0, 0)`
+  pane.style.opacity = '1' // a hidden neighbour shows while it slides
+  pane.style.willChange = 'transform'
+}
+
+function clearPane(pane) {
+  if (!pane) return
+  pane.style.transition = ''
+  pane.style.transform = ''
+  pane.style.opacity = ''
+  pane.style.willChange = ''
+}
+
+// Moves the drag's panes: the open one by dx, its neighbours beside it.
+function place(d, dx, ms = 0) {
+  setPane(d.active, dx, ms)
+  setPane(d.prev, dx - d.width, ms)
+  setPane(d.next, dx + d.width, ms)
+}
+
 export function useTabSwipe({ tabs, activeTab, onChange, enabled = true }) {
   const [el, setEl] = useState(null)
   const latest = useRef({ tabs, activeTab, onChange })
+  // Panes left moved after a finished swipe, put back once the new tab renders.
+  const moved = useRef(null)
   useLayoutEffect(() => {
     latest.current = { tabs, activeTab, onChange }
   })
+  // In the same commit as the tab switch, before paint: no frame shows the
+  // panes back in place with the old tab still open.
+  useLayoutEffect(() => {
+    if (!moved.current) return
+    moved.current.forEach(clearPane)
+    moved.current = null
+  }, [activeTab])
 
   useEffect(() => {
     if (!el || !enabled) return
-    let drag = null // { x0, y0, t0, axis, dx, width, settling }
-    let pending = null // tab switch not made yet while sliding out
+    let drag = null
+    let settling = null // finishes the slide that is playing out, at once
     const timers = new Set()
     const later = (fn, ms) => {
       const id = setTimeout(() => { timers.delete(id); fn() }, ms)
       timers.add(id)
     }
 
-    function place(x, ms = 0) {
-      el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.25, 0.8, 0.3, 1)` : 'none'
-      el.style.transform = `translate3d(${x}px, 0, 0)`
-    }
-    function clear() {
-      el.style.transition = ''
-      el.style.transform = ''
-      el.style.willChange = ''
-    }
-    function neighbour(dir) {
-      const { tabs, activeTab } = latest.current
-      const i = tabs.indexOf(activeTab)
-      if (i < 0) return null
-      return tabs[i + dir] ?? null
-    }
-
-    // A new touch while the last swipe is still sliding: finish it at once.
     function settleNow() {
+      if (!settling) return
+      const finish = settling
+      settling = null
       timers.forEach(clearTimeout)
       timers.clear()
-      clear()
-      drag = null
-      if (pending) {
-        const next = pending
-        pending = null
-        latest.current.onChange(next)
-      }
+      finish()
+    }
+
+    function animate(fn, ms) {
+      settling = fn
+      later(() => { settling = null; fn() }, ms)
+    }
+
+    function switchTo(next, panes) {
+      moved.current = panes
+      latest.current.onChange(next)
+      // If the tab didn't change (the parent kept it), put the panes back.
+      later(() => {
+        if (moved.current === panes) {
+          panes.forEach(clearPane)
+          moved.current = null
+        }
+      }, 100)
     }
 
     function onStart(e) {
-      if (drag?.settling) settleNow()
+      settleNow()
       drag = null
       if (e.touches.length !== 1) return
       const { clientX: x, clientY: y } = e.touches[0]
       if (x < EDGE || x > window.innerWidth - EDGE) return
       if (hasOwnGesture(e.target, el)) return
-      drag = { x0: x, y0: y, t0: Date.now(), axis: null, dx: 0, width: el.clientWidth || window.innerWidth }
+      drag = { x0: x, y0: y, axis: null, dx: 0, samples: [] }
+    }
+
+    function begin(d) {
+      const { tabs, activeTab } = latest.current
+      const i = tabs.indexOf(activeTab)
+      d.width = el.clientWidth || window.innerWidth
+      d.prevId = i > 0 ? tabs[i - 1] : null
+      d.nextId = i >= 0 && i < tabs.length - 1 ? tabs[i + 1] : null
+      d.active = paneOf(el, activeTab)
+      d.prev = paneOf(el, d.prevId)
+      d.next = paneOf(el, d.nextId)
     }
 
     function onMove(e) {
-      if (!drag || drag.settling) return
-      if (e.touches.length !== 1) { drag = null; clear(); return }
+      if (!drag) return
+      if (e.touches.length !== 1) {
+        if (drag.axis === 'x') [drag.active, drag.prev, drag.next].forEach(clearPane)
+        drag = null
+        return
+      }
       const { clientX: x, clientY: y } = e.touches[0]
-      const dx = x - drag.x0
-      const dy = y - drag.y0
       if (!drag.axis) {
+        const dx = x - drag.x0
+        const dy = y - drag.y0
         if (Math.abs(dx) < LOCK_DISTANCE && Math.abs(dy) < LOCK_DISTANCE) return
         drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
         if (drag.axis === 'y') return
-        drag.x0 = x // start following from here, so the content doesn't jump
-        el.style.willChange = 'transform'
+        drag.x0 = x // follow from here, so nothing jumps
+        begin(drag)
       }
       if (drag.axis !== 'x') return
-      if (e.cancelable) e.preventDefault() // no vertical scroll or page bounce while paging
+      if (e.cancelable) e.preventDefault()
       const d = x - drag.x0
-      const blocked = !neighbour(d < 0 ? 1 : -1)
-      drag.dx = d
-      place(blocked ? d * RESIST : d)
+      const hasNeighbour = d < 0 ? !!drag.nextId : !!drag.prevId
+      drag.dx = hasNeighbour ? d : d * RESIST
+      const now = Date.now()
+      drag.samples.push({ x, t: now })
+      while (drag.samples.length > 2 && now - drag.samples[0].t > 100) drag.samples.shift()
+      place(drag, drag.dx)
     }
 
     function onEnd() {
-      if (!drag) return
-      const current = drag
-      if (current.axis !== 'x') { drag = null; return }
-      const dir = current.dx < 0 ? 1 : -1
-      const next = neighbour(dir)
-      const speed = Math.abs(current.dx) / Math.max(1, Date.now() - current.t0)
-      const far = Math.abs(current.dx) > current.width * COMMIT_FRACTION
-      const flick = speed > FLICK_SPEED && Math.abs(current.dx) > FLICK_MIN
-      if (!next || !(far || flick)) {
-        current.settling = true
-        place(0, IN_MS)
-        later(() => { drag = null; clear() }, IN_MS)
+      const d = drag
+      drag = null
+      if (!d || d.axis !== 'x') return
+      const first = d.samples[0]
+      const last = d.samples[d.samples.length - 1]
+      const velocity = first && last && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0
+      const dir = d.dx < 0 ? 1 : -1 // 1: towards the next tab
+      const nextId = dir === 1 ? d.nextId : d.prevId
+      const far = Math.abs(d.dx) > d.width * COMMIT_FRACTION
+      const flick = Math.abs(velocity) > FLICK_SPEED && Math.sign(velocity) === -dir && Math.abs(d.dx) > FLICK_MIN
+      const panes = [d.active, d.prev, d.next].filter(Boolean)
+      const motion = !reducedMotion()
+
+      if (!nextId || !(far || flick)) {
+        if (!motion) { panes.forEach(clearPane); return }
+        place(d, 0, SPRING_MS)
+        animate(() => panes.forEach(clearPane), SPRING_MS)
         return
       }
-      if (reducedMotion()) {
-        drag = null
-        clear()
-        latest.current.onChange(next)
-        return
-      }
-      current.settling = true
-      pending = next
-      place(-dir * current.width, OUT_MS)
-      later(() => {
-        // Off screen on one side: jump to the other side, switch, slide in.
-        pending = null
-        place(dir * current.width)
-        latest.current.onChange(next)
-        later(() => {
-          place(0, IN_MS)
-          later(() => { drag = null; clear() }, IN_MS)
-        }, 20)
-      }, OUT_MS)
+      if (!motion) { switchTo(nextId, panes); return }
+      const remaining = d.width - Math.abs(d.dx)
+      const ms = Math.round(Math.min(MAX_MS, Math.max(MIN_MS, (remaining / d.width) * MAX_MS)))
+      place(d, -dir * d.width, ms)
+      animate(() => switchTo(nextId, panes), ms)
     }
 
     el.addEventListener('touchstart', onStart, { passive: true })
@@ -163,7 +214,7 @@ export function useTabSwipe({ tabs, activeTab, onChange, enabled = true }) {
       el.removeEventListener('touchend', onEnd)
       el.removeEventListener('touchcancel', onEnd)
       timers.forEach(clearTimeout)
-      clear()
+      for (const child of el.children) clearPane(child)
     }
   }, [el, enabled])
 

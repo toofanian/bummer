@@ -132,7 +132,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
         {/* Each list stays built once opened; switching only hides it (#295). */}
         <TabStack ref={swipeRef} className="flex-1">
           {TABS.map(tab => (
-            <TabPane key={tab.id} active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
+            <TabPane key={tab.id} tabId={tab.id} active={activeTab === tab.id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
               <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
             </TabPane>
           ))}

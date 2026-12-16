@@ -281,7 +281,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
       <TabStack ref={swipeRef} className="flex-1">
         {SUB_TABS.map(({ id, Section }) => (
-          <TabPane key={id} active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <TabPane key={id} tabId={id} active={activeTab === id} className="touch-pan-y overflow-y-auto overflow-x-hidden overscroll-y-contain">
             <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </TabPane>
         ))}
