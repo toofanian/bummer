@@ -1,5 +1,6 @@
 // BottomTabBar.jsx
 
+import { memo } from 'react'
 import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon } from './icons'
 
 // Equal-width icons with small plain labels (#263): Home, Library, Digest,
@@ -12,7 +13,7 @@ const TABS = [
   { id: 'settings', label: 'Settings', icon: <SettingsIcon /> },
 ]
 
-export default function BottomTabBar({ activeTab, onTabChange, syncing }) {
+function BottomTabBar({ activeTab, onTabChange, syncing }) {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-4 items-stretch bg-bar border-t border-border pb-[var(--tab-bar-inset)]"
          style={{ height: `calc(50px + var(--tab-bar-inset))` }}
@@ -33,3 +34,7 @@ export default function BottomTabBar({ activeTab, onTabChange, syncing }) {
     </nav>
   )
 }
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(BottomTabBar)

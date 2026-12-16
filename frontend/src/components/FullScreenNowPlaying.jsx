@@ -3,13 +3,15 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function ChevronDown() {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
 }
 
-function SeekableProgressBar({ progressMs, durationMs, onSeek }) {
+function SeekableProgressBar({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
   const barRef = useRef(null)
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
   const pct = durationMs > 0 ? Math.min(100, ((progressMs || 0) / durationMs) * 100) : 0
 
   const getPositionFromPointer = useCallback((e) => {
@@ -165,6 +167,8 @@ export default function FullScreenNowPlaying({
           <SeekableProgressBar
             progressMs={track.progress_ms}
             durationMs={track.duration_ms}
+            playing={!!state.is_playing}
+            at={state.progress_at}
             onSeek={onSeek}
           />
         )}

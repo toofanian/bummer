@@ -66,6 +66,29 @@ describe('library sync', () => {
     expect(harness.callsTo('POST', '/library/sync-complete')[0].body.albums).toHaveLength(total)
   })
 
+  it('loads everything it needs on open in one request (#317)', async () => {
+    render(<App />)
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
+    expect(harness.callsTo('GET', '/startup')).toHaveLength(1)
+    // A full sync re-reads the committed library afterwards; that's all.
+    const firstSync = harness.calls.findIndex(c => c.path === '/library/sync')
+    const beforeSync = harness.calls.slice(0, firstSync).map(c => `${c.method} ${c.path}`)
+    for (const path of ['/library/albums', '/collections', '/collections/album-index', '/collection-folders', '/folders', '/labels/aliases', '/library/listen-counts']) {
+      expect(beforeSync, path).not.toContain(`GET ${path}`)
+      if (path !== '/library/albums') expect(harness.callsTo('GET', path), path).toHaveLength(0)
+    }
+  })
+
+  it('a failed library read on a cold start shows the error with a Retry', async () => {
+    harness.fail('GET', '/library/albums', 500, 'down', { times: 1 })
+    render(<App />)
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length), { timeout: 3000 })
+  })
+
   it('shows the library and caches it for the next start', async () => {
     render(<App />)
     await openLibrary()
@@ -80,7 +103,7 @@ describe('library sync', () => {
     const gate = new Promise(r => { release = r })
     const inner = globalThis.fetch
     globalThis.fetch = async (input, init) => {
-      if (String(input).includes('/library/albums')) await gate
+      if (String(input).includes('/startup')) await gate
       return inner(input, init)
     }
     render(<App />)
@@ -98,7 +121,7 @@ describe('library sync', () => {
     render(<App />)
     await openLibrary()
     expect(await albumCount()).toBe(5)
-    await waitFor(() => expect(harness.callsTo('GET', '/library/albums').length).toBeGreaterThan(0))
+    await waitFor(() => expect(harness.callsTo('GET', '/startup').length).toBeGreaterThan(0))
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
   })
 

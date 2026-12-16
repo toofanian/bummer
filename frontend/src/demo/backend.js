@@ -317,6 +317,23 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['DELETE', '/auth/apple-music/token', () => ok({ status: 'ok' })],
 
     // library
+    // Everything the app loads on open (#317), built from the separate
+    // routes below so the two can't disagree.
+    ['GET', '/startup', () => {
+      const part = (path, pick = b => b) => {
+        const res = handle('GET', path)
+        return res.status === 200 ? pick(res.body) : null
+      }
+      return ok({
+        library: part('/library/albums'),
+        collections: part('/collections'),
+        album_index: part('/collections/album-index', b => b.collections),
+        collection_folders: part('/collection-folders'),
+        folders: part('/folders'),
+        label_aliases: part('/labels/aliases', b => b.aliases),
+        listen_counts: part('/library/listen-counts', b => b.counts),
+      })
+    }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
     ['POST', '/library/sync', (_, body) => {
       const offset = body?.offset
