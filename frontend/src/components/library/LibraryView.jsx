@@ -64,8 +64,8 @@ function LibraryTabs({ value, onChange, isMobile }) {
             type="button"
             role="tab"
             aria-selected={active}
-            className={`relative bg-transparent border-none rounded-none p-0 font-semibold leading-none hover:bg-transparent ${
-              isMobile ? 'flex-1 h-11 text-[15px]' : 'text-[17px]'
+            className={`relative bg-transparent border-none rounded-none p-0 font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${
+              isMobile ? 'flex-1 h-11 text-[15px]' : 'text-[18px]'
             } ${active ? 'text-text' : 'text-text-dim hover:text-text'}`}
             onClick={() => onChange(t.id)}
           >

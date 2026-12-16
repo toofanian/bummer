@@ -19,6 +19,7 @@
     "@fontsource/anton": "^5.3.1",
     "@fontsource/archivo": "^5.3.1",
     "@fontsource/archivo-narrow": "^5.3.1",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@splidejs/react-splide": "^0.7.12",
     "@splidejs/splide": "^4.1.4",
     "@supabase/supabase-js": "^2.120.0",
