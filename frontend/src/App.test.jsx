@@ -2132,14 +2132,18 @@ describe('App — Spotify rate limit', () => {
     resetSpotifyRateLimit()
   })
 
-  it('shows a calm rate-limit notice over a warm library', async () => {
+  // The refresh on open is automatic: hitting the limit there pauses it
+  // quietly over the saved library, with no banner (#327).
+  it('says nothing when the automatic refresh over a warm library is rate limited', async () => {
     seedLocalStorageCache()
     global.fetch = quotaFetch()
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(/spotify is rate-limiting us/i),
-    )
+    const { isSpotifyRateLimited } = await import('./api')
+    await waitFor(() => expect(isSpotifyRateLimited()).toBe(true))
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText(/spotify is rate-limiting us/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/couldn.t refresh your library/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
   })
 

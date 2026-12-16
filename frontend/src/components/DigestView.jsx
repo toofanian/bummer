@@ -34,7 +34,7 @@ function useDigestData(path, session, active) {
   useEffect(() => {
     if (!active && hasData.current) return
     let cancelled = false
-    apiFetch(path, {}, session)
+    apiFetch(path, { background: hasData.current }, session)
       .then(res => {
         if (cancelled) return null
         if (!res.ok) return errorFromResponse(res).then(e => { throw e })

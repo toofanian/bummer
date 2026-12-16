@@ -19,6 +19,12 @@ vi.mock('./supabaseClient', () => ({
   },
 }))
 
+// Quiet retries of the automatic library refresh, sped up (#327).
+vi.mock('./librarySync', async (importOriginal) => ({
+  ...(await importOriginal()),
+  QUIET_RETRY_DELAYS_MS: [20, 20],
+}))
+
 import App from './App'
 import { resetSpotifyRateLimit } from './api'
 import { withStartup } from './test/startupMock'
@@ -135,17 +141,75 @@ describe('warm start failures', () => {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: CACHED_ALBUMS, total: 1, cachedAt: new Date().toISOString() }))
   })
 
-  it('keeps the saved library and says the refresh failed, with a retry', async () => {
+  const syncCalls = () => global.fetch.mock.calls.filter(([u, o]) => u.endsWith('/library/sync') && o?.method === 'POST').length
+  const pause = ms => new Promise(r => setTimeout(r, ms))
+
+  // The refresh on open is automatic: the user didn't ask for it, so a
+  // failure says nothing and keeps the saved library (#327).
+  it('keeps the saved library and says nothing when the automatic refresh fails', async () => {
     mockBackend([[is('/library/sync', 'POST'), () => json(500, { code: 'server_error' })]])
     render(<App />)
-    expect(await screen.findByText(/couldn.t refresh your library/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    await waitFor(() => expect(syncCalls()).toBeGreaterThan(0))
+    await pause(100)
+    expect(screen.queryByText(/couldn.t refresh your library/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('Cached Album').length).toBeGreaterThan(0)
   })
 
-  it('shows a Spotify banner when Spotify is down', async () => {
+  it('retries a failed automatic refresh quietly, a few times', async () => {
+    mockBackend([[is('/library/sync', 'POST'), () => json(500, { code: 'server_error' })]])
+    render(<App />)
+    // First try plus the two quiet retries, then it stops.
+    await waitFor(() => expect(syncCalls()).toBe(3))
+    await pause(100)
+    expect(syncCalls()).toBe(3)
+  })
+
+  it('recovers on a quiet retry', async () => {
+    let fail = true
+    mockBackend([[is('/library/sync', 'POST'), () => {
+      if (fail) { fail = false; return networkDown() }
+      return json(200, SYNC_DONE)
+    }]])
+    render(<App />)
+    await waitFor(() => expect(syncCalls()).toBe(2))
+    await pause(100)
+    expect(syncCalls()).toBe(2)
+    expect(screen.queryByText(/couldn.t refresh your library/i)).not.toBeInTheDocument()
+  })
+
+  it('does not put up the Spotify banner for the automatic refresh', async () => {
     mockBackend([[is('/library/sync', 'POST'), () => json(502, { code: 'spotify_unavailable' })]])
     render(<App />)
-    expect(await screen.findByText(/spotify isn.t responding · your library is safe/i)).toBeInTheDocument()
+    await waitFor(() => expect(syncCalls()).toBe(3))
+    await pause(50)
+    expect(screen.queryByText(/spotify isn.t responding/i)).not.toBeInTheDocument()
+  })
+
+  describe('a refresh the user asked for', () => {
+    // Tags failed to load on open; their Retry reloads, which the user did.
+    const tagsDown = [(u, m) => u.endsWith('/collections') && m === 'GET', () => json(503, { code: 'database_unavailable' })]
+
+    async function clickTagsRetry() {
+      await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+      await screen.findByText(/couldn.t load your tags/i)
+      await pause(100) // let the quiet retries finish
+      await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    }
+
+    it('says so when it fails, with a retry', async () => {
+      mockBackend([tagsDown, [is('/library/sync', 'POST'), () => json(500, { code: 'server_error' })]])
+      render(<App />)
+      await clickTagsRetry()
+      expect(await screen.findByText(/couldn.t refresh your library/i)).toBeInTheDocument()
+    })
+
+    it('shows the Spotify banner when Spotify is down', async () => {
+      mockBackend([tagsDown, [is('/library/sync', 'POST'), () => json(502, { code: 'spotify_unavailable' })]])
+      render(<App />)
+      await clickTagsRetry()
+      expect(await screen.findByText(/spotify isn.t responding · your library is safe/i)).toBeInTheDocument()
+    })
   })
 })
 
