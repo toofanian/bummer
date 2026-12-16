@@ -1,9 +1,12 @@
 import { TrackRowsSkeleton } from './ui/Skeleton'
+import { useEffect, useRef, useState } from 'react'
+import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
+import { ROTATION_LEVELS } from '../lib/rotation'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -22,6 +25,31 @@ function Row({ label, children, testId }) {
   )
 }
 
+// Core / High / Low / Situational (#312). Tapping the chosen level clears it.
+function RotationSwitch({ value, onChange }) {
+  return (
+    <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
+      {ROTATION_LEVELS.map((l, i) => {
+        const on = value === l.value
+        return (
+          <button
+            key={l.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`min-h-7 px-2 py-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+              on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
+            }`}
+            onClick={() => onChange(on ? null : l.value)}
+          >
+            {l.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
@@ -36,7 +64,7 @@ export default function AlbumPage({
   tracks,
   stats,
   collections = [],
-  playingTrackName = null,
+  playingTrack = null,
   backLabel = 'Back',
   onBack,
   onPlay,
@@ -44,6 +72,8 @@ export default function AlbumPage({
   onArtistClick,
   onLabelClick,
   onOpenCollection,
+  rotation = null,
+  onSetRotation,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -53,18 +83,34 @@ export default function AlbumPage({
   const added = formatDay(album.added_at)
   const lastPlayed = formatDay(stats?.last_played_at)
 
+  // The tapped track stays marked until Spotify reports it, so the row
+  // doesn't flicker off while playback starts (#308). Dropped if the play
+  // fails, and after a while in case Spotify never reports it.
+  const [pendingTrack, setPendingTrack] = useState(null)
+  if (pendingTrack && isPlayingTrack(pendingTrack, playingTrack)) setPendingTrack(null)
+  const pendingTimer = useRef(null)
+  useEffect(() => () => clearTimeout(pendingTimer.current), [])
+
+  async function playTrack(t) {
+    setPendingTrack(t)
+    clearTimeout(pendingTimer.current)
+    pendingTimer.current = setTimeout(() => setPendingTrack(p => (p === t ? null : p)), 10000)
+    const err = await onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)
+    if (err) setPendingTrack(p => (p === t ? null : p))
+  }
+
   const trackList = tracks == null ? (
     <TrackRowsSkeleton />
   ) : (
     <ol>
       {tracks.map(t => {
-        const playing = playingTrackName != null && t.name === playingTrackName
+        const playing = pendingTrack ? t === pendingTrack : isPlayingTrack(t, playingTrack)
         return (
           <li
             key={t.service_id || t.track_number}
             aria-current={playing ? 'true' : undefined}
-            className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
-            onClick={() => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)}
+            className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-now-playing${playing ? ' now-playing bg-now-playing' : ''}`}
+            onClick={() => playTrack(t)}
           >
             <span className="text-xs text-text-dim w-5 text-right flex-shrink-0 tabular-nums">{t.track_number}</span>
             <span className={`text-sm flex-1 min-w-0 truncate text-text${playing ? ' font-semibold' : ''}`}>{t.name}</span>
@@ -132,6 +178,11 @@ export default function AlbumPage({
               <section>
                 <SectionTitle>Your library</SectionTitle>
                 <dl>
+                  {onSetRotation && (
+                    <Row label="Rotation">
+                      <RotationSwitch value={rotation} onChange={level => onSetRotation(album.service_id, level)} />
+                    </Row>
+                  )}
                   {added && <Row label="Added">{added}</Row>}
                   {stats && (
                     <Row label="Plays" testId="album-plays">
