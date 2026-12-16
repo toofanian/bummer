@@ -297,3 +297,26 @@ describe('DevicePicker — no auto-polling', () => {
     expect(onFetchDevices).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('DevicePicker — look (#314)', () => {
+  it('shows a spinner while loading, not "..."', () => {
+    render(<DevicePicker onClose={vi.fn()} onFetchDevices={vi.fn().mockReturnValue(new Promise(() => {}))} onDeviceSelected={vi.fn()} />)
+    expect(within(screen.getByTestId('device-picker-loading')).getByRole('status')).toBeInTheDocument()
+    expect(screen.getByTestId('device-picker-loading').textContent).not.toContain('...')
+  })
+
+  it('colours the active device icon with the real accent token', async () => {
+    render(<DevicePicker onClose={vi.fn()} onFetchDevices={vi.fn().mockResolvedValue(DEVICES)} onDeviceSelected={vi.fn()} />)
+    const row = await screen.findByTestId('device-row-mac-id')
+    expect(row.innerHTML).not.toContain('var(--accent)')
+    expect(row.innerHTML).not.toContain('var(--text-dim)')
+  })
+
+  it('on the phone it opens as a bottom sheet', async () => {
+    render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockResolvedValue(DEVICES)} onDeviceSelected={vi.fn()} />)
+    const dialog = screen.getByRole('dialog', { name: 'Connect to a device' })
+    expect(within(dialog).getByTestId('sheet-grabber')).toBeInTheDocument()
+    expect(await within(dialog).findByRole('listbox', { name: 'Select device' })).toBeInTheDocument()
+    expect(within(dialog).getByText('My Mac')).toBeInTheDocument()
+  })
+})

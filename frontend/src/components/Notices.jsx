@@ -46,14 +46,14 @@ export default function Notices({ bottom = '88px' }) {
         <div
           key={n.id}
           role="status"
-          className="pointer-events-auto flex items-center gap-3 px-3 py-2.5 bg-surface-2 border border-border rounded-[3px] shadow-lg text-sm text-text"
+          className="pointer-events-auto flex items-center gap-3 pl-4 pr-2 py-2.5 min-h-12 bg-surface-2 border border-border rounded-xl shadow-[0_8px_28px_rgba(0,0,0,0.35)] text-sm text-text"
         >
           <span className="flex-1 min-w-0">{n.text}</span>
           {n.action && (
             <button
               type="button"
               onClick={() => { n.action.onClick(); dismiss(n.id) }}
-              className="shrink-0 bg-transparent border-none p-0 font-mono text-xs font-bold tracking-wider uppercase text-text cursor-pointer hover:underline"
+              className="shrink-0 bg-transparent border-none px-1 py-1 text-sm font-semibold text-accent cursor-pointer hover:bg-transparent hover:opacity-80"
             >
               {n.action.label}
             </button>
@@ -62,7 +62,7 @@ export default function Notices({ bottom = '88px' }) {
             type="button"
             aria-label="Dismiss"
             onClick={() => dismiss(n.id)}
-            className="shrink-0 bg-transparent border-none p-0 text-text-dim cursor-pointer hover:text-text leading-none"
+            className="tap-target shrink-0 w-7 h-7 flex items-center justify-center bg-transparent border-none p-0 text-text-dim cursor-pointer hover:text-text hover:bg-transparent leading-none text-lg"
           >
             ×
           </button>

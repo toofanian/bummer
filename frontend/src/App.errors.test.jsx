@@ -208,7 +208,7 @@ describe('warm start failures', () => {
       mockBackend([tagsDown, [is('/library/sync', 'POST'), () => json(502, { code: 'spotify_unavailable' })]])
       render(<App />)
       await clickTagsRetry()
-      expect(await screen.findByText(/spotify isn.t responding · your library is safe/i)).toBeInTheDocument()
+      expect(await screen.findByText(/spotify isn.t responding\. your library is safe/i)).toBeInTheDocument()
     })
   })
 })

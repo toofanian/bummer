@@ -239,7 +239,10 @@ describe('HomePage', () => {
   it('shows loading state initially', () => {
     global.fetch.mockReturnValueOnce(new Promise(() => {}))
     render(<HomePage onPlay={() => {}} />)
-    expect(screen.getByText(/loading/i)).toBeInTheDocument()
+    // A grid of placeholder tiles, not a "Loading..." line (#314).
+    expect(screen.getByTestId('home-loading')).toBeInTheDocument()
+    expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).toBeNull()
   })
 
   it('desktop column scroll containers have prompt-row-scroll class', async () => {
@@ -328,7 +331,7 @@ describe('HomePage cache (#232)', () => {
     global.fetch = vi.fn(() => new Promise(r => { resolveFetch = r }))
     render(<HomePage onPlay={() => {}} />)
     // No loading state: the previous data is on screen at once
-    expect(screen.queryByText('Loading...')).toBeNull()
+    expect(screen.queryByTestId('home-loading')).toBeNull()
     expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
     expect(global.fetch).toHaveBeenCalledTimes(1)
 
@@ -397,7 +400,7 @@ describe('HomePage tab switching (#295)', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1)
     rerender(<HomePage onPlay={() => {}} active={false} />)
     rerender(<HomePage onPlay={() => {}} active />)
-    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2))
   })
 })
@@ -414,7 +417,20 @@ describe('HomePage warm-up (#295)', () => {
     const { rerender } = render(<HomePage onPlay={() => {}} active={false} />)
     await screen.findByTestId('album-item-a5')
     rerender(<HomePage onPlay={() => {}} active />)
-    expect(screen.queryByText('Loading...')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
   })
 })
 
+
+describe('HomePage missing covers (#314)', () => {
+  it('shows the album name on a placeholder instead of a blank grey tile', async () => {
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({
+      recently_played: [], recently_added: [{ service_id: 'nc', name: 'No Art Album', artists: ['X'], image_url: null }], recommended: [], rediscover: [],
+    }) }))
+    render(<HomePage onPlay={() => {}} />)
+    const tile = await screen.findByTestId('album-item-nc')
+    expect(tile.querySelector('[data-testid="no-cover"]')).not.toBeNull()
+    expect(tile.textContent).toContain('No Art Album')
+  })
+})

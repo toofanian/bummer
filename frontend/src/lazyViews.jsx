@@ -4,7 +4,7 @@
 // own Suspense boundary, so only its slot waits, never the whole app, and
 // prefetchViews() warms every chunk once the app is idle, so by the time the
 // user taps a tab its code is usually already there.
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 
 const views = []
 
@@ -29,7 +29,11 @@ export function lazyView(loader, fallback = <Spinner />) {
   }))
   const Lazy = lazy(load)
   function LazyView(props) {
-    if (Loaded) return <Loaded {...props} />
+    // Decided once per mount: a view first rendered through React.lazy stays
+    // on that path, or the switch to <Loaded> would rebuild it and drop its
+    // state (#314).
+    const [direct] = useState(() => Loaded !== null)
+    if (direct) return <Loaded {...props} />
     return (
       <Suspense fallback={fallback}>
         <Lazy {...props} />

@@ -1,3 +1,4 @@
+import { TrackRowsSkeleton } from './ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
@@ -5,6 +6,7 @@ import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
+import { ROTATION_LEVELS } from '../lib/rotation'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -23,8 +25,33 @@ function Row({ label, children, testId }) {
   )
 }
 
+// Core / High / Low / Situational (#312). Tapping the chosen level clears it.
+function RotationSwitch({ value, onChange }) {
+  return (
+    <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
+      {ROTATION_LEVELS.map((l, i) => {
+        const on = value === l.value
+        return (
+          <button
+            key={l.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`min-h-7 px-2 py-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+              on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
+            }`}
+            onClick={() => onChange(on ? null : l.value)}
+          >
+            {l.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function SectionTitle({ children }) {
-  return <h3 className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim mt-6 mb-1 pb-1 border-b border-accent">{children}</h3>
+  return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
 /**
@@ -45,6 +72,8 @@ export default function AlbumPage({
   onArtistClick,
   onLabelClick,
   onOpenCollection,
+  rotation = null,
+  onSetRotation,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -71,7 +100,7 @@ export default function AlbumPage({
   }
 
   const trackList = tracks == null ? (
-    <p className="text-xs text-text-dim py-2">Loading tracks…</p>
+    <TrackRowsSkeleton />
   ) : (
     <ol>
       {tracks.map(t => {
@@ -149,6 +178,11 @@ export default function AlbumPage({
               <section>
                 <SectionTitle>Your library</SectionTitle>
                 <dl>
+                  {onSetRotation && (
+                    <Row label="Rotation">
+                      <RotationSwitch value={rotation} onChange={level => onSetRotation(album.service_id, level)} />
+                    </Row>
+                  )}
                   {added && <Row label="Added">{added}</Row>}
                   {stats && (
                     <Row label="Plays" testId="album-plays">

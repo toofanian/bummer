@@ -1,11 +1,11 @@
 import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
-import { PlayIcon, PauseIcon } from './icons'
+import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
 
 export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker }) {
   const { is_playing, track, device } = state
 
-  // Show "Connect a device" state when no track, no device, not playing, and picker callback provided
+  // Nothing playing and no device: a quiet player that opens the device picker.
   if (!track && !device && !is_playing) {
     if (!onOpenDevicePicker) return null
     return (
@@ -15,9 +15,10 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
         style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
         onClick={onOpenDevicePicker}
       >
-        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
+        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
         <div className="flex-1 min-w-0 flex flex-col">
-          <span className="text-sm text-text-dim italic">Connect a device</span>
+          <span className="text-sm font-semibold text-text truncate">Not playing</span>
+          <span className="text-xs text-text-dim truncate">Connect a device</span>
         </div>
       </div>
     )
@@ -35,7 +36,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
       {albumImageUrl ? (
         <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
       ) : (
-        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim">♪</div>
+        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -48,7 +49,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
           data-testid="mini-device-indicator"
           aria-label="Select playback device"
           className="bg-transparent border-none cursor-pointer p-0 w-11 h-11 rounded flex items-center justify-center flex-shrink-0"
-          style={{ color: device.type !== 'Computer' ? 'var(--accent)' : 'var(--text-dim)' }}
+          style={{ color: device.type !== 'Computer' ? 'var(--color-accent)' : 'var(--color-text-dim)' }}
           onClick={e => {
             e.stopPropagation()
             onOpenDevicePicker()

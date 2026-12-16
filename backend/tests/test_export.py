@@ -51,7 +51,7 @@ FAKE_COLLECTION_ALBUMS = [
 ]
 
 FAKE_TIERS = [
-    {"service_id": "spotify-1", "tier": "S"},
+    {"service_id": "spotify-1", "tier": "S", "rotation": "core"},
 ]
 
 
@@ -146,6 +146,8 @@ def test_export_albums_csv():
         assert rows[0]["spotify_id"] == "spotify-1"
         assert rows[0]["tier"] == "S"
         assert rows[1]["tier"] == ""  # no tier for spotify-2
+        assert rows[0]["rotation"] == "core"
+        assert rows[1]["rotation"] == ""
     finally:
         _clear()
 
@@ -192,6 +194,7 @@ def test_export_json():
         assert len(data["albums"]) == 2
         assert data["albums"][0]["title"] == "OK Computer"
         assert data["albums"][0]["tier"] == "S"
+        assert data["albums"][0]["rotation"] == "core"
         assert len(data["collections"]) == 1
         assert data["collections"][0]["name"] == "Road Trip"
         assert len(data["collections"][0]["albums"]) == 1

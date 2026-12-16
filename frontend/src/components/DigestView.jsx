@@ -1,3 +1,6 @@
+import NoCover from './ui/NoCover'
+import { dayLabel } from '../utils/dayLabel'
+import { RowsSkeleton } from './ui/Skeleton'
 import { albumArtProps } from '../lib/albumArt'
 import { memo, useEffect, useState, useMemo, useRef } from 'react'
 import { apiFetch } from '../api'
@@ -84,7 +87,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
     return flat
   }, [days])
 
-  if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading changes...</div>
+  if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
 
@@ -108,11 +111,11 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
         return (
           <div>
             {event._showDate && (
-              <div className="mx-4 mt-2 pt-1 pb-1 border-b border-accent font-mono text-[12px] font-semibold tracking-[0.1em] text-text">{event._date}</div>
+              <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(event._date)}</div>
             )}
             <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
               <span aria-hidden="true" className={`${badge.color} w-3 text-center text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
-              {event.album.image_url && <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {event.album.image_url ? <img {...albumArtProps(event.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -145,7 +148,7 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
     return flat
   }, [days])
 
-  if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading history...</div>
+  if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
 
@@ -160,10 +163,10 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
         return (
           <div>
             {play._showDate && (
-              <div className="mx-4 mt-2 pt-1 pb-1 border-b border-accent font-mono text-[12px] font-semibold tracking-[0.1em] text-text">{play._date}</div>
+              <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(play._date)}</div>
             )}
             <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
-              {play.album.image_url && <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+              {play.album.image_url ? <img {...albumArtProps(play.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{play.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -181,17 +184,17 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
   const { data, loading, error, retry } = useDigestData('/digest/stats', session, active)
   const stats = data
 
-  if (loading) return <div className="px-4 py-6 text-text-dim text-sm">Loading stats...</div>
+  if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
   if (!stats) return null
 
   return (
     <div>
-      <div className="px-4 pt-2 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Albums</div>
+      <h3 className="px-4 pt-3 pb-1.5 text-[15px] font-semibold text-text">Top Albums</h3>
       {(stats.top_albums ?? EMPTY).map((item, i) => (
         <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
-          {item.album.image_url && <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" />}
+          {item.album.image_url ? <img {...albumArtProps(item.album.image_url, 36)} loading="lazy" decoding="async" alt="" className="w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium text-text truncate">{item.album.name ?? 'Unknown album'}</div>
             <div className="text-xs text-text-dim truncate">{item.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -200,7 +203,7 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
         </DigestAlbumRow>
       ))}
 
-      <div className="px-4 pt-4 pb-1 font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim">Top Artists</div>
+      <h3 className="px-4 pt-5 pb-1.5 text-[15px] font-semibold text-text">Top Artists</h3>
       {(stats.top_artists ?? EMPTY).map((item, i) => (
         <div key={item.artist} className="flex items-center gap-2.5 px-4 py-1.5">
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
