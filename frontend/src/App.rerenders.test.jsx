@@ -2,7 +2,7 @@
 // change that only concerns the playback bar, the now-playing pane or a
 // picker must not re-render Home, the Library, Digest and Settings.
 import { renders } from './test/installRenderCounter'
-import { configure, render, screen, act } from '@testing-library/react'
+import { configure, render, screen, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
 
@@ -42,8 +42,12 @@ const settle = () => act(() => new Promise(r => setTimeout(r, 300)))
 
 // Open every tab once, so all four screens are mounted, and end on Library.
 async function mountEveryTab(user) {
+  // Role queries over the whole page are slow with all four screens mounted
+  // (several seconds each on CI, near the timeouts), so the tab buttons are
+  // looked up in the side rail only.
+  const rail = await screen.findByRole('navigation', { name: 'Main' })
   for (const name of ['Library', 'Digest', 'Settings', 'Home', 'Library']) {
-    await user.click((await screen.findAllByRole('button', { name }))[0])
+    await user.click(within(rail).getByRole('button', { name }))
     await settle()
   }
   await screen.findByRole('tab', { name: 'Albums' })
