@@ -29,21 +29,22 @@ const SPOTIFY_LOGOUT_URL = 'https://www.spotify.com/logout/'
 const NUMBERED = STEPS.slice(1)
 
 // ---------------------------------------------------------------------------
-// Small building blocks (mono caps, greys: the app's style)
+// Small building blocks (greys and the amber accent: the app's style)
 // ---------------------------------------------------------------------------
 
+// Buttons in plain sentence case (#314), like the rest of the app.
 const PRIMARY =
-  'w-full min-h-11 px-4 rounded-[3px] border border-accent bg-accent text-on-accent font-semibold hover:bg-accent hover:border-accent hover:opacity-90 ' +
-  'font-mono text-xs font-bold tracking-[0.14em] uppercase disabled:opacity-40 disabled:cursor-default text-center ' +
+  'w-full min-h-12 px-4 rounded-lg border-none bg-accent text-on-accent hover:bg-accent hover:opacity-90 ' +
+  'text-[15px] font-semibold disabled:opacity-40 disabled:cursor-default text-center ' +
   'inline-flex items-center justify-center no-underline'
 const SECONDARY =
-  'min-h-11 px-4 rounded-[3px] border border-border bg-transparent text-text hover:bg-surface-2 ' +
-  'font-mono text-xs font-bold tracking-[0.14em] uppercase inline-flex items-center justify-center no-underline'
+  'min-h-12 px-4 rounded-lg border-none bg-surface-2 text-text hover:bg-selected ' +
+  'text-[15px] font-semibold inline-flex items-center justify-center no-underline'
 const QUIET =
   'bg-transparent border-none p-0 text-text-dim underline underline-offset-2 hover:bg-transparent hover:text-text text-sm'
 
 function Eyebrow({ children }) {
-  return <div className="font-mono text-[11px] tracking-[0.18em] uppercase text-text-dim">{children}</div>
+  return <div className="text-[13px] font-semibold text-text-dim">{children}</div>
 }
 
 function Shell({ step, children, banner }) {
@@ -55,7 +56,7 @@ function Shell({ step, children, banner }) {
           <Eyebrow>Bummer · Spotify setup</Eyebrow>
           {index >= 0 && (
             <div className="flex flex-col gap-2">
-              <div className="font-mono text-[11px] tracking-[0.18em] uppercase text-text">
+              <div className="text-[13px] font-semibold text-text">
                 Step {index + 1} of {NUMBERED.length}
               </div>
               <div className="flex gap-1" aria-hidden="true">
@@ -115,7 +116,7 @@ function Callout({ children, tone = 'plain', role }) {
 function Stuck({ children }) {
   return (
     <details className="group border-t border-border pt-4">
-      <summary className="cursor-pointer list-none font-mono text-[11px] tracking-[0.18em] uppercase text-text-dim hover:text-text">
+      <summary className="cursor-pointer list-none text-sm font-semibold text-text-dim hover:text-text">
         <span className="group-open:hidden">+ </span><span className="hidden group-open:inline">− </span>Stuck?
       </summary>
       <ul className="mt-3 flex flex-col gap-2 text-sm text-text-dim list-disc pl-5">{children}</ul>
@@ -150,7 +151,7 @@ function CopyField({ label, value, copyLabel }) {
           type="button"
           onClick={copy}
           aria-label={copyLabel}
-          className="shrink-0 min-w-[84px] rounded-[3px] border border-border bg-surface-2 font-mono text-[11px] font-bold tracking-[0.14em] uppercase"
+          className="shrink-0 min-w-[84px] rounded-lg border-none bg-surface-2 text-sm font-semibold"
         >
           {status === 'copied' ? '✓ Copied' : 'Copy'}
         </button>

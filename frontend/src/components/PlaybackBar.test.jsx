@@ -36,7 +36,7 @@ describe('PlaybackBar', () => {
     expect(screen.getByRole('region', { name: /playback bar/i })).toBeInTheDocument()
   })
 
-  it('shows "Nothing playing" when track is null', () => {
+  it('shows "Not playing" when track is null', () => {
     render(
       <PlaybackBar
         state={IDLE_STATE}
@@ -46,7 +46,7 @@ describe('PlaybackBar', () => {
         onTogglePane={vi.fn()}
       />
     )
-    expect(screen.getByText(/nothing playing/i)).toBeInTheDocument()
+    expect(screen.getByText(/not playing/i)).toBeInTheDocument()
   })
 
   // --- Rendering with active playback ---
@@ -403,6 +403,21 @@ describe('PlaybackBar', () => {
     expect(screen.getByText(/connect a device/i)).toBeInTheDocument()
   })
 
+  it('the empty state has no italic placeholder text (#314)', () => {
+    render(
+      <PlaybackBar
+        state={IDLE_STATE}
+        onPlay={vi.fn()}
+        onPause={vi.fn()}
+        paneOpen={false}
+        onTogglePane={vi.fn()}
+        onOpenDevicePicker={vi.fn()}
+      />
+    )
+    expect(screen.getByText('Not playing')).toBeInTheDocument()
+    expect(document.querySelector('.italic')).toBeNull()
+  })
+
   it('calls onOpenDevicePicker when "Connect a device" text is clicked', async () => {
     const onOpenDevicePicker = vi.fn()
     render(
@@ -433,7 +448,7 @@ describe('PlaybackBar', () => {
     expect(screen.queryByText(/connect a device/i)).not.toBeInTheDocument()
   })
 
-  it('does not show "Nothing playing" when onOpenDevicePicker is provided and state is idle', () => {
+  it('idle with a device picker: the empty state is a button that opens the picker', () => {
     render(
       <PlaybackBar
         state={IDLE_STATE}
@@ -444,7 +459,7 @@ describe('PlaybackBar', () => {
         onOpenDevicePicker={vi.fn()}
       />
     )
-    expect(screen.queryByText(/nothing playing/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /not playing.*connect a device/i })).toBeInTheDocument()
   })
 
   // --- Previous / Next buttons ---
@@ -938,7 +953,7 @@ describe('device indicator', () => {
       />
     )
     const indicator = screen.getByTestId('device-indicator')
-    expect(indicator).toHaveStyle({ color: 'var(--accent)' })
+    expect(indicator).toHaveStyle({ color: 'var(--color-accent)' })
   })
 
   it('speaker icon is dim when device type is Computer', () => {
@@ -953,7 +968,7 @@ describe('device indicator', () => {
       />
     )
     const indicator = screen.getByTestId('device-indicator')
-    expect(indicator).toHaveStyle({ color: 'var(--text-dim)' })
+    expect(indicator).toHaveStyle({ color: 'var(--color-text-dim)' })
   })
 
   it('calls onOpenDevicePicker on speaker icon click', async () => {

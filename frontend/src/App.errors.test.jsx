@@ -135,7 +135,7 @@ describe('warm start failures', () => {
   it('shows a Spotify banner when Spotify is down', async () => {
     mockBackend([[is('/library/sync', 'POST'), () => json(502, { code: 'spotify_unavailable' })]])
     render(<App />)
-    expect(await screen.findByText(/spotify isn.t responding · your library is safe/i)).toBeInTheDocument()
+    expect(await screen.findByText(/spotify isn.t responding\. your library is safe/i)).toBeInTheDocument()
   })
 })
 

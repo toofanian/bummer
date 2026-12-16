@@ -8,7 +8,7 @@ export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel }) {
           role="tab"
           aria-selected={activeTab === tab.id}
           onClick={() => onTabChange(tab.id)}
-          className={`tab-underline flex-1 min-w-0 min-h-11 px-1 py-3 whitespace-nowrap text-[15px] font-normal font-display tracking-[0.08em] uppercase leading-none transition-all duration-200 bg-transparent border-none cursor-pointer ${
+          className={`tab-underline flex-1 min-w-0 min-h-11 px-1 py-3 whitespace-nowrap text-[15px] font-semibold tracking-[-0.005em] leading-none transition-all duration-200 bg-transparent border-none cursor-pointer ${
             activeTab === tab.id ? 'text-text' : 'text-text-dim'
           }`}
         >

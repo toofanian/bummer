@@ -44,3 +44,15 @@ describe('TabBar — labels', () => {
     expect(document.querySelector('[data-testid="tab-count"]')).toBeNull()
   })
 })
+
+describe('TabBar — type (#314)', () => {
+  // Tabs are controls, not headings: body type in title case, never the
+  // condensed display caps.
+  it('uses the body font in title case, not condensed display caps', () => {
+    render(<TabBar tabs={[{ id: 'a', label: 'Added' }, { id: 'b', label: 'Played' }]} activeTab="a" onTabChange={() => {}} />)
+    const tab = screen.getByRole('tab', { name: 'Added' })
+    expect(tab.className).not.toMatch(/font-display/)
+    expect(tab.className).not.toMatch(/\buppercase\b/)
+    expect(tab.className).toMatch(/font-semibold/)
+  })
+})

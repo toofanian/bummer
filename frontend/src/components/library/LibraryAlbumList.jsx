@@ -1,3 +1,4 @@
+import NoCover from '../ui/NoCover'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps } from '../../lib/albumArt'
@@ -75,7 +76,7 @@ function Cover({ album, size, isPlaying, playbackPaused, className = '' }) {
     <div className={`relative flex-shrink-0${isPlaying ? ' now-playing-art' : ''} ${className}`} style={size ? { width: size, height: size } : undefined}>
       {album.image_url
         ? <img {...albumArtProps(album.image_url, size || 300)} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
-        : <div className="album-cover w-full h-full bg-surface-2" />}
+        : <NoCover className="album-cover w-full h-full" />}
       {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
     </div>
   )
@@ -154,7 +155,7 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
       <div className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
         {album.image_url
           ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
-          : <div className="album-cover w-full h-full bg-surface-2" />}
+          : <NoCover name={album.name} className="album-cover w-full h-full" />}
         {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 left-1.5" />}
       </div>
       <div className={`pt-1 flex items-center gap-1.5 leading-tight ${isMobile ? 'px-0.5' : ''}`}>

@@ -20,7 +20,8 @@ const VIEW_MODES = [
 ]
 const isViewMode = v => v === 'list' || v === 'grid'
 
-const smallCaps = 'font-mono text-[11px] font-semibold uppercase tracking-[0.14em]'
+// Small control and section labels: body type, sentence case (#314).
+const smallCaps = 'text-[13px] font-semibold'
 
 function ViewToggle({ value, onChange, size = 16 }) {
   return (
@@ -51,7 +52,7 @@ export const LIBRARY_TABS = [
 export const isLibraryTab = v => LIBRARY_TABS.some(t => t.id === v)
 
 function LibraryTabs({ value, onChange, isMobile }) {
-  // Phone: the same tab bar as Home (small caps, full-width underline).
+  // Phone: the same tab bar as Home (full-width underline).
   if (isMobile) return <TabBar tabs={LIBRARY_TABS} activeTab={value} onTabChange={onChange} ariaLabel="Library view" />
   return (
     <div role="tablist" aria-label="Library view" className={isMobile ? 'flex border-b border-border flex-shrink-0' : 'flex items-stretch gap-6 h-full'}>
@@ -63,8 +64,8 @@ function LibraryTabs({ value, onChange, isMobile }) {
             type="button"
             role="tab"
             aria-selected={active}
-            className={`relative bg-transparent border-none rounded-none p-0 font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${
-              isMobile ? 'flex-1 h-11 text-[17px]' : 'text-[20px]'
+            className={`relative bg-transparent border-none rounded-none p-0 font-semibold leading-none hover:bg-transparent ${
+              isMobile ? 'flex-1 h-11 text-[15px]' : 'text-[17px]'
             } ${active ? 'text-text' : 'text-text-dim hover:text-text'}`}
             onClick={() => onChange(t.id)}
           >
@@ -354,7 +355,7 @@ export default function LibraryView({
               onClick={() => openSheet('organize')}
             >
               <span className="flex"><SortIcon size={15} /></span>
-              <span className="text-text underline decoration-accent decoration-2 underline-offset-[5px]">{modeLabel}</span>
+              <span className="text-text">{modeLabel}</span>
               <ChevronIcon size={10} direction="down" />
             </button>
             <ViewToggle value={viewMode} onChange={setViewMode} size={17} />

@@ -33,6 +33,7 @@ import {
 } from './lazyViews'
 import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
+import Spinner from './components/ui/Spinner'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
 import { TabStack, TabPane } from './components/TabPanes'
@@ -1027,7 +1028,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-gray-500">Loading…</div>
+        <Spinner size={28} />
       </div>
     )
   }
@@ -1049,7 +1050,7 @@ export default function App() {
   if (onboardingCheckState === 'checking' || onboardingCheckState === 'reconnecting') {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-gray-500">Loading…</div>
+        <Spinner size={28} />
       </div>
     )
   }
@@ -1106,7 +1107,7 @@ export default function App() {
     if (albumsLoading && albums.length === 0) {
       return (
         <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
-          <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
+          <Spinner size={28} />
         </div>
       )
     }
@@ -1289,7 +1290,7 @@ export default function App() {
             onDeviceSelected={handleModalDeviceSelected}
             restrictedDevice={pickerRestrictedDevice}
             connectingDeviceId={connectingDeviceId}
-            bottom="calc(114px + var(--tab-bar-inset))"
+            sheet
           />
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />

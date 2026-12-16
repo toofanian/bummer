@@ -1,3 +1,4 @@
+import { TrackRowsSkeleton } from './ui/Skeleton'
 // FullScreenNowPlaying.jsx
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
@@ -214,7 +215,7 @@ export default function FullScreenNowPlaying({
           <div className="mt-3 relative">
             <button
               className="tap-target text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
-              style={{ color: 'var(--accent)' }}
+              style={{ color: 'var(--color-accent)' }}
               onClick={onOpenDevicePicker}
             >
               <DeviceTypeIcon type={device.type} />
@@ -226,9 +227,9 @@ export default function FullScreenNowPlaying({
         {/* Track list */}
         {track && (
           <div className="w-full max-w-[342px] mt-6 mb-8 border-t border-border pt-4">
-            <div className="text-xs font-bold tracking-wider uppercase text-text-dim mb-2">Tracks</div>
+            <div className="text-[15px] font-semibold text-text mb-1">Tracks</div>
             {tracksLoading ? (
-              <div className="text-sm text-text-dim py-2">Loading tracks...</div>
+              <TrackRowsSkeleton />
             ) : tracks.map(t => {
               const isActive = t.name === currentTrackName
               return (

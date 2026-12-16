@@ -22,7 +22,7 @@ function Row({ label, children, testId }) {
 }
 
 function SectionTitle({ children }) {
-  return <h3 className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase text-text-dim mt-6 mb-1 pb-1 border-b border-accent">{children}</h3>
+  return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
 /**
