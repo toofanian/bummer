@@ -91,6 +91,7 @@ export function useVirtualRows({
   restoreKeyRef.current = restoreKey
   const restoredRef = useRef(false)
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- known: TanStack Virtual returns unmemoizable functions; this app does not run the React Compiler
   const virtualizer = useVirtualizer({
     count,
     estimateSize,

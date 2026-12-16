@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 
 // How far the sheet must be dragged down before it closes.
@@ -24,8 +24,10 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const startRef = useRef(null)
+  // Mirrors startRef != null for rendering (refs can't be read during render).
+  const [dragging, setDragging] = useState(false)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  useLayoutEffect(() => { onCloseRef.current = onClose })
   const leavingRef = useRef(false)
   const timers = useRef([])
 
@@ -38,7 +40,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     }, hold))
   }
   const dismissRef = useRef(dismiss)
-  dismissRef.current = dismiss
+  useLayoutEffect(() => { dismissRef.current = dismiss })
 
   useEffect(() => {
     if (!open) dismissRef.current(PICK_HOLD_MS)
@@ -83,6 +85,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
 
   function onPointerDown(e) {
     startRef.current = e.clientY
+    setDragging(true)
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
   function onPointerMove(e) {
@@ -93,6 +96,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     if (startRef.current == null) return
     const dy = e.clientY - startRef.current
     startRef.current = null
+    setDragging(false)
     e.currentTarget.releasePointerCapture?.(e.pointerId)
     if (dy > DISMISS_PX) dismiss()
     else setDrag(0)
@@ -105,7 +109,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     // In: slide up from just below. Out: slide all the way down.
     transform: leaving ? 'translateY(100%)' : `translateY(${shown ? `${drag}px` : (anchored ? '40px' : '100%')})`,
     opacity: shown && !leaving ? 1 : leaving ? 1 : 0,
-    transition: startRef.current != null
+    transition: dragging
       ? 'none'
       : leaving
         ? `transform ${OUT_MS}ms cubic-bezier(0.4, 0, 1, 1)`
