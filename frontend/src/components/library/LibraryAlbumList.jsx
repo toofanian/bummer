@@ -258,6 +258,7 @@ export default function LibraryAlbumList({
   const [el, setEl] = useState(null)
   useEffect(() => {
     if (!el) return undefined
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- measures the DOM element
     setWidth(el.clientWidth)
     if (typeof ResizeObserver === 'undefined') return undefined
     const ro = new ResizeObserver(() => setWidth(el.clientWidth))

@@ -9,7 +9,7 @@ import { CheckIcon } from '../icons'
 const WIDTH = 300
 const MAX_H = 420
 
-function Body({ album, collections, memberIds, onToggle, onCreate, onClose, autoFocus, isMobile }) {
+function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, isMobile }) {
   const [query, setQuery] = useState('')
   const [naming, setNaming] = useState(false)
   const [newName, setNewName] = useState('')
@@ -129,7 +129,7 @@ export default function TagPicker({ album, collections, albumCollectionMap = {},
   const memberIds = new Set(albumCollectionMap[album.service_id] ?? [])
   const [pos, setPos] = useState(null)
   const onCloseRef = useRef(onClose)
-  onCloseRef.current = onClose
+  useLayoutEffect(() => { onCloseRef.current = onClose })
 
   // Escape closes the desktop dropdown (the phone sheet handles its own).
   useEffect(() => {
@@ -147,6 +147,7 @@ export default function TagPicker({ album, collections, albumCollectionMap = {},
     const vw = window.innerWidth
     const vh = window.innerHeight
     if (!r || (!r.width && !r.height)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- positions the dropdown from the anchor's DOM rect
       setPos({ top: Math.max(16, (vh - MAX_H) / 2), left: Math.max(16, (vw - WIDTH) / 2) })
       return
     }

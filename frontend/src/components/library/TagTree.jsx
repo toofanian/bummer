@@ -69,9 +69,9 @@ function RenameInput({ name, sheet, onSave, onDone }) {
 function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, onToggle, renderExtra, renaming, onRename, onRenameDone }) {
   const { key, label, icon, depth, folder, node, parentId } = row
   const data = { kind: node.kind, id: node.id, parentId, open: !!isOpen }
-  const drag = useDraggable({ id: key, data, disabled: !editing })
-  const target = useDroppable({ id: key, data, disabled: !editing })
-  const setRef = el => { drag.setNodeRef(el); target.setNodeRef(el) }
+  const { attributes, listeners, setNodeRef: setDragNode, setActivatorNodeRef } = useDraggable({ id: key, data, disabled: !editing })
+  const { setNodeRef: setDropNode } = useDroppable({ id: key, data, disabled: !editing })
+  const setRef = el => { setDragNode(el); setDropNode(el) }
 
   // A folder's icon shows whether it is open, and opens or closes it.
   const folderToggle = folder && (
@@ -121,12 +121,12 @@ function Row({ row, sheet, editing, isSelected, isOpen, drop, dragging, onPick, 
       {editing && (
         <button
           type="button"
-          ref={drag.setActivatorNodeRef}
+          ref={setActivatorNodeRef}
           aria-label={`Drag ${label}`}
           className={`flex-shrink-0 flex items-center justify-center p-0 bg-transparent border-none rounded-none text-text-dim hover:text-text hover:bg-transparent touch-none cursor-grab ${sheet ? 'w-9 h-9' : 'w-5 h-5'}`}
           onClick={e => e.stopPropagation()}
-          {...drag.attributes}
-          {...drag.listeners}
+          {...attributes}
+          {...listeners}
         >
           <GripIcon size={sheet ? 18 : 13} />
         </button>
