@@ -5,7 +5,8 @@ import { ChevronLeftIcon } from 'lucide-react'
  * the left, the page's name ("Album info") in the middle, an optional control
  * on the right. It sits above the page's scroll pane, never inside it, so a
  * scroll bounce can't drag it down (#291); the phone status-bar strip above it
- * takes its colour (.app:has(.page-bar) in tailwind.css).
+ * takes its colour (.app:has(.page-bar) in tailwind.css). The page name is in
+ * the display font and Back is an amber chevron with a small label (#310).
  */
 export default function PageBar({ title, backLabel = 'Back', onBack, right = null }) {
   return (
@@ -18,13 +19,13 @@ export default function PageBar({ title, backLabel = 'Back', onBack, right = nul
           type="button"
           aria-label="Back"
           onClick={onBack}
-          className="flex items-center gap-0.5 px-1.5 min-h-9 bg-transparent border-none rounded-none text-sm text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
+          className="flex items-center gap-0.5 px-1 min-h-9 bg-transparent border-none rounded-none font-mono text-[13px] font-semibold tracking-[0.08em] uppercase text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
         >
-          <ChevronLeftIcon size={18} aria-hidden="true" />
+          <ChevronLeftIcon size={20} strokeWidth={2.5} aria-hidden="true" className="text-accent" />
           <span className="truncate max-w-[30vw]">{backLabel}</span>
         </button>
       </div>
-      <div className="font-mono text-[12px] font-semibold tracking-[0.14em] uppercase text-text">{title}</div>
+      <div className="font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text">{title}</div>
       <div className="flex justify-end">{right}</div>
     </div>
   )
