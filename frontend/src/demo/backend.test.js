@@ -420,3 +420,24 @@ describe('onboarding (#239)', () => {
     expect(call('GET', '/onboarding/progress').body.step).toBeNull()
   })
 })
+
+describe('rotation (#312)', () => {
+  it('seeds some albums with each level', () => {
+    const all = call('GET', '/metadata/all').body
+    const levels = Object.values(all).map(m => m.rotation)
+    for (const l of ['core', 'high', 'low', 'situational']) expect(levels).toContain(l)
+  })
+
+  it('sets and clears an album rotation, and keeps it across reloads', () => {
+    const id = call('GET', '/library/albums').body.albums.at(-1).service_id
+    expect(call('PUT', `/metadata/${id}/rotation`, { rotation: 'low' }).body).toMatchObject({ service_id: id, rotation: 'low' })
+    backend = createDemoBackend({ storage, now: () => clock })
+    expect(call('GET', '/metadata/all').body[id].rotation).toBe('low')
+    expect(call('DELETE', `/metadata/${id}/rotation`).body).toMatchObject({ service_id: id, rotation: null })
+    expect(call('GET', '/metadata/all').body[id]?.rotation ?? null).toBe(null)
+  })
+
+  it('rejects an unknown level', () => {
+    expect(call('PUT', '/metadata/x/rotation', { rotation: 'heavy' }).status).toBe(422)
+  })
+})

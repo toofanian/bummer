@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStoredState } from '../../hooks/useStoredState'
+import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
 import { sameFilter } from '../../lib/libraryFilter'
 import { AllAlbumsIcon, ChevronIcon, MoreIcon, PlusIcon } from '../icons'
 import TagTree from './TagTree'
@@ -92,11 +93,13 @@ export default function LibraryFilter({
   onTreeDrop,
   tagsError = false,
   onRetryTags,
+  rotationCounts = null,
 }) {
   const sheet = variant === 'sheet'
   const [tagsOpen, setTagsOpen] = useStoredState('library_filter_tags', isBool, 'true')
   const [genresOpen, setGenresOpen] = useStoredState('library_filter_genres', isBool, 'true')
   const [decadesOpen, setDecadesOpen] = useStoredState('library_filter_decades', isBool, 'true')
+  const [rotationOpen, setRotationOpen] = useStoredState('library_filter_rotation', isBool, 'true')
   const [addMenu, setAddMenu] = useState(false)
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
@@ -274,6 +277,18 @@ export default function LibraryFilter({
               ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} onRename={onRenameTag} />
               : !naming && <p className={`text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>No tags yet.</p>}
           </>
+        ),
+      })}
+
+      {rotationCounts && section({
+        id: 'rotation',
+        title: 'Rotation',
+        open: rotationOpen,
+        setOpen: setRotationOpen,
+        children: (
+          <div role="group" aria-label="Rotation" className={chipRow}>
+            {[...ROTATION_LEVELS.map(l => l.value), UNASSIGNED].map(id => chip({ kind: 'rotation', id }, rotationLabel(id), rotationCounts[id] ?? 0))}
+          </div>
         ),
       })}
 
