@@ -88,7 +88,11 @@ describe('tag picker', () => {
 async function newFromMenu(user, kind, name) {
   await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
   await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
-  await user.type(screen.getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'), `${name}{Enter}`)
+  // Pasted, not typed key by key: each key re-renders the whole App, which
+  // took this past the timeout on busy CI runners.
+  await user.click(screen.getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'))
+  await user.paste(name)
+  await user.keyboard('{Enter}')
 }
 
 describe('creating collections', () => {
@@ -269,7 +273,9 @@ describe('folders (tag manager)', () => {
     render(<App />)
     const user = await openCollections()
     await newFromMenu(user, 'folder', 'Seasonal')
-    expect(await screen.findByRole('button', { name: 'Expand Seasonal' })).toBeInTheDocument()
+    // Looked up in the tag tree only: a role query over the whole App is slow.
+    const tree = screen.getByRole('tree', { name: 'Tags' })
+    expect(await within(tree).findByRole('button', { name: 'Expand Seasonal' })).toBeInTheDocument()
     expect(tagNamed('Seasonal').parent_tag_id ?? null).toBeNull()
   })
 
