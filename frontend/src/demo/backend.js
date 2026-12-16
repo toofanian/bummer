@@ -93,11 +93,14 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     const current = settle()
     const p = state.playback
     const device = state.devices.find(d => d.id === p.device_id)
-    if (!current) return { is_playing: false, track: null, device: null }
+    if (!current) return { is_playing: false, context_uri: null, track: null, device: null }
     const track = current.tracks[p.track_index]
     return {
       is_playing: p.is_playing,
+      context_uri: `spotify:album:${current.album.service_id}`,
       track: {
+        service_id: track.service_id,
+        linked_from_service_id: null,
         name: track.name,
         album: current.album.name,
         album_service_id: current.album.service_id,
