@@ -39,6 +39,27 @@ describe('useLabelLogos', () => {
     expect(fetchLogos).toHaveBeenCalledWith([{ key: 'sub pop', name: 'Sub Pop' }, { key: 'warp', name: 'Warp Records' }])
   })
 
+  it('does not ask again for labels already being looked up when the library changes mid-lookup', async () => {
+    let answer
+    const fetchLogos = vi.fn()
+      .mockImplementationOnce(() => new Promise(r => { answer = r }))
+      .mockResolvedValue({ label_logos: { 'ninja tune': null }, pending: 0 })
+    const aliases = {}
+    const { result, rerender } = renderHook(
+      ({ albums }) => useLabelLogos({ enabled: true, albums, aliases, fetchLogos, retryMs: 1 }),
+      { initialProps: { albums: ALBUMS } },
+    )
+    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
+    // The library reloads (a new array, one more label) before the answer.
+    rerender({ albums: [...ALBUMS, { service_id: 'a6', artists: ['F'], label: 'Ninja Tune' }] })
+    answer({ label_logos: { 'sub pop': { url: 'https://l/s.png', dark: false }, warp: null }, pending: 0 })
+    await waitFor(() => expect(result.current['sub pop']).toEqual({ url: 'https://l/s.png', dark: false }))
+    await new Promise(r => setTimeout(r, 20))
+    // Only the new label is asked for, once.
+    expect(fetchLogos).toHaveBeenCalledTimes(2)
+    expect(fetchLogos.mock.calls[1][0]).toEqual([{ key: 'ninja tune', name: 'Ninja Tune' }])
+  })
+
   it('asks again for the labels still pending, while each round makes progress', async () => {
     const fetchLogos = vi.fn()
       .mockResolvedValueOnce({ label_logos: { 'sub pop': null }, pending: 1 })
