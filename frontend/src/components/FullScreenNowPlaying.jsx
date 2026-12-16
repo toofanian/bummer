@@ -1,59 +1,84 @@
-import { TrackRowsSkeleton } from './ui/Skeleton'
 // FullScreenNowPlaying.jsx
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
-import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import useSwipeDown from '../hooks/useSwipeDown'
 
 function ChevronDown() {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
 }
 
-function SeekableProgressBar({ progressMs, durationMs, onSeek }) {
-  const barRef = useRef(null)
-  const pct = durationMs > 0 ? Math.min(100, ((progressMs || 0) / durationMs) * 100) : 0
+// Transport icons with rounded corners: filled shapes with a matching round-joined stroke.
+function RoundIcon({ size, children }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      {children}
+    </svg>
+  )
+}
+const PlayGlyph = ({ size }) => <RoundIcon size={size}><path d="M7 4.5v15l12-7.5z" /></RoundIcon>
+const PauseGlyph = ({ size }) => <RoundIcon size={size}><rect x="6" y="4.5" width="3.5" height="15" rx="0.8" /><rect x="14.5" y="4.5" width="3.5" height="15" rx="0.8" /></RoundIcon>
+const PrevGlyph = ({ size }) => <RoundIcon size={size}><path d="M19 5.5v13L9.5 12z" /><path d="M5.5 5.5v13" fill="none" strokeWidth="2.6" /></RoundIcon>
+const NextGlyph = ({ size }) => <RoundIcon size={size}><path d="M5 5.5v13l9.5-6.5z" /><path d="M18.5 5.5v13" fill="none" strokeWidth="2.6" /></RoundIcon>
 
-  const getPositionFromPointer = useCallback((e) => {
-    const rect = barRef.current.getBoundingClientRect()
+const lineIcon = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }
+const VolumeLowIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" {...lineIcon} aria-hidden="true"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" /><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5" /></svg>
+const VolumeHighIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" {...lineIcon} aria-hidden="true"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" /><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11" /></svg>
+const PlayingBars = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="1" y="5" width="2.5" height="8" rx="1" /><rect x="5.75" y="1" width="2.5" height="12" rx="1" /><rect x="10.5" y="7" width="2.5" height="6" rx="1" /></svg>
+
+// One slider style for both progress and volume: thin track, amber fill,
+// small amber thumb, 44px tall touch area. Arrow keys move by `step`.
+function Slider({ label, value, max, step, onChange, className = '' }) {
+  const ref = useRef(null)
+  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0
+
+  const valueAt = useCallback((e) => {
+    const rect = ref.current.getBoundingClientRect()
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    return Math.round(ratio * durationMs)
-  }, [durationMs])
+    return Math.round(ratio * max)
+  }, [max])
 
   function handlePointerDown(e) {
-    if (!onSeek || !durationMs) return
+    if (!onChange || !max) return
     e.preventDefault()
-    barRef.current.setPointerCapture?.(e.pointerId)
-    onSeek(getPositionFromPointer(e))
+    ref.current.setPointerCapture?.(e.pointerId)
+    onChange(valueAt(e))
   }
 
   function handlePointerMove(e) {
-    if (!onSeek || !barRef.current.hasPointerCapture?.(e.pointerId)) return
-    onSeek(getPositionFromPointer(e))
+    if (!onChange || !ref.current.hasPointerCapture?.(e.pointerId)) return
+    onChange(valueAt(e))
+  }
+
+  function handleKeyDown(e) {
+    if (!onChange) return
+    const delta = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key]
+    if (delta == null) return
+    e.preventDefault()
+    onChange(Math.max(0, Math.min(max, value + delta)))
   }
 
   return (
-    <div className="w-full max-w-[342px] mt-4">
-      <div
-        ref={barRef}
-        role="slider"
-        aria-label="Track progress"
-        aria-valuemin={0}
-        aria-valuemax={durationMs || 0}
-        aria-valuenow={progressMs || 0}
-        tabIndex={0}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        className="h-1 bg-surface-2 rounded-full overflow-hidden"
-        style={{ cursor: onSeek ? 'pointer' : 'default' }}
-      >
+    <div
+      ref={ref}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onKeyDown={handleKeyDown}
+      className={`relative h-11 flex items-center touch-none ${onChange ? 'cursor-pointer' : ''} ${className}`}
+    >
+      <div className="relative w-full h-1 rounded-full bg-[color-mix(in_srgb,var(--color-text)_16%,transparent)]">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
         <div
-          className="h-full bg-accent rounded-full transition-[width] duration-300 ease-linear"
-          style={{ width: `${pct}%` }}
+          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bg)]"
+          style={{ left: `${pct}%` }}
         />
-      </div>
-      <div className="flex justify-between mt-1">
-        <span className="text-xs text-text-dim tabular-nums">{formatTime(progressMs)}</span>
-        <span className="text-xs text-text-dim tabular-nums">{formatTime(durationMs)}</span>
       </div>
     </div>
   )
@@ -72,8 +97,6 @@ export default function FullScreenNowPlaying({
   onPlayTrack,
   albumSpotifyId,
   albumImageUrl,
-  onFetchDevices,
-  onTransferPlayback,
   onOpenDevicePicker,
   onSeek,
   detailsAlbum,
@@ -83,6 +106,9 @@ export default function FullScreenNowPlaying({
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
   const [volume, setVolume] = useState(50)
+  const paneRef = useRef(null)
+  const scrollRef = useRef(null)
+  const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
 
   const debouncedSetVolume = useDebouncedCallback(
     (v) => { if (onSetVolume) onSetVolume(v) },
@@ -106,32 +132,44 @@ export default function FullScreenNowPlaying({
 
   const currentTrackName = track?.name ?? null
 
+  function changeVolume(v) {
+    setVolume(v)
+    debouncedSetVolume(v)
+  }
+
+  function playTrack(t) {
+    onPlayTrack?.(`spotify:track:${t.service_id}`, albumSpotifyId ? `spotify:album:${albumSpotifyId}` : null)
+  }
+
   const albumArt = albumImageUrl ? (
     <img
       src={albumImageUrl}
       alt="Album art"
-      className="w-full aspect-square object-cover rounded-[3px]"
+      className="w-full aspect-square object-cover rounded-md shadow-[0_18px_40px_-14px_rgb(0_0_0/0.65)]"
     />
   ) : (
-    <div className="w-full aspect-square rounded-[3px] bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
+    <div className="w-full aspect-square rounded-md bg-surface-2 flex items-center justify-center text-text-dim text-4xl">&#9835;</div>
   )
+
+  const transform = open ? (offset ? `translateY(${offset}px)` : undefined) : undefined
 
   return (
     <div
+      ref={paneRef}
       role="dialog"
       aria-label="Now playing"
       aria-hidden={!open ? 'true' : undefined}
-      className={`fixed inset-0 z-[300] bg-bg flex flex-col transition-transform duration-300 ease-out ${
+      className={`fixed inset-0 z-[300] bg-bg flex flex-col ease-out ${dragging ? '' : 'transition-transform duration-300'} ${
         open ? 'translate-y-0' : 'translate-y-full'
       }`}
-      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)', transform }}
     >
       {/* Dismiss button */}
-      <div className="flex justify-center pt-2 pb-1">
+      <div className="flex justify-center pt-1">
         <button
           aria-label="Close now playing"
           onClick={onClose}
-          className="bg-transparent border-none text-text-dim p-2 transition-colors duration-150 hover:text-text"
+          className="w-11 h-11 flex items-center justify-center bg-transparent border-none text-text-dim transition-colors duration-150 hover:text-text"
         >
           <ChevronDown />
         </button>
@@ -139,116 +177,127 @@ export default function FullScreenNowPlaying({
 
       {/* Scrollable content */}
       <div
+        ref={scrollRef}
         data-testid="now-playing-scroll"
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain flex flex-col items-center px-6 pb-[env(safe-area-inset-bottom,0px)]"
+        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-7 pb-[env(safe-area-inset-bottom,0px)]"
       >
-        {/* Album art */}
-        {track && detailsAlbum && onOpenAlbum ? (
-          <button
-            type="button"
-            aria-label={`Open album: ${detailsAlbum.name}`}
-            onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
-            className="block w-full max-w-[342px] mt-2 p-0 border-none bg-transparent cursor-pointer"
-          >
-            {albumArt}
-          </button>
-        ) : (
-          <div className="w-full max-w-[342px] mt-2">{albumArt}</div>
-        )}
-
-        {/* Track info */}
-        <div className="w-full max-w-[342px] mt-6 text-center">
-          <div className="text-lg font-semibold text-text truncate">{track?.name ?? 'Nothing playing'}</div>
-          <div className="text-sm text-text-dim truncate mt-1">{track?.artists?.join(', ') ?? ''}</div>
-        </div>
-
-        {/* Interactive progress bar */}
-        {track && track.duration_ms != null && (
-          <SeekableProgressBar
-            progressMs={track.progress_ms}
-            durationMs={track.duration_ms}
-            onSeek={onSeek}
-          />
-        )}
-
-        {/* Playback controls */}
-        <div className="flex items-center gap-6 mt-6">
-          <button
-            aria-label="Previous track"
-            onClick={onPrevious}
-            className="w-11 h-11 flex items-center justify-center bg-transparent border-none text-text-dim rounded-full transition-colors duration-150 hover:text-text"
-          >
-            <PreviousIcon size={24} />
-          </button>
-          <button
-            aria-label={is_playing ? 'Pause' : 'Play'}
-            onClick={() => is_playing ? onPause() : onPlay()}
-            className="w-14 h-14 flex items-center justify-center bg-accent text-on-accent border-none rounded-full transition-[transform,opacity] duration-150 hover:opacity-90"
-          >
-            {is_playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
-          </button>
-          <button
-            aria-label="Next track"
-            onClick={onNext}
-            className="w-11 h-11 flex items-center justify-center bg-transparent border-none text-text-dim rounded-full transition-colors duration-150 hover:text-text"
-          >
-            <NextIcon size={24} />
-          </button>
-        </div>
-
-        {/* Volume */}
-        <div className="w-full max-w-[342px] mt-6 flex items-center gap-3">
-          <VolumeIcon />
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={volume}
-            onChange={e => { const v = Number(e.target.value); setVolume(v); debouncedSetVolume(v) }}
-            className="flex-1 h-11 accent-accent"
-            aria-label="Volume"
-          />
-        </div>
-
-        {/* Device selector */}
-        {device && device.type !== 'Computer' && onOpenDevicePicker && (
-          <div className="mt-3 relative">
+        <div className="max-w-[360px] mx-auto flex flex-col items-center">
+          {/* Album art */}
+          {track && detailsAlbum && onOpenAlbum ? (
             <button
-              className="tap-target text-xs bg-transparent border-none flex items-center gap-1.5 mx-auto"
-              style={{ color: 'var(--color-accent)' }}
-              onClick={onOpenDevicePicker}
+              type="button"
+              aria-label={`Open album: ${detailsAlbum.name}`}
+              onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
+              className="block w-full mt-2 p-0 border-none bg-transparent cursor-pointer"
             >
-              <DeviceTypeIcon type={device.type} />
-              <span>Listening on <strong>{device.name}</strong></span>
+              {albumArt}
+            </button>
+          ) : (
+            <div className="w-full mt-2">{albumArt}</div>
+          )}
+
+          {/* Track info */}
+          <div className="w-full mt-7 text-center">
+            <h2 className="font-display font-extrabold text-[28px] leading-[1.1] tracking-normal normal-case text-text truncate">{track?.name ?? 'Nothing playing'}</h2>
+            <div className="text-[15px] text-text-dim truncate mt-1">{track?.artists?.join(', ') ?? ''}</div>
+          </div>
+
+          {/* Progress */}
+          {track && track.duration_ms != null && (
+            <div className="w-full mt-3">
+              <Slider
+                label="Track progress"
+                value={track.progress_ms || 0}
+                max={track.duration_ms}
+                step={5000}
+                onChange={onSeek}
+              />
+              <div className="flex justify-between -mt-2.5 text-[11px] text-text-dim tabular-nums">
+                <span>{formatTime(track.progress_ms)}</span>
+                <span>-{formatTime(Math.max(0, track.duration_ms - (track.progress_ms || 0)))}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Playback controls */}
+          <div className="flex items-center justify-center gap-10 mt-4">
+            <button
+              aria-label="Previous track"
+              onClick={onPrevious}
+              className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
+            >
+              <PrevGlyph size={34} />
+            </button>
+            <button
+              aria-label={is_playing ? 'Pause' : 'Play'}
+              onClick={() => is_playing ? onPause() : onPlay()}
+              className="w-[72px] h-[72px] flex items-center justify-center bg-accent text-on-accent border-none rounded-full shadow-[0_6px_20px_-6px_var(--color-accent)] transition-transform duration-100 active:scale-95"
+            >
+              {is_playing ? <PauseGlyph size={30} /> : <PlayGlyph size={30} />}
+            </button>
+            <button
+              aria-label="Next track"
+              onClick={onNext}
+              className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
+            >
+              <NextGlyph size={34} />
             </button>
           </div>
-        )}
 
-        {/* Track list */}
-        {track && (
-          <div className="w-full max-w-[342px] mt-6 mb-8 border-t border-border pt-4">
-            <div className="text-[15px] font-semibold text-text mb-1">Tracks</div>
-            {tracksLoading ? (
-              <TrackRowsSkeleton />
-            ) : tracks.map(t => {
-              const isActive = t.name === currentTrackName
-              return (
-                <div
-                  key={t.track_number}
-                  className={`flex items-center gap-3 py-2 px-2 min-h-11 rounded cursor-pointer transition-colors duration-100 active:bg-selected ${
-                    isActive ? 'bg-now-playing' : 'hover:bg-surface-2'
-                  }`}
-                  onClick={() => onPlayTrack?.(`spotify:track:${t.service_id}`, albumSpotifyId ? `spotify:album:${albumSpotifyId}` : null)}
-                >
-                  <span className="text-xs text-text-dim w-5 text-right flex-shrink-0">{t.track_number}</span>
-                  <span className={`flex-1 text-sm truncate ${isActive ? 'text-text font-semibold' : 'text-text-dim'}`}>{t.name}</span>
-                  <span className="text-xs text-text-dim flex-shrink-0">{t.duration}</span>
-                </div>
-              )
-            })}
+          {/* Volume */}
+          <div className="w-full mt-4 flex items-center gap-3 text-text-dim">
+            <VolumeLowIcon />
+            <Slider label="Volume" value={volume} max={100} step={5} onChange={changeVolume} className="flex-1" />
+            <VolumeHighIcon />
           </div>
-        )}
 
+          {/* Device */}
+          {device && device.type !== 'Computer' && onOpenDevicePicker && (
+            <button
+              aria-label={`Listening on ${device.name}`}
+              onClick={onOpenDevicePicker}
+              className="mt-4 inline-flex items-center gap-2 min-h-11 h-11 min-w-11 px-4 rounded-full border-none bg-surface-2 text-[13px] text-text cursor-pointer"
+            >
+              <span className="text-accent flex"><DeviceTypeIcon type={device.type} /></span>
+              <span>{device.name}</span>
+            </button>
+          )}
+
+          {/* Track list */}
+          {track && (
+            <div className="w-full mt-6 mb-8 border-t border-border pt-5">
+              <div className="flex items-baseline justify-between mb-2">
+                <span className="text-[15px] font-semibold text-text">Tracks</span>
+                {detailsAlbum?.name && <span className="text-xs text-text-dim truncate ml-4">{detailsAlbum.name}</span>}
+              </div>
+              {tracksLoading ? (
+                <TrackRowsSkeleton />
+              ) : tracks.map(t => {
+                const isActive = t.name === currentTrackName
+                return (
+                  <div
+                    key={t.track_number}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Play ${t.name}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={`flex items-center gap-3 px-2 min-h-11 rounded-md cursor-pointer transition-colors duration-100 active:bg-selected ${
+                      isActive ? 'bg-surface-2 text-accent' : 'text-text hover:bg-surface-2'
+                    }`}
+                    onClick={() => playTrack(t)}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playTrack(t) } }}
+                  >
+                    <span className={`w-5 flex justify-end flex-shrink-0 text-xs tabular-nums ${isActive ? '' : 'text-text-dim'}`}>
+                      {isActive ? <PlayingBars /> : t.track_number}
+                    </span>
+                    <span className={`flex-1 text-sm truncate ${isActive ? 'font-semibold' : ''}`}>{t.name}</span>
+                    <span className="text-xs text-text-dim tabular-nums flex-shrink-0">{t.duration}</span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

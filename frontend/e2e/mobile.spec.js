@@ -145,3 +145,19 @@ test('the device picker opens as a bottom sheet and switches device (#314)', asy
   await sheet.getByRole('option', { name: /Demo iPhone/ }).click()
   await expect(sheet).toHaveCount(0)
 })
+
+test('swiping down on the full-screen player closes it (#324)', async ({ page }) => {
+  await openApp(page)
+  await miniBar(page).getByText('Atlas (Interlude)').tap()
+  const full = page.getByRole('dialog', { name: 'Now playing' })
+  await expect(full).toBeVisible()
+  const cdp = await page.context().newCDPSession(page)
+  const point = y => [{ x: 200, y }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(300) })
+  for (let y = 320; y <= 600; y += 20) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(y) })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.getByRole('dialog', { name: 'Now playing', includeHidden: true })).toHaveAttribute('aria-hidden', 'true')
+  await expect(miniBar(page)).toBeVisible()
+})
