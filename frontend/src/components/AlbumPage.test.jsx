@@ -133,6 +133,13 @@ describe('AlbumPage', () => {
     expect(screen.getByText('Airbag').closest('li')).not.toHaveAttribute('aria-current')
   })
 
+  it('presses a track in the now-playing colour, so the tap does not flicker (#308)', () => {
+    renderPage()
+    const row = screen.getByText('Airbag').closest('li')
+    expect(row.className).toContain('active:bg-now-playing')
+    expect(row.className).not.toContain('active:bg-selected')
+  })
+
   it('drops the tapped highlight when playback fails', async () => {
     renderPage({ onPlayTrack: vi.fn().mockResolvedValue('play_failed') })
     await userEvent.click(screen.getByText('Paranoid Android'))

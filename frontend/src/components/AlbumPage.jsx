@@ -80,7 +80,7 @@ export default function AlbumPage({
           <li
             key={t.service_id || t.track_number}
             aria-current={playing ? 'true' : undefined}
-            className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-selected${playing ? ' now-playing bg-now-playing' : ''}`}
+            className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-now-playing${playing ? ' now-playing bg-now-playing' : ''}`}
             onClick={() => playTrack(t)}
           >
             <span className="text-xs text-text-dim w-5 text-right flex-shrink-0 tabular-nums">{t.track_number}</span>
