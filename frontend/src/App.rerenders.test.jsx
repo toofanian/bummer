@@ -2,7 +2,7 @@
 // change that only concerns the playback bar, the now-playing pane or a
 // picker must not re-render Home, the Library, Digest and Settings.
 import { renders } from './test/installRenderCounter'
-import { configure, render, screen, act } from '@testing-library/react'
+import { configure, render, within, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
 
@@ -38,15 +38,21 @@ afterEach(() => {
   localStorage.clear()
 })
 
+// Role queries over the whole page walk every library row and take seconds
+// each on a CI runner, so look only inside the side rail and playback bar.
+const nav = () => within(document.querySelector('nav[aria-label="Main"]'))
+const bar = () => within(document.querySelector('[aria-label="Playback bar"]'))
+
 const settle = () => act(() => new Promise(r => setTimeout(r, 300)))
 
 // Open every tab once, so all four screens are mounted, and end on Library.
 async function mountEveryTab(user) {
   for (const name of ['Library', 'Digest', 'Settings', 'Home', 'Library']) {
-    await user.click((await screen.findAllByRole('button', { name }))[0])
+    await waitFor(() => expect(document.querySelector('nav[aria-label="Main"]')).not.toBeNull())
+    await user.click(nav().getByRole('button', { name }))
     await settle()
   }
-  await screen.findByRole('tab', { name: 'Albums' })
+  await waitFor(() => expect(document.querySelector('[role="tablist"][aria-label="Library view"]')).not.toBeNull())
   // Wait out background loads (Home's refresh, artist photos): until a quiet
   // stretch with no renders at all.
   for (let i = 0; i < 10; i++) {
@@ -73,17 +79,17 @@ describe('re-renders (desktop)', () => {
     const user = userEvent.setup()
     render(<App />)
     await mountEveryTab(user)
-    expect(await rendersDuring(() => user.click(screen.getByRole('button', { name: 'Now playing' })))).toEqual(none)
+    expect(await rendersDuring(() => user.click(bar().getByRole('button', { name: 'Now playing' })))).toEqual(none)
     // (The counter does see renders: the playback bar shows the pane's state.)
     expect(counter.count('PlaybackBar')).toBeGreaterThan(0)
-    expect(await rendersDuring(() => user.click(screen.getByRole('button', { name: 'Now playing' })))).toEqual(none)
+    expect(await rendersDuring(() => user.click(bar().getByRole('button', { name: 'Now playing' })))).toEqual(none)
   })
 
   it('opening the device picker leaves the screens alone', async () => {
     const user = userEvent.setup()
     render(<App />)
     await mountEveryTab(user)
-    expect(await rendersDuring(() => user.click(screen.getByRole('button', { name: 'Select playback device' })))).toEqual(none)
+    expect(await rendersDuring(() => user.click(bar().getByRole('button', { name: 'Select playback device' })))).toEqual(none)
   })
 
   it('a playback poll that only moves the progress re-renders nothing', async () => {
@@ -99,7 +105,7 @@ describe('re-renders (desktop)', () => {
 
     // A new track is news.
     counter.start()
-    await user.click(screen.getByRole('button', { name: 'Next track' }))
+    await user.click(bar().getByRole('button', { name: 'Next track' }))
     await act(() => new Promise(r => setTimeout(r, 1000)))
     counter.stop()
     expect(counter.count('App')).toBeGreaterThan(0)
