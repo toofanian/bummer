@@ -108,6 +108,8 @@ export default function FullScreenNowPlaying({
   const [volume, setVolume] = useState(50)
   const paneRef = useRef(null)
   const scrollRef = useRef(null)
+  const controlsRef = useRef(null)
+  const [compact, setCompact] = useState(false)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
 
   const debouncedSetVolume = useDebouncedCallback(
@@ -131,6 +133,15 @@ export default function FullScreenNowPlaying({
   }, [albumSpotifyId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentTrackName = track?.name ?? null
+
+  // Compact player shows once the main controls are fully above the scroll pane's top.
+  function handleScroll() {
+    const pane = scrollRef.current
+    const controls = controlsRef.current
+    if (!pane || !controls) return
+    const hidden = controls.getBoundingClientRect().bottom <= pane.getBoundingClientRect().top
+    setCompact(prev => (prev === hidden ? prev : hidden))
+  }
 
   function changeVolume(v) {
     setVolume(v)
@@ -164,12 +175,58 @@ export default function FullScreenNowPlaying({
       }`}
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)', transform }}
     >
-      {/* Dismiss button */}
-      <div className="flex justify-center pt-1">
+      {/* Top bar: the close chevron, plus a compact player that slides in once
+          the main controls have scrolled out of view (#324). Lives outside the
+          scroll pane so it never bounces with the content. */}
+      <div className="relative h-14 flex-shrink-0">
+        <div
+          aria-hidden="true"
+          className={`absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
+        />
+        {track?.duration_ms > 0 && (
+          <div
+            aria-hidden="true"
+            className={`absolute left-0 bottom-0 h-px bg-accent transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
+            style={{ width: `${Math.min(100, ((track.progress_ms || 0) / track.duration_ms) * 100)}%` }}
+          />
+        )}
+        <div
+          data-testid="now-playing-compact"
+          aria-hidden={compact ? undefined : 'true'}
+          inert={!compact}
+          className={`absolute inset-y-0 left-14 right-4 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
+            compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
+          }`}
+        >
+          <button
+            type="button"
+            aria-label="Back to top"
+            onClick={() => scrollRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' })}
+            className="flex-1 min-w-0 h-11 flex items-center gap-3 p-0 bg-transparent border-none text-left cursor-pointer"
+          >
+            {albumImageUrl ? (
+              <img src={albumImageUrl} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+            ) : (
+              <div className="w-10 h-10 rounded bg-surface-2 flex-shrink-0" />
+            )}
+            <span className="min-w-0 flex flex-col">
+              <span className="text-sm font-semibold text-text truncate">{track?.name ?? ''}</span>
+              <span className="text-xs text-text-dim truncate">{track?.artists?.join(', ') ?? ''}</span>
+            </span>
+          </button>
+          <button
+            aria-label={is_playing ? 'Pause' : 'Play'}
+            onClick={() => is_playing ? onPause() : onPlay()}
+            className="w-11 h-11 flex items-center justify-center flex-shrink-0 bg-accent text-on-accent border-none rounded-full transition-transform duration-100 active:scale-95"
+          >
+            {is_playing ? <PauseGlyph size={18} /> : <PlayGlyph size={18} />}
+          </button>
+        </div>
         <button
           aria-label="Close now playing"
           onClick={onClose}
-          className="w-11 h-11 flex items-center justify-center bg-transparent border-none text-text-dim transition-colors duration-150 hover:text-text"
+          className="absolute top-1.5 w-11 h-11 flex items-center justify-center bg-transparent border-none text-text-dim transition-[left,transform,color] duration-200 ease-out hover:text-text"
+          style={{ left: compact ? '8px' : '50%', transform: compact ? 'translateX(0)' : 'translateX(-50%)' }}
         >
           <ChevronDown />
         </button>
@@ -178,6 +235,7 @@ export default function FullScreenNowPlaying({
       {/* Scrollable content */}
       <div
         ref={scrollRef}
+        onScroll={handleScroll}
         data-testid="now-playing-scroll"
         className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-7 pb-[env(safe-area-inset-bottom,0px)]"
       >
@@ -220,7 +278,7 @@ export default function FullScreenNowPlaying({
           )}
 
           {/* Playback controls */}
-          <div className="flex items-center justify-center gap-10 mt-4">
+          <div ref={controlsRef} data-testid="now-playing-controls" className="flex items-center justify-center gap-10 mt-4">
             <button
               aria-label="Previous track"
               onClick={onPrevious}

@@ -1,6 +1,6 @@
 // FullScreenNowPlaying.test.jsx
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import FullScreenNowPlaying from './FullScreenNowPlaying'
 
@@ -32,8 +32,8 @@ describe('FullScreenNowPlaying', () => {
 
   it('renders album art and track info when open', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
-    expect(screen.getByText('Test Track')).toBeInTheDocument()
-    expect(screen.getByText('Artist 1')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Test Track' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('now-playing-scroll')).getByText('Artist 1')).toBeInTheDocument()
     expect(screen.getByAltText('Album art')).toBeInTheDocument()
   })
 
@@ -183,6 +183,37 @@ describe('polish (#324)', () => {
     expect(rows[1]).toHaveAttribute('aria-current', 'true')
     expect(rows[1].className).toMatch(/text-accent/)
     expect(rows[0]).not.toHaveAttribute('aria-current')
+  })
+
+  function scrollPast(controlsBottom) {
+    const scroller = screen.getByTestId('now-playing-scroll')
+    Object.defineProperty(scroller, 'getBoundingClientRect', { configurable: true, value: () => ({ top: 56, bottom: 900, left: 0, right: 400, width: 400, height: 844 }) })
+    Object.defineProperty(screen.getByTestId('now-playing-controls'), 'getBoundingClientRect', { configurable: true, value: () => ({ top: controlsBottom - 72, bottom: controlsBottom, left: 0, right: 400, width: 400, height: 72 }) })
+    fireEvent.scroll(scroller)
+  }
+
+  it('shows a compact player at the top once the controls scroll out of view', () => {
+    const onPause = vi.fn()
+    render(<FullScreenNowPlaying {...props} onPause={onPause} />)
+    const bar = screen.getByTestId('now-playing-compact')
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    scrollPast(400)
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+    scrollPast(40)
+    expect(bar).not.toHaveAttribute('aria-hidden')
+    expect(within(bar).getByText('Second')).toBeInTheDocument()
+    expect(within(bar).getByText('Artist 1')).toBeInTheDocument()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Pause' }))
+    expect(onPause).toHaveBeenCalledTimes(1)
+    scrollPast(300)
+    expect(bar).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('the compact player stays out of the tab order while hidden', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    expect(screen.getByTestId('now-playing-compact')).toHaveAttribute('inert')
+    scrollPast(40)
+    expect(screen.getByTestId('now-playing-compact')).not.toHaveAttribute('inert')
   })
 
   it('swiping down closes it', () => {
