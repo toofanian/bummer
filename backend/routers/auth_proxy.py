@@ -19,13 +19,13 @@ import requests
 from fastapi import APIRouter, Cookie, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
+from auth_middleware import rate_limit_key
 from crypto import encrypt_token
 from db import get_service_db
 from spotify_client import forget_spotify_token
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -207,6 +207,15 @@ async def preview_login(
     secret, redirect_uri = _get_proxy_config()
 
     _validate_origin(origin)
+
+    # Login CSRF (#318): a page on another site could auto-submit this form
+    # with the attacker's Supabase token, so the victim's browser starts the
+    # flow and the victim's Spotify tokens land on the attacker's account.
+    # Browsers always send Origin on a cross-site form POST, so it must be
+    # the preview that the flow returns to.
+    sent_origin = request.headers.get("origin")
+    if sent_origin is not None and sent_origin != origin:
+        raise HTTPException(status_code=403, detail="Origin mismatch")
 
     # Verify the Supabase JWT to get the user_id
     try:
