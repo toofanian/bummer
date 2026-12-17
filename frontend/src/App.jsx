@@ -28,7 +28,8 @@ function flattenArtists(albums) {
 
 import PlaybackBar from './components/PlaybackBar'
 import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
-import { cachedTracks } from './trackCache'
+import { cachedTracks, peekTracks } from './trackCache'
+import { skipGuess } from './lib/skipGuess'
 import {
   ArtistPage,
   LabelPage,
@@ -657,8 +658,14 @@ export default function App() {
     if (err === 'control_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
     return err
   }, [])
-  const guardedPrevious = useMemo(() => guardControl(previousTrack), [guardControl, previousTrack])
-  const guardedNext = useMemo(() => guardControl(nextTrack), [guardControl, nextTrack])
+  // Skips show the guessed new track at once, from the album's track list
+  // (#344). Arguments from the caller (a click event) are ignored.
+  const skipGuessRef = useRef(null)
+  skipGuessRef.current = delta => skipGuess(peekTracks(nowPlayingServiceId), playback.track, delta)
+  const guardedPrevious = useMemo(
+    () => guardControl(() => previousTrack(skipGuessRef.current(-1))), [guardControl, previousTrack])
+  const guardedNext = useMemo(
+    () => guardControl(() => nextTrack(skipGuessRef.current(1))), [guardControl, nextTrack])
   const guardedSeek = useMemo(() => guardControl(seek), [guardControl, seek])
   const guardedSetVolume = useMemo(() => guardControl(setVolume), [guardControl, setVolume])
   handlePlayRef.current = handlePlay

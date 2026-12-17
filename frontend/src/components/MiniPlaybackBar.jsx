@@ -6,7 +6,7 @@ import useTrackSwipe from '../hooks/useTrackSwipe'
 import MarqueeText from './ui/MarqueeText'
 import ProgressLine from './ui/ProgressLine'
 
-// Swipes (#344): left/right skips (onNext/onPrevious), up raises the Now
+// Swipes (#344): left/right turns the cover like a record and skips (onNext/onPrevious), up raises the Now
 // Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
 export default function MiniPlaybackBar({
   state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker,
@@ -58,12 +58,14 @@ export default function MiniPlaybackBar({
           at={state.progress_at}
         />
       )}
-      <div ref={contentRef} data-testid="mini-playback-content" className="flex-1 min-w-0 flex items-center gap-3">
-        {albumImageUrl ? (
-          <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
-        ) : (
-          <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
-        )}
+      <div className="flex-1 min-w-0 flex items-center gap-3">
+        <div ref={contentRef} data-testid="mini-playback-art" className="w-10 h-10 flex-shrink-0">
+          {albumImageUrl ? (
+            <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover" />
+          ) : (
+            <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center text-text-dim"><SpeakerIcon size={20} /></div>
+          )}
+        </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
           <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>

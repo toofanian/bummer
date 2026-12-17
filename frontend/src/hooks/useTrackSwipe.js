@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 
 // Swipe gestures on the player (#344), the way iOS music apps do them:
-// - sideways: the content (art + title, or the big cover) follows the finger.
+// - sideways: the cover turns with the finger like a record under your hand
+//   (a skip almost always stays on the same album, so nothing slides away).
 //   Let go past DISTANCE, or after a quick flick, and it skips: left = next,
-//   right = previous. The content slides out that side and back in from the
-//   other. Otherwise it springs back.
+//   spinning a full turn forward (clockwise); right = previous, a full turn
+//   back. Otherwise it turns back upright.
 // - up (only when onUpDrag is given, i.e. the docked mini player): reports
 //   where the top of the Now Playing sheet should be, so the sheet rises with
 //   the finger, then onUpEnd(open) on release: true past DISTANCE or after a
@@ -17,8 +18,8 @@ const DISTANCE = 80 // px
 const UP_DISTANCE = 100 // px
 const FLICK = 0.5 // px per ms
 const LOCK = 8 // px of movement before the direction is decided
-const OUT_MS = 150
-const IN_MS = 220
+const DEG_PER_PX = 1 // how far the cover turns per px of drag
+const SPIN_MS = 450
 
 function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
@@ -41,26 +42,22 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       timers.add(id)
     }
 
-    function place(x, { ms = 0, ease = 'ease-out', opacity = 1 } = {}) {
+    function turn(deg, ms = 0) {
       const c = content()
       if (!c) return
-      c.style.transition = ms ? `transform ${ms}ms ${ease}, opacity ${ms}ms ${ease}` : 'none'
-      c.style.transform = `translateX(${x}px)`
-      c.style.opacity = String(opacity)
+      c.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.6, 0.35, 1)` : 'none'
+      c.style.transform = `rotate(${deg}deg)`
     }
 
     function skip(dir) {
       // dir -1: swiped left (next), +1: swiped right (previous)
       if (dir < 0) latest.current.onNext?.()
       else latest.current.onPrevious?.()
-      if (reducedMotion()) { place(0); return }
-      const w = el.getBoundingClientRect().width || 400
-      place(dir * w, { ms: OUT_MS, ease: 'ease-in', opacity: 0 })
-      later(() => {
-        place(-dir * w * 0.4, { opacity: 0 })
-        void content()?.offsetWidth // commit the jump before animating in
-        place(0, { ms: IN_MS })
-      }, OUT_MS)
+      if (reducedMotion()) { turn(0); return }
+      // Finish the turn: one full spin, forward for next, back for previous,
+      // then rest upright (360deg looks the same as 0deg).
+      turn(dir < 0 ? 360 : -360, SPIN_MS)
+      later(() => turn(0), SPIN_MS)
     }
 
     function start(e) {
@@ -92,8 +89,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       g.lastT = now
       if (e.cancelable) e.preventDefault()
       if (g.mode === 'side') {
-        const w = el.getBoundingClientRect().width || 400
-        place(dx, { opacity: Math.max(0.4, 1 - Math.abs(dx) / w) })
+        turn(-dx * DEG_PER_PX)
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
       }
@@ -112,11 +108,11 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       }
       if (d < -DISTANCE || (v < -FLICK && d < 0)) skip(-1)
       else if (d > DISTANCE || (v > FLICK && d > 0)) skip(1)
-      else place(0, { ms: reducedMotion() ? 0 : 200 })
+      else turn(0, reducedMotion() ? 0 : 250)
     }
 
     function cancel() {
-      if (g?.mode === 'side') place(0, { ms: 200 })
+      if (g?.mode === 'side') turn(0, 250)
       if (g?.mode === 'up') latest.current.onUpEnd?.(false)
       g = null
     }

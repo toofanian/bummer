@@ -134,7 +134,7 @@ export default function FullScreenNowPlaying({
   const [compact, setCompact] = useState(false)
   const coverRef = useRef(null)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
-  // Swipe the cover sideways to skip (#344).
+  // Swipe the cover sideways to spin it like a record and skip (#344).
   useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
 
   // Swipe up on the mini player (#344): it moves the sheet's top with the

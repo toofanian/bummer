@@ -46,12 +46,12 @@ describe('useTrackSwipe', () => {
     expect(screen.getByTestId('area')).toHaveAttribute('data-own-swipe')
   })
 
-  it('content follows the finger sideways', () => {
+  it('content turns with the finger, like spinning a record', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     const el = screen.getByTestId('area')
     now = 0; fireEvent.touchStart(el, t(200, 50))
     now = 100; fireEvent.touchMove(el, t(170, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('translateX(-30px)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(30deg)')
   })
 
   it('a long slow drag left skips to the next track', () => {
@@ -76,14 +76,26 @@ describe('useTrackSwipe', () => {
     drag(screen.getByTestId('area'), [[200, 50, 0], [180, 50, 300], [170, 50, 600], [170, 50, 900]])
     expect(onNext).not.toHaveBeenCalled()
     expect(onPrevious).not.toHaveBeenCalled()
-    expect(screen.getByTestId('content').style.transform).toBe('translateX(0px)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg)')
   })
 
-  it('after a skip the content slides back into place', () => {
+  it('a skip spins the content a full turn: forward (clockwise) for next', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(360deg)')
+  })
+
+  it('and backward (anticlockwise) for previous', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[100, 50, 0], [200, 50, 50]])
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(-360deg)')
+  })
+
+  it('after a skip the content comes to rest upright', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
     act(() => { vi.runAllTimers() })
-    expect(screen.getByTestId('content').style.transform).toBe('translateX(0px)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg)')
   })
 
   it('a mostly vertical drag is not a skip', () => {

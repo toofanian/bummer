@@ -215,11 +215,11 @@ describe('MiniPlaybackBar swipes (#344)', () => {
     expect(onPrevious).toHaveBeenCalledTimes(1)
   })
 
-  it('the art and title follow the finger sideways', () => {
+  it('the cover turns with the finger like a record', () => {
     const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn() })
     now = 0; fireEvent.touchStart(bar, t(200, 20))
     now = 50; fireEvent.touchMove(bar, t(160, 20))
-    expect(screen.getByTestId('mini-playback-content').style.transform).toBe('translateX(-40px)')
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(40deg)')
   })
 
   it('swiping up drags the Now Playing sheet and opens it', () => {
