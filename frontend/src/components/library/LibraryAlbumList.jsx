@@ -64,6 +64,7 @@ export function TagBadge({ album, count, onEditTags, className = '' }) {
     <button
       type="button"
       aria-label={count > 0 ? plural(count, 'tag') : 'Add tag'}
+      data-tour="tags"
       title={count > 0 ? plural(count, 'tag') : 'Add tag'}
       className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 rounded-[3px] text-[11px] font-semibold leading-none ${
         count > 0
@@ -124,6 +125,7 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
       <button
         type="button"
         aria-label={`Rotation: ${label ?? 'none'}`}
+        data-tour="rotation"
         aria-haspopup="menu"
         title={label ? `Rotation: ${label}` : 'Set rotation'}
         className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent ${

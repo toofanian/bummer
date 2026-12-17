@@ -71,6 +71,9 @@ import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
 import PageBar from './components/PageBar'
+import Tour from './tour/Tour'
+import { tourSteps } from './tour/tourSteps'
+import { clearTourPending, markTourPending, tourPending, tourRequestedInUrl } from './tour/tourState'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -169,6 +172,15 @@ export default function App() {
   showPlaybackErrorRef.current = showPlaybackError
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
+  // First-time walkthrough (#355): after the setup wizard, from Settings, or
+  // from ?tour=1 (dropped from the address once read).
+  const [tourOpen, setTourOpen] = useState(() => {
+    if (!tourRequestedInUrl()) return false
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tour')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+    return true
+  })
   const [artistImages, setArtistImages] = useState({})
   const nowPlayingAlbum = useMemo(
     () => findNowPlayingAlbum(albums, playback),
@@ -1101,6 +1113,21 @@ export default function App() {
     if (tab === 'library') setLibraryPage(null)
     setSearch('')
   }, [closeAlbum, navClear])
+  const tourStepList = useMemo(() => tourSteps({ isMobile }), [isMobile])
+  const showTourStep = useCallback(step => {
+    if (!step.view) return
+    setTagPicker(null)
+    setNowPlayingOpen(false)
+    switchTab(step.view)
+    if (step.view === 'library') setLibrarySubView('albums')
+  }, [switchTab])
+  const closeTour = useCallback(() => { clearTourPending(); setTourOpen(false) }, [])
+  const onStartTour = useCallback(() => setTourOpen(true), [])
+  const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up after the setup wizard
+    if (appReady && tourPending()) setTourOpen(true)
+  }, [appReady])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
   const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
@@ -1149,7 +1176,11 @@ export default function App() {
       <OnboardingWizard
         session={session}
         reauth={spotifyReauth}
-        onComplete={() => window.location.reload()}
+        onComplete={() => {
+          // A new user gets the walkthrough once the app opens (#355).
+          if (!spotifyReauth) markTourPending()
+          window.location.reload()
+        }}
       />
     )
   }
@@ -1316,7 +1347,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
             <TabPane active={view === 'settings'} className="flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1391,6 +1422,7 @@ export default function App() {
           />
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
+        {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
       </div>
     )
   }
@@ -1420,7 +1452,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
           <TabPane active={view === 'settings'} className="flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
           </TabPane>
           {view === 'folder-manager' && (
             <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1487,6 +1519,7 @@ export default function App() {
         />
       )}
       <Notices bottom="88px" />
+      {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
     </div>
   )
 }

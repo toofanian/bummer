@@ -27,6 +27,7 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
         <div
           key={album.service_id}
           data-testid={`album-item-${album.service_id}`}
+          data-tour="album-tile"
           onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
           className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
         >
@@ -122,11 +123,13 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
   if (isMobile) {
     return (
       <div className="flex flex-col h-full overflow-hidden">
-        <TabBar
-          tabs={TABS.map(t => ({ id: t.id, label: t.shortLabel }))}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
+        <div data-tour="home-rows" className="flex-shrink-0">
+          <TabBar
+            tabs={TABS.map(t => ({ id: t.id, label: t.shortLabel }))}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+          />
+        </div>
         {/* Each list stays built once opened; switching only hides it (#295). */}
         <TabStack ref={swipeRef} paged className="flex-1">
           {TABS.map(tab => (
@@ -143,7 +146,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
     <div className="flex h-full">
       {TABS.map((tab) => (
         <div key={tab.id} className="flex-1 flex flex-col">
-          <div className="px-4 py-2 font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 44 }}>{tab.label}</div>
+          <div data-tour="home-rows" className="px-4 py-2 font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 44 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
             <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
           </div>

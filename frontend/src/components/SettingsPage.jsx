@@ -5,7 +5,7 @@ import { demoActive } from '../demo/install'
 import DemoSettings from '../demo/DemoSettings'
 import { SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
 import Spinner from './ui/Spinner'
-import { AddToHomeIcon, ChatIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -34,7 +34,7 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session }) {
+function SettingsPage({ onLogout, session, onStartTour }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -114,6 +114,18 @@ function SettingsPage({ onLogout, session }) {
             busy={exportLoading}
           />
         </SettingsSection>
+
+        {onStartTour && (
+          <SettingsSection title="Help">
+            <SettingsRow
+              icon={<CompassIcon />}
+              title="Take the tour"
+              subtitle="A quick walk through the app"
+              trailing={<Chevron />}
+              onClick={onStartTour}
+            />
+          </SettingsSection>
+        )}
 
         <SettingsSection title="Feedback">
           <SettingsRow
