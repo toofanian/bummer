@@ -51,10 +51,18 @@ const MORPH_MS = 260
  *
  * `subject` ({ image, title, subtitle }, #348) is what the sheet acts on, such
  * as an album. It floats above the sheet, cover and caption, in the room left
- * there. Pulling the drag bar up folds it into a compact row under the title
- * (and with `grow` the sheet takes the room it left); pulling down floats it
- * again. With no room above, it starts folded.
+ * there. Only when the contents don't fit, pulling the drag bar up folds it
+ * into a compact row under the title, and with `grow` the sheet takes the room
+ * it left; pulling down floats it again. With no room above, it starts folded.
  */
+// Whether `el`, or a list inside it that scrolls on its own, has more than it shows.
+function overflows(el) {
+  if (!el) return false
+  const more = n => n.scrollHeight > n.clientHeight + 1
+  if (more(el)) return true
+  return [...el.querySelectorAll('*')].some(n => /auto|scroll/.test(getComputedStyle(n).overflowY) && more(n))
+}
+
 // The sheet's vertical offset as drawn right now, in px.
 function currentY(el) {
   const t = getComputedStyle(el).transform || ''
@@ -84,6 +92,9 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
   const [cover, setCover] = useState(COVER_MAX)
   const [baseH, setBaseH] = useState(0)
   const morphUntil = useRef(0)
+  // Folding only helps when the sheet's contents don't fit: a drag up folds
+  // the album away only then (set as each drag starts).
+  const canFold = useRef(false)
   function setFold(next) {
     morphUntil.current = performance.now() + MORPH_MS + 60
     setExpanded(next)
@@ -193,6 +204,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
   }, [])
 
   function onPointerDown(e) {
+    canFold.current = !!subject && (expanded || overflows(bodyRef.current))
     startRef.current = e.clientY
     samplesRef.current = [{ y: e.clientY, t: performance.now() }]
     setDragging(true)
@@ -203,7 +215,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
     const t = performance.now()
     samplesRef.current = [...samplesRef.current.filter(p => t - p.t <= FLICK_WINDOW_MS), { y: e.clientY, t }]
     const dy = e.clientY - startRef.current
-    setDrag(subject ? dy : Math.max(0, dy))
+    setDrag(canFold.current ? dy : Math.max(0, dy))
   }
   function onPointerUp(e) {
     if (startRef.current == null) return
@@ -218,7 +230,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
     const recent = [...samplesRef.current, { y: e.clientY, t: now }].filter(p => now - p.t <= FLICK_WINDOW_MS)
     const first = recent[0]
     const speed = recent.length > 1 ? (e.clientY - first.y) / Math.max(1, now - first.t) : 0
-    if (subject && !expanded && (dy < -FOLD_PX * 0.3 || (dy < -FLICK_PX && speed < -FLICK_SPEED))) {
+    if (canFold.current && !expanded && (dy < -FOLD_PX * 0.3 || (dy < -FLICK_PX && speed < -FLICK_SPEED))) {
       setDrag(0)
       setFold(true)
       return
@@ -331,7 +343,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
             </div>
           </div>
         )}
-        <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
+        <div ref={bodyRef} data-testid="sheet-body" className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
           {children}
         </div>
       </div>

@@ -206,6 +206,12 @@ describe('BottomSheet', () => {
 
   describe('with a subject (#348)', () => {
     const subject = { image: 'https://i.example/c.jpg', title: 'Blue Train', subtitle: 'John Coltrane' }
+    // The sheet's list is longer than the sheet, so more room helps.
+    function overflow() {
+      const body = screen.getByTestId('sheet-body')
+      Object.defineProperty(body, 'scrollHeight', { configurable: true, get: () => 900 })
+      Object.defineProperty(body, 'clientHeight', { configurable: true, get: () => 400 })
+    }
     function drag(from, to) {
       const area = screen.getByTestId('sheet-drag-area')
       fireEvent.pointerDown(area, { clientY: from, pointerId: 1 })
@@ -227,6 +233,7 @@ describe('BottomSheet', () => {
     it('dragged up, the album shrinks into a row in the sheet header', () => {
       const onClose = vi.fn()
       render(<BottomSheet title="Rotation" subject={subject} onClose={onClose}>x</BottomSheet>)
+      overflow()
       drag(400, 250)
       const sheet = screen.getByRole('dialog', { name: 'Rotation' })
       expect(sheet).toHaveAttribute('data-expanded', 'true')
@@ -237,9 +244,26 @@ describe('BottomSheet', () => {
       expect(onClose).not.toHaveBeenCalled()
     })
 
+    it('stays put when everything already fits, so the album keeps floating', () => {
+      render(<BottomSheet title="Rotation" subject={subject} onClose={() => {}}>x</BottomSheet>)
+      drag(400, 250)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'false')
+      expect(screen.getByTestId('sheet-subject')).toHaveAttribute('aria-hidden', 'false')
+    })
+
+    it('folds when a list inside the sheet scrolls on its own, like the Tags list', () => {
+      render(<BottomSheet title="Tags" subject={subject} onClose={() => {}}><div data-testid="list" style={{ overflowY: 'auto' }}>x</div></BottomSheet>)
+      const list = screen.getByTestId('list')
+      Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 900 })
+      Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 300 })
+      drag(400, 250)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'true')
+    })
+
     it('dragged back down, the album floats again before the sheet would close', async () => {
       const onClose = vi.fn()
       render(<BottomSheet title="Rotation" subject={subject} onClose={onClose}>x</BottomSheet>)
+      overflow()
       drag(400, 250)
       drag(250, 400)
       expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'false')
