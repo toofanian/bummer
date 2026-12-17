@@ -39,7 +39,7 @@ afterEach(() => {
 
 const state = () => demo.backend.state
 const albumNamed = name => state().albums.find(a => a.name === name)
-const menuItems = menu => within(menu).getAllByRole('menuitem').map(b => b.textContent)
+const menuItems = menu => within(menu).getAllByRole('menuitem').map(b => b.getAttribute('aria-label'))
 
 async function libraryTile(title) {
   const user = userEvent.setup()

@@ -12,7 +12,7 @@ function setup(props = {}) {
   return handlers
 }
 
-const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.textContent)
+const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.getAttribute('aria-label'))
 
 describe('AlbumContextMenu', () => {
   it('lists Play, Set rotation, Tags, Go to artist, Go to label', () => {
@@ -32,6 +32,17 @@ describe('AlbumContextMenu', () => {
     expect(cover.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(title.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(card).getByText('Joni Mitchell')).toBeInTheDocument()
+  })
+
+  it('floats the cover and words with no box, and the actions are a row of symbols', () => {
+    setup()
+    const card = screen.getByTestId('context-menu-card')
+    expect(card.className).not.toMatch(/bg-surface|border/)
+    expect(screen.getByRole('menu').className).toMatch(/flex-row|(^| )flex( |$)/)
+    for (const b of screen.getAllByRole('menuitem')) {
+      expect(b.textContent).toBe('')
+      expect(b.querySelector('svg')).not.toBeNull()
+    }
   })
 
   it('runs an action, then fades out and closes', async () => {

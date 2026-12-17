@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-const CARD_W = 320
-const ITEM_H = 48
+const CARD_W = 300
 // The fade out; onClose runs once it is done.
 const OUT_MS = 200
 
 /**
- * A long-press menu (#348): the page dims and blurs and a card opens in the
- * middle of the screen, with what was pressed on top (`preview`, e.g. the
- * cover), its title and subtitle under it and the actions below those. It
+ * A long-press menu (#348): the page dims and blurs and, in the middle of the
+ * screen, what was pressed floats on its own (`preview`, e.g. the cover), its
+ * title and subtitle under it as plain text, and the actions below those as a
+ * row of symbols (each named for screen readers and on hover), no box. It
  * fades and scales in, and out the same way: a pick runs its action and
  * fades the card out; a tap outside or Escape just fades it out. `onClose`
  * runs once it is gone.
@@ -62,30 +62,34 @@ export default function ContextMenu({ title, subtitle, preview, items, onClose }
       <div
         data-testid="context-menu-card"
         onPointerDown={() => { pressedCard.current = true }}
-        className={`relative max-h-full overflow-y-auto overscroll-contain rounded-2xl bg-surface border border-border shadow-[0_24px_60px_rgb(0_0_0/0.55)] ${fade} ${shown ? 'scale-100' : 'scale-95'}`}
+        className={`relative max-h-full overflow-y-auto overscroll-contain flex flex-col items-center ${fade} ${shown ? 'scale-100' : 'scale-95'}`}
         style={{ width: `min(${CARD_W}px, 100%)` }}
       >
-        {preview && <div data-testid="context-menu-preview" aria-hidden="true">{preview}</div>}
-        <div className="px-4 pt-3 pb-3 leading-tight">
-          <div className="text-[16px] font-semibold text-text break-words">{title}</div>
-          {subtitle && <div className="text-[13px] text-text-dim mt-1 break-words">{subtitle}</div>}
+        {preview && (
+          <div data-testid="context-menu-preview" aria-hidden="true" className="w-full rounded-xl overflow-hidden shadow-[0_24px_60px_rgb(0_0_0/0.6)]">
+            {preview}
+          </div>
+        )}
+        <div className="w-full mt-4 text-center leading-tight">
+          <div className="text-[17px] font-semibold text-white break-words">{title}</div>
+          {subtitle && <div className="text-[14px] text-white/70 mt-1 break-words">{subtitle}</div>}
         </div>
-        <div role="menu" aria-label={title} className="border-t border-border">
-          {items.map((item, i) => (
+        <div role="menu" aria-label={title} aria-orientation="horizontal" className="mt-5 flex flex-row flex-wrap justify-center gap-2">
+          {items.map(item => (
             <button
               key={item.key}
               type="button"
               role="menuitem"
-              className="w-full flex items-center gap-3 px-4 text-left text-[15px] text-text bg-transparent border-x-0 border-b-0 border-border rounded-none hover:bg-hover active:bg-selected"
-              style={{ height: ITEM_H, borderTopWidth: i > 0 ? 1 : 0, borderTopStyle: 'solid' }}
+              aria-label={item.label}
+              title={item.label}
+              className="w-12 h-12 flex items-center justify-center p-0 text-white bg-transparent border-0 rounded-full hover:bg-white/10 active:bg-white/20"
               onClick={e => {
                 if (e.detail > 0 && !pressedCard.current) return
                 item.run()
                 dismiss()
               }}
             >
-              <span className="flex-1 truncate">{item.label}</span>
-              <span aria-hidden="true" className="flex w-5 justify-center text-text-dim">{item.icon}</span>
+              <span aria-hidden="true" className="flex">{item.icon}</span>
             </button>
           ))}
         </div>
