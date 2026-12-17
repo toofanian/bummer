@@ -2,7 +2,7 @@ import { albumArt } from '../lib/albumArt'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
-import { PlayIcon } from 'lucide-react'
+import { PlayIcon, PlusIcon } from 'lucide-react'
 import PageBar from './PageBar'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
@@ -77,6 +77,11 @@ export default function AlbumPage({
   onOpenCollection,
   rotation = null,
   onSetRotation,
+  // An album from Spotify that isn't saved (#365): Add to library instead of
+  // the library details.
+  inLibrary = true,
+  onAddToLibrary,
+  adding = false,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -149,14 +154,27 @@ export default function AlbumPage({
                 <p className="text-base text-text-dim mt-1">
                   <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
                 </p>
-                <button
-                  type="button"
-                  onClick={() => onPlay(album.service_id)}
-                  className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
-                >
-                  <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
-                  Play
-                </button>
+                <div className="mt-4 flex gap-2 justify-center md:justify-start">
+                  <button
+                    type="button"
+                    onClick={() => onPlay(album.service_id)}
+                    className={`${inLibrary ? 'w-full md:w-auto' : 'flex-1 md:flex-none'} inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition`}
+                  >
+                    <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+                    Play
+                  </button>
+                  {!inLibrary && onAddToLibrary && (
+                    <button
+                      type="button"
+                      disabled={adding}
+                      onClick={() => onAddToLibrary(album)}
+                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full border border-solid border-border bg-transparent text-text font-semibold text-sm cursor-pointer hover:bg-hover active:scale-95 transition disabled:opacity-60 disabled:cursor-default"
+                    >
+                      <PlusIcon size={16} aria-hidden="true" />
+                      {adding ? 'Adding…' : 'Add to library'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -178,7 +196,7 @@ export default function AlbumPage({
                 )}
               </section>
 
-              <section>
+              {inLibrary && <section>
                 <SectionTitle>Your library</SectionTitle>
                 <dl>
                   {onSetRotation && (
@@ -209,7 +227,7 @@ export default function AlbumPage({
                     </Row>
                   )}
                 </dl>
-              </section>
+              </section>}
             </div>
           </aside>
 

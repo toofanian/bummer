@@ -576,3 +576,50 @@ describe('LibraryView (phone)', () => {
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
   })
 })
+
+describe('LibraryView — search Spotify (#365)', () => {
+  async function renderWithCatalog({ mobile = false } = {}) {
+    setMobile(mobile)
+    const { CatalogProvider } = await import('../catalog/CatalogContext')
+    const { libraryIndex } = await import('../../lib/catalog')
+    const search = vi.fn(async () => ({ artists: [{ id: 'B1', name: 'Basalt Choir', image_url: null }], albums: [] }))
+    function Harness() {
+      const [text, setText] = useState('')
+      return (
+        <CatalogProvider value={{ catalog: { search }, index: libraryIndex(albums), savingIds: new Set(), libraryArtists: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn(), onOpenArtist: vi.fn(), onOpenLabel: vi.fn() }}>
+          <LibraryView tab="albums" albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} search={text} onSearchChange={setText} />
+        </CatalogProvider>
+      )
+    }
+    render(<Harness />)
+    return { search }
+  }
+
+  it('desktop: shows the switch once there is search text and searches Spotify', async () => {
+    const { search } = await renderWithCatalog()
+    expect(screen.queryByRole('radiogroup', { name: 'Search in' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('Search…'), { target: { value: 'basalt' } })
+    expect(screen.getByRole('radio', { name: 'Your library' })).toHaveAttribute('aria-checked', 'true')
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Spotify' }))
+    expect(await screen.findByText('Basalt Choir', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(search).toHaveBeenCalledWith('basalt')
+    expect(screen.queryAllByTestId(/^library-row-/)).toHaveLength(0)
+  })
+
+  it('phone: the switch sits under the open search bar, and Cancel goes back to the library', async () => {
+    await renderWithCatalog({ mobile: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Spotify' }))
+    expect(screen.getByText('Search Spotify for an album, artist or label.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('radiogroup', { name: 'Search in' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('radio', { name: 'Your library' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('has no switch without the catalog', () => {
+    renderView({ search: 'x', onSearchChange: vi.fn() })
+    expect(screen.queryByRole('radiogroup', { name: 'Search in' })).not.toBeInTheDocument()
+  })
+})

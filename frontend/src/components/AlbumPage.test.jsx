@@ -335,3 +335,23 @@ describe('AlbumPage header cover', () => {
     expect(screen.getByAltText(ALBUM.name)).toHaveAttribute('src', 'data:image/svg+xml;charset=utf-8,full')
   })
 })
+
+describe('AlbumPage — album not in the library (#365)', () => {
+  it('offers Add to library and hides the library details', async () => {
+    const onAddToLibrary = vi.fn()
+    renderPage({ inLibrary: false, onAddToLibrary, album: { ...ALBUM, added_at: null }, stats: null, collections: [] })
+    expect(screen.queryByText('Your library')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+    expect(onAddToLibrary).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'alb1' }))
+  })
+
+  it('shows progress while adding', () => {
+    renderPage({ inLibrary: false, onAddToLibrary: vi.fn(), adding: true })
+    expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled()
+  })
+
+  it('has no Add button for a library album', () => {
+    renderPage({ onAddToLibrary: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'Add to library' })).not.toBeInTheDocument()
+  })
+})

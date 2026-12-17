@@ -7,6 +7,7 @@
 // Nothing here talks to Supabase or Spotify.
 
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
+import { createDemoCatalog } from './catalog'
 
 const ROTATIONS = ['core', 'high', 'low', 'situational']
 
@@ -61,6 +62,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
 
   const albumById = id => state.albums.find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
+  // The fake Spotify catalog (#365), built from the library as it is now.
+  const catalog = createDemoCatalog(() => state.albums)
   const collectionById = id => state.collections.find(c => c.id === id)
   const tagById = id => state.tags.find(t => t.id === id)
   const iso = ms => new Date(ms).toISOString()
@@ -354,7 +357,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     ['POST', '/library/sync-complete', () => ok({ total: state.albums.length })],
     ['GET', '/library/albums/:id/tracks', ({ id }) => {
-      const album = albumById(id)
+      const album = albumById(id) || catalog.album(id)
       if (!album) return error(404, 'Album not found')
       return ok({
         tracks: tracksFor(album).map(t => ({
@@ -371,6 +374,25 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       // playHistory is kept newest first.
       const plays = state.playHistory.filter(p => p.album_id === id)
       return ok({ play_count: plays.length, last_played_at: plays[0]?.played_at ?? null })
+    }],
+    ['GET', '/catalog/artists/:id', ({ id }) => {
+      const res = catalog.artist(id)
+      return res ? ok(res) : error(404, 'Artist not found')
+    }],
+    ['GET', '/catalog/search', (_, __, query) => ok(catalog.search(query.get('q') ?? ''))],
+    ['GET', '/catalog/labels/albums', (_, __, query) => ok({ albums: catalog.label(query.get('name') ?? '') })],
+    ['GET', '/catalog/albums/:id', ({ id }) => {
+      const album = catalog.album(id)
+      return album ? ok({ album: { ...album, added_at: albumById(id)?.added_at ?? null } }) : error(404, 'Album not found')
+    }],
+    ['POST', '/catalog/albums/:id/save', ({ id }) => {
+      const existing = albumById(id)
+      if (existing) return ok({ album: existing })
+      const album = catalog.album(id)
+      if (!album) return error(404, 'Album not found')
+      const saved = { ...album, added_at: iso(now()) }
+      state.albums = [saved, ...state.albums]
+      return ok({ album: saved })
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],
@@ -582,14 +604,16 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   })
 
   function handle(method, rawPath, body) {
-    const path = rawPath.split('?')[0].replace(/\/+$/, '') || '/'
+    const [rawPathOnly, rawQuery = ''] = rawPath.split('?')
+    const path = rawPathOnly.replace(/\/+$/, '') || '/'
+    const query = new URLSearchParams(rawQuery)
     const m = method.toUpperCase()
     for (const r of routes) {
       if (r.method !== m) continue
       const match = path.match(r.re)
       if (!match) continue
       const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(match[i + 1])]))
-      const res = r.fn(params, body)
+      const res = r.fn(params, body, query)
       if (m !== 'GET') save()
       return res
     }

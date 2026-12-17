@@ -441,3 +441,55 @@ describe('rotation (#312)', () => {
     expect(call('PUT', '/metadata/x/rotation', { rotation: 'heavy' }).status).toBe(422)
   })
 })
+
+describe('Spotify catalog (#365)', () => {
+  const libraryAlbums = () => call('GET', '/library/albums').body.albums
+  const lila = () => libraryAlbums().find(a => a.artists.some(x => x.name === 'Lila Moreau'))
+
+  it('gives a library artist a discography with more than the library holds', () => {
+    const artistId = lila().artists[0].id
+    const res = call('GET', `/catalog/artists/${artistId}`)
+    expect(res.status).toBe(200)
+    expect(res.body.artist).toMatchObject({ id: artistId, name: 'Lila Moreau' })
+    const ids = res.body.albums.map(a => a.service_id)
+    const owned = libraryAlbums().filter(a => a.artists.some(x => x.name === 'Lila Moreau'))
+    owned.forEach(a => expect(ids).toContain(a.service_id))
+    expect(ids.length).toBeGreaterThan(owned.length)
+    expect(call('GET', `/catalog/artists/${artistId}`).body).toEqual(res.body)
+  })
+
+  it('searches artists and albums, including artists only on Spotify', () => {
+    const res = call('GET', '/catalog/search?q=moreau')
+    expect(res.body.artists.map(a => a.name)).toEqual(expect.arrayContaining(['Lila Moreau', 'Moreau & Fils']))
+    expect(res.body.albums.length).toBeGreaterThan(0)
+    expect(res.body.albums.length).toBeLessThanOrEqual(10)
+  })
+
+  it('lists albums on a label, more than the library has', () => {
+    const res = call('GET', `/catalog/labels/albums?name=${encodeURIComponent('Maison Bleue')}`)
+    const owned = libraryAlbums().filter(a => a.label === 'Maison Bleue')
+    expect(res.body.albums.length).toBeGreaterThan(owned.length)
+    expect(res.body.albums.map(a => a.artists[0].name)).toContain('Élodie Saint-Clair')
+  })
+
+  it('serves album details and tracks for albums not in the library, and saves them', () => {
+    const artistId = lila().artists[0].id
+    const extra = call('GET', `/catalog/artists/${artistId}`).body.albums
+      .find(a => !libraryAlbums().some(l => l.service_id === a.service_id))
+    expect(call('GET', `/catalog/albums/${extra.service_id}`).body.album).toMatchObject({ name: extra.name, label: expect.any(String) })
+    expect(call('GET', `/library/albums/${extra.service_id}/tracks`).body.tracks.length).toBe(extra.total_tracks)
+
+    const saved = call('POST', `/catalog/albums/${extra.service_id}/save`)
+    expect(saved.status).toBe(200)
+    expect(saved.body.album.added_at).toBe(new Date(NOW).toISOString())
+    expect(libraryAlbums()[0].service_id).toBe(extra.service_id)
+    call('POST', `/catalog/albums/${extra.service_id}/save`)
+    expect(libraryAlbums().filter(a => a.service_id === extra.service_id)).toHaveLength(1)
+  })
+
+  it('answers 404 for unknown ids', () => {
+    expect(call('GET', '/catalog/artists/nope').status).toBe(404)
+    expect(call('GET', '/catalog/albums/nope').status).toBe(404)
+    expect(call('POST', '/catalog/albums/nope/save').status).toBe(404)
+  })
+})

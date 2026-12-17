@@ -141,3 +141,23 @@ describe('LabelPage — "+N more" artists (#279)', () => {
     expect(within(row).queryByRole('button', { name: /more/ })).not.toBeInTheDocument()
   })
 })
+
+describe('LabelPage — All on Spotify (#365)', () => {
+  it('switches to Spotify albums on the label', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const label = vi.fn(async () => ({
+      albums: [{ service_id: 'x1', name: 'Hail to the Thief', album_type: 'album', artists: [{ name: 'Radiohead' }] }],
+    }))
+    const groups = groupByLabel(ALBUMS, {})
+    render(
+      <CatalogProvider value={{ catalog: { label }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+        <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+      </CatalogProvider>,
+    )
+    await userEvent.click(screen.getByRole('radio', { name: 'All on Spotify' }))
+    expect(await screen.findByText('Hail to the Thief')).toBeInTheDocument()
+    expect(label).toHaveBeenCalledWith('Parlophone')
+    expect(screen.getByText('Radiohead · Album')).toBeInTheDocument()
+  })
+})

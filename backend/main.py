@@ -16,6 +16,7 @@ from routers import (
     apple_music_auth,
     auth,
     auth_proxy,
+    catalog,
     digest,
     export,
     folders,
@@ -209,6 +210,7 @@ app.include_router(export.router)
 app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
+app.include_router(catalog.router)
 
 
 @app.get("/health")
