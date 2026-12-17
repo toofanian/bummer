@@ -36,6 +36,13 @@ describe('createCoverRasterizer', () => {
     expect(f.makeCanvas).toHaveBeenCalledWith(300, 150)
   })
 
+  it('reports each bitmap with the SVG it was drawn from, for large views', async () => {
+    const onRaster = vi.fn()
+    const r = createCoverRasterizer({ ...fakes(), onRaster })
+    await r.process({ a: SVG_A })
+    expect(onRaster).toHaveBeenCalledWith('blob:demo/1', SVG_A)
+  })
+
   it('keeps the SVG when a cover cannot be drawn', async () => {
     const f = fakes({ fail: new Set([SVG_B]) })
     const r = createCoverRasterizer(f)
