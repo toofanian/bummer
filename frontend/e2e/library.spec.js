@@ -84,9 +84,10 @@ test('the label link opens the label page', async ({ page }) => {
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Blue Lantern' }).click()
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
   await expect(page.getByTestId('label-meta')).toBeVisible()
-  // Back lands on the Labels tab.
+  // Back returns to the Albums list it was opened from (#336).
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await expect(albumRow(page, 'Brass Republic')).toBeVisible()
 })
 
 test('clicking an artist opens the Artists view on that artist', async ({ page }) => {
