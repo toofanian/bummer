@@ -63,8 +63,11 @@ const historyDepth = () => {
  * Returns:
  *  - push(): remember the current screen before leaving it
  *  - back(): go to the last remembered screen; false when there is none
+ *  - root(): straight back to the first screen of the trail (tapping the
+ *    tab you are on, #343); false when there is none
  *  - clear(): forget the trail (switching tabs)
  *  - top: the screen Back returns to, or null
+ *  - bottom: the first screen of the trail, or null
  */
 export function useNavStack({ snapshot, restore, capture }) {
   const [stack, setStack] = useState([])
@@ -109,6 +112,16 @@ export function useNavStack({ snapshot, restore, capture }) {
     return true
   }, [popTo])
 
+  const root = useCallback(() => {
+    const n = stackRef.current.length
+    if (!n) return false
+    // Step the browser back over every entry this added, as clear() does.
+    const ours = historyDepth() === n
+    popTo(0)
+    if (ours) window.history.go(-n)
+    return true
+  }, [popTo])
+
   const clear = useCallback(() => {
     const n = stackRef.current.length
     if (!n) return
@@ -138,5 +151,5 @@ export function useNavStack({ snapshot, restore, capture }) {
     return restoreScroll(scrollTarget.positions)
   }, [scrollTarget])
 
-  return { push, back, clear, top: stack[stack.length - 1] ?? null, depth: stack.length }
+  return { push, back, root, clear, top: stack[stack.length - 1] ?? null, bottom: stack[0] ?? null, depth: stack.length }
 }

@@ -77,4 +77,22 @@ describe('TabBar — label highlight follows the pager (#350)', () => {
     expect(c).toContain('var(--tab-pos, 1) - 2')
     expect(c).toContain('var(--color-text-dim)')
   })
+
+  it('tapping the open tab again scrolls its pane to the top (#343)', async () => {
+    const onChange = vi.fn()
+    render(
+      <div>
+        <TabBar tabs={[{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }]} activeTab="two" onTabChange={onChange} />
+        <div data-tab="two" data-testid="pane" />
+      </div>,
+    )
+    const el = screen.getByTestId('pane')
+    let top = 300
+    Object.defineProperty(el, 'scrollTop', { get: () => top, set: v => { top = v }, configurable: true })
+    el.scrollTo = ({ top: t }) => { top = t }
+    await userEvent.click(screen.getByRole('tab', { name: 'One' }))
+    expect(top).toBe(300)
+    await userEvent.click(screen.getByRole('tab', { name: 'Two' }))
+    expect(top).toBe(0)
+  })
 })

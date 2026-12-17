@@ -62,6 +62,16 @@ beforeEach(() => {
 })
 
 describe('LibraryView (desktop)', () => {
+  it('clicking the open Albums tab again scrolls the list to the top (#343)', () => {
+    renderView({ tab: 'albums' })
+    const list = screen.getByTestId('library-list-scroll')
+    let top = 500
+    Object.defineProperty(list, 'scrollTop', { get: () => top, set: v => { top = v }, configurable: true })
+    list.scrollTo = ({ top: t }) => { top = t }
+    fireEvent.click(screen.getByRole('tab', { name: 'Albums' }))
+    expect(top).toBe(0)
+  })
+
   it('opens on All albums, organized by None: one flat list, A–Z by title', () => {
     renderView()
     expect(screen.getByRole('button', { name: 'All albums' })).toHaveAttribute('aria-pressed', 'true')
