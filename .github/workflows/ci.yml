@@ -97,7 +97,11 @@ jobs:
       - run: npm ci
         working-directory: frontend/
 
-      - run: npx playwright install --with-deps chromium
+      # Only the browser (~5 s): the old `--with-deps` step spent ~20 s on apt
+      # installing system libraries the runner image already has for its own
+      # Chrome. Not cached: saving the cache took longer than the download
+      # (#340).
+      - run: npx playwright install chromium
         working-directory: frontend/
 
       - run: npm run test:e2e

@@ -28,6 +28,7 @@ export function createCoverRasterizer({
   loadImage = browserLoadImage,
   makeCanvas = browserCanvas,
   toUrl = blob => URL.createObjectURL(blob),
+  onRaster = () => {},
   timeoutMs = 2000,
 } = {}) {
   const done = new Map() // svg uri -> bitmap url, or null when it failed
@@ -50,7 +51,12 @@ export function createCoverRasterizer({
         const type = w === h ? 'image/jpeg' : 'image/png'
         return new Promise(resolve => canvas.toBlob(resolve, type, 0.9))
       })
-      .then(blob => { done.set(uri, blob ? toUrl(blob) : null) })
+      .then(blob => {
+        const url = blob ? toUrl(blob) : null
+        done.set(uri, url)
+        // Large views (album page, now playing) go back to the sharp SVG.
+        if (url) onRaster(url, uri)
+      })
       .catch(() => { done.set(uri, null) })
       .finally(() => pending.delete(uri))
     pending.set(uri, p)

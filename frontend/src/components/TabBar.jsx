@@ -1,3 +1,5 @@
+import { scrollTabToTop } from '../lib/scrollToTop'
+
 // One underline that slides between the tabs. Under a paged TabStack the
 // pager sets --tab-pos on their shared parent as it scrolls (a fractional tab
 // index), so the underline moves with the finger during a swipe (#326).
@@ -22,7 +24,11 @@ export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel }) {
           type="button"
           role="tab"
           aria-selected={activeTab === tab.id}
-          onClick={() => onTabChange(tab.id)}
+          onClick={e => {
+            // Tapped again while open: back to the top of its list (#343).
+            if (tab.id === activeTab) scrollTabToTop(e.currentTarget, tab.id)
+            onTabChange(tab.id)
+          }}
           className="flex-1 min-w-0 min-h-11 px-1 py-3 whitespace-nowrap text-[15px] font-display uppercase tracking-[0.03em] leading-none bg-transparent border-none cursor-pointer"
           style={{ color: labelColor(i, index) }}
         >

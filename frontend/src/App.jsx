@@ -73,6 +73,7 @@ import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
+import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
@@ -1119,6 +1120,23 @@ export default function App() {
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
   const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
+  // Tapping the tab you are already on (#343), as on iOS. Deeper in the tab
+  // (an album, artist or label page, a tag's albums, the folder manager) it
+  // goes back to the tab's main screen: the one the trail started from when
+  // that is in this tab, so its search, filter and place come back too.
+  // On the main screen it scrolls it to the top.
+  const tabStackRef = useRef(null)
+  const pressTab = useStableCallback(tab => {
+    const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
+    if (tab !== current) return switchTab(tab)
+    const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
+    if (atRoot) {
+      scrollToTop(tabStackRef.current?.querySelector(`:scope > [data-tab="${tab}"]`))
+      return
+    }
+    if (nav.bottom?.view === tab && nav.root()) return
+    switchTab(tab)
+  })
   const manageFolders = useCallback(() => setView('folder-manager'), [])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
@@ -1321,17 +1339,17 @@ export default function App() {
           {albumPage}
           {/* The tab screens stay built once opened; switching tabs only
               hides and shows them, so nothing reloads or flashes (#295). */}
-          <TabStack className="flex-1">
-            <TabPane active={view === 'home'} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <TabStack ref={tabStackRef} className="flex-1">
+            <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
               <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
             </TabPane>
-            <TabPane active={view === 'library'} className="flex flex-col overflow-hidden">
+            <TabPane active={view === 'library'} tabId="library" className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
             </TabPane>
-            <TabPane active={view === 'digest'} className="overflow-hidden">
+            <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
-            <TabPane active={view === 'settings'} className="flex flex-col">
+            <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
               <SettingsPage onLogout={onLogout} session={session} />
             </TabPane>
             {view === 'folder-manager' && (
@@ -1416,7 +1434,7 @@ export default function App() {
 
         <BottomTabBar
           activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
-          onTabChange={switchTab}
+          onTabChange={pressTab}
           syncing={albumsLoading || syncing}
         />
 
@@ -1445,22 +1463,22 @@ export default function App() {
       <SideRail
         active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
         syncing={albumsLoading || syncing}
-        onChange={switchTab}
+        onChange={pressTab}
       />
       <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
         {/* Tab screens stay built once opened, only hidden (#295). */}
-        <TabStack className="flex-1">
-          <TabPane active={view === 'home'} className="overflow-y-auto pb-20">
+        <TabStack ref={tabStackRef} className="flex-1">
+          <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto pb-20">
             <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
           </TabPane>
-          <TabPane active={view === 'library'} className="flex flex-col">
+          <TabPane active={view === 'library'} tabId="library" className="flex flex-col">
             {renderLibrary(false)}
           </TabPane>
-          <TabPane active={view === 'digest'} className="overflow-y-auto pb-20">
+          <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
-          <TabPane active={view === 'settings'} className="flex flex-col">
+          <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
             <SettingsPage onLogout={onLogout} session={session} />
           </TabPane>
           {view === 'folder-manager' && (
