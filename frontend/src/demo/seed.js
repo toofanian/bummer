@@ -321,7 +321,7 @@ const COLLECTIONS = [
 
 // Rotation levels (#312) for about half the albums, the rest unassigned.
 export function seedRotations(albums) {
-  const levels = ['core', 'high', 'high', 'low', 'low', 'situational']
+  const levels = ['core', 'high', 'high', 'low', 'low']
   const out = {}
   albums.forEach((album, i) => {
     if (i % 2 === 0) out[album.service_id] = levels[(i / 2) % levels.length]

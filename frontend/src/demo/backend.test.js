@@ -425,7 +425,8 @@ describe('rotation (#312)', () => {
   it('seeds some albums with each level', () => {
     const all = call('GET', '/metadata/all').body
     const levels = Object.values(all).map(m => m.rotation)
-    for (const l of ['core', 'high', 'low', 'situational']) expect(levels).toContain(l)
+    for (const l of ['core', 'high', 'low']) expect(levels).toContain(l)
+    expect(levels).not.toContain('situational')
   })
 
   it('sets and clears an album rotation, and keeps it across reloads', () => {

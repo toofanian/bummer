@@ -10,7 +10,7 @@ function withLevel(map, albumId, level) {
 }
 
 /**
- * Album rotation levels (#312): { service_id: 'core'|'high'|'low'|'situational' }.
+ * Album rotation levels (#312): { service_id: 'core'|'high'|'low' }.
  * Loads them once enabled (`fetchAll()` -> GET /metadata/all), and tries
  * again the next time it is enabled if that failed. `setRotation(id, level|null)`
  * shows the change at once and saves it with `save(id, level)`, putting the

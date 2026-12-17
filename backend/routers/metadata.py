@@ -17,7 +17,7 @@ class TierBody(BaseModel):
 
 
 class RotationBody(BaseModel):
-    rotation: Literal["core", "high", "low", "situational"]
+    rotation: Literal["core", "high", "low"]
 
 
 class CollectionBody(BaseModel):

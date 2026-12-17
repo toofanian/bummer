@@ -1,11 +1,11 @@
 // Rotation (#312): a level set by hand on each album, never worked out from
-// plays. Stored as album_metadata.rotation. Pure functions only.
+// plays. Stored as album_metadata.rotation. Pure functions only. There is no
+// Situational level (#362): situations are what tags are for.
 
 export const ROTATION_LEVELS = [
   { value: 'core', label: 'Core' },
   { value: 'high', label: 'High' },
   { value: 'low', label: 'Low' },
-  { value: 'situational', label: 'Situational' },
 ]
 
 // The filter id for albums with no level.
@@ -29,7 +29,7 @@ export function rotationMapFromMetadata(metadata) {
 
 /** Albums per level, plus `none` for albums with no level. */
 export function rotationCounts(albums = [], rotationMap = {}) {
-  const counts = { core: 0, high: 0, low: 0, situational: 0, [UNASSIGNED]: 0 }
+  const counts = { core: 0, high: 0, low: 0, [UNASSIGNED]: 0 }
   for (const album of albums) counts[rotationMap[album.service_id] ?? UNASSIGNED] += 1
   return counts
 }

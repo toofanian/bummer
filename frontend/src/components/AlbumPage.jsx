@@ -26,7 +26,7 @@ function Row({ label, children, testId }) {
   )
 }
 
-// Core / High / Low / Situational (#312). Tapping the chosen level clears it.
+// Core / High / Low (#312). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
     <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
