@@ -1,6 +1,6 @@
 import NoCover from './ui/NoCover'
 import { CoverGridSkeleton } from './ui/Skeleton'
-import { albumArtProps } from '../lib/albumArt'
+import { albumArtProps, decodeAhead } from '../lib/albumArt'
 import { memo, useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { jsonOrThrow } from '../errors'
@@ -32,7 +32,7 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
         >
           <div className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
             {album.image_url ? (
-              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw', 300)} alt={album.name} className="bg-surface-2 w-full aspect-square rounded-[3px] object-cover block" />
+              <img ref={decodeAhead} {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw', 300)} alt={album.name} className="bg-surface-2 w-full aspect-square rounded-[3px] object-cover block" />
             ) : (
               <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
             )}

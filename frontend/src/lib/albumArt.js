@@ -55,3 +55,14 @@ export function albumArtProps(url, display, maxSize = Infinity) {
     sizes,
   }
 }
+
+/**
+ * Ref for a cover <img> in a list or grid: decode it as soon as it mounts.
+ * iPhones otherwise decode an image only when it is first painted, and do it
+ * asynchronously, so covers scrolled or swiped into view popped in a moment
+ * late, even in tabs that were built ahead (#338). Rows are built ahead of
+ * the screen (overscan, preloaded tabs), so this has them ready in time.
+ */
+export function decodeAhead(img) {
+  img?.decode?.().catch(() => {})
+}

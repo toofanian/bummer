@@ -26,12 +26,20 @@ function expectRightSized(img) {
 }
 
 function expectEager(img) {
+  // Decoded as soon as it mounts, so it is ready before it is painted (#338).
+  expect(decoded).toContain(img)
   expect(img).not.toHaveAttribute('loading', 'lazy')
   expect(img).not.toHaveAttribute('decoding', 'async')
   expect(img.className).toMatch(/\bbg-surface-2\b/)
 }
 
-beforeEach(() => localStorage.clear())
+let decoded = []
+beforeEach(() => {
+  localStorage.clear()
+  decoded = []
+  HTMLImageElement.prototype.decode = vi.fn(function () { decoded.push(this); return Promise.resolve() })
+})
+afterEach(() => { delete HTMLImageElement.prototype.decode })
 
 describe('album art sizing', () => {
   it('desktop album rows', () => {

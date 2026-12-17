@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
-import { albumArtProps } from '../../lib/albumArt'
+import { albumArtProps, decodeAhead } from '../../lib/albumArt'
 import { artistNames, plural } from '../../lib/libraryGroups'
 import { fitStrip } from '../../lib/libraryBrowse'
 import ArtistProfileImage from '../ArtistProfileImage'
@@ -19,7 +19,7 @@ function Avatar({ row, size, imageUrl, logo }) {
   if (logo) return <LabelLogo logo={logo} size={size} />
   const style = size ? { width: size, height: size } : undefined
   return row.cover
-    ? <img {...albumArtProps(row.cover, size || 300, 300)} alt="" className="bg-surface-2 album-cover object-cover block flex-shrink-0 w-full h-full" style={style} />
+    ? <img ref={decodeAhead} {...albumArtProps(row.cover, size || 300, 300)} alt="" className="bg-surface-2 album-cover object-cover block flex-shrink-0 w-full h-full" style={style} />
     : (
       <div className="album-cover bg-surface-2 flex items-center justify-center text-text-dim font-semibold flex-shrink-0 w-full h-full" style={style}>
         {row.name.charAt(0).toUpperCase()}
@@ -103,7 +103,7 @@ function AlbumStrip({ row, filtered }) {
     >
       {albums.slice(0, shown).map(a => (
         a.image_url
-          ? <img key={a.service_id} {...albumArtProps(a.image_url, TILE, 300)} alt="" className="bg-surface-2 album-cover object-cover block flex-shrink-0" style={{ width: TILE, height: TILE }} />
+          ? <img ref={decodeAhead} key={a.service_id} {...albumArtProps(a.image_url, TILE, 300)} alt="" className="bg-surface-2 album-cover object-cover block flex-shrink-0" style={{ width: TILE, height: TILE }} />
           : <div key={a.service_id} className="album-cover bg-surface-2 flex-shrink-0" style={{ width: TILE, height: TILE }} />
       ))}
       {more > 0 && <MoreTile count={more} />}
@@ -174,7 +174,7 @@ const GroupTile = memo(function GroupTile({ row, isMobile, filtered, imageUrl, l
       <div className={`aspect-square overflow-hidden transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent ${row.kind === 'artist' ? 'rounded-full' : ''}`}>
         {row.kind === 'artist'
           ? (imageUrl
-            ? <img {...albumArtProps(imageUrl, isMobile ? '33vw' : '9vw', 300)} alt="" className="bg-surface-2 w-full h-full object-cover block" />
+            ? <img ref={decodeAhead} {...albumArtProps(imageUrl, isMobile ? '33vw' : '9vw', 300)} alt="" className="bg-surface-2 w-full h-full object-cover block" />
             : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-text-dim font-display text-3xl">{row.name.charAt(0).toUpperCase()}</div>)
           : <Avatar row={row} imageUrl={null} logo={logo} />}
       </div>
