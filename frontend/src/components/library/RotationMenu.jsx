@@ -5,16 +5,27 @@ import { CheckIcon } from '../icons'
 const MENU_W = 184
 const MENU_H = 200
 
-const LIT = { core: 3, high: 2, low: 1 }
+const LIT = { high: 2, low: 1 }
 // Bottom, middle and top chevron, as filled shapes in a 16×16 box.
 const CHEVRON_Y = [14.5, 10.25, 6]
 
 /**
- * A level's symbol (#312), like rank chevrons: three slots, lit from the
- * bottom (Core all three, High two, Low one) with the rest faint, and a solid
- * diamond for Situational. Nothing for no level.
+ * A level's symbol (#312), like rank insignia: a solid star for Core (#333),
+ * three chevron slots lit from the bottom for High (two) and Low (one) with
+ * the rest faint, and a solid diamond for Situational. Nothing for no level.
  */
 export function RotationSymbol({ level, size = 16 }) {
+  if (level === 'core') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol={level}>
+        <path
+          data-shape="star"
+          d="M8 1.2 9.9 5.6 14.6 6 11 9.1 12.1 13.8 8 11.3 3.9 13.8 5 9.1 1.4 6 6.1 5.6Z"
+          fill="currentColor"
+        />
+      </svg>
+    )
+  }
   if (level === 'situational') {
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol={level}>
