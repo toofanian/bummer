@@ -12,8 +12,20 @@ import MiniPlaybackBar from './components/MiniPlaybackBar'
 const css = fs.readFileSync(path.join(__dirname, 'tailwind.css'), 'utf8')
 
 describe('safe-area trim (#266)', () => {
-  it('defines --tab-bar-inset as the home-indicator inset minus 14px, never below 0', () => {
-    expect(css).toMatch(/--tab-bar-inset:\s*max\(0px,\s*calc\(env\(safe-area-inset-bottom,\s*0px\)\s*-\s*14px\)\)/)
+  // The whole phone screen is shifted up 8px (#352): the top uses 8px of the
+  // status-bar inset, and the tab bar keeps 8px more clear of the curved
+  // bottom (14px trim became 6px).
+  it('defines --tab-bar-inset as the home-indicator inset minus 6px, never below 0', () => {
+    expect(css).toMatch(/--tab-bar-inset:\s*max\(0px,\s*calc\(env\(safe-area-inset-bottom,\s*0px\)\s*-\s*6px\)\)/)
+  })
+
+  it('defines --app-top-inset as the status-bar inset minus 8px, never below 0', () => {
+    expect(css).toMatch(/--app-top-inset:\s*max\(0px,\s*calc\(env\(safe-area-inset-top,\s*0px\)\s*-\s*8px\)\)/)
+  })
+
+  it('paints the page-bar status strip only as tall as the top padding', () => {
+    const rule = css.match(/\.app:has\(\.page-bar\)\s*\{[^}]*\}/)
+    expect(rule[0]).toMatch(/background-size:\s*100% var\(--app-top-inset\)/)
   })
 
   it('the bottom tab bar uses --tab-bar-inset, not the full inset', () => {
