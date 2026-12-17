@@ -63,8 +63,8 @@ describe('album tile menu', () => {
     expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
     expect(screen.queryByTestId('album-page')).toBeNull()
     await user.click(within(menu).getByRole('menuitem', { name: 'Go to label' }))
+    await screen.findByRole('heading', { name: album.label, level: 2 })
     await waitFor(() => expect(screen.queryByRole('menu', { name: 'Quarry' })).toBeNull())
-    expect(screen.queryByRole('menu', { name: 'Quarry' })).toBeNull()
   })
 
   it('plays the album from the menu', async () => {
