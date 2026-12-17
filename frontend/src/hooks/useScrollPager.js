@@ -8,7 +8,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 // scroller and the open tab in step:
 // - when a swipe comes to rest on another page, that tab opens (onChange);
 // - when the tab changes otherwise (a tap on the tab bar), it scrolls there;
-// - it stays on the open page when the width changes.
+// - it stays on the open page when the width changes;
+// - while it scrolls, it sets --tab-pos (a fractional tab index) on the
+//   stack's parent, which the TabBar beside it uses to slide its underline
+//   with the finger.
 //
 // The ref goes on the TabStack.
 
@@ -16,6 +19,10 @@ const SETTLE_MS = 120 // no scroll for this long counts as at rest
 
 function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+}
+
+function setTabPos(el, pos) {
+  el.parentElement?.style.setProperty('--tab-pos', String(Math.round(pos * 1000) / 1000))
 }
 
 function scrollToX(el, left, smooth) {
@@ -48,6 +55,7 @@ export function useScrollPager({ tabs, activeTab, onChange, enabled = true }) {
     const left = i * w
     const first = !placed.current
     placed.current = true
+    if (first) setTabPos(el, i)
     if (Math.abs(el.scrollLeft - left) < 2) return
     scrollToX(el, left, !first && !reducedMotion())
   }, [el, enabled, activeTab, tabs])
@@ -69,6 +77,7 @@ export function useScrollPager({ tabs, activeTab, onChange, enabled = true }) {
       onChange(id)
     }
     function onScroll() {
+      if (el.clientWidth) setTabPos(el, el.scrollLeft / el.clientWidth)
       clearTimeout(timer)
       timer = setTimeout(settled, SETTLE_MS)
     }
@@ -84,7 +93,10 @@ export function useScrollPager({ tabs, activeTab, onChange, enabled = true }) {
     const ro = new ResizeObserver(() => {
       const { tabs, activeTab } = latest.current
       const i = tabs.indexOf(activeTab)
-      if (i >= 0 && el.clientWidth) el.scrollLeft = i * el.clientWidth
+      if (i >= 0 && el.clientWidth) {
+        el.scrollLeft = i * el.clientWidth
+        setTabPos(el, i)
+      }
     })
     ro.observe(el)
 
@@ -101,6 +113,7 @@ export function useScrollPager({ tabs, activeTab, onChange, enabled = true }) {
       el.removeEventListener('touchstart', onTouchStart)
       el.removeEventListener('touchend', onTouchEnd)
       el.removeEventListener('touchcancel', onTouchEnd)
+      el.parentElement?.style.removeProperty('--tab-pos')
     }
   }, [el, enabled])
 

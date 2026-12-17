@@ -65,6 +65,16 @@ describe('useScrollPager', () => {
     expect(getByTestId('tab')).toHaveTextContent('a')
   })
 
+  it('tells the tab bar how far it has scrolled, as it scrolls', () => {
+    const { container } = render(<Pager />)
+    const stack = stackOf(container)
+    expect(stack.parentElement.style.getPropertyValue('--tab-pos')).toBe('0')
+    scrollTo(stack, W * 0.4, { end: false })
+    expect(stack.parentElement.style.getPropertyValue('--tab-pos')).toBe('0.4')
+    scrollTo(stack, W * 1.25, { end: false })
+    expect(stack.parentElement.style.getPropertyValue('--tab-pos')).toBe('1.25')
+  })
+
   it('waits for the scroll to stop when the browser has no scrollend', () => {
     const { container, getByTestId } = render(<Pager />)
     const stack = stackOf(container)
