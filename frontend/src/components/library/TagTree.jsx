@@ -87,7 +87,7 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
     </button>
   )
   const indent = page ? 12 + depth * 20 : sheet ? 16 + depth * 18 : 6 + depth * 14
-  // The Tags section's rows (#354): a cover thumbnail and album count under
+  // The Tags section's rows (#354): a tag symbol and album count under
   // the name for a tag, the number of tags inside for a folder.
   const info = page ? detail?.(node) ?? {} : {}
   const lead = info.lead ?? folderToggle ?? <span className={`flex-shrink-0 flex ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>
@@ -103,7 +103,7 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
       data-testid={`tree-row-${node.kind}-${node.id}`}
       className={`relative flex items-center cursor-pointer select-none transition-colors duration-100 ${
         page
-          ? `${folder ? 'min-h-12' : 'min-h-14'} gap-3 pr-3 text-[15px] md:text-[14px] text-text ${isSelected && !editing ? 'bg-selected' : 'hover:bg-hover'}`
+          ? `min-h-12 gap-3 pr-3 text-[15px] md:text-[14px] text-text ${isSelected && !editing ? 'bg-selected' : 'hover:bg-hover'}`
           : sheet
           ? `min-h-11 gap-3 pr-3 mx-2 rounded-lg text-[15px] ${isSelected && !editing ? 'bg-selected font-semibold' : 'active:bg-hover'}`
           : `h-[27px] gap-2 pr-2 rounded text-[13px] ${isSelected && !editing ? 'bg-selected text-text font-medium' : 'text-text hover:bg-hover'} group/row`
@@ -166,7 +166,7 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
  * { position: 'into', id } or { position: 'before'|'after', kind, id, parentId }.
  *
  * variant 'page' (#354): the Tags section's tree. Big rows; rowDetail(node)
- * gives { lead, sub, count } (a tag's thumbnail and album count, a folder's
+ * gives { lead, sub, count } (a tag's symbol and album count, a folder's
  * tag count). Folders only open and close there; tags are picked.
  */
 export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop, onRename, rowDetail }) {

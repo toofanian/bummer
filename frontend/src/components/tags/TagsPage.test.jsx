@@ -50,13 +50,14 @@ describe('TagsPage (#354)', () => {
     expect(screen.getByRole('button', { name: 'Edit tags' })).toBeInTheDocument()
   })
 
-  it('lists folders with their tag count and tags with album counts and a cover thumbnail', () => {
+  it('lists folders with their tag count and tags with a tag symbol and album count', () => {
     renderPage()
     fireEvent.click(row('No folder'))
     expect(within(row('Moods')).getByText('1')).toBeInTheDocument()
     expect(within(row('Everything I love')).getByText('2 albums')).toBeInTheDocument()
     expect(within(row('Empty for now')).getByText('0 albums')).toBeInTheDocument()
-    expect(within(row('Everything I love')).getByTestId('cover-mosaic')).toBeInTheDocument()
+    expect(within(row('Everything I love')).getByTestId('tag-symbol')).toBeInTheDocument()
+    expect(within(row('Everything I love')).queryByTestId('cover-mosaic')).toBeNull()
   })
 
   it('opens and closes a folder by tapping it, without picking anything', () => {

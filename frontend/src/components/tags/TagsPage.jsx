@@ -1,17 +1,14 @@
 import { memo, useMemo, useState } from 'react'
-import CoverMosaic from '../CoverMosaic'
 import PageBar from '../PageBar'
 import TagTree from '../library/TagTree'
 import { Menu, NameInput } from '../library/TagMenus'
 import LibraryAlbumList from '../library/LibraryAlbumList'
-import { MoreIcon, PlusIcon } from '../icons'
+import { MoreIcon, PlusIcon, TagIcon } from '../icons'
 import { albumsByTag, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
 import { organizeAlbums } from '../../lib/organize'
 import { plural } from '../../lib/libraryGroups'
 
 const NO_ALBUMS = []
-
-const coversOf = list => list.filter(a => a.image_url).slice(0, 4).map(a => ({ key: a.service_id, src: a.image_url }))
 
 // The bar at the top of the tree: the section's name, + and Edit/Done. It sits
 // above the scroll pane, never in it (#291).
@@ -138,11 +135,7 @@ function TagsPage({
     if (node.kind === 'folder') return { count: tagsInFolder(node) }
     const list = byTag.get(node.id) ?? NO_ALBUMS
     return {
-      lead: (
-        <span className="w-10 h-10 flex-shrink-0 overflow-hidden rounded-sm">
-          <CoverMosaic covers={coversOf(list)} sizes={20} />
-        </span>
-      ),
+      lead: <span data-testid="tag-symbol" className="flex-shrink-0 flex text-accent"><TagIcon size={18} /></span>,
       sub: plural(list.length, 'album'),
     }
   }
