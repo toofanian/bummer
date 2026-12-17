@@ -10,6 +10,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
 import { TabStack, TabPane } from './TabPanes'
+import { useScrollPager } from '../hooks/useScrollPager'
 // A Digest album row: tap opens the album page.
 function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
@@ -37,7 +38,7 @@ function useDigestData(path, session, active) {
   useEffect(() => {
     if (!active && hasData.current) return
     let cancelled = false
-    apiFetch(path, {}, session)
+    apiFetch(path, { background: hasData.current }, session)
       .then(res => {
         if (cancelled) return null
         if (!res.ok) return errorFromResponse(res).then(e => { throw e })
@@ -235,10 +236,13 @@ const SUB_TABS = [
   { id: 'history', Section: HistorySection },
   { id: 'stats', Section: StatsSection },
 ]
+const SUB_TAB_IDS = SUB_TABS.map(t => t.id)
 
 function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
+  // Phone: swipe left/right for the next/previous sub-tab (#326).
+  const swipeRef = useScrollPager({ tabs: SUB_TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
 
   if (!isMobile) {
     return (
@@ -264,7 +268,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full overflow-hidden">
       <TabBar
         tabs={[
           { id: 'changes', label: 'Changes' },
@@ -275,9 +279,9 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
         onTabChange={setActiveTab}
       />
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
-      <TabStack className="flex-1">
+      <TabStack ref={swipeRef} paged className="flex-1">
         {SUB_TABS.map(({ id, Section }) => (
-          <TabPane key={id} active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+          <TabPane key={id} tabId={id} paged active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
             <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
           </TabPane>
         ))}

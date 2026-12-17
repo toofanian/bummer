@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
 import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { swipeToPage } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
@@ -148,6 +149,19 @@ describe('HomePage', () => {
       // The Added list stays mounted but hidden (#295).
       expect(screen.queryByRole('img', { name: 'New Album' })).not.toBeInTheDocument()
     })
+  })
+
+  it('swiping left or right on the list switches tabs on mobile (#326)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    const added = await screen.findByAltText('New Album')
+    expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true')
+
+    swipeToPage(added, 1)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /played/i })).toHaveAttribute('aria-selected', 'true'))
+
+    swipeToPage(screen.getByAltText('Today Album'), 0)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('calls onPlay when an album is clicked', async () => {
