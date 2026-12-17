@@ -59,6 +59,9 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
+import AlbumContextMenu from './components/library/AlbumContextMenu'
+import { RotationChooser } from './components/library/RotationMenu'
+import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
@@ -176,6 +179,10 @@ export default function App() {
   showPlaybackErrorRef.current = showPlaybackError
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
+  // Long-press menu on an album tile (#348): { album, el }, and the
+  // rotation picker it can open: { album, anchor }.
+  const [albumMenu, setAlbumMenu] = useState(null)
+  const [menuRotation, setMenuRotation] = useState(null)
   const [artistImages, setArtistImages] = useState({})
   const nowPlayingAlbum = useMemo(
     () => findNowPlayingAlbum(albums, playback),
@@ -565,7 +572,7 @@ export default function App() {
     if (!res.ok) throw await errorFromResponse(res)
   }, [])
   const { rotationMap, setRotation } = useRotation({
-    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId),
+    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId || !!albumMenu),
     fetchAll: fetchRotation,
     save: saveRotation,
   })
@@ -1181,6 +1188,14 @@ export default function App() {
     onOpenLabel: onOpenCatalogLabel,
   } : null), [catalogEnabled, catalog, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
   const onEditTags = useStableCallback(handleEditTags)
+  // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
+  // copy of the album (label, artists as names) when there is one.
+  const onAlbumMenu = useStableCallback((album, el) => {
+    const full = albums.find(a => a.service_id === album.service_id) ?? album
+    setAlbumMenu({ album: full, el })
+  })
+  const closeAlbumMenu = useCallback(() => setAlbumMenu(null), [])
+  const closeMenuRotation = useCallback(() => setMenuRotation(null), [])
   const onCreateTag = useStableCallback(handleCreateCollectionInFolder)
   const onCreateFolder = useStableCallback(handleCreateFolder)
   const onRenameTag = useStableCallback(handleRenameCollection)
@@ -1333,6 +1348,7 @@ export default function App() {
       playbackPaused: !playback.is_playing,
       albumCollectionMap,
       onEditTags,
+      onAlbumMenu,
     }
     // The artist and label pages scroll inside themselves, below their bar (#291).
     const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
@@ -1401,6 +1417,7 @@ export default function App() {
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
+        onAlbumMenu={onAlbumMenu}
         onOpenAlbum={openAlbum}
         onArtistClick={onArtistClick}
         onLabelClick={onLabelClick}
@@ -1441,7 +1458,7 @@ export default function App() {
               hides and shows them, so nothing reloads or flashes (#295). */}
           <TabStack ref={tabStackRef} className="flex-1">
             <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+              <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
             </TabPane>
             <TabPane active={view === 'library'} tabId="library" className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
@@ -1468,6 +1485,31 @@ export default function App() {
           </TabStack>
         </div>
 
+        {albumMenu && (
+          <AlbumContextMenu
+            album={albumMenu.album}
+            origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+            returnFocus={albumMenu.el}
+            playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
+            rotation={rotationMap[albumMenu.album.service_id] ?? null}
+            onClose={closeAlbumMenu}
+            onPlay={album => onPlay(album.service_id)}
+            onRotation={album => setMenuRotation({ album, anchor: rectOf(albumMenu.el) })}
+            onTags={album => onEditTags(album, albumMenu.el)}
+            onArtist={name => onArtistClick(name)}
+            onLabel={(label, album) => onLabelClick(label, album)}
+          />
+        )}
+        {menuRotation && (
+          <RotationChooser
+            isMobile={isMobile}
+            album={menuRotation.album}
+            anchor={menuRotation.anchor}
+            value={rotationMap[menuRotation.album.service_id] ?? null}
+            onPick={level => setRotation(menuRotation.album.service_id, level)}
+            onClose={closeMenuRotation}
+          />
+        )}
         {tagPicker && (
           <TagPicker
             album={tagPicker.album}
@@ -1547,7 +1589,7 @@ export default function App() {
         {/* Tab screens stay built once opened, only hidden (#295). */}
         <TabStack ref={tabStackRef} className="flex-1">
           <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto pb-20">
-            <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+            <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
           </TabPane>
           <TabPane active={view === 'library'} tabId="library" className="flex flex-col">
             {renderLibrary(false)}
@@ -1575,6 +1617,31 @@ export default function App() {
 
       </div>
       </div>
+      {albumMenu && (
+        <AlbumContextMenu
+          album={albumMenu.album}
+          origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+          returnFocus={albumMenu.el}
+          playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
+          rotation={rotationMap[albumMenu.album.service_id] ?? null}
+          onClose={closeAlbumMenu}
+          onPlay={album => onPlay(album.service_id)}
+          onRotation={album => setMenuRotation({ album, anchor: rectOf(albumMenu.el) })}
+          onTags={album => onEditTags(album, albumMenu.el)}
+          onArtist={name => onArtistClick(name)}
+          onLabel={(label, album) => onLabelClick(label, album)}
+        />
+      )}
+      {menuRotation && (
+        <RotationChooser
+          isMobile={isMobile}
+          album={menuRotation.album}
+          anchor={menuRotation.anchor}
+          value={rotationMap[menuRotation.album.service_id] ?? null}
+          onPick={level => setRotation(menuRotation.album.service_id, level)}
+          onClose={closeMenuRotation}
+        />
+      )}
       {tagPicker && (
         <TagPicker
           album={tagPicker.album}

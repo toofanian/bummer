@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ArtistPage from './ArtistPage'
@@ -122,5 +122,16 @@ describe('ArtistPage — All on Spotify (#365)', () => {
   it('has no switch without the catalog (Apple Music, tests)', () => {
     setup()
     expect(screen.queryByRole('radiogroup', { name: 'Show albums' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ArtistPage — album menu (#348)', () => {
+  it('right click on an album row opens the album menu', () => {
+    const onAlbumMenu = vi.fn()
+    setup({ onAlbumMenu })
+    const row = document.getElementById('row-album-a2')
+    fireEvent.contextMenu(row)
+    expect(onAlbumMenu).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'a2' }), row)
+    expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
   })
 })
