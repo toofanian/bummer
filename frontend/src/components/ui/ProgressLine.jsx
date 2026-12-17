@@ -1,8 +1,8 @@
 import { useLiveProgress } from '../../hooks/useLiveProgress'
 
 // A thin amber line showing how far the track has played, ticking on its own
-// between polls (#317). Used by the docked mini player (top edge) and the
-// Now Playing compact top bar (bottom edge), so the two stay in step.
+// between polls (#317), along the bottom edge of both the docked mini player
+// and the Now Playing compact top bar, so the two stay in step.
 export default function ProgressLine({ progressMs: snapshotMs, durationMs, playing, at, className = '', ...rest }) {
   const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
   return (

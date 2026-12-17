@@ -252,7 +252,7 @@ describe('MiniPlaybackBar long names (#344)', () => {
 })
 
 describe('MiniPlaybackBar progress line', () => {
-  it('shows a thin progress line along the top edge, as wide as the track has played', () => {
+  it('shows a thin progress line along the bottom edge, as wide as the track has played', () => {
     render(
       <MiniPlaybackBar
         state={{ is_playing: false, track: { name: 'Song', artists: ['A'], progress_ms: 45000, duration_ms: 180000 }, device: null }}
@@ -261,7 +261,7 @@ describe('MiniPlaybackBar progress line', () => {
       />
     )
     const line = screen.getByTestId('mini-progress-line')
-    expect(line).toHaveClass('top-0', 'h-0.5', 'bg-accent')
+    expect(line).toHaveClass('bottom-0', 'h-0.5', 'bg-accent')
     expect(line.style.width).toBe('25%')
   })
 
