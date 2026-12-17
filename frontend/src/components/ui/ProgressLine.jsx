@@ -8,7 +8,7 @@ export default function ProgressLine({ progressMs: snapshotMs, durationMs, playi
   return (
     <div
       aria-hidden="true"
-      className={`absolute left-0 h-px bg-accent ${className}`}
+      className={`absolute left-0 h-0.5 bg-accent ${className}`}
       style={{ width: `${Math.min(100, ((progressMs || 0) / durationMs) * 100)}%` }}
       {...rest}
     />

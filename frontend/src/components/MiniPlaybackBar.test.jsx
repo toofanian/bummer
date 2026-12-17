@@ -261,7 +261,7 @@ describe('MiniPlaybackBar progress line', () => {
       />
     )
     const line = screen.getByTestId('mini-progress-line')
-    expect(line).toHaveClass('-top-px', 'h-px', 'bg-accent')
+    expect(line).toHaveClass('top-0', 'h-0.5', 'bg-accent')
     expect(line.style.width).toBe('25%')
   })
 

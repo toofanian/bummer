@@ -51,7 +51,7 @@ export default function MiniPlaybackBar({
       {track.duration_ms > 0 && (
         <ProgressLine
           data-testid="mini-progress-line"
-          className="-top-px z-10"
+          className="top-0 z-10"
           progressMs={track.progress_ms}
           durationMs={track.duration_ms}
           playing={!!is_playing}
