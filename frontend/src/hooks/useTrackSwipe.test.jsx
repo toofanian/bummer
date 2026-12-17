@@ -51,7 +51,7 @@ describe('useTrackSwipe', () => {
     const el = screen.getByTestId('area')
     now = 0; fireEvent.touchStart(el, t(200, 50))
     now = 100; fireEvent.touchMove(el, t(170, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(30deg)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(30deg) scale(0.732)')
   })
 
   it('a long slow drag left skips to the next track', () => {
@@ -76,26 +76,54 @@ describe('useTrackSwipe', () => {
     drag(screen.getByTestId('area'), [[200, 50, 0], [180, 50, 300], [170, 50, 600], [170, 50, 900]])
     expect(onNext).not.toHaveBeenCalled()
     expect(onPrevious).not.toHaveBeenCalled()
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg) scale(1)')
   })
 
+  // jsdom has no Web Animations: record what the spin asks for.
+  function mockAnimate() {
+    const calls = []
+    HTMLElement.prototype.animate = function (keyframes, options) {
+      calls.push({ keyframes, options })
+      return { cancel() {}, set onfinish(fn) { fn?.() } }
+    }
+    return calls
+  }
+
   it('a skip spins the content a full turn: forward (clockwise) for next', () => {
+    const calls = mockAnimate()
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(360deg)')
+    const frames = calls.at(-1).keyframes.map(k => k.transform)
+    expect(frames.at(-1)).toBe('rotate(360deg) scale(1)')
+    delete HTMLElement.prototype.animate
   })
 
   it('and backward (anticlockwise) for previous', () => {
+    const calls = mockAnimate()
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[100, 50, 0], [200, 50, 50]])
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(-360deg)')
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    delete HTMLElement.prototype.animate
+  })
+
+  it('while it spins it shrinks so its corners stay inside the original square', () => {
+    const calls = mockAnimate()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    const frames = calls.at(-1).keyframes.map(k => /rotate\((-?[\d.]+)deg\) scale\(([\d.]+)\)/.exec(k.transform).slice(1).map(Number))
+    for (const [deg, scale] of frames) {
+      const r = (deg * Math.PI) / 180
+      expect(scale).toBeCloseTo(1 / (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r))), 2)
+    }
+    expect(Math.min(...frames.map(f => f[1]))).toBeLessThan(0.72)
+    delete HTMLElement.prototype.animate
   })
 
   it('after a skip the content comes to rest upright', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
     act(() => { vi.runAllTimers() })
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg) scale(1)')
   })
 
   it('a mostly vertical drag is not a skip', () => {

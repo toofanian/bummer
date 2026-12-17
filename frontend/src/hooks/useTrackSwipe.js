@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 // Swipe gestures on the player (#344), the way iOS music apps do them:
 // - sideways: the cover turns with the finger like a record under your hand
@@ -20,6 +20,29 @@ const FLICK = 0.5 // px per ms
 const LOCK = 8 // px of movement before the direction is decided
 const DEG_PER_PX = 1 // how far the cover turns per px of drag
 const SPIN_MS = 450
+const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
+
+// A square turned by deg fits back inside its own outline at this scale.
+export function fitScale(deg) {
+  const r = (deg * Math.PI) / 180
+  return 1 / (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r)))
+}
+
+function round(n, places) {
+  const f = 10 ** places
+  return Math.round(n * f) / f
+}
+
+function transformAt(deg) {
+  const d = round(deg, 2)
+  return `rotate(${d}deg) scale(${round(fitScale(d), 3)})`
+}
+
+// The angle last set on the element (0 if none).
+function angle(el) {
+  const m = /rotate\((-?[\d.]+)deg\)/.exec(el.style.transform || '')
+  return m ? Number(m[1]) : 0
+}
 
 function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
@@ -28,6 +51,7 @@ function reducedMotion() {
 export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, enabled = true }) {
   const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd })
   useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd } })
+  const skipRef = useRef(null)
 
   useEffect(() => {
     const el = ref.current
@@ -42,22 +66,40 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       timers.add(id)
     }
 
-    function turn(deg, ms = 0) {
+    let anim = null
+
+    // Set the cover's angle, shrunk so its turned corners stay inside the
+    // square it started as (Alex: keep the old square's outer bounds).
+    function set(deg) {
+      const c = content()
+      if (c) c.style.transform = transformAt(deg)
+    }
+
+    // Animate from the current angle to `to` over ms, recomputing the shrink
+    // along the way (a CSS transition would only blend the two ends).
+    function turn(to, ms = 0) {
       const c = content()
       if (!c) return
-      c.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.2, 0.6, 0.35, 1)` : 'none'
-      c.style.transform = `rotate(${deg}deg)`
+      anim?.cancel()
+      anim = null
+      const from = angle(c)
+      if (!ms || from === to || typeof c.animate !== 'function') { set(to); return }
+      const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 15))
+      const keyframes = Array.from({ length: steps + 1 }, (_, i) => ({ transform: transformAt(from + ((to - from) * i) / steps) }))
+      set(to)
+      anim = c.animate(keyframes, { duration: ms, easing: EASE })
+      anim.onfinish = () => { anim = null }
     }
 
     function skip(dir) {
       // dir -1: swiped left (next), +1: swiped right (previous)
       if (dir < 0) latest.current.onNext?.()
       else latest.current.onPrevious?.()
-      if (reducedMotion()) { turn(0); return }
+      if (reducedMotion()) { set(0); return }
       // Finish the turn: one full spin, forward for next, back for previous,
       // then rest upright (360deg looks the same as 0deg).
       turn(dir < 0 ? 360 : -360, SPIN_MS)
-      later(() => turn(0), SPIN_MS)
+      later(() => { anim?.cancel(); anim = null; set(0) }, SPIN_MS)
     }
 
     function start(e) {
@@ -89,7 +131,8 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       g.lastT = now
       if (e.cancelable) e.preventDefault()
       if (g.mode === 'side') {
-        turn(-dx * DEG_PER_PX)
+        if (anim) { anim.cancel(); anim = null }
+        set(-dx * DEG_PER_PX)
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
       }
@@ -124,6 +167,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       e.preventDefault()
     }
 
+    skipRef.current = skip
     el.addEventListener('touchstart', start, { passive: true })
     el.addEventListener('touchmove', move, { passive: false })
     el.addEventListener('touchend', end)
@@ -137,6 +181,16 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       el.removeEventListener('touchcancel', cancel)
       el.removeEventListener('click', click, true)
       timers.forEach(clearTimeout)
+      skipRef.current = null
     }
   }, [ref, contentRef, enabled])
+
+  // spin(+1) / spin(-1): skip forward / back with the same spin, for the
+  // Next and Previous buttons. Without the gesture it just skips.
+  const spin = useCallback(delta => {
+    if (skipRef.current) skipRef.current(delta > 0 ? -1 : 1)
+    else if (delta > 0) latest.current.onNext?.()
+    else latest.current.onPrevious?.()
+  }, [])
+  return { spin }
 }

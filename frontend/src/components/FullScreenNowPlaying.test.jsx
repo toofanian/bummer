@@ -278,6 +278,25 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     spy.mockRestore()
   })
 
+  it('tapping Next or Previous spins the cover too, and skips once', async () => {
+    const calls = []
+    HTMLElement.prototype.animate = function (keyframes) {
+      calls.push({ el: this, keyframes })
+      return { cancel() {}, set onfinish(fn) { fn?.() } }
+    }
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={onPrevious} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    fireEvent.click(screen.getByRole('button', { name: 'Next track' }))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(calls.at(-1).el).toBe(cover)
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(360deg) scale(1)')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous track' }))
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    delete HTMLElement.prototype.animate
+  })
+
   it('peek moves the closed sheet to a given top, and clearing it hands back to the open state', () => {
     const sheetRef = { current: null }
     render(<FullScreenNowPlaying {...base} open={false} onNext={vi.fn()} onPrevious={vi.fn()} sheetRef={sheetRef} />)

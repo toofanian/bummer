@@ -135,7 +135,8 @@ export default function FullScreenNowPlaying({
   const coverRef = useRef(null)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
   // Swipe the cover sideways to spin it like a record and skip (#344).
-  useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
+  // The Next and Previous buttons spin it the same way.
+  const { spin } = useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
 
   // Swipe up on the mini player (#344): it moves the sheet's top with the
   // finger through peek(top), then peek(null) hands back to the open/closed
@@ -339,7 +340,7 @@ export default function FullScreenNowPlaying({
           <div ref={controlsRef} data-testid="now-playing-controls" className="flex items-center justify-center gap-10 mt-4">
             <button
               aria-label="Previous track"
-              onClick={onPrevious}
+              onClick={() => spin(-1)}
               className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
             >
               <PrevGlyph size={34} />
@@ -353,7 +354,7 @@ export default function FullScreenNowPlaying({
             </button>
             <button
               aria-label="Next track"
-              onClick={onNext}
+              onClick={() => spin(1)}
               className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
             >
               <NextGlyph size={34} />
