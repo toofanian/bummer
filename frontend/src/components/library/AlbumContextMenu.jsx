@@ -10,18 +10,21 @@ import { RotationSymbol } from './RotationMenu'
  * rotation, Tags, Go to artist and Go to label. Actions it can't do (no label,
  * no handler) are left out.
  */
-export default function AlbumContextMenu({ album, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onClose }) {
+export default function AlbumContextMenu({ album, origin = null, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onClose }) {
   const artists = album.artists ?? []
   const items = [
     { key: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />, run: () => onPlay?.(album) },
     onRotation && { key: 'rotation', label: 'Set rotation', icon: <RotationSymbol level={rotation ?? 'core'} size={24} />, run: () => onRotation(album) },
     onTags && { key: 'tags', label: 'Tags', icon: <TagIcon size={24} />, run: () => onTags(album) },
-    ...artists.map(name => ({
-      key: `artist-${name}`,
-      label: artists.length > 1 ? `Go to ${name}` : 'Go to artist',
+    // One symbol however many artists: with several, it offers each by name.
+    artists.length > 0 && {
+      key: 'artist',
+      label: 'Go to artist',
       icon: <PersonIcon size={24} />,
-      run: () => onArtist?.(name, album),
-    })),
+      ...(artists.length > 1
+        ? { choices: artists.map(name => ({ key: name, label: name, run: () => onArtist?.(name, album) })) }
+        : { run: () => onArtist?.(artists[0], album) }),
+    },
     album.label && onLabel && { key: 'label', label: 'Go to label', icon: <RecordIcon size={24} />, run: () => onLabel(album.label, album) },
   ].filter(Boolean)
 
@@ -30,8 +33,10 @@ export default function AlbumContextMenu({ album, playing = false, rotation = nu
       title={album.name}
       subtitle={artists.join(', ')}
       preview={album.image_url
-        ? <img {...albumArtProps(album.image_url, 640)} alt="" className="w-full aspect-square object-cover block" />
+        // The tile's own (already loaded) size shows behind while the large one loads.
+        ? <img {...albumArtProps(album.image_url, 640)} alt="" className="w-full aspect-square object-cover block bg-cover" style={{ backgroundImage: `url("${albumArtProps(album.image_url, 300, 300).src}")` }} />
         : <NoCover name={album.name} className="w-full aspect-square" />}
+      origin={origin}
       items={items}
       onClose={onClose}
     />

@@ -34,6 +34,11 @@ const COVER_MIN = 72
 const TOP_CLEAR = 72
 const CAPTION_H = 72
 const MORPH_MS = 260
+// Swiping the sheet down to close, the floating subject follows it this far,
+// then holds its place and shrinks and fades as the sheet goes on down.
+const HOLD_PX = 24
+const SHRINK_PX = 200
+const FADE_PX = 160
 
 /**
  * Phone bottom sheet (#263): a drag bar, a centered title and a divider, no
@@ -255,6 +260,9 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
       : Math.min(1, Math.max(0, -drag / FOLD_PX))
   const offset = !subject ? drag : expanded ? Math.max(0, drag - FOLD_PX) : Math.max(0, drag)
   const morph = dragging ? 'none' : `${MORPH_MS}ms ${IN_EASE}`
+  // How far the subject holds back against the sheet moving down to close.
+  const hold = leaving ? baseH + fold * ROW_H : Math.max(0, offset - HOLD_PX)
+  const shrink = leaving ? 0.5 : Number((1 - Math.min(1, hold / SHRINK_PX) * 0.6).toFixed(3))
   const growBy = grow && baseH ? Math.max(0, Math.min(cover + CAPTION_H, window.innerHeight - baseH - TOP_CLEAR)) : 0
   const sheetStyle = {
     ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
@@ -297,10 +305,14 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
             aria-hidden={fold === 1}
             className="absolute left-0 right-0 bottom-full mb-5 flex flex-col items-center pointer-events-none"
             style={{
-              opacity: Math.max(0, 1 - fold * 1.4),
-              transform: `translateY(${fold * 48}px) scale(${1 - 0.5 * fold})`,
+              opacity: leaving ? 0 : Math.max(0, Math.min(1 - fold * 1.4, 1 - hold / FADE_PX)),
+              transform: `translateY(${Math.round(fold * 48 - hold)}px) scale(${Number(((1 - 0.5 * fold) * shrink).toFixed(3))})`,
               transformOrigin: 'bottom center',
-              transition: dragging ? 'none' : `opacity ${morph}, transform ${morph}`,
+              transition: dragging
+                ? 'none'
+                : leaving
+                  ? `opacity ${outMs}ms ${IN_EASE}, transform ${outMs}ms ${IN_EASE}`
+                  : `opacity ${morph}, transform ${morph}`,
             }}
           >
             {subject.image

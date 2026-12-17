@@ -260,6 +260,17 @@ describe('BottomSheet', () => {
       expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'true')
     })
 
+    it('dragged down to close, the album stops following the sheet and shrinks away', () => {
+      render(<BottomSheet title="Rotation" subject={subject} onClose={() => {}}>x</BottomSheet>)
+      const area = screen.getByTestId('sheet-drag-area')
+      const float = screen.getByTestId('sheet-subject')
+      fireEvent.pointerDown(area, { clientY: 400, pointerId: 1 })
+      fireEvent.pointerMove(area, { clientY: 480, pointerId: 1 })
+      // The sheet is 80px down; past the first 24 the album holds its place.
+      expect(float.style.transform).toBe('translateY(-56px) scale(0.832)')
+      expect(Number(float.style.opacity)).toBeLessThan(1)
+    })
+
     it('dragged back down, the album floats again before the sheet would close', async () => {
       const onClose = vi.fn()
       render(<BottomSheet title="Rotation" subject={subject} onClose={onClose}>x</BottomSheet>)

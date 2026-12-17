@@ -51,8 +51,34 @@ describe('AlbumContextMenu', () => {
     expect(h.onPlay).toHaveBeenCalledWith(album)
     // It fades out first, then reports closed.
     expect(h.onClose).not.toHaveBeenCalled()
-    expect(screen.getByTestId('context-menu-card').className).toMatch(/opacity-0/)
+    expect(screen.getByRole('menu').className).toMatch(/opacity-0/)
     await waitFor(() => expect(h.onClose).toHaveBeenCalled())
+  })
+
+  it('grows the cover out of the pressed tile, hides the tile meanwhile, and shrinks back into it', async () => {
+    const tile = document.createElement('div')
+    document.body.appendChild(tile)
+    const real = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function () {
+      return this === tile
+        ? { left: 10, top: 20, width: 100, height: 100, right: 110, bottom: 120, x: 10, y: 20 }
+        : { left: 50, top: 200, width: 300, height: 300, right: 350, bottom: 500, x: 50, y: 200 }
+    }
+    try {
+      const h = setup({ origin: tile })
+      const cover = screen.getByTestId('context-menu-preview')
+      // Drawn first where the tile is: moved and scaled down to its size.
+      expect(cover.style.transform).toBe('translate(-40px, -180px) scale(0.3333, 0.3333)')
+      expect(tile.style.visibility).toBe('hidden')
+      await waitFor(() => expect(cover.style.transform).toBe('none'))
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(cover.style.transform).toBe('translate(-40px, -180px) scale(0.3333, 0.3333)')
+      await waitFor(() => expect(h.onClose).toHaveBeenCalled())
+      expect(tile.style.visibility).toBe('')
+    } finally {
+      Element.prototype.getBoundingClientRect = real
+      tile.remove()
+    }
   })
 
   it('passes the artist name and the label', () => {
@@ -63,9 +89,19 @@ describe('AlbumContextMenu', () => {
     expect(h.onLabel).toHaveBeenCalledWith('Reprise', album)
   })
 
-  it('names each artist when there are several', () => {
-    setup({ album: { ...album, artists: ['Crosby', 'Nash'] } })
-    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to Crosby', 'Go to Nash', 'Go to label'])
+  it('keeps one artist symbol when there are several; tapping it offers each by name', () => {
+    const h = setup({ album: { ...album, artists: ['Crosby', 'Nash'] } })
+    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to artist' }))
+    expect(h.onArtist).not.toHaveBeenCalled()
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Crosby', 'Nash'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nash' }))
+    expect(h.onArtist).toHaveBeenCalledWith('Nash', expect.objectContaining({ name: 'Blue' }))
+  })
+
+  it('never wraps its row of symbols', () => {
+    setup({ album: { ...album, artists: ['Crosby', 'Stills', 'Nash', 'Young'] } })
+    expect(screen.getByRole('menu').className).toMatch(/flex-nowrap/)
   })
 
   it('leaves out what it cannot do: no label, no rotation', () => {

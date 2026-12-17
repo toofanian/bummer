@@ -1353,6 +1353,8 @@ export default function App() {
         {albumMenu && (
           <AlbumContextMenu
             album={albumMenu.album}
+          origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+            origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
             playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
             rotation={rotationMap[albumMenu.album.service_id] ?? null}
             onClose={closeAlbumMenu}
@@ -1481,6 +1483,7 @@ export default function App() {
       {albumMenu && (
         <AlbumContextMenu
           album={albumMenu.album}
+          origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
           playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
           rotation={rotationMap[albumMenu.album.service_id] ?? null}
           onClose={closeAlbumMenu}
