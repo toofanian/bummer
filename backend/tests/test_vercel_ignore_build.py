@@ -145,6 +145,20 @@ def test_never_skips_production_or_rc(repo, env):
     assert code == BUILD, out
 
 
+def test_never_builds_main(repo):
+    """main isn't deployed: beta (rc) is where merged work is checked, and the
+    Hobby plan's 100 deploys a day are better spent on PR previews."""
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code change"})
+    code, out = _run(repo, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="main")
+    assert code == SKIP, out
+
+
+def test_never_builds_main_on_first_deploy(repo):
+    code, out = _run(repo, VERCEL_GIT_COMMIT_REF="main")
+    assert code == SKIP, out
+
+
 def test_builds_when_branch_is_unknown(repo):
     base = _git(repo, "rev-parse", "HEAD")
     _commit(repo, {"README.md": "docs only"})
