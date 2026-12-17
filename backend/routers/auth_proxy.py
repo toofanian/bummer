@@ -32,6 +32,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # Spotify scopes needed for Bummer
 _SPOTIFY_SCOPES = (
     "user-library-read "
+    "user-library-modify "
     "user-read-playback-state "
     "user-modify-playback-state "
     "user-read-currently-playing"

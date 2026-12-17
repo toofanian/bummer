@@ -92,3 +92,35 @@ describe('ArtistPage — label links (#279)', () => {
     expect(onLabelClick).toHaveBeenCalledWith('XL Recordings')
   })
 })
+
+describe('ArtistPage — All on Spotify (#365)', () => {
+  it('switches to the artist’s Spotify albums, loaded by artist id', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const artist = vi.fn(async () => ({
+      artist: { id: 'RH', name: 'Radiohead' },
+      albums: [
+        { service_id: 'a1', name: 'OK Computer', album_type: 'album', artists: [{ name: 'Radiohead' }] },
+        { service_id: 's1', name: 'Amnesiac', album_type: 'album', artists: [{ name: 'Radiohead' }] },
+      ],
+    }))
+    const groups = groupByArtist(ALBUMS)
+    render(
+      <CatalogProvider value={{ catalog: { artist }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+        <ArtistPage group={groups.find(g => g.name === 'Radiohead')} artistId="RH" onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+      </CatalogProvider>,
+    )
+    expect(screen.getByRole('radio', { name: 'In your library · 3' })).toHaveAttribute('aria-checked', 'true')
+    expect(artist).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('radio', { name: 'All on Spotify' }))
+    expect(await screen.findByText('Amnesiac')).toBeInTheDocument()
+    expect(artist).toHaveBeenCalledWith({ id: 'RH', name: 'Radiohead' })
+    expect(screen.getByLabelText('OK Computer is in your library')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'All on Spotify · 2' })).toBeInTheDocument()
+  })
+
+  it('has no switch without the catalog (Apple Music, tests)', () => {
+    setup()
+    expect(screen.queryByRole('radiogroup', { name: 'Show albums' })).not.toBeInTheDocument()
+  })
+})

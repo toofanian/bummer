@@ -11,7 +11,7 @@
 
 const DAY = 86400000
 
-function mulberry32(seed) {
+export function mulberry32(seed) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -31,7 +31,7 @@ function makeIds(rng) {
   return { spotifyId, uuid }
 }
 
-function hashString(s) {
+export function hashString(s) {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return h >>> 0

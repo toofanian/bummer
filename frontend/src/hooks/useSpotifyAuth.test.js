@@ -53,6 +53,8 @@ describe('useSpotifyAuth', () => {
 
     expect(localStorage.getItem('spotify_pkce_verifier')).toBeTruthy()
     expect(assignMock).toHaveBeenCalledWith(expect.stringContaining('accounts.spotify.com/authorize'))
+    // Add to library (#365) needs the library write scope.
+    expect(assignMock.mock.calls[0][0]).toContain('user-library-modify')
   })
 
   it('handleCallback exchanges code for tokens', async () => {

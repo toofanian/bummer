@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
+import { useCatalog } from './catalog/CatalogContext'
 import GroupPage from './GroupPage'
 import ArtistProfileImage from './ArtistProfileImage'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -7,6 +8,7 @@ import { groupByLabel } from '../lib/labels'
 function ArtistPage({
   group,
   imageUrl = null,
+  artistId = null,
   listenCounts = {},
   onBack,
   backLabel,
@@ -16,6 +18,9 @@ function ArtistPage({
   ...tableProps
 }) {
   const isMobile = useIsMobile()
+  const catalog = useCatalog()?.catalog
+  const name = group.name
+  const load = useCallback(() => catalog.artist({ id: artistId, name }), [catalog, artistId, name])
   // Each label once, named as on the Labels list (#279).
   const labels = groupByLabel(group.albums, labelAliases)
     .filter(g => g.kind === 'label')
@@ -33,6 +38,7 @@ function ArtistPage({
       backLabel={backLabel}
       onPlay={onPlay}
       tableProps={tableProps}
+      spotify={catalog ? { load, emptyText: 'Spotify has no albums for this artist.' } : null}
     />
   )
 }

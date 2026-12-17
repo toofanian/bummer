@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
+import { useCatalog } from './catalog/CatalogContext'
 import GroupPage from './GroupPage'
 import CoverMosaic from './CoverMosaic'
 import LabelLogo from './LabelLogo'
@@ -14,6 +15,11 @@ function LabelPage({
   ...tableProps
 }) {
   const artists = [...new Set(group.albums.flatMap(artistNames))]
+  const catalog = useCatalog()?.catalog
+  const name = group.name
+  // Only a real label can be looked up (not "Self-released" or "Unknown").
+  const searchable = !!catalog && group.kind === 'label'
+  const load = useCallback(() => catalog.label(name), [catalog, name])
   return (
     <GroupPage
       title="Label info"
@@ -34,6 +40,7 @@ function LabelPage({
       backLabel={backLabel}
       onPlay={onPlay}
       tableProps={tableProps}
+      spotify={searchable ? { load, showArtist: true, emptyText: 'Spotify has no albums listed for this label.' } : null}
     />
   )
 }

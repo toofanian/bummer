@@ -5,6 +5,7 @@ const IS_PREVIEW = import.meta.env.VITE_VERCEL_ENV === 'preview'
 
 const SCOPES = [
   'user-library-read',
+  'user-library-modify',
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',

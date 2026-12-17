@@ -14,7 +14,7 @@ function albumBackLabel(view) {
 function backLabelFor(entry, fallback) {
   if (!entry) return fallback
   if (entry.detailsAlbumId) return 'Album'
-  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind === 'artist' ? 'Artist' : 'Label'
+  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind.endsWith('artist') ? 'Artist' : 'Label'
   return albumBackLabel(entry.view)
 }
 
@@ -71,6 +71,9 @@ import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
 import PageBar from './components/PageBar'
+import { createCatalog, libraryIndex, artistIdMap } from './lib/catalog'
+import { CatalogProvider } from './components/catalog/CatalogContext'
+import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -91,6 +94,9 @@ async function loadCollectionFoldersMap(session) {
 export default function App() {
   const [view, setView] = useState('home') // 'home' | 'library' | 'digest' | 'settings' | 'folder-manager'
   const [albums, setAlbums] = useState([])
+  // Artist name -> Spotify id, from the library cache (the app keeps only
+  // names on albums). Opens an artist's discography (#365).
+  const [artistIds, setArtistIds] = useState({})
   const [collections, setCollections] = useState([])
   // Folders that hold tags (the Library filter tree).
   const [folders, setFolders] = useState([])
@@ -224,6 +230,7 @@ export default function App() {
     if (!isColdStart) {
       // Warm start: render cached albums immediately, show subtle syncing pulse
       setAlbums(flattenArtists(cached.albums))
+      setArtistIds(artistIdMap(cached.albums))
       setAlbumsLoading(false)
       setSyncing(true)
     } else {
@@ -283,6 +290,7 @@ export default function App() {
 
       if (serverAlbums.length > 0) {
         setAlbums(flattenArtists(serverAlbums))
+        setArtistIds(artistIdMap(serverAlbums))
         setAlbumsLoading(false)
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -303,6 +311,7 @@ export default function App() {
       const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
       if (freshAlbums.length > 0) {
         setAlbums(freshAlbums)
+        setArtistIds(artistIdMap(syncedAlbums))
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify({
             albums: freshAlbums,
@@ -583,6 +592,31 @@ export default function App() {
 
   const serviceType = localStorage.getItem('music_service_type') || 'spotify'
 
+  // Browsing Spotify beyond the library (#365). Spotify accounts only.
+  const catalogEnabled = serviceType !== 'apple_music'
+  const catalog = useMemo(() => createCatalog({
+    getJson: path => apiFetch(path, {}, sessionRef.current).then(jsonOrThrow),
+    postJson: path => apiFetch(path, { method: 'POST' }, sessionRef.current).then(jsonOrThrow),
+  }), [])
+  const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
+  const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
+
+  // An album opened from Spotify isn't in the cache: fetch its label and
+  // copyright for the album page.
+  useEffect(() => {
+    if (!catalogEnabled || !detailsAlbumId || !detailsFallback || detailsFallback.service_id !== detailsAlbumId) return
+    if ('label' in detailsFallback || albums.some(a => a.service_id === detailsAlbumId)) return
+    let cancelled = false
+    catalog.album(detailsAlbumId).then(
+      res => {
+        if (cancelled || !res?.album) return
+        setDetailsFallback(f => (f?.service_id === res.album.service_id ? { ...res.album, ...f, label: res.album.label, copyright: res.album.copyright } : f))
+      },
+      () => {},
+    )
+    return () => { cancelled = true }
+  }, [catalogEnabled, catalog, detailsAlbumId, detailsFallback, albums])
+
   const handlePlay = useCallback(async (albumId) => {
     // Apple Music: deep-link to the native app instead of controlling playback
     if (serviceType === 'apple_music') {
@@ -734,6 +768,51 @@ export default function App() {
     setView('library')
     setLibrarySubView('labels')
     if (group) setLibraryPage({ kind: 'label', key: group.key })
+    // A label with nothing in the library: what Spotify has on it (#365).
+    else if (catalogEnabled && label) setLibraryPage({ kind: 'spotify-label', key: splitLabels(label)[0] ?? label })
+  }
+
+  // An artist from Spotify (#365): their library page when they're in the
+  // library, else a page with what Spotify has.
+  function handleOpenCatalogArtist({ id, name }) {
+    navPush()
+    closeAlbum()
+    setView('library')
+    setLibrarySubView('artists')
+    if (albums.some(a => a.artists?.includes(name))) setLibraryPage({ kind: 'artist', key: name })
+    else setLibraryPage({ kind: 'spotify-artist', key: id, name })
+  }
+
+  // Add an album from Spotify to the library (#365): saved on Spotify and in
+  // Bummer's cache; it shows at once.
+  const [savingIds, setSavingIds] = useState(() => new Set())
+  async function handleAddToLibrary(album) {
+    const id = album.service_id
+    setSavingIds(prev => new Set(prev).add(id))
+    try {
+      const saved = await catalog.save(id)
+      setAlbums(prev => (prev.some(a => a.service_id === id) ? prev : [flattenArtists([saved])[0], ...prev]))
+      setArtistIds(prev => ({ ...artistIdMap([saved]), ...prev }))
+      try {
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY))
+        if (cached?.albums && !cached.albums.some(a => a.service_id === id)) {
+          const next = [saved, ...cached.albums]
+          localStorage.setItem(CACHE_KEY, JSON.stringify({ ...cached, albums: next, total: next.length }))
+        }
+      } catch { /* storage full or unavailable */ }
+    } catch (err) {
+      if (err?.code === 'spotify_scope_missing') {
+        notify('Reconnect Spotify to add albums to your library.', {
+          key: 'save-album-scope',
+          action: { label: 'Reconnect', onClick: () => window.dispatchEvent(new Event(SPOTIFY_REAUTH_EVENT)) },
+          durationMs: 10000,
+        })
+      } else if (!['offline', 'rate_limited', 'spotify_down', 'reauth'].includes(errorKind(err))) {
+        notify(`Couldn't add “${album.name}”. Try again.`, { key: 'save-album-failed' })
+      }
+    } finally {
+      setSavingIds(prev => { const next = new Set(prev); next.delete(id); return next })
+    }
   }
 
   // A tag link anywhere (album page, search) opens the Library's Albums
@@ -1087,6 +1166,19 @@ export default function App() {
   const onLogout = useStableCallback(handleLogout)
   const onArtistClick = useStableCallback(handleArtistClick)
   const onLabelClick = useStableCallback(handleLabelClick)
+  const onOpenCatalogArtist = useStableCallback(handleOpenCatalogArtist)
+  const onAddToLibrary = useStableCallback(handleAddToLibrary)
+  const onOpenCatalogLabel = useStableCallback(name => handleLabelClick(name))
+  const catalogValue = useMemo(() => (catalogEnabled ? {
+    catalog,
+    index: catalogIndex,
+    libraryArtists,
+    savingIds,
+    onSave: onAddToLibrary,
+    onOpenAlbum: openAlbum,
+    onOpenArtist: onOpenCatalogArtist,
+    onOpenLabel: onOpenCatalogLabel,
+  } : null), [catalogEnabled, catalog, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
   const onEditTags = useStableCallback(handleEditTags)
   const onCreateTag = useStableCallback(handleCreateCollectionInFolder)
   const onCreateFolder = useStableCallback(handleCreateFolder)
@@ -1183,8 +1275,16 @@ export default function App() {
         onBack={albumBack}
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
-        onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
+        onArtistClick={(name) => {
+          closeAlbum()
+          const ref = (detailsAlbum.artists ?? []).find(a => typeof a === 'object' && a?.name === name)
+          if (!libraryArtists.has(name) && ref?.id && catalogEnabled) handleOpenCatalogArtist({ id: ref.id, name })
+          else handleArtistClick(name)
+        }}
         onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
+        inLibrary={!catalogEnabled || albums.some(a => a.service_id === detailsAlbumId)}
+        onAddToLibrary={catalogEnabled ? onAddToLibrary : undefined}
+        adding={savingIds.has(detailsAlbumId)}
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
@@ -1223,10 +1323,25 @@ export default function App() {
       if (group) {
         return (
           <div className={pageWrap}>
-            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={onLabelClick} labelAliases={labelAliases} {...pageProps} />
+            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} artistId={artistIds[group.name] ?? null} onLabelClick={onLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
       }
+    }
+    if (libraryPage?.kind === 'spotify-artist' || libraryPage?.kind === 'spotify-label') {
+      const isArtist = libraryPage.kind === 'spotify-artist'
+      return (
+        <div className={pageWrap}>
+          <SpotifyGroupPage
+            key={`${libraryPage.kind}:${libraryPage.key}`}
+            kind={isArtist ? 'artist' : 'label'}
+            id={isArtist ? libraryPage.key : null}
+            name={isArtist ? libraryPage.name : libraryPage.key}
+            onBack={closeLibraryPage}
+            backLabel={backLabelFor(nav.top, 'Back')}
+          />
+        </div>
+      )
     }
     if (libraryPage?.kind === 'label') {
       const group = labelGroups?.find(g => g.key === libraryPage.key)
@@ -1299,6 +1414,7 @@ export default function App() {
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
+      <CatalogProvider value={catalogValue}>
       <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
@@ -1392,11 +1508,13 @@ export default function App() {
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
       </div>
+      </CatalogProvider>
     )
   }
 
   // Desktop layout
   return (
+    <CatalogProvider value={catalogValue}>
     <div className="app flex flex-col h-[var(--app-height)]">
       {rateLimitNotice}
 
@@ -1488,5 +1606,6 @@ export default function App() {
       )}
       <Notices bottom="88px" />
     </div>
+    </CatalogProvider>
   )
 }

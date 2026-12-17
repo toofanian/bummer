@@ -16,6 +16,34 @@ import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
 import { RotationOptions, RotationPopover } from './RotationMenu'
 import { rotationCounts } from '../../lib/rotation'
+import { groupByLabel } from '../../lib/labels'
+import { useCatalog } from '../catalog/CatalogContext'
+import CatalogSearchResults from '../catalog/CatalogSearchResults'
+
+// "Your library | Spotify" under the search (#365): what the search looks in.
+function SearchScope({ value, onChange, className = '' }) {
+  return (
+    <div role="radiogroup" aria-label="Search in" className={`flex gap-1.5 ${className}`}>
+      {[['library', 'Your library'], ['spotify', 'Spotify']].map(([v, label]) => {
+        const on = value === v
+        return (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(v)}
+            className={`min-h-7 px-3 py-1 rounded-full text-xs border border-solid cursor-pointer ${
+              on ? 'bg-text text-bg border-text font-semibold hover:bg-text' : 'bg-transparent border-border text-text-dim hover:text-text hover:bg-hover'
+            }`}
+          >
+            {label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 
 const VIEW_MODES = [
@@ -200,8 +228,19 @@ function LibraryView({
   const [searchOpen, setSearchOpen] = useState(() => !!search)
   function closeSearch() {
     setSearchOpen(false)
+    setSearchScope('library')
     onSearchChange?.('')
   }
+  // Search Spotify instead of the library (#365), when the catalog is there.
+  const catalog = useCatalog()
+  const [searchScope, setSearchScope] = useState('library')
+  const showScope = !!catalog && !!onSearchChange && (isMobile ? searchOpen : !!search.trim())
+  const searchingSpotify = showScope && searchScope === 'spotify'
+  const libraryLabels = useMemo(
+    () => (searchingSpotify ? groupByLabel(albums, labelAliases).filter(g => g.kind === 'label').map(g => g.name) : []),
+    [searchingSpotify, albums, labelAliases],
+  )
+  const spotifyResults = searchingSpotify ? <CatalogSearchResults query={search} labels={libraryLabels} /> : null
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
   const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap }
@@ -418,8 +457,16 @@ function LibraryView({
             )}
           </div>
         )}
+        {showScope && (
+          <SearchScope value={searchScope} onChange={setSearchScope} className="px-3 py-2 border-b border-border flex-shrink-0" />
+        )}
+        {spotifyResults && (
+          <div data-testid="spotify-search-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4">
+            {spotifyResults}
+          </div>
+        )}
         {/* One pane per tab, all built, so a swipe slides the next list in drawn (#326). */}
-        <TabStack ref={swipeRef} paged className="flex-1">
+        <TabStack ref={swipeRef} paged className={`flex-1${spotifyResults ? ' hidden' : ''}`}>
           {LIBRARY_TAB_IDS.map(id => (
             <TabPane key={id} tabId={id} paged active={tab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
               {renderList(id)}
@@ -484,8 +531,9 @@ function LibraryView({
         {rotationMenu && (
           <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
         )}
+        {showScope && <SearchScope value={searchScope} onChange={setSearchScope} className="flex-shrink-0 mx-6 py-2 border-b border-border" />}
         <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
-          {renderList(tab)}
+          {spotifyResults ?? renderList(tab)}
         </div>
       </div>
     </div>
