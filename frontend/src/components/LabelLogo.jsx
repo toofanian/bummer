@@ -13,8 +13,6 @@ export default function LabelLogo({ logo, size, className = '' }) {
       <img
         src={logo.url}
         alt=""
-        loading="lazy"
-        decoding="async"
         referrerPolicy="no-referrer"
         className="block max-w-full max-h-full w-auto h-auto object-contain"
       />
