@@ -17,7 +17,10 @@ class TierBody(BaseModel):
 
 
 class RotationBody(BaseModel):
-    rotation: Literal["core", "high", "low"]
+    # "situational" was removed from the app (#362) but is still accepted so
+    # older builds keep working; stored values are left in place and the
+    # frontend treats them as no rotation.
+    rotation: Literal["core", "high", "low", "situational"]
 
 
 class CollectionBody(BaseModel):

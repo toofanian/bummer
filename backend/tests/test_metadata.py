@@ -1159,7 +1159,7 @@ def test_set_rotation_upserts_only_rotation():
 
 
 def test_set_rotation_accepts_all_levels():
-    for level in ["core", "high", "low"]:
+    for level in ["core", "high", "low", "situational"]:
         db = mock_db(execute_data=[{"service_id": "abc123", "rotation": level}])
         override_db(db)
 
@@ -1174,19 +1174,6 @@ def test_set_rotation_rejects_invalid_value():
     override_db(db)
 
     response = client.put("/metadata/abc123/rotation", json={"rotation": "heavy"})
-
-    assert response.status_code == 422
-    db.table.return_value.upsert.assert_not_called()
-
-    clear_overrides()
-
-
-def test_set_rotation_rejects_situational():
-    # #362: Situational was removed; situations are what tags are for.
-    db = mock_db()
-    override_db(db)
-
-    response = client.put("/metadata/abc123/rotation", json={"rotation": "situational"})
 
     assert response.status_code == 422
     db.table.return_value.upsert.assert_not_called()

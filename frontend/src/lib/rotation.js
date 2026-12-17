@@ -1,6 +1,7 @@
 // Rotation (#312): a level set by hand on each album, never worked out from
 // plays. Stored as album_metadata.rotation. Pure functions only. There is no
-// Situational level (#362): situations are what tags are for.
+// Situational level (#362): situations are what tags are for. Old rows may still
+// say "situational" in the database; they read as no rotation.
 
 export const ROTATION_LEVELS = [
   { value: 'core', label: 'Core' },
