@@ -268,3 +268,12 @@ export function CompassIcon({ size = 18 }) {
     </svg>
   )
 }
+
+// A record: for a label (#348).
+export function RecordIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" />
+    </svg>
+  )
+}

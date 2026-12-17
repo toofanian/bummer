@@ -8,6 +8,7 @@ import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganiz
 import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
+import { albumSubject } from '../../lib/sheetSubject'
 import TabBar from '../TabBar'
 import { scrollTabToTop } from '../../lib/scrollToTop'
 import { useScrollPager } from '../../hooks/useScrollPager'
@@ -170,6 +171,8 @@ function LibraryView({
   onOpenArtist,
   onOpenLabel,
   onEditTags,
+  // Long press (or right click) on a grid tile (#348): onAlbumMenu(album, tileEl).
+  onAlbumMenu,
   onCreateTag,
   onCreateFolder,
   onManageFolders,
@@ -315,6 +318,7 @@ function LibraryView({
           onEditTags={onEditTags}
           rotationMap={rotationMap}
           onRotationClick={onSetRotation ? openRotationMenu : undefined}
+          onTileMenu={onAlbumMenu}
           resetKey={resetKey}
           scrollKey={scrollKey}
         />
@@ -443,7 +447,7 @@ function LibraryView({
           </BottomSheet>
         )}
         {rotationMenu && (
-          <BottomSheet title="Rotation" open={rotationSheetOpen} onClose={closeRotationMenu}>
+          <BottomSheet title="Rotation" subject={albumSubject(rotationMenu.album)} open={rotationSheetOpen} onClose={closeRotationMenu}>
             <div role="menu" aria-label="Rotation" className="py-2">
               <RotationOptions sheet value={currentRotation} onPick={pickRotation} />
             </div>
