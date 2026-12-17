@@ -55,3 +55,14 @@ describe('TabBar — type (#314)', () => {
     expect(tab.className).toMatch(/\buppercase\b/)
   })
 })
+
+describe('TabBar — underline (#326)', () => {
+  const tabs = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }]
+
+  it('one underline, a tab wide, under the open tab unless a pager moves it', () => {
+    render(<TabBar tabs={tabs} activeTab="b" onTabChange={() => {}} />)
+    const line = screen.getByTestId('tab-indicator')
+    expect(line.style.width).toBe(`${100 / 3}%`)
+    expect(line.style.transform).toBe('translateX(calc(var(--tab-pos, 1) * 100%))')
+  })
+})

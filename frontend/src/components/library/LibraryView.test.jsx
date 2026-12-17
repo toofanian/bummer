@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
+import { swipeToPage } from '../../test/swipe'
 
 function setMobile(matches) {
   window.matchMedia = vi.fn().mockImplementation(query => ({
@@ -314,6 +315,15 @@ describe('LibraryView (desktop)', () => {
     const h = renderView()
     fireEvent.click(screen.getByRole('tab', { name: 'Artists' }))
     expect(h.onTabChange).toHaveBeenCalledWith('artists')
+  })
+
+  it('on the phone, swiping the list left or right switches tabs (#326)', async () => {
+    setMobile(true)
+    const h = renderView({ tab: 'artists' })
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 2)
+    await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('labels'))
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 0)
+    await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('albums'))
   })
 
   it('switches to a grid of covers', () => {
