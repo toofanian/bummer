@@ -116,7 +116,7 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
             )}
             <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
               <span aria-hidden="true" className={`${badge.color} w-3 text-center text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
-              {event.album.image_url ? <img {...albumArtProps(event.album.image_url, 36)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
+              {event.album.image_url ? <img {...albumArtProps(event.album.image_url, 36, 300)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -167,7 +167,7 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
               <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(play._date)}</div>
             )}
             <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
-              {play.album.image_url ? <img {...albumArtProps(play.album.image_url, 36)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
+              {play.album.image_url ? <img {...albumArtProps(play.album.image_url, 36, 300)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{play.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{play.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -195,7 +195,7 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
       {(stats.top_albums ?? EMPTY).map((item, i) => (
         <DigestAlbumRow key={item.album.service_id} album={item.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
-          {item.album.image_url ? <img {...albumArtProps(item.album.image_url, 36)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
+          {item.album.image_url ? <img {...albumArtProps(item.album.image_url, 36, 300)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium text-text truncate">{item.album.name ?? 'Unknown album'}</div>
             <div className="text-xs text-text-dim truncate">{item.album.artists?.join(', ') ?? 'Unknown artist'}</div>
@@ -210,7 +210,7 @@ function StatsSection({ onPlay, session, onOpenAlbum, active = true }) {
           <span className="text-xs font-semibold text-text-dim w-5 text-right flex-shrink-0">{i + 1}</span>
           {item.image_url ? (
             <img
-              {...albumArtProps(item.image_url, 32)}
+              {...albumArtProps(item.image_url, 32, 300)}
              
              
               alt={item.artist}

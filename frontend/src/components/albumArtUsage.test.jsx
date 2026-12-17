@@ -64,6 +64,8 @@ describe('album art sizing', () => {
       render(<LibraryView albums={albums} folders={[]} collections={[]} collectionFoldersMap={{}} albumCollectionMap={{}} />)
       expect(libraryCovers().length).toBeGreaterThan(0)
       libraryCovers().forEach(expectEager)
+      // Grid tiles never load the 640px cover (#338).
+      libraryCovers().forEach(img => expect(img.getAttribute('srcset')).not.toContain(BIG))
     })
 
     it.each(['list', 'grid'])('Library labels (%s)', mode => {
@@ -81,6 +83,7 @@ describe('album art sizing', () => {
       const photos = [...document.querySelectorAll('img')].filter(i => i.getAttribute('srcset')?.includes('ab676161'))
       expect(photos.length).toBeGreaterThan(0)
       photos.forEach(expectEager)
+      photos.forEach(img => expect(img.getAttribute('srcset')).not.toContain('ab6761610000e5eb'))
     })
   })
 })

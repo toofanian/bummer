@@ -32,7 +32,7 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
         >
           <div className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
             {album.image_url ? (
-              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} alt={album.name} className="bg-surface-2 w-full aspect-square rounded-[3px] object-cover block" />
+              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw', 300)} alt={album.name} className="bg-surface-2 w-full aspect-square rounded-[3px] object-cover block" />
             ) : (
               <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
             )}

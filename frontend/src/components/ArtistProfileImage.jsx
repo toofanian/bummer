@@ -5,7 +5,7 @@ export default function ArtistProfileImage({ name, imageUrl, size = 40 }) {
   if (imageUrl) {
     return (
       <img
-        {...albumArtProps(imageUrl, size)}
+        {...albumArtProps(imageUrl, size, size >= 100 ? Infinity : 300)}
         alt={name}
         className="rounded-full bg-surface-2 object-cover flex-shrink-0"
         style={{ width: size, height: size }}

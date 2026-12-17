@@ -216,7 +216,8 @@ describe('HomePage', () => {
   })
 
   it('loads covers straight away, over a grey square (#338)', async () => {
-    const withCover = { ...HOME_DATA, recently_added: [{ service_id: 'c1', name: 'Covered', artists: ['A'], image_url: 'https://img/c1.jpg' }] }
+    const BIG = 'https://i.scdn.co/image/ab67616d0000b2736c0b5c8b0d6f1b3f4e1b5a1a2a3a4a5a6a7a8a9a'
+    const withCover = { ...HOME_DATA, recently_added: [{ service_id: 'c1', name: 'Covered', artists: ['A'], image_url: BIG }] }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(withCover) })
     )
@@ -226,6 +227,8 @@ describe('HomePage', () => {
     expect(img).not.toHaveAttribute('loading', 'lazy')
     expect(img).not.toHaveAttribute('decoding', 'async')
     expect(img.className).toMatch(/\bbg-surface-2\b/)
+    // 300px at most: a phone tile never decodes the 640px cover.
+    expect(img.getAttribute('srcset')).not.toContain(BIG)
   })
 
   it('renders all items without sentinel when section has 30 or fewer', async () => {

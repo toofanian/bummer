@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createDemoFetch, createDemoSupabase, DEMO_SESSION } from './install'
+import { createDemoFetch, createDemoSupabase, DEMO_SESSION, forgetCachedCovers } from './install'
 import { createDemoBackend } from './backend'
 
 function memoryStorage() {
@@ -24,6 +24,14 @@ describe('createDemoFetch', () => {
     const res = await f('http://127.0.0.1:8000/collections', { method: 'POST', body: JSON.stringify({ name: 'From fetch' }) })
     expect(res.status).toBe(201)
     expect((await res.json()).name).toBe('From fetch')
+  })
+
+  it('swaps SVG covers for bitmaps when given a rasterizer (#338)', async () => {
+    const covers = { process: vi.fn(async body => ({ ...body, swapped: true })) }
+    const f = createDemoFetch({ backend, apiBase: '/api', realFetch: vi.fn(), delayMs: 0, covers })
+    const res = await f('/api/library/albums')
+    expect(covers.process).toHaveBeenCalledTimes(1)
+    expect((await res.json()).swapped).toBe(true)
   })
 
   it('returns an empty body for 204 responses', async () => {
@@ -82,5 +90,14 @@ describe('createDemoFetch: Spotify token exchange (#239)', () => {
     expect(body.access_token).toMatch(/^demo-/)
     expect(body.refresh_token).toMatch(/^demo-/)
     expect(body.expires_in).toBe(3600)
+  })
+})
+
+describe('forgetCachedCovers (#338)', () => {
+  it("drops the app's cached library and Home, whose demo cover URLs die with the page", () => {
+    const store = new Map([['bsi_albums_cache', '{}'], ['bsi_home_cache', '{}'], ['bsi_sync_fingerprint', '{}'], ['library_view_mode', 'grid']])
+    const storage = { removeItem: k => store.delete(k) }
+    forgetCachedCovers(storage)
+    expect([...store.keys()]).toEqual(['library_view_mode'])
   })
 })
