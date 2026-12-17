@@ -354,3 +354,37 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
   await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
   await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(scrolled)
 })
+
+test('tapping the tab you are on goes back to its list, then scrolls it to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  const pane = page.locator('[data-tab="albums"]')
+  await pane.evaluate(el => { el.scrollTop = 600 })
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+
+  // An album page: the tab takes you back to the list, still scrolled.
+  await pane.locator('[data-testid^="album-card-"], [data-testid^="library-row-"]').nth(8).tap({ position: { x: 20, y: 20 } })
+  await expect(page.getByTestId('album-page')).toBeVisible()
+  await tab(page, 'Library')
+  await expect(page.getByTestId('album-page')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  expect(await pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+
+  // On the list: to the top.
+  await tab(page, 'Library')
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+})
+
+test('tapping Home on Home scrolls the open section to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+  const pane = page.locator('[data-tab="rediscover"]')
+  await pane.evaluate(el => { el.scrollTop = 300 })
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await tab(page, 'Home')
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+})

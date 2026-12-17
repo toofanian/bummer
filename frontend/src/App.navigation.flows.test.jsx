@@ -174,3 +174,80 @@ describe('Back returns to where you came from', () => {
     expect(screen.queryByTestId('album-page')).toBeNull()
   })
 })
+
+// Tapping the tab you are already on (#343): from a page deeper in the tab it
+// goes back to the tab's main screen; on the main screen it scrolls to the top.
+describe('tapping the active tab', () => {
+  const rail = () => within(screen.getByRole('navigation', { name: 'Main' }))
+  const railButton = async name => within(await screen.findByRole('navigation', { name: 'Main' }, { timeout: 3000 })).getByRole('button', { name })
+
+  function scrolledDown(el, top = 400) {
+    let value = top
+    Object.defineProperty(el, 'scrollTop', { get: () => value, set: v => { value = v }, configurable: true })
+    el.scrollTo = vi.fn(({ top: t }) => { value = t })
+    return el
+  }
+
+  it('on an album page: back to the Library list, trail dropped', async () => {
+    render(<App />)
+    const user = await openAlbumFromLibrary('Brass Republic')
+    await user.click(within(screen.getByTestId('album-page')).getByRole('button', { name: 'Kwame Asante Big Band' }))
+    await groupHeading('Kwame Asante Big Band')
+    await user.click(await within(screen.getByTestId('group-page')).findByText('Swing Kumasi'))
+    await expectAlbumPage('Swing Kumasi')
+
+    await user.click(rail().getByRole('button', { name: 'Library' }))
+    await expectLibraryList()
+    // Search on the main screen is kept: it's that screen's own state.
+    expect(screen.getByPlaceholderText('Search…')).toHaveValue('Brass Republic')
+
+    act(() => window.history.back())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId('group-page')).toBeNull()
+    expect(screen.queryByTestId('album-page')).toBeNull()
+  })
+
+  it('on an artist page opened from the Artists list: back to that list', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await railButton('Library'))
+    await user.click(await screen.findByRole('tab', { name: 'Artists' }))
+    await user.click(await screen.findByRole('button', { name: /Kwame Asante Big Band/ }))
+    await groupHeading('Kwame Asante Big Band')
+
+    await user.click(rail().getByRole('button', { name: 'Library' }))
+    await waitFor(() => expect(screen.queryByTestId('group-page')).toBeNull())
+    expect(screen.getByRole('tab', { name: 'Artists', selected: true })).toBeInTheDocument()
+  })
+
+  it('on the Library list: scrolls it to the top and stays put', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await railButton('Library'))
+    const list = scrolledDown(await screen.findByTestId('library-list-scroll'))
+
+    await user.click(rail().getByRole('button', { name: 'Library' }))
+    expect(list.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    expect(list.scrollTop).toBe(0)
+    expect(screen.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
+  })
+
+  it('on Home: scrolls Home to the top', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await railButton('Home')
+    const home = scrolledDown(document.querySelector('[data-tab="home"]'))
+    await user.click(rail().getByRole('button', { name: 'Home' }))
+    expect(home.scrollTop).toBe(0)
+  })
+
+  it('a tab that is not open yet just opens, without scrolling the one you left', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await railButton('Home')
+    const home = scrolledDown(document.querySelector('[data-tab="home"]'))
+    await user.click(rail().getByRole('button', { name: 'Digest' }))
+    expect(home.scrollTop).toBe(400)
+    expect(home.scrollTo).not.toHaveBeenCalled()
+  })
+})
