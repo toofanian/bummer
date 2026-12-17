@@ -11,6 +11,8 @@
 #
 # Rules:
 #   - `production` and `rc` (beta) always build, as does VERCEL_ENV=production.
+#   - `main` never builds: merged work is checked on beta (rc), so a main
+#     deploy would only spend one of the day's 100 deployments.
 #   - Fail open: anything unexpected (no git, unknown base commit, a fetch
 #     that fails, an empty diff, a bug in this script) builds.
 #
@@ -45,6 +47,7 @@ if [ "${VERCEL_ENV:-}" = "production" ]; then
 fi
 case "$branch" in
   production | rc) build "$branch branch always builds" ;;
+  main) skip "main is not deployed; ship to beta (rc) to see it" ;;
   "") build "unknown branch" ;;
 esac
 

@@ -35,6 +35,12 @@ describe('FullScreenNowPlaying', () => {
     expect(screen.getByAltText('Album art')).toBeInTheDocument()
   })
 
+  it('shows the full-size cover, not a list-sized one (fuzzy art)', () => {
+    const HASH = '6c0b5c8b0d6f1b3f4e1b5a1a2a3a4a5a6a7a8a9a'
+    render(<FullScreenNowPlaying {...defaultProps} albumImageUrl={`https://i.scdn.co/image/ab67616d00001e02${HASH}`} />)
+    expect(screen.getByAltText('Album art')).toHaveAttribute('src', `https://i.scdn.co/image/ab67616d0000b273${HASH}`)
+  })
+
   it('is hidden when not open', () => {
     render(<FullScreenNowPlaying {...defaultProps} open={false} />)
     const pane = screen.getByRole('dialog', { hidden: true })
