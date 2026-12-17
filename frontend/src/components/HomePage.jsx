@@ -11,6 +11,7 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 import { TabStack, TabPane } from './TabPanes'
+import { useScrollPager } from '../hooks/useScrollPager'
 
 function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
@@ -52,6 +53,7 @@ const TABS = [
   { id: 'recommended', label: 'Related', shortLabel: 'Related' },
   { id: 'rediscover', label: 'Lost', shortLabel: 'Lost' },
 ]
+const TAB_IDS = TABS.map(t => t.id)
 
 function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
   const isMobile = useIsMobile()
@@ -60,6 +62,8 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
   const [data, setData] = useState(() => readHomeCache(userId))
   const [loading, setLoading] = useState(() => data === null)
   const [activeTab, setActiveTab] = useState('added')
+  // Phone: swipe the list left/right for the next/previous tab (#326).
+  const swipeRef = useScrollPager({ tabs: TAB_IDS, activeTab, onChange: setActiveTab, enabled: isMobile })
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -119,16 +123,16 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
 
   if (isMobile) {
     return (
-      <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full overflow-hidden">
         <TabBar
           tabs={TABS.map(t => ({ id: t.id, label: t.shortLabel }))}
           activeTab={activeTab}
           onTabChange={setActiveTab}
         />
         {/* Each list stays built once opened; switching only hides it (#295). */}
-        <TabStack className="flex-1">
+        <TabStack ref={swipeRef} paged className="flex-1">
           {TABS.map(tab => (
-            <TabPane key={tab.id} active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
+            <TabPane key={tab.id} tabId={tab.id} paged active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
               <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
             </TabPane>
           ))}
