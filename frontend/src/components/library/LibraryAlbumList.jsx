@@ -7,6 +7,7 @@ import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
 import { rotationLabel } from '../../lib/rotation'
 import { RotationSymbol } from './RotationMenu'
+import { useLongPress } from '../../hooks/useLongPress'
 
 // Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
 // (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
@@ -79,7 +80,7 @@ export function TagBadge({ album, count, onEditTags, className = '' }) {
 
 function Cover({ album, size, isPlaying, playbackPaused, className = '' }) {
   return (
-    <div className={`relative flex-shrink-0${isPlaying ? ' now-playing-art' : ''} ${className}`} style={size ? { width: size, height: size } : undefined}>
+    <div data-tile-cover className={`relative flex-shrink-0${isPlaying ? ' now-playing-art' : ''} ${className}`} style={size ? { width: size, height: size } : undefined}>
       {album.image_url
         ? <img ref={decodeAhead} {...albumArtProps(album.image_url, size || 300, 300)} alt="" className="bg-surface-2 album-cover w-full h-full object-cover block" />
         : <NoCover className="album-cover w-full h-full" />}
@@ -137,14 +138,17 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
   )
 }
 
-const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, plays, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onLabelClick, onEditTags, onKeyNav, showRotation, rotation, onRotationClick }) {
+const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, plays, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onLabelClick, onEditTags, onKeyNav, showRotation, rotation, onRotationClick, onTileMenu }) {
   const year = yearOf(album)
+  // Long press (or right click) opens the album menu, as on a tile (#348).
+  const press = useLongPress(onTileMenu ? el => onTileMenu(album, el) : undefined)
   return (
     <div
+      {...press}
       id={`row-album-${album.service_id}`}
       data-testid={`library-row-${album.service_id}`}
       tabIndex={0}
-      className={`album-row grid items-center gap-3 border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
+      className={`album-row grid items-center gap-3 select-none [-webkit-touch-callout:none] border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
       style={{ gridTemplateColumns: columnsFor(isMobile, showRotation) }}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => {
@@ -188,17 +192,20 @@ function RotationBadge({ album, level, onRotationClick }) {
   )
 }
 
-const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick }) {
+const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick, onTileMenu }) {
+  // Long press (or right click) opens the album menu (#348).
+  const press = useLongPress(onTileMenu ? el => onTileMenu(album, el) : undefined)
   return (
     <div
       data-testid={`library-tile-${album.service_id}`}
       id={`row-album-${album.service_id}`}
       tabIndex={0}
-      className="min-w-0 cursor-pointer group focus:outline-none"
+      className="min-w-0 cursor-pointer group focus:outline-none select-none [-webkit-touch-callout:none]"
+      {...press}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onOpenAlbum?.(album.service_id, album) } }}
     >
-      <div className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
+      <div data-tile-cover className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
         {album.image_url
           ? <img ref={decodeAhead} {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw', 300)} alt="" className="bg-surface-2 album-cover w-full h-full object-cover block" />
           : <NoCover name={album.name} className="album-cover w-full h-full" />}
@@ -251,6 +258,7 @@ export default function LibraryAlbumList({
   onEditTags,
   rotationMap = null,
   onRotationClick,
+  onTileMenu,
   resetKey,
   scrollKey,
 }) {
@@ -343,6 +351,7 @@ export default function LibraryAlbumList({
               onEditTags={onEditTags}
               rotation={rotationMap?.[album.service_id] ?? null}
               onRotationClick={onRotationClick}
+              onTileMenu={onTileMenu}
             />
           ))}
         </div>
@@ -365,6 +374,7 @@ export default function LibraryAlbumList({
         showRotation={showRotation}
         rotation={rotationMap?.[album.service_id] ?? null}
         onRotationClick={onRotationClick}
+        onTileMenu={onTileMenu}
       />
     )
   }
