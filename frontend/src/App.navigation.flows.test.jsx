@@ -43,9 +43,14 @@ const backButton = () => {
   return within(top).getByRole('button', { name: 'Back' })
 }
 
+const nav = () => within(document.querySelector('nav'))
+
 async function openAlbumFromLibrary(title) {
   const user = userEvent.setup()
-  await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+  // A button query over the whole App walks every row of every mounted tab
+  // and takes seconds on a CI runner (#340), so look only in the tab bar.
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull(), { timeout: 3000 })
+  await user.click(nav().getByRole('button', { name: 'Library' }))
   await user.type(screen.getByPlaceholderText('Search…'), title)
   await user.click(await screen.findByTestId(`library-row-${albumNamed(title).service_id}`, {}, { timeout: 3000 }))
   await expectAlbumPage(title)
@@ -162,8 +167,8 @@ describe('Back returns to where you came from', () => {
     await user.click(within(screen.getByTestId('album-page')).getByRole('button', { name: 'Kwame Asante Big Band' }))
     await groupHeading('Kwame Asante Big Band')
 
-    await user.click(screen.getAllByRole('button', { name: 'Home' })[0])
-    await user.click(screen.getAllByRole('button', { name: 'Library' })[0])
+    await user.click(nav().getByRole('button', { name: 'Home' }))
+    await user.click(nav().getByRole('button', { name: 'Library' }))
     await waitFor(() => expect(screen.queryByTestId('group-page')).toBeNull())
     expect(screen.queryByTestId('album-page')).toBeNull()
 
