@@ -1,4 +1,4 @@
-import { render, screen, waitFor, act } from '@testing-library/react'
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
@@ -51,6 +51,26 @@ beforeEach(() => {
 })
 
 describe('HomePage', () => {
+  it('a long press on a tile asks for the album menu, not the album (#348)', async () => {
+    const onAlbumMenu = vi.fn()
+    const onOpenAlbum = vi.fn()
+    render(<HomePage onPlay={() => {}} onOpenAlbum={onOpenAlbum} onAlbumMenu={onAlbumMenu} />)
+    const tile = await screen.findByTestId('album-item-a1')
+    vi.useFakeTimers()
+    try {
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0, clientX: 5, clientY: 5 })
+      act(() => { vi.advanceTimersByTime(600) })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(onAlbumMenu).toHaveBeenCalledWith(HOME_DATA.recently_played[0], tile)
+    expect(onOpenAlbum).not.toHaveBeenCalled()
+    fireEvent.click(tile)
+    expect(onOpenAlbum).toHaveBeenCalledWith('a1', HOME_DATA.recently_played[0])
+  })
+
   it('leaves room for a hovered (scaled) tile and its ring so neither is clipped (#220)', async () => {
     render(<HomePage onPlay={() => {}} playingId="a1" />)
     const tile = await screen.findByTestId('album-item-a1')
