@@ -55,7 +55,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
             onOpenDevicePicker()
           }}
         >
-          <DeviceTypeIcon type={device.type} />
+          <DeviceTypeIcon type={device.type} size={22} />
         </button>
       )}
 
