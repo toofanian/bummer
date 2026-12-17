@@ -6,6 +6,7 @@
 
 import { resolveDemoActive } from './gate'
 import { createCoverRasterizer } from './rasterCovers'
+import { registerFullSize } from '../lib/albumArt'
 import { createDemoBackend } from './backend'
 import { SIMULATIONS, SIMULATE_KEY, SLOW_DELAY_MS, resolveSimulation, simulatedFailure } from './simulate'
 
@@ -265,7 +266,7 @@ export function activateDemo() {
   try { forgetCachedCovers(window.localStorage) } catch { /* storage blocked */ }
   const apiBase = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
   const mode = currentSimulation()
-  const covers = createCoverRasterizer()
+  const covers = createCoverRasterizer({ onRaster: registerFullSize })
   // Start drawing the covers now, while the app's code loads.
   for (const path of ['/startup', '/home']) {
     try { covers.process(backend.handle('GET', path, null).body) } catch { /* drawn on first use */ }
