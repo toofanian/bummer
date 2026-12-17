@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
 import { swipeToPage } from '../../test/swipe'
@@ -358,6 +358,54 @@ describe('LibraryView (desktop)', () => {
     expect(screen.getByRole('menu', { name: 'Rotation' })).toBeInTheDocument()
   })
 
+  describe('long press on a tile (#348)', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('asks for the album menu instead of opening the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      vi.useFakeTimers()
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0, clientX: 20, clientY: 20 })
+      act(() => { vi.advanceTimersByTime(600) })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[0], tile)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    })
+
+    it('a normal tap still opens the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0 })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(h.onOpenAlbum).toHaveBeenCalledWith('a1', albums[0])
+      expect(onAlbumMenu).not.toHaveBeenCalled()
+    })
+
+    it('right click opens it on desktop', () => {
+      const onAlbumMenu = vi.fn()
+      renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      fireEvent.contextMenu(screen.getByTestId('library-tile-a2'))
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], screen.getByTestId('library-tile-a2'))
+    })
+
+    it('right click on a list row opens it too, growing from the row cover', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      const row = screen.getByTestId('library-row-a2')
+      fireEvent.contextMenu(row)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], row)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+      expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+    })
+  })
+
   it('has no multi-select', () => {
     renderView()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
@@ -494,6 +542,7 @@ describe('LibraryView (phone)', () => {
     expect(cell.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
     fireEvent.click(cell)
     const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+    expect(within(sheet).getByTestId('sheet-subject')).toHaveTextContent(albums[1].name)
     expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(within(sheet).getByRole('menuitemradio', { name: 'Low' }))
     expect(onSetRotation).toHaveBeenCalledWith('a2', 'low')
