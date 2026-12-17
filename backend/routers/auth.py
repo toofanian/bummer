@@ -7,14 +7,18 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 
-from auth_middleware import get_current_user
+from auth_middleware import get_current_user, rate_limit_key
 from crypto import encrypt_token
-from db import get_service_db
-from spotify_client import SpotifyReauthRequired, get_spotify_for_user
+from db import get_auth_admin, get_service_db
+from spotify_client import (
+    SpotifyReauthRequired,
+    forget_spotify_token,
+    get_spotify_for_user,
+)
+from validation import OAuthToken, SpotifyClientId
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -23,14 +27,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class RedeemInviteRequest(BaseModel):
-    invite_code: str
+    invite_code: str = Field(..., max_length=64)
 
 
 class StoreSpotifyTokenRequest(BaseModel):
-    access_token: str
-    refresh_token: str
+    access_token: OAuthToken
+    refresh_token: OAuthToken
     expires_in: int = Field(..., gt=0, le=7200)
-    client_id: str
+    client_id: SpotifyClientId
 
 
 # --- Public endpoints ---
@@ -88,6 +92,7 @@ def store_spotify_token(
             "updated_at": now.isoformat(),
         }
     ).execute()
+    forget_spotify_token(user["user_id"])
     return {"status": "ok"}
 
 
@@ -98,6 +103,7 @@ def delete_spotify_token(
     """Delete Spotify tokens for the authenticated user."""
     db = get_service_db()
     db.table("music_tokens").delete().eq("user_id", user["user_id"]).execute()
+    forget_spotify_token(user["user_id"])
     return {"status": "ok"}
 
 
@@ -152,6 +158,11 @@ _USER_DATA_TABLES = (
     "library_changes",
     "library_snapshots",
     "play_history",
+    "deduped_albums",
+    "label_aliases",
+    # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
+    "tags",
+    "onboarding_progress",
 )
 
 
@@ -171,11 +182,12 @@ def delete_account(
 
     for table in _USER_DATA_TABLES:
         db.table(table).delete().eq("user_id", user_id).execute()
+    forget_spotify_token(user_id)
 
     # profiles table uses `id` (PK = auth.users.id) rather than `user_id`
     db.table("profiles").delete().eq("id", user_id).execute()
 
     # Finally remove the Supabase auth user record itself
-    db.auth.admin.delete_user(user_id)
+    get_auth_admin().delete_user(user_id)
 
     return {"status": "ok"}

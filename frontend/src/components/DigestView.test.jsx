@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DigestView from './DigestView'
+import { stubLayout } from '../test/layout'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { swipeToPage } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
@@ -105,41 +107,68 @@ describe('DigestView', () => {
 
     // Default tab is changes
     await waitFor(() => {
-      expect(screen.getByText('Library Changes')).toBeInTheDocument()
+      expect(screen.getByText('New Album')).toBeInTheDocument()
     })
 
     // Switch to history tab
     await user.click(screen.getByRole('tab', { name: /history/i }))
     await waitFor(() => {
-      expect(screen.getByText('Listening History')).toBeInTheDocument()
+      expect(screen.getByText('Played Album')).toBeInTheDocument()
     })
 
     // Switch to stats tab
     await user.click(screen.getByRole('tab', { name: /stats/i }))
     await waitFor(() => {
-      expect(screen.getByText('Monthly Stats')).toBeInTheDocument()
+      expect(screen.getByText('Top Albums')).toBeInTheDocument()
     })
+  })
+
+  it('swiping left switches to the next sub-tab on narrow viewport (#326)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<DigestView onPlay={() => {}} />)
+    const album = await screen.findByText('New Album')
+    swipeToPage(album, 1)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /history/i })).toHaveAttribute('aria-selected', 'true'))
+  })
+
+  it('does not repeat the selected tab as a heading on narrow viewport', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<DigestView onPlay={() => {}} />)
+
+    await waitFor(() => expect(screen.getByText('New Album')).toBeInTheDocument())
+    expect(screen.queryByText('Library Changes')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await waitFor(() => expect(screen.getByText('Played Album')).toBeInTheDocument())
+    expect(screen.queryByText('Listening History')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /stats/i }))
+    await waitFor(() => expect(screen.getByText('Top Albums')).toBeInTheDocument())
+    expect(screen.queryByText('Monthly Stats')).not.toBeInTheDocument()
+    expect(screen.getByText('Top Artists')).toBeInTheDocument()
   })
 
   it('renders change events grouped by date with type badges', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByText('2026-04-29')).toBeInTheDocument()
-      expect(screen.getByText('2026-04-28')).toBeInTheDocument()
-      expect(screen.getByText('2026-04-27')).toBeInTheDocument()
+      expect(screen.getByText('Wed, Apr 29')).toBeInTheDocument()
+      expect(screen.getByText('Tue, Apr 28')).toBeInTheDocument()
+      expect(screen.getByText('Mon, Apr 27')).toBeInTheDocument()
       expect(screen.getByText('New Album')).toBeInTheDocument()
       expect(screen.getByText('Old Album')).toBeInTheDocument()
       expect(screen.getByText('Tried Album')).toBeInTheDocument()
       expect(screen.getByText('+')).toBeInTheDocument()
       expect(screen.getByText('\u2212')).toBeInTheDocument()
-      expect(screen.getByText('\u2195')).toBeInTheDocument()
+      expect(screen.getByText('\u00b1')).toBeInTheDocument()
+      expect(screen.queryByText('\u2195')).not.toBeInTheDocument()
     })
   })
 
   it('renders listening history grouped by day', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByText('2026-04-16')).toBeInTheDocument()
+      expect(screen.getByText('Thu, Apr 16')).toBeInTheDocument()
       expect(screen.getByText('Played Album')).toBeInTheDocument()
       expect(screen.getByText('Another Play')).toBeInTheDocument()
     })
@@ -192,32 +221,24 @@ describe('DigestView', () => {
 })
 
 describe('DigestView — lazy rendering', () => {
-  let intersectionCallback = null
-  const mockObserverInstance = {
-    observe: vi.fn(),
-    disconnect: vi.fn(),
-    unobserve: vi.fn(),
-  }
+  let unstub
 
   beforeEach(() => {
     vi.restoreAllMocks()
     useIsMobile.mockReturnValue(false)
-    intersectionCallback = null
-    global.IntersectionObserver = vi.fn(function (callback) {
-      intersectionCallback = callback
-      return mockObserverInstance
-    })
+    unstub = stubLayout({ viewport: 768, row: 48 })
   })
 
   afterEach(() => {
+    unstub()
     delete global.fetch
   })
 
-  it('renders only first 30 change events when list exceeds batch size', async () => {
-    const manyEvents = Array.from({ length: 35 }, (_, i) => ({
+  it('renders only the change events near the viewport (#248)', async () => {
+    const manyEvents = Array.from({ length: 400 }, (_, i) => ({
       type: 'added',
       album: { service_id: `ce${i}`, name: `Change Album ${i}`, artists: ['Artist'], image_url: `https://img/ce${i}.jpg` },
-      changed_at: `2026-04-29T${String(i).padStart(2, '0')}:00:00Z`,
+      changed_at: `2026-04-29T${String(i % 24).padStart(2, '0')}:00:00Z`,
     }))
     const largeChangelog = { days: [{ date: '2026-04-29', events: manyEvents }] }
     global.fetch = vi.fn((url) => {
@@ -237,14 +258,14 @@ describe('DigestView — lazy rendering', () => {
     await waitFor(() => {
       expect(screen.getByText('Change Album 0')).toBeInTheDocument()
     })
-    expect(screen.getByText('Change Album 29')).toBeInTheDocument()
-    expect(screen.queryByText('Change Album 30')).not.toBeInTheDocument()
+    expect(screen.queryByText('Change Album 399')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^Change Album /).length).toBeLessThan(60)
   })
 
-  it('renders only first 30 history plays when list exceeds batch size', async () => {
-    const manyPlays = Array.from({ length: 35 }, (_, i) => ({
+  it('renders only the history plays near the viewport (#248)', async () => {
+    const manyPlays = Array.from({ length: 400 }, (_, i) => ({
       album: { service_id: `hp${i}`, name: `History Album ${i}`, artists: ['Artist'], image_url: `https://img/hp${i}.jpg` },
-      played_at: `2026-04-16T${String(i).padStart(2, '0')}:00:00Z`,
+      played_at: `2026-04-16T${String(i % 24).padStart(2, '0')}:00:00Z`,
     }))
     const largeHistory = { days: [{ date: '2026-04-16', plays: manyPlays }], has_more: false, next_cursor: null }
     global.fetch = vi.fn((url) => {
@@ -264,7 +285,142 @@ describe('DigestView — lazy rendering', () => {
     await waitFor(() => {
       expect(screen.getByText('History Album 0')).toBeInTheDocument()
     })
-    expect(screen.getByText('History Album 29')).toBeInTheDocument()
-    expect(screen.queryByText('History Album 30')).not.toBeInTheDocument()
+    expect(screen.queryByText('History Album 399')).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^History Album /).length).toBeLessThan(60)
+  })
+})
+
+describe('DigestView — album details entry points', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    useIsMobile.mockReturnValue(false)
+    mockFetchForAllEndpoints()
+  })
+  afterEach(() => { delete global.fetch })
+
+  it.each([
+    ['Changes', 'New Album', 'a1'],
+    ['History', 'Played Album', 'h1'],
+    ['Top albums', 'Top Album One', 's1'],
+  ])('%s row: tapping opens the album page without playing', async (_section, name, id) => {
+    const onPlay = vi.fn()
+    const onOpenAlbum = vi.fn()
+    render(<DigestView onPlay={onPlay} onOpenAlbum={onOpenAlbum} />)
+    await userEvent.click(await screen.findByText(name))
+    expect(onOpenAlbum).toHaveBeenCalledWith(id, expect.objectContaining({ name }))
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('rows have no ⓘ button', async () => {
+    render(<DigestView onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
+    await screen.findByText('Played Album')
+    expect(screen.queryByText('ⓘ')).toBeNull()
+  })
+
+  it.each([['New Album'], ['Played Album'], ['Top Album One']])('%s row tints while pressed (#287)', async name => {
+    render(<DigestView onPlay={vi.fn()} onOpenAlbum={vi.fn()} />)
+    const row = (await screen.findByText(name)).closest('.cursor-pointer')
+    expect(row.className).toContain('active:bg-selected')
+  })
+})
+
+describe('DigestView failures (#236)', () => {
+  it('shows friendly errors with a retry per section', async () => {
+    let fail = true
+    global.fetch = vi.fn((url) => {
+      if (fail) return Promise.resolve(new Response(JSON.stringify({ code: 'server_error' }), { status: 500 }))
+      if (url.includes('/digest/changelog')) return Promise.resolve({ ok: true, json: () => Promise.resolve(changelogData) })
+      if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(historyData) })
+      if (url.includes('/digest/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve(statsData) })
+      return Promise.resolve({ ok: false })
+    })
+    render(<DigestView onPlay={() => {}} />)
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
+    fail = false
+    for (const b of screen.getAllByRole('button', { name: 'Try again' })) await userEvent.click(b)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument())
+  })
+})
+
+describe('DigestView tab switching (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mockFetchForAllEndpoints()
+  })
+
+  it('keeps each phone sub-tab as it was when switching back, without loading again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<DigestView onPlay={() => {}} />)
+    const firstRow = await screen.findByText(changelogData.days[0].events[0].album.name)
+    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await screen.findByText('Played Album')
+    await user.click(screen.getByRole('tab', { name: /changes/i }))
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
+    expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBe(firstRow)
+    expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(1)
+  })
+
+  it('refreshes quietly when its tab is opened again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<DigestView onPlay={() => {}} active />)
+    await screen.findByText(changelogData.days[0].events[0].album.name)
+    rerender(<DigestView onPlay={() => {}} active={false} />)
+    rerender(<DigestView onPlay={() => {}} active />)
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
+    expect(screen.getByText(changelogData.days[0].events[0].album.name)).toBeInTheDocument()
+    await waitFor(() => expect(global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length).toBe(2))
+  })
+})
+
+describe('DigestView warm-up (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    mockFetchForAllEndpoints()
+  })
+
+  it('loads its data while built hidden, so the first open shows it at once', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<DigestView onPlay={() => {}} active={false} />)
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.includes('/digest/changelog'))).toBe(true))
+    await screen.findByText('New Album')
+    rerender(<DigestView onPlay={() => {}} active />)
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
+    expect(screen.getByText('New Album')).toBeInTheDocument()
+  })
+})
+
+describe('DigestView with partial data (#295)', () => {
+  it('does not crash when stats come back without lists', async () => {
+    useIsMobile.mockReturnValue(false)
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }))
+    render(<DigestView onPlay={() => {}} />)
+    expect(await screen.findByText('Top Albums')).toBeInTheDocument()
+  })
+})
+
+
+describe('DigestView loading (#314)', () => {
+  it('shows placeholder rows while loading, not a "Loading..." line', () => {
+    useIsMobile.mockReturnValue(true)
+    global.fetch = vi.fn(() => new Promise(() => {}))
+    render(<DigestView onPlay={() => {}} />)
+    expect(screen.getByTestId('digest-loading')).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).toBeNull()
+  })
+})
+
+describe('DigestView missing covers (#314)', () => {
+  it('keeps a cover placeholder when an album has no art, so rows line up', async () => {
+    useIsMobile.mockReturnValue(true)
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('changelog')
+        ? { days: [{ date: '2026-04-29', events: [{ type: 'added', album: { service_id: 'nc', name: 'No Art', artists: ['X'], image_url: null }, changed_at: '2026-04-29T10:00:00Z' }] }] }
+        : { days: [], has_more: false, next_cursor: null, top_albums: [], top_artists: [] },
+    ) }))
+    render(<DigestView onPlay={() => {}} />)
+    await screen.findByText('No Art')
+    expect(screen.getAllByTestId('no-cover').length).toBe(1)
   })
 })

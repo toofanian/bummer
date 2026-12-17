@@ -28,6 +28,21 @@ describe('MiniPlaybackBar', () => {
     expect(screen.getByText(/connect a device/i)).toBeInTheDocument()
   })
 
+  it('the empty state reads as a quiet player, not italic placeholder text (#314)', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: null, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+        onOpenDevicePicker={vi.fn()}
+      />
+    )
+    const bar = screen.getByTestId('mini-playback-bar')
+    expect(screen.getByText('Not playing')).toBeInTheDocument()
+    expect(bar.querySelector('.italic')).toBeNull()
+    expect(bar.textContent).not.toContain('♪')
+  })
+
   it('calls onOpenDevicePicker when "Connect a device" bar is clicked', async () => {
     const user = userEvent.setup()
     const onOpenDevicePicker = vi.fn()

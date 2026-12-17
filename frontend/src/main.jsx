@@ -1,10 +1,31 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+// Self-hosted fonts for the app style (#263): Anton for display headings,
+// Archivo for body text, Archivo Narrow for small uppercase labels.
+import '@fontsource/anton/400.css'
+import '@fontsource/barlow-semi-condensed/800.css'
+import '@fontsource/archivo/400.css'
+import '@fontsource/archivo/500.css'
+import '@fontsource/archivo/600.css'
+import '@fontsource/archivo/700.css'
+import '@fontsource/archivo-narrow/500.css'
+import '@fontsource/archivo-narrow/600.css'
+import '@fontsource/archivo-narrow/700.css'
 import './tailwind.css'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary'
+import { activateDemo, demoActive } from './demo/install'
+import { enablePressFeedback } from './lib/pressFeedback'
+
+// Demo mode (preview deploys only): answer API calls from seeded fake data.
+if (__DEMO_MODE__ && demoActive()) activateDemo()
+
+enablePressFeedback()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )

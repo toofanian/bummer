@@ -1,0 +1,195 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useIsMobile } from '../../hooks/useIsMobile'
+import { albumArtProps } from '../../lib/albumArt'
+import { plural } from '../../lib/libraryGroups'
+import BottomSheet from './BottomSheet'
+import { CheckIcon } from '../icons'
+
+const WIDTH = 300
+const MAX_H = 420
+
+function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, isMobile }) {
+  const [query, setQuery] = useState('')
+  const [naming, setNaming] = useState(false)
+  const [newName, setNewName] = useState('')
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(
+    () => (q ? collections.filter(c => c.name.toLowerCase().includes(q)) : collections),
+    [collections, q],
+  )
+  const exact = q && collections.some(c => c.name.toLowerCase() === q)
+  const text = isMobile ? 'text-[15px]' : 'text-[13px]'
+  // One side padding for every part of the picker, so everything lines up.
+  const px = isMobile ? 'px-4' : 'px-3'
+
+  function create(name) {
+    if (!name.trim()) return
+    onCreate(name.trim())
+    setQuery('')
+    setNewName('')
+    setNaming(false)
+  }
+
+  return (
+    <div className="flex flex-col min-h-0 h-full">
+      <div className={`flex items-center gap-3 ${px} py-2.5 border-b border-border flex-shrink-0`}>
+        {album.image_url
+          ? <img {...albumArtProps(album.image_url, 40)} alt="" className="w-9 h-9 object-cover flex-shrink-0" />
+          : <div className="w-9 h-9 bg-surface-2 flex-shrink-0" />}
+        <div className="min-w-0 leading-tight">
+          <div className={`truncate font-semibold text-text ${text}`}>{album.name}</div>
+          <div className="text-xs text-text-dim">{plural(memberIds.size, 'tag')}</div>
+        </div>
+      </div>
+      <div className={`${px} pt-3 pb-2 flex-shrink-0`}>
+        <input
+          autoFocus={autoFocus}
+          className={`w-full ${isMobile ? '!text-base' : ''}`}
+          placeholder="Find a tag…"
+          aria-label="Find a tag"
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && q && !exact) create(query)
+          }}
+        />
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
+        {shown.map(c => {
+          const checked = memberIds.has(c.id)
+          return (
+            <label
+              key={c.id}
+              className={`relative flex items-center gap-3 ${px} cursor-pointer hover:bg-hover active:bg-selected ${isMobile ? 'min-h-12' : 'min-h-8'} ${text}`}
+            >
+              {/* A real checkbox, invisible over the whole row, for taps, keyboard
+                  and screen readers; the row shows a trailing amber check. */}
+              <input
+                type="checkbox"
+                className="peer absolute inset-0 w-full h-full m-0 opacity-0 cursor-pointer"
+                checked={checked}
+                onChange={() => onToggle(c.id, !checked)}
+                aria-label={c.name}
+              />
+              <span className={`flex-1 min-w-0 truncate ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
+              {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
+              <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
+                {checked && <CheckIcon size={isMobile ? 18 : 14} />}
+              </span>
+            </label>
+          )
+        })}
+        {!shown.length && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
+      </div>
+      <div className={`border-t border-border ${px} ${isMobile ? 'py-3' : 'py-2'} flex-shrink-0`}>
+        {naming ? (
+          <input
+            autoFocus
+            className={`w-full ${isMobile ? '!text-base' : ''}`}
+            placeholder="New tag name"
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') create(newName)
+              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNaming(false) }
+            }}
+          />
+        ) : q && !exact ? (
+          <button
+            type="button"
+            aria-label={`New tag “${query.trim()}”`}
+            className={`bg-transparent border-none p-0 text-accent font-semibold truncate max-w-full hover:bg-transparent ${text}`}
+            onClick={() => create(query)}
+          >
+            + New tag “{query.trim()}”
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label="New tag"
+            className={`bg-transparent border-none p-0 text-accent font-semibold hover:bg-transparent ${text}`}
+            onClick={() => setNaming(true)}
+          >
+            + New tag
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Per-album tag picker (#263): check a tag to add the album to it, uncheck to
+ * take it out, search, or make a new tag. A dropdown by the badge on desktop,
+ * a bottom sheet on phone.
+ */
+export default function TagPicker({ album, collections, albumCollectionMap = {}, anchorEl = null, onToggle, onCreate, onClose }) {
+  const isMobile = useIsMobile()
+  const memberIds = new Set(albumCollectionMap[album.service_id] ?? [])
+  const [pos, setPos] = useState(null)
+  const onCloseRef = useRef(onClose)
+  useLayoutEffect(() => { onCloseRef.current = onClose })
+
+  // Escape closes the desktop dropdown (the phone sheet handles its own).
+  useEffect(() => {
+    if (isMobile) return undefined
+    function onKey(e) {
+      if (e.key === 'Escape') onCloseRef.current?.()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [isMobile])
+
+  useLayoutEffect(() => {
+    if (isMobile) return
+    const r = anchorEl?.getBoundingClientRect?.()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    if (!r || (!r.width && !r.height)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- positions the dropdown from the anchor's DOM rect
+      setPos({ top: Math.max(16, (vh - MAX_H) / 2), left: Math.max(16, (vw - WIDTH) / 2) })
+      return
+    }
+    const left = Math.min(Math.max(8, r.right - WIDTH), vw - WIDTH - 8)
+    const below = vh - r.bottom - 8
+    const top = below >= Math.min(MAX_H, 260) ? r.bottom + 4 : Math.max(8, r.top - 4 - Math.min(MAX_H, r.top - 12))
+    setPos({ top, left, maxHeight: Math.min(MAX_H, below >= 260 ? below : r.top - 12) })
+  }, [anchorEl, isMobile])
+
+  const body = (
+    <Body
+      album={album}
+      collections={collections}
+      memberIds={memberIds}
+      onToggle={onToggle}
+      onCreate={onCreate}
+      onClose={onClose}
+      autoFocus={!isMobile}
+      isMobile={isMobile}
+    />
+  )
+
+  if (isMobile) {
+    return (
+      <BottomSheet title="Tags" onClose={onClose} className="h-[70dvh]">
+        {body}
+      </BottomSheet>
+    )
+  }
+
+  return createPortal(
+    <>
+      <div data-testid="tag-picker-backdrop" className="fixed inset-0 z-[600]" onPointerDown={onClose} />
+      <div
+        role="dialog"
+        aria-label={`Tags for ${album.name}`}
+        className="fixed z-[601] flex flex-col bg-surface border border-border rounded shadow-[0_12px_32px_rgb(0_0_0/0.35)]"
+        style={{ width: WIDTH, maxHeight: pos?.maxHeight ?? MAX_H, top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+      >
+        {body}
+      </div>
+    </>,
+    document.body,
+  )
+}

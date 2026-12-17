@@ -350,6 +350,101 @@ def test_apply_dedup_migrates_tier():
     assert upsert_arg["tier"] == "S"
 
 
+def _dedup_metadata_db(responses):
+    """A db whose album_metadata select(...).eq(service_id).eq(user_id) answers from responses."""
+    db = _mock_db()
+    metadata_table = MagicMock()
+
+    def select_side_effect(*args, **kwargs):
+        eq_mock = MagicMock()
+
+        def eq_service(field, value):
+            eq2 = MagicMock()
+            eq2.eq.return_value.execute.return_value = responses.get(
+                value, MagicMock(data=[])
+            )
+            return eq2
+
+        eq_mock.eq.side_effect = eq_service
+        return eq_mock
+
+    metadata_table.select.side_effect = select_side_effect
+
+    def table_router(name):
+        if name == "album_metadata":
+            return metadata_table
+        if name not in db._tables:
+            t = MagicMock()
+            t.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
+            t.insert.return_value.execute.return_value = MagicMock(data=[])
+            t.delete.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[]
+            )
+            db._tables[name] = t
+        return db._tables[name]
+
+    db.table.side_effect = table_router
+    return db, metadata_table
+
+
+DUPES = [
+    {
+        "service_id": "old1",
+        "name": "Blonde",
+        "artists": [{"name": "Frank Ocean", "id": "fo"}],
+        "total_tracks": 17,
+        "release_date": "2016",
+        "added_at": "2017-01-01T00:00:00Z",
+    },
+    {
+        "service_id": "new1",
+        "name": "Blonde",
+        "artists": [{"name": "Frank Ocean", "id": "fo2"}],
+        "total_tracks": 17,
+        "release_date": "2016",
+        "added_at": "2023-06-01T00:00:00Z",
+    },
+]
+
+
+def test_apply_dedup_migrates_rotation_without_tier():
+    db, metadata_table = _dedup_metadata_db(
+        {
+            "new1": MagicMock(data=[]),
+            "old1": MagicMock(
+                data=[{"service_id": "old1", "tier": None, "rotation": "core"}]
+            ),
+        }
+    )
+
+    apply_dedup(db, "user1", DUPES)
+
+    metadata_table.upsert.assert_called_once()
+    row = metadata_table.upsert.call_args[0][0]
+    assert row == {"service_id": "new1", "rotation": "core", "user_id": "user1"}
+    metadata_table.delete.assert_called_once()
+
+
+def test_apply_dedup_keeps_rotation_already_on_new_album():
+    db, metadata_table = _dedup_metadata_db(
+        {
+            "new1": MagicMock(
+                data=[{"service_id": "new1", "tier": None, "rotation": "low"}]
+            ),
+            "old1": MagicMock(
+                data=[{"service_id": "old1", "tier": "A", "rotation": "core"}]
+            ),
+        }
+    )
+
+    apply_dedup(db, "user1", DUPES)
+
+    row = metadata_table.upsert.call_args[0][0]
+    assert row == {"service_id": "new1", "tier": "A", "user_id": "user1"}
+
+
 def test_apply_dedup_full_flow_with_collections():
     """Integration: dedup migrates tier + collection, removes loser, records dedup."""
     db = MagicMock()

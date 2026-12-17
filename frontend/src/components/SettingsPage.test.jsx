@@ -17,6 +17,11 @@ describe('SettingsPage', () => {
     vi.clearAllMocks()
   })
 
+  it('has no Demo data section outside demo builds (#281)', () => {
+    render(<SettingsPage onLogout={vi.fn()} session={null} />)
+    expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
+  })
+
   it('shows install app section', () => {
     render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
     expect(screen.getByText(/install app/i)).toBeInTheDocument()
@@ -103,12 +108,12 @@ describe('SettingsPage', () => {
   describe('Download Export', () => {
     it('renders export button', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('button', { name: /download export/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /export library/i })).toBeInTheDocument()
     })
 
     it('renders export description', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText(/download your library and collections/i)).toBeInTheDocument()
+      expect(screen.getByText(/albums and tags as csv and json/i)).toBeInTheDocument()
     })
 
     it('calls GET /export and triggers download on click', async () => {
@@ -130,7 +135,7 @@ describe('SettingsPage', () => {
       })
 
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /download export/i }))
+      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
 
       await waitFor(() => expect(fetch).toHaveBeenCalled())
       const [url, opts] = fetch.mock.calls[0]
@@ -149,23 +154,67 @@ describe('SettingsPage', () => {
       fetch.mockReturnValueOnce(new Promise((r) => { resolveFetch = r }))
 
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /download export/i }))
+      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
 
-      await waitFor(() => expect(screen.getByRole('button', { name: /downloading/i })).toBeDisabled())
+      await waitFor(() => expect(screen.getByRole('button', { name: /export library/i })).toBeDisabled())
+      expect(screen.getByRole('button', { name: /export library/i })).toHaveAttribute('aria-busy', 'true')
 
       resolveFetch({ ok: true, blob: async () => new Blob(['x']) })
       globalThis.URL.createObjectURL = vi.fn(() => 'blob:x')
       globalThis.URL.revokeObjectURL = vi.fn()
-      await waitFor(() => expect(screen.getByRole('button', { name: /download export/i })).not.toBeDisabled())
+      await waitFor(() => expect(screen.getByRole('button', { name: /export library/i })).not.toBeDisabled())
     })
 
     it('shows error when export fails', async () => {
       fetch.mockResolvedValueOnce({ ok: false })
 
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /download export/i }))
+      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
 
       await waitFor(() => expect(screen.getByText('Export failed.')).toBeInTheDocument())
+    })
+  })
+
+  // #314: a grouped settings list, like iOS Settings, not underlined caps
+  // headers over full-width grey boxes.
+  describe('grouped list (#314)', () => {
+    it('section headings are plain sentence-case labels with no rule under them', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      const h = screen.getByRole('heading', { name: 'Account' })
+      expect(h.className).not.toMatch(/\buppercase\b|border-b|tracking-\[/)
+    })
+
+    it('puts each section\'s rows in one rounded group', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      const group = screen.getByRole('button', { name: /log out/i }).closest('[data-settings-group]')
+      expect(group).not.toBeNull()
+      expect(group).toContainElement(screen.getByRole('button', { name: /delete account/i }))
+    })
+
+    it('shows who is signed in', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
+      expect(screen.getByText('alex@example.com')).toBeInTheDocument()
+    })
+
+    it('hides the install section when already running as an installed app', () => {
+      const orig = window.matchMedia
+      window.matchMedia = vi.fn(q => ({ matches: q.includes('standalone'), media: q, addEventListener() {}, removeEventListener() {} }))
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.queryByText(/install app/i)).not.toBeInTheDocument()
+      window.matchMedia = orig
+    })
+
+    it('labels the build in a small footer instead of a bare hash', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByTestId('settings-version').textContent).toMatch(/^Bummer · /)
+    })
+
+    it('the delete dialog title is plain sentence case, not display caps', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /delete account/i }))
+      const title = screen.getByRole('heading', { name: 'Delete account?' })
+      expect(title.className).not.toMatch(/font-display|uppercase/)
+      expect(screen.getByRole('dialog', { name: 'Delete account?' })).toBeInTheDocument()
     })
   })
 })

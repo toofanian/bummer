@@ -15,6 +15,7 @@ vi.mock('./supabaseClient', () => ({
 }))
 
 import App from './App'
+import { mockFetchImpl } from './test/startupMock'
 
 // Suppress React act() warnings for async state updates in these tests
 beforeEach(() => {
@@ -44,14 +45,6 @@ function clearLocalStorageCache() {
   localStorage.removeItem('library_view')
 }
 
-// Helper to build a fetch mock that returns given JSON
-function mockFetchSuccess(data) {
-  return vi.fn().mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve(data),
-  })
-}
-
 // Default successful responses for library + collections
 const LIBRARY_OK = { albums: [], total: 0, last_synced: null }
 const COLLECTIONS_OK = []
@@ -73,7 +66,7 @@ function setupSuccessfulFetch() {
   // library/sync-complete → ok
   // collections → empty list
   // home → empty sections
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }
@@ -107,7 +100,7 @@ describe('App — onboarding auth gate', () => {
     // and can't be asserted directly without mocking the hook module, so we
     // verify its observable side effects.
     let statusCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -155,7 +148,7 @@ describe('App — onboarding auth gate', () => {
   })
 
   it('shows OnboardingWizard when backend reports no credentials', async () => {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -184,8 +177,8 @@ describe('App — onboarding auth gate', () => {
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
   })
 
-  it('falls back to OnboardingWizard when spotify-status fetch fails', async () => {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+  it('offers a retry, not the OnboardingWizard, when spotify-status fetch fails (#236)', async () => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -206,8 +199,22 @@ describe('App — onboarding auth gate', () => {
 
     render(<App />)
     await waitFor(() =>
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/choose your music service/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('App — Spotify sign-in error from the preview proxy (#239)', () => {
+  it('shows the wizard with the error instead of the library', async () => {
+    window.history.replaceState({}, '', '/?spotify_error=access_denied')
+    localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: '0123456789abcdef0123456789abcdef', updatedAt: Date.now() }))
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) })
+    render(<App />)
+    expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/you cancelled/i)
+    localStorage.removeItem('bummer_onboarding')
+    window.history.replaceState({}, '', '/')
   })
 })
 
@@ -220,7 +227,7 @@ describe('App — Spotify re-auth', () => {
   it('routes into the Spotify connect flow on spotify_reauth_required', async () => {
     localStorage.setItem('spotify_access_token', 'stale-token')
     localStorage.setItem('spotify_expires_at', String(Date.now() + 3600_000))
-    global.fetch = vi.fn().mockImplementation((url) => {
+    global.fetch = mockFetchImpl((url) => {
       if (url.includes('/auth/spotify-status')) {
         return Promise.resolve({
           ok: true,
@@ -236,16 +243,14 @@ describe('App — Spotify re-auth', () => {
     })
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('heading', { name: /connect spotify/i })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/client id/i)).toHaveValue('test-client-id')
+    // One-tap reconnect with the Client ID the user already set up (#239).
+    expect(await screen.findByRole('button', { name: /^reconnect spotify$/i })).toBeInTheDocument()
+    expect(screen.getByText(/spotify connection expired/i)).toBeInTheDocument()
     expect(localStorage.getItem('spotify_access_token')).toBeNull()
   })
 
   it('does not show the connect flow for an ordinary failed request', async () => {
-    global.fetch = vi.fn().mockImplementation(() =>
+    global.fetch = mockFetchImpl(() =>
       Promise.resolve(
         new Response(JSON.stringify({ detail: 'boom' }), { status: 500 }),
       ),
@@ -271,13 +276,13 @@ describe('App — load failure handling', () => {
 
     render(<App />)
 
-    // Wait for the error state to render
+    // Wait for the error state to render (friendly copy, not the raw message)
     await waitFor(() => {
-      expect(screen.getByText(/network error/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: /something went wrong/i })).toBeInTheDocument()
     })
 
-    // A Retry button must be present
-    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    // A retry button must be present
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 
   // ----------------------------------------------------------------
@@ -286,7 +291,7 @@ describe('App — load failure handling', () => {
   it('clicking Retry re-triggers the data load and clears the error on success', async () => {
     // Track whether library/albums has been called yet — first time fails, after that succeeds
     let libraryCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -315,15 +320,15 @@ describe('App — load failure handling', () => {
 
     // Wait for error state — library/albums failed so Retry button appears
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
     })
 
-    // Click Retry — this time library/albums succeeds
-    await userEvent.click(screen.getByRole('button', { name: /retry/i }))
+    // Click Try again — this time library/albums succeeds
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
 
-    // After retry succeeds, the error screen (and Retry button) should be gone
+    // After retry succeeds, the error screen (and its button) should be gone
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /try again/i })).not.toBeInTheDocument()
     })
   })
 
@@ -335,7 +340,7 @@ describe('App — load failure handling', () => {
       { id: 'col-1', name: 'Road trip', album_count: 2, updated_at: '2025-01-01T00:00:00Z' },
     ]
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -379,12 +384,12 @@ describe('App — Home nav integration', () => {
 
     const homeButton = await screen.findByRole('button', { name: /home/i })
     expect(homeButton).toBeInTheDocument()
-    expect(homeButton.className).toContain('active')
+    expect(homeButton).toHaveAttribute('aria-current', 'page')
 
     clearLocalStorageCache()
   })
 
-  it('renders three nav buttons: Home, Library, Collections', async () => {
+  it('renders two nav buttons: Home and Library (tags live in the Library filter)', async () => {
     seedLocalStorageCache()
     setupSuccessfulFetch()
 
@@ -392,7 +397,7 @@ describe('App — Home nav integration', () => {
 
     expect(await screen.findByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^library( syncing)?$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /collections/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(tags|collections)$/i })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -401,7 +406,7 @@ describe('App — Home nav integration', () => {
 describe('App — localStorage cache + syncing pulse', () => {
   it('renders albums immediately from localStorage cache without showing loading screen', async () => {
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -431,7 +436,7 @@ describe('App — localStorage cache + syncing pulse', () => {
   it('pulses Library label while background fetch is in progress', async () => {
     seedLocalStorageCache()
     let resolveSync
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Gate the sync endpoint: keep syncing=true until the test releases it.
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return new Promise(resolve => { resolveSync = resolve })
@@ -470,7 +475,7 @@ describe('App — localStorage cache + syncing pulse', () => {
 
   it('stops pulsing Library label after background fetch completes', async () => {
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -507,7 +512,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -552,7 +557,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -640,7 +645,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(albumsWithArtists)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -673,7 +678,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     }))
 
     seedLocalStorageCache()
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -710,7 +715,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(albumsWithArtists)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -729,8 +734,8 @@ describe('App — localStorage cache + syncing pulse', () => {
     await userEvent.click(screen.getByRole('tab', { name: /artists/i }))
     expect(await screen.findByTestId('artist-row-Test Artist')).toBeInTheDocument()
 
-    // Navigate away to Collections
-    await userEvent.click(screen.getByRole('button', { name: /collections/i }))
+    // Navigate away to Home
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
 
     // Navigate back to Library — should reset to Albums (not persist Artists)
     await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
@@ -752,7 +757,7 @@ describe('App — localStorage cache + syncing pulse', () => {
       ...CACHED_ALBUMS,
       { service_id: 'new123', name: 'New Album', artists: ['New Artist'], image_url: null, release_date: '2025', total_tracks: 8, added_at: '2025-01-01T00:00:00Z' }
     ]
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -794,7 +799,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     seedLocalStorageCache(albumsWithArtists)
     localStorage.setItem('library_view', 'artists')
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -817,6 +822,80 @@ describe('App — localStorage cache + syncing pulse', () => {
     localStorage.removeItem('library_view')
   })
 
+  it('Labels sub-view groups albums by record label', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    const albumsWithLabels = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
+      { service_id: 'def456', name: 'No Label Album', artists: ['Other'], image_url: null, release_date: '2021', total_tracks: 8, added_at: '2021-02-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albumsWithLabels)
+
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 2 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
+    expect(await screen.findByTestId('label-row-Warp')).toBeInTheDocument()
+    expect(screen.getByTestId('label-row-Unknown')).toBeInTheDocument()
+    expect(localStorage.getItem('library_view')).toBe('labels')
+
+    clearLocalStorageCache()
+  })
+
+  it('Labels: applies saved aliases, with no rename or merge menu', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    localStorage.setItem('bummer.labelsSingletons', 'false')
+
+    const albumsWithLabels = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albumsWithLabels)
+
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/labels/aliases')) {
+        if (options?.method === 'PUT') return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ aliases: { warp: 'Warp Records' } }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: albumsWithLabels, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(screen.getByRole('tab', { name: /labels/i }))
+    await userEvent.click(await screen.findByTestId('label-row-Warp Records'))
+
+    expect(await screen.findByRole('heading', { name: 'Warp Records', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /label options/i })).not.toBeInTheDocument()
+  })
+
+
   it('writes library_view to localStorage when the sub-view changes', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
@@ -830,7 +909,7 @@ describe('App — localStorage cache + syncing pulse', () => {
     ]
     seedLocalStorageCache(albumsWithArtists)
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -878,7 +957,7 @@ describe('App — playback state persistence on reload', () => {
   }
 
   function setupFetchWithPlayback(playbackState, albums = PLAYING_ALBUMS) {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -959,6 +1038,32 @@ describe('App — playback state persistence on reload', () => {
     clearLocalStorageCache()
   })
 
+  it('tapping the now-playing bar opens the album page; Back returns to the list', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    seedLocalStorageCache(PLAYING_ALBUMS)
+    setupFetchWithPlayback(PLAYBACK_STATE_PLAYING)
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+
+    const page = await screen.findByTestId('album-page')
+    expect(within(page).getByRole('heading', { name: PLAYING_ALBUMS[0].name })).toBeInTheDocument()
+
+    await userEvent.click(within(page).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    expect(document.getElementById('row-album-album-1')).toBeTruthy()
+
+    clearLocalStorageCache()
+  })
+
   it('resolves now-playing album by service_id when two albums share a name', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
@@ -995,6 +1100,32 @@ describe('App — playback state persistence on reload', () => {
     const frankRow = document.getElementById('row-album-frank-iero-parachutes')
     expect(frankRow).toBeTruthy()
     expect(frankRow.classList.contains('now-playing')).toBe(false)
+
+    clearLocalStorageCache()
+  })
+
+  it('keeps the now-playing marker with a paused badge when playback is paused (#220)', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    seedLocalStorageCache(PLAYING_ALBUMS)
+    setupFetchWithPlayback({ ...PLAYBACK_STATE_PLAYING, is_playing: false })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+
+    await waitFor(() => {
+      const row = document.getElementById('row-album-album-1')
+      expect(row).toBeTruthy()
+      expect(row.classList.contains('now-playing')).toBe(true)
+      expect(row.querySelector('.now-playing-badge')).toHaveClass('is-paused')
+    })
+    expect(document.getElementById('row-album-album-2').classList.contains('now-playing')).toBe(false)
 
     clearLocalStorageCache()
   })
@@ -1043,7 +1174,7 @@ describe('App — library sync loop', () => {
       added_at: '2021-01-01T00:00:00Z',
     }
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
       }
@@ -1126,7 +1257,7 @@ describe('App — library sync loop', () => {
 
     seedLocalStorageCache([CACHED_ALBUM])
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
       }
@@ -1197,7 +1328,7 @@ describe('App — library sync loop', () => {
 
     seedLocalStorageCache([CACHED_ALBUM])
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         // Sync fails
         return Promise.reject(new Error('Network error'))
@@ -1245,7 +1376,7 @@ describe('App — sync/loading bug fixes', () => {
     let syncPage1Resolve
     const syncPage1Promise = new Promise(res => { syncPage1Resolve = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Sync page 1: returns ALBUM_B, not done yet — blocks until released
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         const body = JSON.parse(options.body)
@@ -1315,7 +1446,7 @@ describe('App — sync/loading bug fixes', () => {
     let syncResolve
     const syncPromise = new Promise(res => { syncResolve = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         fetchOrder.push('sync-complete')
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
@@ -1375,7 +1506,7 @@ describe('App — sync/loading bug fixes', () => {
 
     let syncCompleteBody = null
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync-complete') && options?.method === 'POST') {
         syncCompleteBody = JSON.parse(options.body)
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
@@ -1437,7 +1568,7 @@ describe('App — sync/loading bug fixes', () => {
     let resolveSync
     const syncPromise = new Promise(res => { resolveSync = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       // Sync hangs until explicitly resolved
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return syncPromise
@@ -1502,7 +1633,7 @@ describe('App — sync/loading bug fixes', () => {
     let resolveCollections
     const collectionsPromise = new Promise(res => { resolveCollections = res })
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/albums') && !url.includes('/tracks')) {
         return libraryPromise
       }
@@ -1543,7 +1674,7 @@ describe('App — sync/loading bug fixes', () => {
       { id: 'col-1', name: 'My Collection', album_count: 1, updated_at: '2025-01-01T00:00:00Z' },
     ]
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({
           albums: [ALBUM_A],
@@ -1580,9 +1711,9 @@ describe('App — sync/loading bug fixes', () => {
       expect(syncCompleteCalls.length).toBeGreaterThanOrEqual(1)
     })
 
-    // Navigate to Collections tab — our collection should be visible
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    expect(await screen.findByText('My Collection')).toBeInTheDocument()
+    // Open the Library: our tag should be in the filter
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    expect(await screen.findByRole('treeitem', { name: /My Collection/ })).toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -1593,7 +1724,7 @@ describe('App — listen counts', () => {
     seedLocalStorageCache()
 
     let listenCountsFetched = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         listenCountsFetched = true
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { abc123: 5 } }) })
@@ -1639,7 +1770,7 @@ describe('App — listen counts', () => {
     seedLocalStorageCache(TEST_ALBUMS)
 
     let historyLogCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'play-test-1': 3 } }) })
       }
@@ -1685,9 +1816,11 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    // Double-click the album row to trigger play
-    const albumRow = document.getElementById('row-album-play-test-1')
-    await userEvent.dblClick(albumRow)
+    // Open the album page and press Play
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     // After playing, the listen count should increment from 3 to 4
     await waitFor(() => {
@@ -1715,7 +1848,7 @@ describe('App — listen counts', () => {
 
     let historyLogCalled = false
     let playCalled = false
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'play-test-1': 3 } }) })
       }
@@ -1759,7 +1892,10 @@ describe('App — listen counts', () => {
       expect(screen.getByText('3')).toBeInTheDocument()
     })
 
-    await userEvent.dblClick(document.getElementById('row-album-play-test-1'))
+    await userEvent.click(document.getElementById('row-album-play-test-1'))
+    const albumPage = await screen.findByTestId('album-page')
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
+    await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
     await waitFor(() => expect(playCalled).toBe(true))
     expect(await screen.findByText(/couldn.t start playback/i)).toBeInTheDocument()
@@ -1773,7 +1909,7 @@ describe('App — listen counts', () => {
   it('does not block library loading if listen-counts fails', async () => {
     seedLocalStorageCache()
 
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/listen-counts')) {
         return Promise.reject(new Error('listen-counts failed'))
       }
@@ -1805,8 +1941,8 @@ describe('App — listen counts', () => {
   })
 })
 
-describe('App — BulkAddBar clears on view change', () => {
-  it('clears selected albums and hides BulkAddBar when navigating away from library', async () => {
+describe('App — tag picker', () => {
+  it('opens from a row badge and is gone after navigating away from the library', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -1818,7 +1954,7 @@ describe('App — BulkAddBar clears on view change', () => {
       { service_id: 'sel-1', name: 'Selectable Album', artists: ['Artist'], image_url: null, release_date: '2020', total_tracks: 10, added_at: '2021-01-01T00:00:00Z' },
     ]
     seedLocalStorageCache(TEST_ALBUMS)
-    global.fetch = vi.fn().mockImplementation((url, options) => {
+    global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
       }
@@ -1843,25 +1979,21 @@ describe('App — BulkAddBar clears on view change', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
     expect(await screen.findByText('Selectable Album')).toBeInTheDocument()
 
-    // Select an album via the toggle button
-    const selectBtn = screen.getByRole('button', { name: /add to collection/i })
-    await userEvent.click(selectBtn)
-
-    // BulkAddBar should now be visible
-    expect(screen.getByRole('button', { name: /clear selection/i })).toBeInTheDocument()
+    // The badge opens the per-album tag picker; there is no selection
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag' }))
+    expect(screen.getByRole('dialog', { name: 'Tags for Selectable Album' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /clear selection/i })).not.toBeInTheDocument()
 
     // Navigate away to Home
-    await userEvent.click(screen.getByRole('button', { name: /home/i }))
-
-    // BulkAddBar should be gone (selection cleared)
-    expect(screen.queryByRole('button', { name: /clear selection/i })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
+    expect(screen.queryByRole('dialog', { name: 'Tags for Selectable Album' })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
 })
 
 function setupBrowserFetch({ tags = [] } = {}) {
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }
@@ -1871,10 +2003,10 @@ function setupBrowserFetch({ tags = [] } = {}) {
     if (url.includes('/library/albums') && !url.includes('/tracks')) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
     }
-    if (url.endsWith('/tags') && !url.includes('/collections')) {
+    if (url.endsWith('/folders') && !url.includes('/collections')) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(tags) })
     }
-    if (url.includes('/collections') && url.endsWith('/tags') && options?.method === 'PUT') {
+    if (url.includes('/collections') && url.endsWith('/folders') && options?.method === 'PUT') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
     }
     if (url.includes('/collections') && options?.method === 'POST' && !url.includes('/albums')) {
@@ -1897,29 +2029,33 @@ const createCollectionCalls = () => global.fetch.mock.calls.filter(
   ([url, opts]) => url.includes('/collections') && opts?.method === 'POST' && !url.includes('/albums')
 )
 
-describe('App — collections browser "+" menu', () => {
-  it('the desktop nav no longer has its own create-collection button', async () => {
+async function openLibraryTab() {
+  await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+}
+
+describe('App — Library filter "+" menu (tags and folders)', () => {
+  it('the desktop nav has no Tags tab or create button of its own', async () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
+    await openLibraryTab()
     expect(screen.queryByRole('button', { name: /create collection/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add tag or folder' })).toBeInTheDocument()
     clearLocalStorageCache()
   })
 
-  it('New collection at root creates it without a folder', async () => {
+  it('New tag creates it without a folder', async () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
     await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
     expect(JSON.parse(createCollectionCalls()[0][1].body)).toEqual({ name: 'Road trip' })
-    const tagPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/tags') && o?.method === 'PUT')
-    expect(tagPuts).toHaveLength(0)
+    const folderPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/folders') && o?.method === 'PUT')
+    expect(folderPuts).toHaveLength(0)
     clearLocalStorageCache()
   })
 
@@ -1927,293 +2063,48 @@ describe('App — collections browser "+" menu', () => {
     seedLocalStorageCache()
     setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Escape}')
-    expect(screen.queryByPlaceholderText(/collection name/i)).not.toBeInTheDocument()
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Escape}')
+    expect(screen.queryByPlaceholderText(/tag name/i)).not.toBeInTheDocument()
     expect(createCollectionCalls()).toHaveLength(0)
     clearLocalStorageCache()
   })
 
-  it('New collection inside a folder puts it in that folder', async () => {
+  it('New folder creates a top-level folder', async () => {
     seedLocalStorageCache()
-    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
+    setupBrowserFetch()
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New collection' }))
-    await userEvent.type(screen.getByPlaceholderText(/collection name/i), 'Road trip{Enter}')
-    await waitFor(() => {
-      const put = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/collections/new-col/tags') && o?.method === 'PUT')
-      expect(put).toBeTruthy()
-      expect(JSON.parse(put[1].body)).toEqual({ tag_ids: ['tag-1'] })
-    })
-    clearLocalStorageCache()
-  })
-
-  it('New folder inside a folder creates a child tag', async () => {
-    seedLocalStorageCache()
-    setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Open folder mood' }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
     await userEvent.type(screen.getByPlaceholderText(/folder name/i), 'Chill{Enter}')
     await waitFor(() => {
-      const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/tags') && o?.method === 'POST')
+      const post = global.fetch.mock.calls.find(([url, o]) => url.endsWith('/folders') && o?.method === 'POST')
       expect(post).toBeTruthy()
-      expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: 'tag-1' })
+      expect(JSON.parse(post[1].body)).toEqual({ name: 'Chill', parent_tag_id: null })
     })
-    clearLocalStorageCache()
-  })
-})
-
-describe('App — collection folder membership', () => {
-  function setup(putResult) {
-    let resolvePut
-    const putPromise = new Promise(r => { resolvePut = r })
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.endsWith('/tags') && !url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'rock', name: 'Rock', parent_tag_id: null, position: 0 }]) })
-      }
-      if (url.endsWith('/collections/c1/tags') && options?.method === 'PUT') {
-        return putPromise.then(() => putResult)
-      }
-      if (url.includes('/collections') && url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 0 }]) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-    return () => resolvePut()
-  }
-
-  async function openPickerAndAddRock() {
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(await screen.findByText('Mix'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add to folder' }))
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add to Folder' })).getByRole('button', { name: 'Rock' }))
-  }
-
-  it('adds the collection to a folder immediately, before the server answers', async () => {
-    seedLocalStorageCache()
-    const resolvePut = setup({ ok: true, json: () => Promise.resolve({}) })
-    await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
-    resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock'))
-    clearLocalStorageCache()
-  })
-
-  it('rolls back when the server rejects the change', async () => {
-    seedLocalStorageCache()
-    const resolvePut = setup({ ok: false, json: () => Promise.resolve({}) })
-    await openPickerAndAddRock()
-    expect(screen.getByTestId('collection-tag-picker').textContent).toContain('In: Rock')
-    resolvePut()
-    await waitFor(() => expect(screen.getByTestId('collection-tag-picker').textContent).toContain('Not in a folder'))
-    clearLocalStorageCache()
-  })
-})
-
-describe('App — collection mosaics cache', () => {
-  const INDEX = {
-    collections: {
-      c1: { album_ids: ['a1', 'a2'], covers: [
-        { service_id: 'a1', name: 'Cover One', image_url: 'http://img/a1.jpg' },
-        { service_id: 'a2', name: 'Cover Two', image_url: 'http://img/a2.jpg' },
-      ] },
-    },
-  }
-
-  function setup({ indexFails = false } = {}) {
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.endsWith('/collections/album-index')) {
-        if (indexFails) return Promise.reject(new Error('index failed'))
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(INDEX) })
-      }
-      if (url.includes('/albums/bulk') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ album_count: 3 }) })
-      }
-      if (url.includes('/collections') && url.includes('/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [] }) })
-      }
-      if (url.endsWith('/tags')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Mix', album_count: 2 }]) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({
-          ...HOME_OK,
-          recently_added: [{ service_id: 'new1', name: 'Fresh Album', image_url: 'http://img/new1.jpg' }],
-          recently_played: [],
-        }) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-  }
-
-  const perCollectionAlbumGets = () =>
-    global.fetch.mock.calls.filter(([url, o]) => /\/collections\/[^/]+\/albums$/.test(url) && (!o?.method || o.method === 'GET'))
-  const indexCalls = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/collections/album-index'))
-
-  it('loads every collection\'s covers in one request, not one per collection', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    expect(await screen.findByAltText('Cover One')).toHaveAttribute('src', 'http://img/a1.jpg')
-    expect(indexCalls()).toHaveLength(1)
-    expect(perCollectionAlbumGets()).toHaveLength(0)
-    clearLocalStorageCache()
-  })
-
-  it('switching away and back to Collections shows mosaics instantly with no new requests', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await screen.findByAltText('Cover One')
-    await userEvent.click(screen.getByRole('button', { name: /^home$/i }))
-    await userEvent.click(screen.getByRole('button', { name: /collections/i }))
-    // present synchronously on return — no loading round-trip
-    expect(screen.getByAltText('Cover One')).toBeInTheDocument()
-    expect(indexCalls()).toHaveLength(1)
-    expect(perCollectionAlbumGets()).toHaveLength(0)
-    clearLocalStorageCache()
-  })
-
-  it('still loads when the album index request fails', async () => {
-    seedLocalStorageCache()
-    setup({ indexFails: true })
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    expect(await screen.findByText('Mix')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
-    clearLocalStorageCache()
-  })
-
-  it('refreshes covers in the background after collection membership changes', async () => {
-    seedLocalStorageCache()
-    setup()
-    render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await screen.findByAltText('Cover One')
-    await userEvent.click(await screen.findByRole('button', { name: /select fresh album/i }))
-    await userEvent.click(screen.getByRole('button', { name: /add to collection/i }))
-    await userEvent.click(within(screen.getByRole('listbox', { name: 'Collection picker' })).getByText('Mix'))
-    await waitFor(() => expect(indexCalls().length).toBe(2), { timeout: 3000 })
-    expect(perCollectionAlbumGets()).toHaveLength(0)
     clearLocalStorageCache()
   })
 })
 
 describe('App — tag manager routing', () => {
-  it('"Manage folders" in the + menu opens the TagManagerPage view', async () => {
+  it('"Manage folders" in the + menu opens the FolderManagerPage view', async () => {
     seedLocalStorageCache()
     setupBrowserFetch({ tags: [{ id: 'tag-1', name: 'mood', parent_tag_id: null, position: 0 }] })
     render(<App />)
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await openLibraryTab()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
     expect(await screen.findByRole('heading', { name: /^folders$/i })).toBeInTheDocument()
     clearLocalStorageCache()
   })
 })
 
-// Regression for #152 — opening a collection whose albums have artist
-// entries as objects ({id, name}) used to trigger React error #31 because
-// the artist objects were rendered directly. handleEnterCollection now
-// normalizes via flattenArtists.
-describe('App — collection open with object-shaped artists [#152]', () => {
-  it('opens a collection containing albums with artist objects without crashing', async () => {
-    seedLocalStorageCache([])
-
-    const collectionsData = [
-      { id: 'col-1', name: 'Trip', album_count: 1, updated_at: '2025-01-01T00:00:00Z' },
-    ]
-    const albumWithArtistObjects = {
-      service_id: 'alb-obj-1',
-      name: 'Object Artist Album',
-      artists: [{ id: 'art-1', name: 'Cached Artist' }],
-      image_url: null,
-      release_date: '2020',
-      total_tracks: 10,
-      added_at: '2021-01-01T00:00:00Z',
-    }
-
-    global.fetch = vi.fn().mockImplementation((url, options) => {
-      if (url.includes('/library/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
-      }
-      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
-      }
-      if (url.includes('/collections/col-1/albums')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums: [albumWithArtistObjects] }) })
-      }
-      if (url.includes('/collections')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(collectionsData) })
-      }
-      if (url.includes('/library/albums') && !url.includes('/tracks')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
-      }
-      if (url.includes('/home')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
-      }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
-    })
-
-    render(<App />)
-
-    await userEvent.click(await screen.findByRole('button', { name: /collections/i }))
-    const row = await screen.findByText('Trip')
-    await userEvent.click(row)
-
-    // CollectionDetailHeader appears with the collection name input — proves
-    // the detail view rendered without throwing. The artist name should
-    // appear as text rather than crashing the tree.
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('Trip')).toBeInTheDocument()
-    })
-    expect(screen.getByText(/Cached Artist/)).toBeInTheDocument()
-
-    clearLocalStorageCache()
-  })
-})
-
 describe('App — Spotify rate limit', () => {
   function quotaFetch() {
-    return vi.fn().mockImplementation((url, options) => {
+    return mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve(
           new Response(
@@ -2241,14 +2132,18 @@ describe('App — Spotify rate limit', () => {
     resetSpotifyRateLimit()
   })
 
-  it('shows a calm rate-limit notice over a warm library', async () => {
+  // The refresh on open is automatic: hitting the limit there pauses it
+  // quietly over the saved library, with no banner (#327).
+  it('says nothing when the automatic refresh over a warm library is rate limited', async () => {
     seedLocalStorageCache()
     global.fetch = quotaFetch()
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(/spotify is rate-limiting us/i),
-    )
+    const { isSpotifyRateLimited } = await import('./api')
+    await waitFor(() => expect(isSpotifyRateLimited()).toBe(true))
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText(/spotify is rate-limiting us/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/couldn.t refresh your library/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument()
   })
 
@@ -2261,5 +2156,194 @@ describe('App — Spotify rate limit', () => {
       expect(screen.getAllByText(/spotify is rate-limiting us/i).length).toBeGreaterThan(0),
     )
     expect(screen.queryByText(/library sync failed/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('App — album page', () => {
+  it('clicking an album in the library opens its page with tracks, stats and collections', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', album_type: 'album', release_date: '2020-05-01', release_date_precision: 'day', image_url: null, total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/library/albums/abc123/stats')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 4, last_played_at: null }) })
+      }
+      if (url.includes('/library/albums/abc123/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [
+          { service_id: 't1', track_number: 1, name: 'First Song', duration: '3:00', duration_ms: 180000 },
+          { service_id: 't2', track_number: 2, name: 'Second Song', duration: '2:00', duration_ms: 120000 },
+        ] }) })
+      }
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections/album-index')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ collections: { c1: { album_ids: ['abc123'], covers: [] } } }) })
+      }
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c1', name: 'Rainy Days', album_count: 1 }]) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
+
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    expect(await within(sheet).findByText('Second Song')).toBeInTheDocument()
+    expect(within(sheet).getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 5 min')
+    expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
+    expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Back' })).toHaveTextContent('Library')
+
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+
+  it('switching tabs leaves the album page', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null, release_date: '2020', total_tracks: 1, added_at: '2021-01-01T00:00:00Z' }]
+    seedLocalStorageCache(albums)
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
+    await screen.findByText('Test Album')
+    await userEvent.click(document.getElementById('row-album-abc123'))
+    await screen.findByTestId('album-page')
+    // Same tab again still leaves the page
+    await userEvent.click(screen.getByRole('button', { name: /^library( syncing)?$/i }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    clearLocalStorageCache()
+  })
+})
+
+describe('App — album page from Home tiles', () => {
+  it('a Home tile opens the album page, using the library copy when the album is in the library', async () => {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    const albums = [
+      { service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], label: 'Warp', image_url: null, release_date: '2020', total_tracks: 2, added_at: '2021-01-01T00:00:00Z' },
+    ]
+    seedLocalStorageCache(albums)
+    const home = {
+      recently_played: [{ service_id: 'abc123', name: 'Test Album', artists: ['Test Artist'], image_url: null }],
+      recently_added: [],
+      recommended: [{ service_id: 'zzz999', name: 'Not In Library', artists: ['Someone'], image_url: null }],
+      rediscover: [],
+    }
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 1, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: 1 }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(home) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+
+    render(<App />)
+
+    await userEvent.click((await screen.findAllByTestId('album-item-abc123'))[0])
+    let sheet = await screen.findByTestId('album-page')
+    // Label comes from the library cache, not the /home payload
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getAllByTestId('album-item-zzz999')[0])
+    sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Not In Library' })).toBeInTheDocument()
+
+    clearLocalStorageCache()
+  })
+})
+
+describe('App — album page from now playing', () => {
+  function setup(playbackState, albums) {
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    seedLocalStorageCache(albums)
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: () => Promise.resolve(playbackState) })
+      if (url.includes('/stats')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ play_count: 0, last_played_at: null }) })
+      if (url.includes('/tracks')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ tracks: [] }) })
+      if (url.includes('/library/albums')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ albums, total: albums.length }) })
+      if (url.includes('/collections')) return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      if (url.includes('/home')) return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+  }
+
+  it('the playback bar opens the page for the library album', async () => {
+    const albums = [{ service_id: 'album-1', name: 'Currently Playing Album', artists: ['Artist A'], label: 'Warp', image_url: null, release_date: '2023', total_tracks: 12, added_at: '2023-01-01T00:00:00Z' }]
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Currently Playing Album', album_service_id: 'album-1', artists: ['Artist A'] }, device: { name: 'Mac' } }, albums)
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByText('Warp')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('falls back to the playback track when the album is not in the library', async () => {
+    setup({ is_playing: true, track: { name: 'Track 1', album: 'Stranger Album', album_service_id: 'ext-1', artists: ['Someone'] }, device: { name: 'Mac' } }, [])
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to now playing album' }))
+    const sheet = await screen.findByTestId('album-page')
+    expect(within(sheet).getByRole('heading', { name: 'Stranger Album' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Someone')).toBeInTheDocument()
+    clearLocalStorageCache()
+  })
+
+  it('Digest rows open the album page', async () => {
+    setup({ is_playing: false, track: null, device: null }, [])
+    const digest = { days: [{ date: '2026-04-16', plays: [{ album: { service_id: 'h1', name: 'Played Album', artists: ['A'], image_url: null }, played_at: '2026-04-16T15:30:00Z' }] }], has_more: false, next_cursor: null }
+    const base = global.fetch
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/digest/history')) return Promise.resolve({ ok: true, json: () => Promise.resolve(digest) })
+      if (url.includes('/digest/')) return Promise.resolve({ ok: true, json: () => Promise.resolve({ days: [], top_albums: [], top_artists: [] }) })
+      return base(url, options)
+    })
+    render(<App />)
+    await userEvent.click(await screen.findByRole('button', { name: /digest/i }))
+    await userEvent.click(await screen.findByText('Played Album'))
+    expect(await screen.findByTestId('album-page')).toBeInTheDocument()
+    clearLocalStorageCache()
   })
 })

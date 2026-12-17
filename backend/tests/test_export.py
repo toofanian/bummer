@@ -51,7 +51,7 @@ FAKE_COLLECTION_ALBUMS = [
 ]
 
 FAKE_TIERS = [
-    {"service_id": "spotify-1", "tier": "S"},
+    {"service_id": "spotify-1", "tier": "S", "rotation": "core"},
 ]
 
 
@@ -146,6 +146,8 @@ def test_export_albums_csv():
         assert rows[0]["spotify_id"] == "spotify-1"
         assert rows[0]["tier"] == "S"
         assert rows[1]["tier"] == ""  # no tier for spotify-2
+        assert rows[0]["rotation"] == "core"
+        assert rows[1]["rotation"] == ""
     finally:
         _clear()
 
@@ -192,6 +194,7 @@ def test_export_json():
         assert len(data["albums"]) == 2
         assert data["albums"][0]["title"] == "OK Computer"
         assert data["albums"][0]["tier"] == "S"
+        assert data["albums"][0]["rotation"] == "core"
         assert len(data["collections"]) == 1
         assert data["collections"][0]["name"] == "Road Trip"
         assert len(data["collections"][0]["albums"]) == 1
@@ -249,5 +252,56 @@ def test_export_empty_library():
         data = json.loads(zf.read("export.json").decode())
         assert data["albums"] == []
         assert data["collections"] == []
+    finally:
+        _clear()
+
+
+def test_export_csv_neutralizes_formulas():
+    """Cells a spreadsheet would run as formulas are prefixed with ' (#318).
+
+    Album titles come from Spotify and collection names from the user, so a
+    title like =HYPERLINK(...) must not execute when the CSV is opened.
+    """
+    db = _mock_db()
+    db.table(
+        "library_cache"
+    ).select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "albums": [
+                    {
+                        "service_id": "spotify-1",
+                        "name": '=HYPERLINK("https://evil.example","x")',
+                        "artists": ["+Plus", "Normal"],
+                        "release_date": "1997",
+                        "added_at": "2024-01-15T10:00:00Z",
+                    }
+                ]
+            }
+        ]
+    )
+    db.table(
+        "collections"
+    ).select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": "col-1", "name": "@cmd", "description": "-2+3", "created_at": ""}]
+    )
+    _override(db)
+    try:
+        zf = _get_zip(client.get("/export"))
+        albums = list(csv.DictReader(io.StringIO(zf.read("albums.csv").decode())))
+        assert albums[0]["title"] == '\'=HYPERLINK("https://evil.example","x")'
+        assert albums[0]["artist"] == "'+Plus, Normal"
+        colls = list(csv.DictReader(io.StringIO(zf.read("collections.csv").decode())))
+        assert colls[0]["name"] == "'@cmd"
+        assert colls[0]["description"] == "'-2+3"
+        ca = list(
+            csv.DictReader(io.StringIO(zf.read("collection_albums.csv").decode()))
+        )
+        assert ca[0]["collection_name"] == "'@cmd"
+        assert ca[0]["album_title"].startswith("'=")
+        # The JSON export keeps the real values.
+        data = json.loads(zf.read("export.json"))
+        assert data["albums"][0]["title"].startswith("=HYPERLINK")
+        assert data["collections"][0]["name"] == "@cmd"
     finally:
         _clear()

@@ -1,0 +1,43 @@
+import { memo } from 'react'
+import GroupPage from './GroupPage'
+import CoverMosaic from './CoverMosaic'
+import LabelLogo from './LabelLogo'
+import { artistNames } from '../lib/libraryGroups'
+
+function LabelPage({
+  group,
+  logo = null,
+  listenCounts = {},
+  onBack,
+  backLabel,
+  onPlay,
+  ...tableProps
+}) {
+  const artists = [...new Set(group.albums.flatMap(artistNames))]
+  return (
+    <GroupPage
+      title="Label info"
+      name={group.name}
+      italic={group.kind !== 'label'}
+      art={(
+        <div className="w-56 h-56 md:w-full md:h-auto md:aspect-square rounded-[3px] overflow-hidden flex-shrink-0 shadow-lg">
+          {logo
+            ? <LabelLogo logo={logo} />
+            : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />}
+        </div>
+      )}
+      related={{ label: artists.length === 1 ? 'Artist' : 'Artists', names: artists, onClick: tableProps.onArtistClick }}
+      metaTestId="label-meta"
+      albums={group.albums}
+      listenCounts={listenCounts}
+      onBack={onBack}
+      backLabel={backLabel}
+      onPlay={onPlay}
+      tableProps={tableProps}
+    />
+  )
+}
+
+// Memoized (#317): the app re-renders often for things this screen doesn't
+// show (the playback bar, pickers); it re-renders only when its props change.
+export default memo(LabelPage)

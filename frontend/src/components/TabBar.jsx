@@ -1,19 +1,40 @@
-export default function TabBar({ tabs, activeTab, onTabChange }) {
+// One underline that slides between the tabs. Under a paged TabStack the
+// pager sets --tab-pos on their shared parent as it scrolls (a fractional tab
+// index), so the underline moves with the finger during a swipe (#326).
+// Without it, it sits under the open tab. The labels follow it too: each
+// one is as bright as the pager is close to it (1 on its page, 0 a page or
+// more away), so the highlight fades from one tab to the next with the swipe
+// (#350). Only the colour changes, so nothing moves.
+// Bright for the tab under the pager, dim a page or more away, mixed between.
+function labelColor(i, index) {
+  const pos = `var(--tab-pos, ${index})`
+  const near = `clamp(0, 1 - max(${pos} - ${i}, ${i} - ${pos}), 1)`
+  return `color-mix(in srgb, var(--color-text) calc(${near} * 100%), var(--color-text-dim))`
+}
+
+export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel }) {
+  const index = Math.max(0, tabs.findIndex(tab => tab.id === activeTab))
   return (
-    <div className="flex border-b border-border flex-shrink-0" role="tablist">
-      {tabs.map(tab => (
+    <div className="relative flex border-b border-border flex-shrink-0" role="tablist" aria-label={ariaLabel}>
+      {tabs.map((tab, i) => (
         <button
           key={tab.id}
+          type="button"
           role="tab"
           aria-selected={activeTab === tab.id}
           onClick={() => onTabChange(tab.id)}
-          className={`tab-underline flex-1 py-3 text-sm font-bold font-mono tracking-wider uppercase transition-all duration-200 bg-transparent border-none cursor-pointer ${
-            activeTab === tab.id ? 'text-text' : 'text-text-dim'
-          }`}
+          className="flex-1 min-w-0 min-h-11 px-1 py-3 whitespace-nowrap text-[15px] font-display uppercase tracking-[0.03em] leading-none bg-transparent border-none cursor-pointer"
+          style={{ color: labelColor(i, index) }}
         >
           {tab.label}
         </button>
       ))}
+      <span
+        aria-hidden="true"
+        data-testid="tab-indicator"
+        className="absolute bottom-0 left-0 h-[2px] bg-accent pointer-events-none"
+        style={{ width: `${100 / tabs.length}%`, transform: `translateX(calc(var(--tab-pos, ${index}) * 100%))` }}
+      />
     </div>
   )
 }

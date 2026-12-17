@@ -4,13 +4,14 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from spotify_client import get_user_spotify, is_spotify_rate_limit
+from validation import DeviceId, SpotifyContextUri, SpotifyTrackUri
 
 router = APIRouter(prefix="/playback", tags=["playback"])
 
 
 class PlayRequest(BaseModel):
-    context_uri: str | None = None
-    track_uri: str | None = None
+    context_uri: SpotifyContextUri | None = None
+    track_uri: SpotifyTrackUri | None = None
 
 
 class VolumeRequest(BaseModel):
@@ -22,7 +23,7 @@ class SeekRequest(BaseModel):
 
 
 class TransferRequest(BaseModel):
-    device_id: str
+    device_id: DeviceId
 
 
 def _is_no_active_device(exc: spotipy.exceptions.SpotifyException) -> bool:
@@ -54,16 +55,29 @@ def get_playback_state(sp: spotipy.Spotify = Depends(get_user_spotify)):
     state = sp.current_playback()
 
     if not state or not state.get("item"):
-        return {"is_playing": False, "track": None, "device": None}
+        return {
+            "is_playing": False,
+            "context_uri": None,
+            "track": None,
+            "device": None,
+        }
 
     item = state["item"]
     device = state.get("device")
     images = item.get("album", {}).get("images") or []
     image_url = images[0]["url"] if images else None
+    # Spotify relinks a track for the user's market: the item can then be
+    # another release, with its own track and album ids. linked_from keeps
+    # the id the album's track list has, and context the album played (#308).
+    linked_from = item.get("linked_from") or {}
+    context = state.get("context") or {}
 
     return {
         "is_playing": state.get("is_playing", False),
+        "context_uri": context.get("uri"),
         "track": {
+            "service_id": item.get("id"),
+            "linked_from_service_id": linked_from.get("id"),
             "name": item["name"],
             "album": item["album"]["name"],
             "album_service_id": item["album"].get("id"),
@@ -97,7 +111,13 @@ def pause_playback(sp: spotipy.Spotify = Depends(get_user_spotify)):
 @router.put("/play")
 def play_playback(body: PlayRequest, sp: spotipy.Spotify = Depends(get_user_spotify)):
     def _start():
-        if body.track_uri:
+        if body.track_uri and body.context_uri:
+            # Play the album (or other context) starting at the picked track,
+            # so playback carries on through the rest of it (#264).
+            sp.start_playback(
+                context_uri=body.context_uri, offset={"uri": body.track_uri}
+            )
+        elif body.track_uri:
             sp.start_playback(uris=[body.track_uri])
         else:
             sp.start_playback(context_uri=body.context_uri)

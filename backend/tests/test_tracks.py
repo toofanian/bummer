@@ -119,3 +119,18 @@ def test_get_tracks_returns_401_when_not_authenticated():
     assert response.status_code == 401
 
     clear_overrides()
+
+
+def test_get_tracks_includes_duration_ms():
+    sp = MagicMock()
+    sp.album_tracks.return_value = {
+        "items": [make_track(1, "Short", 210000), make_track(2, "Long", 61000)],
+        "next": None,
+    }
+    override_spotify(sp)
+
+    tracks = client.get("/library/albums/abc123/tracks").json()["tracks"]
+
+    assert [t["duration_ms"] for t in tracks] == [210000, 61000]
+
+    clear_overrides()

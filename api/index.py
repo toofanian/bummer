@@ -47,7 +47,10 @@ class _LazyApp:
     def _error_app(self) -> FastAPI:
         import os
 
-        is_prod = os.getenv("ENVIRONMENT") == "production"
+        is_prod = (
+            os.getenv("ENVIRONMENT") == "production"
+            or os.getenv("VERCEL_ENV") == "production"
+        )
         err = "Internal server error" if is_prod else (self._import_error or "unknown import error")
         error_app = FastAPI()
 

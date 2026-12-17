@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* "Pressed" is data-pressed, set by lib/pressFeedback.js, not CSS :active:
+   on iPhone :active lands as a finger touches down, before Safari knows it is
+   a scroll, so tiles and rows flashed at the start of every scroll (#338). */
+@custom-variant active (&[data-pressed]);
 
 /* Hide all scrollbars app-wide */
 * {
@@ -14,8 +18,10 @@
 
 /* === Theme: design tokens === */
 @theme {
-  /* Colors — dark mode defaults */
+  /* Colors: dark mode defaults. The original greys from before #263, with
+     one amber accent. Bars (header, player, tab bar) use the surface grey. */
   --color-bg: #111111;
+  --color-bar: #1c1c1c;
   --color-surface: #1c1c1c;
   --color-surface-2: #252525;
   --color-border: #2e2e2e;
@@ -23,10 +29,12 @@
   --color-text-dim: #888888;
   --color-hover: #1e1e1e;
   --color-selected: #2a2a2a;
-  --color-accent: #c0c0c0;
-  --color-focus-border: #555555;
+  --color-accent: #f4a52a;
+  --color-on-accent: #111111;
+  --color-focus-border: #f4a52a;
   --color-hover-border: #444444;
-  --color-now-playing: #1a2a1a;
+  --color-now-playing: #221d14;
+  --color-scrim: rgb(0 0 0 / 0.55);
   --color-spotify-green: #1db954;
   --color-delete-red: #c0392b;
 
@@ -35,8 +43,14 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
 
-  /* Typography */
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  /* Typography: Barlow Semi Condensed (800) for display headings and tabs
+     (#314: Anton read as stretched), Anton for the logo, Archivo for body
+     text, Archivo Narrow for small uppercase labels (font-mono). */
+  --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --font-logo: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --font-mono: 'Archivo Narrow', 'Arial Narrow', system-ui, sans-serif;
+  --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 /* === Light mode overrides ===
@@ -44,21 +58,36 @@
    Instead, override the CSS custom properties directly on :root.
    The @theme block above registers these as Tailwind tokens (so bg-bg, text-text etc. work),
    and the @media block below swaps the underlying values at runtime.
+   Light mode is light everywhere: header, player and tab bar included.
    spotify-green and delete-red are mode-independent — same value in both modes. */
+/* The bottom tab bar, and every bar stacked on it, sits 6px into the
+   home-indicator inset instead of leaving all of it empty under the tab
+   labels (#266). Still clear of the home indicator itself.
+   The page starts 8px into the status-bar inset (--app-top-inset): the whole
+   phone screen sits 8px higher than the insets alone would put it, so the tab
+   labels stay out of the curved bottom corners (#352). */
+:root {
+  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 6px));
+  --app-top-inset: max(0px, calc(env(safe-area-inset-top, 0px) - 8px));
+}
+
 @media (prefers-color-scheme: light) {
   :root {
-    --color-bg: #f5f5f5;
-    --color-surface: #ffffff;
-    --color-surface-2: #ebebeb;
-    --color-border: #d0d0d0;
-    --color-text: #111111;
-    --color-text-dim: #666666;
-    --color-hover: #e8e8e8;
-    --color-selected: #e0e0e0;
-    --color-accent: #606060;
-    --color-focus-border: #999999;
-    --color-hover-border: #bbbbbb;
-    --color-now-playing: #e8f5e8;
+    --color-bg: #cdcdcd;
+    --color-bar: #d6d6d6;
+    --color-surface: #d6d6d6;
+    --color-surface-2: #bdbdbd;
+    --color-border: #b0b0b0;
+    --color-text: #141414;
+    --color-text-dim: #4c4c4c;
+    --color-hover: #c4c4c4;
+    --color-selected: #bdbdbd;
+    --color-accent: #e8960f;
+    --color-on-accent: #141414;
+    --color-focus-border: #e8960f;
+    --color-hover-border: #8c8c8c;
+    --color-now-playing: #d9ccb4;
+    --color-scrim: rgb(0 0 0 / 0.3);
   }
 }
 
@@ -69,7 +98,7 @@
   body {
     background: var(--color-bg);
     color: var(--color-text);
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -85,8 +114,29 @@
      add overscroll-behavior (or overflow-x) to html/body: on iOS home-screen
      (standalone) apps it sizes the page shorter than the screen, leaving a
      gap under the bottom tab bar (#201). */
+  /* iOS 26 home-screen apps (black-translucent status bar + viewport-fit=cover)
+     start with the viewport short by the status-bar height, so fixed bars and
+     100dvh stop above the screen bottom until the page is dragged (WebKit bug
+     301108). In standalone mode, size the page to the screen: the min() keeps
+     it from growing past the full screen once iOS gets it right. */
+  :root { --app-height: 100dvh; }
+  @media (display-mode: standalone) {
+    :root { --app-height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))); }
+    html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+  }
+
+  /* While a page bar (album, artist, label) is on screen, the phone's
+     status-bar strip above it takes the bar's colour, so the bar runs up to
+     the top edge instead of leaving a darker band over it (#291). Only the
+     safe-area strip is painted; the rest of the page keeps --color-bg. */
+  .app:has(.page-bar) {
+    background-image: linear-gradient(var(--color-bar), var(--color-bar));
+    background-size: 100% var(--app-top-inset);
+    background-repeat: no-repeat;
+  }
+
   #root {
-    height: 100dvh;
+    height: var(--app-height);
     display: flex;
     flex-direction: column;
     overscroll-behavior: none;
@@ -102,10 +152,24 @@
     cursor: pointer;
     font-size: 13px;
     font-family: inherit;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
   }
 
   button:hover { background: var(--color-surface-2); border-color: var(--color-hover-border); }
+
+  /* Press feedback (#287, #338): everything tappable dims while pressed
+     ([data-pressed], see the active variant above), so a tap
+     on the phone shows it landed. Zero specificity (:where), so any utility
+     class wins. Skipped: disabled controls, sliders, drag handles, elements
+     that set their own active: style (list rows use active:bg-selected), and
+     a row while a control inside it is the one being pressed. */
+  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"]) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"])[data-pressed]:where(:not(:disabled, [aria-disabled="true"], [role="slider"], [aria-roledescription="sortable"], [class*="active:"], :has(:is(button, a[href], select, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="treeitem"], [role="checkbox"], [role="switch"])[data-pressed]))) {
+    opacity: 0.6;
+    transition-duration: 0s;
+  }
 
   input[type="text"],
   input:not([type="checkbox"]) {
@@ -121,7 +185,11 @@
 
   input:not([type="checkbox"]):focus { border-color: var(--color-focus-border); }
 
-  h1 { font-size: 1.2rem; font-weight: 900; letter-spacing: -0.02em; text-transform: uppercase; }
+  h1 { font-size: 1.2rem; font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase; }
+  /* The logo: condensed display type in amber. */
+  .app-logo { font-family: var(--font-logo); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
+  /* Plain decade labels ("2020s"): the s sits small next to the digits. */
+  .decade-s { font-size: 0.68em; text-transform: none; }
   h2 { font-size: 1rem; font-weight: 700; font-family: var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
 }
 
@@ -139,7 +207,34 @@
   50%      { transform: scaleY(1); }
 }
 
+/* Brief highlight on the album row/card the now-playing bar jumped to (#218) */
+@keyframes focus-pulse {
+  0%, 50%, 100% {
+    box-shadow: inset 0 0 0 2px transparent;
+    background-color: transparent;
+  }
+  25%, 75% {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  }
+}
+
 @layer utilities {
+  /* Grow a small control's touch area to at least 44x44px (Apple's minimum)
+     without changing how it looks or how it lays out. The invisible
+     ::after overhangs the control by half the shortfall on each side. */
+  .tap-target {
+    position: relative;
+  }
+  .tap-target::after {
+    content: '';
+    position: absolute;
+    inset-block: min(0px, calc((100% - 44px) / 2));
+    inset-inline: min(0px, calc((100% - 44px) / 2));
+  }
+  .focus-highlight {
+    animation: focus-pulse 2s ease-in-out;
+  }
   .eq-bar {
     display: inline-block;
     width: 2px;
@@ -159,6 +254,43 @@
     height: 14px;
     contain: layout style;
   }
+  /* Now-playing badge over album art (#220) */
+  .now-playing-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 5px;
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 0.6);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15);
+    pointer-events: none;
+    line-height: 0;
+  }
+  .now-playing-badge .now-playing-indicator {
+    height: 10px;
+    gap: 2px;
+  }
+  .now-playing-badge .eq-bar {
+    background: #fff;
+    animation: eq-bounce 0.9s ease-in-out infinite;
+  }
+  .now-playing-badge .eq-bar:nth-child(2) { animation-delay: -0.3s; animation-duration: 0.7s; }
+  .now-playing-badge .eq-bar:nth-child(3) { animation-delay: -0.55s; animation-duration: 1.1s; }
+  .now-playing-badge.is-paused .eq-bar { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .now-playing-badge .eq-bar { animation: none; }
+  }
+  /* Accent ring around the playing album's art */
+  .now-playing-art {
+    box-shadow: 0 0 0 2px var(--color-accent);
+  }
+  /* Left accent bar on the playing desktop row (on the first cell: Safari
+     does not paint box-shadow on <tr>) */
+  .album-row.now-playing > td:first-child {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
   .expand-chevron {
     display: inline-block;
     transition: transform 0.18s ease;
@@ -172,23 +304,6 @@
   }
   .prompt-row-scroll::-webkit-scrollbar {
     display: none; /* Chrome/Safari */
-  }
-  .tab-underline {
-    position: relative;
-  }
-  .tab-underline::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 0;
-    height: 2px;
-    background: var(--color-accent);
-    transition: width 0.2s ease, left 0.2s ease;
-  }
-  .tab-underline[aria-selected="true"]::after {
-    width: 100%;
-    left: 0;
   }
 }
 

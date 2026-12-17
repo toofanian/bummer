@@ -1,6 +1,6 @@
 // App.mobile-layout.test.jsx (separate file to avoid conflicting with existing App.test.jsx)
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('./hooks/useAuth', () => ({
@@ -16,12 +16,13 @@ vi.mock('./supabaseClient', () => ({
 }))
 
 import App from './App'
+import { mockFetchImpl } from './test/startupMock'
 
 // Mock fetch to handle the full loadData chain
 beforeEach(() => {
   // Ensure tests don't hit onboarding gate
   localStorage.setItem('spotify_client_id', 'test-client-id')
-  global.fetch = vi.fn().mockImplementation((url, options) => {
+  global.fetch = mockFetchImpl((url, options) => {
     if (url.includes('/library/sync-complete') && options?.method === 'POST') {
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) })
     }
@@ -80,41 +81,52 @@ describe('App layout', () => {
     expect(() => render(<App />)).not.toThrow()
   })
 
-  it('shows Bummer branding in mobile header', async () => {
+  it('has no top bar or Bummer name on the phone (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const header = await waitFor(() => document.querySelector('header'))
-    expect(header.textContent).toContain('Bummer')
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bummer' })).not.toBeInTheDocument()
   })
 
-  it('does not show dynamic view title in mobile header', async () => {
+  it('starts the phone page right under the status bar (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const header = await waitFor(() => document.querySelector('header'))
-    expect(header.textContent).not.toContain('Home')
-    expect(header.textContent).not.toContain('Library')
-    expect(header.textContent).not.toContain('Digest')
+    const content = await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(content.parentElement.className).toMatch(/pt-\[var\(--app-top-inset\)\]/)
   })
 
-  it('shows settings button in mobile header', async () => {
+  it('opens Settings from the bottom bar on the phone (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    expect(screen.getByLabelText('Settings')).toBeInTheDocument()
+    const settings = await waitFor(() => screen.getByRole('button', { name: 'Settings' }))
+    await userEvent.click(settings)
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Settings' }).className).toContain('text-accent')
   })
 
-  it('shows search button in mobile header on all views', async () => {
+  it('has a search icon in the Library row on the phone, not on Home (#281)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    expect(screen.getByLabelText('Search')).toBeInTheDocument()
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
+    // #292: the search bar opens in the Library row, not as a full-screen overlay.
+    const box = await screen.findByRole('textbox', { name: 'Search…' })
+    expect(box.closest('.fixed')).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Albums' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
   })
 
-  it('hides search button visually on views without search', async () => {
-    mockMatchMedia(true)
+  it('has no top bar on desktop: a left rail with Home, Library, Digest and Settings (#281)', async () => {
+    mockMatchMedia(false)
     render(<App />)
-    const searchBtn = await waitFor(() => screen.getByLabelText('Search'))
-    expect(searchBtn).toHaveStyle({ visibility: 'hidden' })
+    const rail = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
+    expect(document.querySelector('header')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bummer' })).not.toBeInTheDocument()
+    expect(within(rail).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
   })
 
   it('shows Albums/Artists tabs in library content area on mobile', async () => {
@@ -128,16 +140,21 @@ describe('App layout', () => {
     const artistsTab = screen.getByRole('tab', { name: /artists/i })
     expect(albumsTab).toBeInTheDocument()
     expect(artistsTab).toBeInTheDocument()
-    // Tabs should NOT be inside the header
-    const header = document.querySelector('header')
-    expect(header).not.toContainElement(albumsTab)
+  })
+
+  it('shows a Labels tab in the mobile library tab bar', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    const libraryTab = await waitFor(() => screen.getByRole('button', { name: /library/i }))
+    await userEvent.click(libraryTab)
+    expect(await waitFor(() => screen.getByRole('tab', { name: /labels/i }))).toBeInTheDocument()
   })
 
   it('digest columns have bottom padding and hidden scrollbars on desktop', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
     // Navigate to digest view via sidebar
-    const digestBtn = await waitFor(() => screen.getByLabelText('Library digest'))
+    const digestBtn = await waitFor(() => screen.getByRole('button', { name: 'Digest' }))
     await userEvent.click(digestBtn)
     // Wait for digest content to render
     await waitFor(() => {
@@ -151,28 +168,16 @@ describe('App layout', () => {
   it('hides desktop search input on home page', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
+    await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
     // Home is the default view — search input should not be rendered
     expect(screen.queryByPlaceholderText('Search…')).not.toBeInTheDocument()
   })
 
-  it('shows desktop search input on library page', async () => {
+  it('shows the desktop search box in the Library tab row (#281)', async () => {
     mockMatchMedia(false) // desktop
     render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    // Navigate to library
-    const libraryBtn = screen.getByRole('button', { name: /^library$/i })
-    await userEvent.click(libraryBtn)
-    expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
-  })
-
-  it('shows desktop search input on collections page', async () => {
-    mockMatchMedia(false) // desktop
-    render(<App />)
-    await waitFor(() => document.querySelector('header'))
-    // Navigate to collections
-    const collectionsBtn = screen.getByRole('button', { name: /collections/i })
-    await userEvent.click(collectionsBtn)
+    await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     expect(screen.getByPlaceholderText('Search…')).toBeInTheDocument()
   })
 
@@ -184,18 +189,20 @@ describe('App layout', () => {
     // MiniPlaybackBar shows "Connect a device" when no track/device/playing,
     // so content area should reserve the full 106px (50px tab bar + 56px mini bar)
     expect(contentArea.style.paddingBottom).toContain('106px')
+    expect(contentArea.style.paddingBottom).toContain('var(--tab-bar-inset)')
   })
 
-  it('mobile collections view has a single vertical scroller that contains overscroll', async () => {
+  it('mobile library view has a single vertical scroller that contains overscroll', async () => {
     mockMatchMedia(true) // mobile
     render(<App />)
-    const collectionsTab = await waitFor(() => screen.getByRole('button', { name: 'Collections' }))
-    await userEvent.click(collectionsTab)
-    await waitFor(() => screen.getByRole('heading', { name: 'Collections' }))
+    const libraryTab = await waitFor(() => screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(libraryTab)
+    await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
     const contentArea = screen.getByTestId('mobile-content-area')
     // Nested scrollers chain iOS rubber-band overscroll up to the page, so
     // only one element in the content area may scroll vertically …
-    const scrollers = contentArea.querySelectorAll('.overflow-y-auto')
+    // (Screens of other tabs stay mounted but hidden, #295.)
+    const scrollers = [...contentArea.querySelectorAll('.overflow-y-auto')].filter(el => !el.closest('[aria-hidden="true"]'))
     expect(scrollers.length).toBe(1)
     // … and it must not hand its overscroll to its ancestors.
     expect(scrollers[0].className).toContain('overscroll-y-contain')
@@ -215,4 +222,63 @@ describe('App layout', () => {
       expect(el.className).toContain('overflow-x-hidden')
     })
   })
+
+  // Switching tabs used to rebuild the screen every time, which flashed on
+  // the phone (#295): a loading line, covers repainting, the sub-tab reset.
+  it('keeps a tab screen as it was when switching away and back on the phone (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await userEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Digest' })))
+    const changes = await screen.findByText('No changes recorded yet.')
+    const changelogCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/digest/changelog')).length
+    await waitFor(() => expect(changelogCalls()).toBe(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Digest' }))
+    // Same screen, no loading line in between.
+    expect(screen.queryByTestId('digest-loading')).not.toBeInTheDocument()
+    expect(screen.getByText('No changes recorded yet.')).toBe(changes)
+  })
+
+  it('refreshes a tab quietly in the background when going back to it (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    const homeCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/home')).length
+    await waitFor(() => expect(homeCalls()).toBe(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
+    await waitFor(() => expect(homeCalls()).toBe(2))
+  })
+
+  it('hides the screens of other tabs instead of removing them (#295)', async () => {
+    mockMatchMedia(true)
+    render(<App />)
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    await userEvent.click(screen.getByRole('button', { name: 'Library' }))
+    await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
+    const home = screen.getByText('Start playing albums to see your listening history here.')
+    expect(home.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(home.closest('[inert]')).not.toBeNull()
+  })
+
+  it('loads artist photos ahead, so the first open of Artists shows them at once (#295)', async () => {
+    mockMatchMedia(true)
+    const base = global.fetch
+    global.fetch = vi.fn((url, options) => {
+      if (url.includes('/library/albums') && !url.includes('/tracks')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({
+          albums: [{ service_id: 'a1', name: 'Album', artists: ['Artist A'], image_url: null, added_at: '2026-01-01T00:00:00Z' }],
+          total: 1, last_synced: '2026-01-01T00:00:00Z',
+        }) })
+      }
+      if (url.includes('/library/artist-images')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ artist_images: {} }) })
+      }
+      return base(url, options)
+    })
+    render(<App />)
+    await waitFor(() => screen.getByTestId('mobile-content-area'))
+    await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => url.includes('/library/artist-images'))).toBe(true))
+  })
 })
+

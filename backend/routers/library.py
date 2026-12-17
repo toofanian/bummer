@@ -1,12 +1,20 @@
-from typing import Any
+import os
+from datetime import date
 
+import requests
 import spotipy
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from supabase import Client
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from slowapi import Limiter
 
-from auth_middleware import get_authed_db, get_current_user
+import label_logos
+from auth_middleware import get_authed_db, get_current_user, rate_limit_key
+from db import Client
 from spotify_client import get_user_spotify
+from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
+
+limiter = Limiter(key_func=rate_limit_key)
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -15,31 +23,25 @@ class SyncRequest(BaseModel):
     offset: int
 
 
+class SyncedAlbum(BaseModel):
+    # The cache keeps every field the client sent; only the id is checked.
+    model_config = ConfigDict(extra="allow")
+
+    service_id: ServiceId
+
+
 class SyncCompleteRequest(BaseModel):
-    albums: list[dict[str, Any]]
+    albums: list[SyncedAlbum] = Field(..., max_length=MAX_LIBRARY_ALBUMS)
 
 
-def _dedupe_albums_by_service_id(albums: list[dict]) -> list[dict]:
-    """Collapse duplicate service_ids, keeping the first-seen position but last-wins value.
+def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
+    """Return the cached library_cache row from Supabase, or None if absent.
 
-    Used by the sync endpoint's merge path. In practice duplicates only occur
-    under retries or two-tab races (where the duplicate payloads are identical),
-    so last-wins is defensive but equivalent to first-wins in the common case.
+    Pass only the columns the caller reads: the row also holds artist_images,
+    a photo URL for every artist in the library.
     """
-    seen: dict[str, dict] = {}
-    order: list[str] = []
-    for album in albums:
-        sid = album["service_id"]
-        if sid not in seen:
-            order.append(sid)
-        seen[sid] = album
-    return [seen[sid] for sid in order]
-
-
-def _get_supabase_cache(db: Client, user_id: str = None):
-    """Return the cached library_cache row from Supabase, or None if absent."""
     cache_key = user_id or "albums"
-    result = db.table("library_cache").select("*").eq("id", cache_key).execute()
+    result = db.table("library_cache").select(columns).eq("id", cache_key).execute()
     if result.data:
         return result.data[0]
     return None
@@ -76,6 +78,13 @@ def _flatten_artists_for_response(albums: list[dict]) -> list[dict]:
     ]
 
 
+def _first_copyright(copyrights: list | None) -> str | None:
+    """Text of the first copyright entry, or None if there is none."""
+    if not copyrights:
+        return None
+    return copyrights[0].get("text") or None
+
+
 def _normalize_album(item: dict) -> dict:
     album = item["album"]
     images = album.get("images", [])
@@ -90,6 +99,10 @@ def _normalize_album(item: dict) -> dict:
         "total_tracks": album.get("total_tracks"),
         "image_url": largest_image["url"] if largest_image else None,
         "added_at": item.get("added_at"),
+        "label": album.get("label") or None,
+        "release_date_precision": album.get("release_date_precision"),
+        "album_type": album.get("album_type"),
+        "copyright": _first_copyright(album.get("copyrights")),
     }
 
 
@@ -103,8 +116,14 @@ def get_albums(
     The frontend is responsible for driving a sync loop via POST /library/sync
     when the cache is empty or stale.
     """
-    user_id = user["user_id"]
-    row = _get_supabase_cache(db, user_id=user_id)
+    # JSONResponse skips jsonable_encoder: the album list is JSON from
+    # PostgREST already, and walking it costs ~30 ms for 1,500 albums (#234).
+    return JSONResponse(library_state(db, user["user_id"]))
+
+
+def library_state(db: Client, user_id: str) -> dict:
+    """The cached library as GET /library/albums returns it."""
+    row = _get_supabase_cache(db, user_id=user_id, columns="albums, synced_at")
     if row is None:
         return {"albums": [], "total": 0, "last_synced": None}
     albums = row.get("albums") or []
@@ -158,10 +177,10 @@ def sync_complete(
         .execute()
     )
     suppressed_ids = {r["old_service_id"] for r in suppressed.data}
-    albums = [a for a in body.albums if a["service_id"] not in suppressed_ids]
+    albums = [a.model_dump() for a in body.albums if a.service_id not in suppressed_ids]
 
     # Read current cache to compute diff
-    existing = _get_supabase_cache(db, user_id=user_id)
+    existing = _get_supabase_cache(db, user_id=user_id, columns="albums")
     if existing and existing.get("albums"):
         old_ids = {a["service_id"] for a in existing["albums"]}
         new_ids = {a["service_id"] for a in albums}
@@ -197,7 +216,9 @@ def _format_duration(ms: int) -> str:
 
 
 @router.get("/albums/{album_id}/tracks")
-def get_album_tracks(album_id: str, sp: spotipy.Spotify = Depends(get_user_spotify)):
+def get_album_tracks(
+    album_id: ServiceIdPath, sp: spotipy.Spotify = Depends(get_user_spotify)
+):
     all_tracks = []
     result = sp.album_tracks(album_id, limit=50)
     while True:
@@ -212,10 +233,32 @@ def get_album_tracks(album_id: str, sp: spotipy.Spotify = Depends(get_user_spoti
                 "track_number": t["track_number"],
                 "name": t["name"],
                 "duration": _format_duration(t["duration_ms"]),
+                "duration_ms": t["duration_ms"],
                 "artists": [a["name"] for a in t.get("artists", [])],
             }
             for t in all_tracks
         ]
+    }
+
+
+@router.get("/albums/{album_id}/stats")
+def get_album_stats(
+    album_id: ServiceIdPath,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Play count and last played time for one album, from play_history."""
+    rows = (
+        db.table("play_history")
+        .select("played_at")
+        .eq("user_id", user["user_id"])
+        .eq("album_id", album_id)
+        .order("played_at", desc=True)
+        .execute()
+    ).data
+    return {
+        "play_count": len(rows),
+        "last_played_at": rows[0]["played_at"] if rows else None,
     }
 
 
@@ -224,17 +267,19 @@ def get_listen_counts(
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    return JSONResponse({"counts": listen_count_map(db, user["user_id"])})
+
+
+def listen_count_map(db: Client, user_id: str) -> dict[str, int]:
+    """{album_id: plays} from the user's play history."""
     rows = (
-        db.table("play_history")
-        .select("album_id")
-        .eq("user_id", user["user_id"])
-        .execute()
+        db.table("play_history").select("album_id").eq("user_id", user_id).execute()
     ).data
     counts = {}
     for row in rows:
         aid = row["album_id"]
         counts[aid] = counts.get(aid, 0) + 1
-    return {"counts": counts}
+    return counts
 
 
 @router.get("/artist-images")
@@ -251,7 +296,12 @@ def get_artist_images(
     """
     from routers.digest import _resolve_artist_images
 
-    cache_row = _get_supabase_cache(db, user_id=user["user_id"]) or {}
+    cache_row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_images"
+        )
+        or {}
+    )
     cached_images = cache_row.get("artist_images") or {}
 
     artist_id_map = {}
@@ -266,18 +316,161 @@ def get_artist_images(
         if name not in cached_images
     ]
     if not missing:
-        return {"artist_images": cached_images}
+        return JSONResponse({"artist_images": cached_images})
 
     resolved = _resolve_artist_images(missing, sp)
     if not resolved:
-        return {"artist_images": cached_images}
+        return JSONResponse({"artist_images": cached_images})
 
     images = {**cached_images, **resolved}
     db.table("library_cache").update({"artist_images": images}).eq(
         "id", user["user_id"]
     ).execute()
 
-    return {"artist_images": images}
+    return JSONResponse({"artist_images": images})
+
+
+@router.get("/artist-genres")
+def get_artist_genres(
+    sp: spotipy.Spotify = Depends(get_user_spotify),
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Return artist name -> Spotify genres for every artist in the library.
+
+    Write-through cache in library_cache.artist_genres, like artist images:
+    only artists missing from the cache are looked up (batch GET /artists).
+    An artist Spotify has no genres for is cached as []; failed lookups are
+    left out so they are retried on the next request.
+    """
+    from routers.digest import _resolve_artist_genres
+
+    row = (
+        _get_supabase_cache(
+            db, user_id=user["user_id"], columns="albums, artist_genres"
+        )
+        or {}
+    )
+    cached = row.get("artist_genres") or {}
+
+    artist_id_map = {}
+    for album in row.get("albums") or []:
+        for artist in album.get("artists", []):
+            if isinstance(artist, dict) and artist.get("id"):
+                artist_id_map[artist["name"]] = artist["id"]
+
+    missing = [(n, i) for n, i in artist_id_map.items() if n not in cached]
+    if not missing:
+        return JSONResponse({"artist_genres": cached})
+
+    resolved = _resolve_artist_genres(missing, sp)
+    if not resolved:
+        return JSONResponse({"artist_genres": cached})
+
+    genres = {**cached, **resolved}
+    db.table("library_cache").update({"artist_genres": genres}).eq(
+        "id", user["user_id"]
+    ).execute()
+    return JSONResponse({"artist_genres": genres})
+
+
+# Seconds of MusicBrainz lookups per /library/label-logos call (1 label/s).
+# The route is also rate limited, so a loop can't hammer Wikidata, Wikipedia
+# and fanart.tv under Bummer's user agent (#318).
+LABEL_LOOKUP_BUDGET = 20.0
+# Days before a label with no logo found is looked up again.
+MISS_RETRY_DAYS = 30
+# Bumped when the lookup changes, so misses from the old one are retried
+# (2: Wikidata name search instead of MusicBrainz, #294; 3: Wikipedia lead
+# images and co-label parts).
+LABEL_LOOKUP_VERSION = 3
+
+
+class LabelRef(BaseModel):
+    key: str = Field(..., min_length=1, max_length=300)
+    name: str = Field(..., min_length=1, max_length=300)
+
+
+class LabelLogosRequest(BaseModel):
+    labels: list[LabelRef] = Field(..., max_length=5000)
+
+
+@router.post("/label-logos")
+@limiter.limit("20/minute")
+def get_label_logos(
+    request: Request,
+    body: LabelLogosRequest,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Return label key -> logo ({url, dark}) or None, for the given labels (#277).
+
+    The client sends its label groups ({key, name}), most albums first.
+    Write-through cache in library_cache.label_logos. A logo is kept for good;
+    a miss is stored as {url: None, checked: date, fanart: bool} and looked up
+    again after MISS_RETRY_DAYS, or at once if it was checked without the
+    fanart.tv key and the key is set now. Labels to look up go to MusicBrainz
+    + Wikidata (and fanart.tv when FANART_TV_API_KEY is set) for up to
+    LABEL_LOOKUP_BUDGET seconds; `pending` counts the ones still to do, so the
+    client asks again.
+    """
+    fanart_key = os.environ.get("FANART_TV_API_KEY") or None
+    today = date.today()
+    row = _get_supabase_cache(db, user_id=user["user_id"], columns="label_logos") or {}
+    cached = row.get("label_logos") or {}
+    missing, seen = [], set()
+    for ref in body.labels:
+        if ref.key in seen:
+            continue
+        seen.add(ref.key)
+        if not _label_logo_fresh(cached.get(ref.key), today, bool(fanart_key)):
+            missing.append({"key": ref.key, "name": ref.name})
+
+    logos = cached
+    pending = 0
+    if missing:
+        with requests.Session() as http:
+            resolved, pending = label_logos.resolve_label_logos(
+                missing, http, fanart_key=fanart_key, budget=LABEL_LOOKUP_BUDGET
+            )
+        if resolved:
+            miss = {
+                "url": None,
+                "checked": today.isoformat(),
+                "fanart": bool(fanart_key),
+                "v": LABEL_LOOKUP_VERSION,
+            }
+            logos = {**cached, **{k: v or miss for k, v in resolved.items()}}
+            db.table("library_cache").update({"label_logos": logos}).eq(
+                "id", user["user_id"]
+            ).execute()
+    return JSONResponse(
+        {
+            "label_logos": {
+                k: (v if v and v.get("url") else None)
+                for k, v in logos.items()
+                if k in seen
+            },
+            "pending": pending,
+        }
+    )
+
+
+def _label_logo_fresh(entry, today: date, has_fanart_key: bool) -> bool:
+    """True when a cached label_logos entry needs no new lookup."""
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("url"):
+        return True
+    try:
+        checked = date.fromisoformat(entry.get("checked") or "")
+    except (TypeError, ValueError):
+        return False
+    if entry.get("v") != LABEL_LOOKUP_VERSION:
+        return False  # found by an older lookup: try the current one
+    if has_fanart_key and not entry.get("fanart"):
+        return False
+    return (today - checked).days < MISS_RETRY_DAYS
 
 
 def get_album_cache(db: Client = None, user_id: str | None = None):
@@ -287,7 +480,7 @@ def get_album_cache(db: Client = None, user_id: str | None = None):
     from Spotify. Previously consulted an in-memory cache; now Supabase-only.
     """
     if db is not None:
-        row = _get_supabase_cache(db, user_id=user_id)
+        row = _get_supabase_cache(db, user_id=user_id, columns="albums")
         if row:
             return row["albums"]
     return []

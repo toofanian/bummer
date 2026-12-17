@@ -1,77 +1,38 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, openApp } from './fixtures'
 
-// Shared API mocks — preview mode auto-logs in, but the app still
-// fetches library/collections/playback on mount.
-function mockAPIs(page) {
-  return Promise.all([
-    page.route('**/library/sync', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ synced_this_page: 0, total_in_cache: 0, spotify_total: 0, next_offset: 0, done: true }) })
-    ),
-    page.route('**/library/albums', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ albums: [] }) })
-    ),
-    page.route('**/collections', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-    ),
-    page.route('**/playback/state', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ is_playing: false, track: null, device: null }) })
-    ),
-    page.route('**/home**', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ today: [], this_week: [], rediscover: [], recommended: [] }) })
-    ),
-  ])
+async function openSettings(page) {
+  await openApp(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
 }
 
-test.describe('Settings page', () => {
-  test('gear icon navigates to settings, nav tabs leave settings', async ({ page }) => {
-    await mockAPIs(page)
-    await page.goto('/')
-    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible({ timeout: 5000 })
-
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByText('Install App')).toBeVisible()
-    await expect(page.getByRole('link', { name: /send feedback/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /log out/i })).toBeVisible()
-    await expect(page.getByRole('button', { name: /delete account/i })).toBeVisible()
-
-    // Clicking a nav tab leaves settings
-    await page.getByRole('button', { name: 'Home' }).click()
-    await expect(page.getByText('Install App')).not.toBeVisible()
-  })
-
-  test('feedback links to GitHub Discussions', async ({ page }) => {
-    await mockAPIs(page)
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Settings' }).click({ timeout: 5000 })
-
-    const link = page.getByRole('link', { name: /send feedback/i })
-    await expect(link).toHaveAttribute('href', 'https://github.com/toofanian/bummer/discussions')
-  })
-
-  test('settings page does not show collection content', async ({ page }) => {
-    await mockAPIs(page)
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Settings' }).click({ timeout: 5000 })
-
-    // Should NOT show collection-related content
-    await expect(page.getByText('No albums found')).not.toBeVisible()
-    await expect(page.getByText('No collections yet')).not.toBeVisible()
-  })
+test('settings shows its sections and the nav leaves it', async ({ page }) => {
+  await openSettings(page)
+  for (const h of ['Library', 'Feedback', 'Account']) {
+    await expect(page.getByRole('heading', { name: h })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Library', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Account' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
 })
 
-test.describe('Settings page (mobile)', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+test('export reports a failure instead of breaking (export is off in the demo)', async ({ page, errors }) => {
+  await openSettings(page)
+  await page.getByRole('button', { name: /Export library/ }).click()
+  await expect(page.getByText('Export failed.')).toBeVisible()
+  errors.length = 0 // the failed request logs a 501
+})
 
-  test('gear icon opens settings, header shows Settings title', async ({ page }) => {
-    await mockAPIs(page)
-    await page.goto('/')
-    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible({ timeout: 5000 })
-
-    await page.getByRole('button', { name: 'Settings' }).click()
-    await expect(page.getByText('Install App')).toBeVisible()
-
-    // Mobile header should show "Settings" title
-    const header = page.locator('header')
-    await expect(header).toContainText('Settings')
-  })
+test('delete account needs DELETE typed before it is enabled', async ({ page }) => {
+  await openSettings(page)
+  await page.getByRole('button', { name: 'Delete account' }).click()
+  await expect(page.getByRole('heading', { name: 'Delete account?' })).toBeVisible()
+  const confirm = page.getByRole('button', { name: 'Permanently delete' })
+  await expect(confirm).toBeDisabled()
+  await page.getByPlaceholder('DELETE').fill('delete')
+  await expect(confirm).toBeDisabled()
+  await page.getByPlaceholder('DELETE').fill('DELETE')
+  await expect(confirm).toBeEnabled()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('heading', { name: 'Delete account?' })).toHaveCount(0)
 })

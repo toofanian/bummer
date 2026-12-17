@@ -57,6 +57,7 @@ describe('useSpotifyAuth', () => {
 
   it('handleCallback exchanges code for tokens', async () => {
     localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
+    localStorage.setItem('spotify_oauth_state', 'state-1')
     localStorage.setItem('spotify_client_id', 'my-client-id')
     fetch.mockResolvedValueOnce({
       ok: true,
@@ -68,15 +69,64 @@ describe('useSpotifyAuth', () => {
     })
 
     const { result } = renderHook(() => useSpotifyAuth())
-    await act(async () => { await result.current.handleCallback('auth-code') })
+    await act(async () => { await result.current.handleCallback('auth-code', 'state-1') })
 
     expect(localStorage.getItem('spotify_access_token')).toBe('new-tok')
     expect(localStorage.getItem('spotify_expires_in')).toBe('3600')
   })
 
+  // #238: the direct PKCE flow sends and checks an OAuth state value.
+  it('initiateLogin sends a random state and remembers it', async () => {
+    const assignMock = vi.fn()
+    Object.defineProperty(window, 'location', { value: { assign: assignMock }, writable: true })
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+
+    const { result } = renderHook(() => useSpotifyAuth())
+    await act(async () => { await result.current.initiateLogin() })
+
+    const url = new URL(assignMock.mock.calls[0][0])
+    const state = url.searchParams.get('state')
+    expect(state).toBeTruthy()
+    expect(state.length).toBeGreaterThanOrEqual(32)
+    expect(localStorage.getItem('spotify_oauth_state')).toBe(state)
+  })
+
+  it('handleCallback rejects a callback whose state does not match', async () => {
+    localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
+    localStorage.setItem('spotify_oauth_state', 'state-1')
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+
+    const { result } = renderHook(() => useSpotifyAuth())
+    for (const bad of ['other-state', null, '']) {
+      await expect(result.current.handleCallback('auth-code', bad)).rejects.toThrow(/state/i)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('handleCallback rejects a callback when no login was started here', async () => {
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+    const { result } = renderHook(() => useSpotifyAuth())
+    await expect(result.current.handleCallback('auth-code', 'state-1')).rejects.toThrow(/state/i)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('handleCallback clears the stored state after use', async () => {
+    localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
+    localStorage.setItem('spotify_oauth_state', 'state-1')
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ access_token: 'new-tok', refresh_token: 'r', expires_in: 3600 }),
+    })
+    const { result } = renderHook(() => useSpotifyAuth())
+    await act(async () => { await result.current.handleCallback('auth-code', 'state-1') })
+    expect(localStorage.getItem('spotify_oauth_state')).toBeNull()
+  })
+
   // H2: refresh_token must NOT be stored in localStorage
   it('handleCallback does not store refresh_token in localStorage', async () => {
     localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
+    localStorage.setItem('spotify_oauth_state', 'state-1')
     localStorage.setItem('spotify_client_id', 'my-client-id')
     fetch.mockResolvedValueOnce({
       ok: true,
@@ -88,7 +138,7 @@ describe('useSpotifyAuth', () => {
     })
 
     const { result } = renderHook(() => useSpotifyAuth())
-    await act(async () => { await result.current.handleCallback('auth-code') })
+    await act(async () => { await result.current.handleCallback('auth-code', 'state-1') })
 
     expect(localStorage.getItem('spotify_refresh_token')).toBeNull()
   })
@@ -169,6 +219,91 @@ describe('useSpotifyAuth', () => {
 
     expect(token).toBe('valid-tok')
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  describe('OAuth state and the pending client id (#239)', () => {
+    let assignMock
+    beforeEach(() => {
+      assignMock = vi.fn()
+      Object.defineProperty(window, 'location', { value: { assign: assignMock, origin: 'http://localhost' }, writable: true })
+    })
+
+    it('initiateLogin sends a random state and keeps it for the callback', async () => {
+      localStorage.setItem('spotify_client_id', 'my-client-id')
+      const { result } = renderHook(() => useSpotifyAuth())
+      await act(async () => { await result.current.initiateLogin() })
+      const url = new URL(assignMock.mock.calls[0][0])
+      const state = url.searchParams.get('state')
+      expect(state).toBeTruthy()
+      expect(localStorage.getItem('spotify_oauth_state')).toBe(state)
+    })
+
+    it('initiateLogin takes a client id without making it the connected one yet', async () => {
+      const { result } = renderHook(() => useSpotifyAuth())
+      await act(async () => { await result.current.initiateLogin('jwt', { clientId: 'new-client' }) })
+      const url = new URL(assignMock.mock.calls[0][0])
+      expect(url.searchParams.get('client_id')).toBe('new-client')
+      expect(localStorage.getItem('spotify_pending_client_id')).toBe('new-client')
+      // An abandoned attempt must not look like a connected account.
+      expect(localStorage.getItem('spotify_client_id')).toBeNull()
+    })
+
+    it('handleCallback refuses a callback whose state does not match', async () => {
+      localStorage.setItem('spotify_pkce_verifier', 'v')
+      localStorage.setItem('spotify_pending_client_id', 'cid')
+      localStorage.setItem('spotify_oauth_state', 'expected')
+      const { result } = renderHook(() => useSpotifyAuth())
+      let error
+      await act(async () => {
+        try { await result.current.handleCallback('code', 'forged') } catch (e) { error = e }
+      })
+      expect(error.code).toBe('state_mismatch')
+      expect(fetch).not.toHaveBeenCalled()
+    })
+
+    it('handleCallback refuses a callback when no sign-in was started', async () => {
+      localStorage.setItem('spotify_pkce_verifier', 'v')
+      const { result } = renderHook(() => useSpotifyAuth())
+      let error
+      await act(async () => {
+        try { await result.current.handleCallback('code', 'anything') } catch (e) { error = e }
+      })
+      expect(error.code).toBe('state_mismatch')
+    })
+
+    it('handleCallback uses the pending client id and makes it the connected one', async () => {
+      localStorage.setItem('spotify_pkce_verifier', 'v')
+      localStorage.setItem('spotify_pending_client_id', 'pending-cid')
+      localStorage.setItem('spotify_oauth_state', 'st')
+      fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: 'a', refresh_token: 'r', expires_in: 3600 }) })
+      const { result } = renderHook(() => useSpotifyAuth())
+      await act(async () => { await result.current.handleCallback('code', 'st') })
+      expect(fetch.mock.calls[0][1].body).toContain('client_id=pending-cid')
+      expect(localStorage.getItem('spotify_client_id')).toBe('pending-cid')
+      expect(localStorage.getItem('spotify_pending_client_id')).toBeNull()
+      expect(localStorage.getItem('spotify_oauth_state')).toBeNull()
+    })
+
+    it('handleCallback marks a failed exchange', async () => {
+      localStorage.setItem('spotify_pkce_verifier', 'v')
+      localStorage.setItem('spotify_client_id', 'cid')
+      localStorage.setItem('spotify_oauth_state', 'st')
+      fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'invalid_grant' }) })
+      const { result } = renderHook(() => useSpotifyAuth())
+      let error
+      await act(async () => {
+        try { await result.current.handleCallback('code', 'st') } catch (e) { error = e }
+      })
+      expect(error.code).toBe('exchange_failed')
+    })
+
+    it('finishProxyLogin promotes the pending client id after a preview proxy sign-in', () => {
+      localStorage.setItem('spotify_pending_client_id', 'pending-cid')
+      const { result } = renderHook(() => useSpotifyAuth())
+      act(() => result.current.finishProxyLogin())
+      expect(localStorage.getItem('spotify_client_id')).toBe('pending-cid')
+      expect(localStorage.getItem('spotify_pending_client_id')).toBeNull()
+    })
   })
 
   describe('preview proxy login', () => {

@@ -1,166 +1,356 @@
-import { test, expect } from '@playwright/test'
+// Phone layout (Pixel 7 viewport, touch). Runs in the "mobile" project.
+import { test, expect, openApp, waitForSaved } from './fixtures'
 
-async function mockAuthenticated(page, options = {}) {
-  const { withPlayback = false } = options
-  await page.route('**/auth/status', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true }) })
-  )
-  await page.route('**/library/sync', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ synced_this_page: 0, total_in_cache: 0, spotify_total: 0, next_offset: 0, done: true }) })
-  )
-  await page.route('**/library/albums', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ albums: [
-      { service_id: 'a1', name: 'Kind of Blue', artists: ['Miles Davis'], image_url: 'https://example.com/1.jpg', added_at: '2024-01-15' },
-    ] }) })
-  )
-  await page.route('**/collections', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
-  )
-  await page.route('**/home**', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ today: [], this_week: [], rediscover: [], recommended: [] }) })
-  )
-  if (withPlayback) {
-    await page.route('**/playback/state', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        is_playing: true,
-        track: { name: 'So What', artists: ['Miles Davis'], album: 'Kind of Blue', duration_ms: 562000, progress_ms: 120000 },
-        device: { name: 'iPhone', type: 'Smartphone' },
-      }) })
-    )
-    await page.route('**/playback/devices', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 'dev1', name: 'iPhone', type: 'Smartphone', is_active: true },
-      ]) })
-    )
-  } else {
-    // Idle state: include a device so the "Connect a device" mini-bar
-    // is NOT rendered (that bar only appears when there is no device
-    // AND no track AND not playing). With a device but no track,
-    // MiniPlaybackBar returns null → hidden, matching the test intent.
-    await page.route('**/playback/state', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        is_playing: false,
-        track: null,
-        device: { name: 'iPhone', type: 'Smartphone' },
-      }) })
-    )
-    await page.route('**/playback/devices', route =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-        { id: 'dev1', name: 'iPhone', type: 'Smartphone', is_active: true },
-      ]) })
-    )
-  }
+const tabBar = page => page.getByRole('navigation').filter({ has: page.getByRole('button', { name: 'Digest' }) })
+const miniBar = page => page.getByTestId('mini-playback-bar')
+const card = (page, title) => page.locator('[data-testid^="album-card-"], [data-testid^="library-row-"]').filter({ hasText: title }).first()
+
+async function tab(page, name) {
+  await tabBar(page).getByRole('button', { name }).tap()
 }
 
-test.describe('Mobile experience', () => {
-  test.use({ viewport: { width: 390, height: 844 } })
+test('the bottom tab bar switches between every view', async ({ page }) => {
+  await openApp(page)
+  await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await expect(tabBar(page).getByRole('button')).toHaveCount(4)
+  await tab(page, 'Digest')
+  await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
+  await tab(page, 'Settings')
+  await expect(page.getByRole('heading', { name: 'Demo data' })).toBeVisible()
+  await tab(page, 'Home')
+  await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
+})
 
-  test('Bottom tab bar shows all tabs', async ({ page }) => {
-    await mockAuthenticated(page)
-    await page.goto('/')
+test('home sections switch with the tabs', async ({ page }) => {
+  await openApp(page)
+  for (const name of ['Added', 'Related', 'Lost', 'Played']) {
+    await page.getByRole('tab', { name }).tap()
+    await expect(page.getByRole('tab', { name, selected: true })).toBeVisible()
+    await expect(page.locator('[data-testid^="album-item-"]:visible').first()).toBeVisible()
+  }
+})
 
-    await expect(page.getByRole('button', { name: 'Home' })).toBeVisible({ timeout: 5000 })
-    await expect(page.getByRole('button', { name: 'Library' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Collections' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Digest' })).toBeVisible()
+test('tapping an album card opens its page; Play there updates the mini player', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  await page.getByTestId('album-page').getByRole('button', { name: 'Play', exact: true }).tap()
+  await expect(miniBar(page)).toContainText('Kwame Asante Big Band')
+  await expect(miniBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+})
+
+test('the mini player opens the full-screen player, which controls playback', async ({ page }) => {
+  await openApp(page)
+  await miniBar(page).getByText('Atlas (Interlude)').tap()
+  const full = page.getByRole('dialog', { name: 'Now playing' }).or(page.locator('[aria-label="Now playing"]').filter({ has: page.getByRole('button', { name: 'Close now playing' }) }))
+  await expect(full.first()).toBeVisible()
+  await full.first().getByRole('button', { name: 'Pause' }).tap()
+  await expect(full.first().getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await full.first().getByRole('button', { name: 'Next track' }).tap()
+  await full.first().getByRole('button', { name: 'Close now playing' }).tap()
+  await expect(miniBar(page)).toBeVisible()
+  await expect(miniBar(page)).not.toContainText('Atlas (Interlude)')
+})
+
+test('search opens a bar in the Library row and filters the list in place', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  const input = page.getByRole('textbox', { name: 'Search…' })
+  await expect(input).toBeFocused()
+  await expect(page.getByRole('button', { name: /^Organize by/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filter: All albums' })).toBeVisible()
+  await input.fill('Brass Republic')
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+  await expect(card(page, 'Brass Republic')).toContainText('Kwame Asante Big Band')
+  await input.fill('Kwame')
+  expect(await page.locator('[data-testid^="library-row-"]').count()).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(input).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Filter:/ })).toBeVisible()
+  await expect(card(page, '1999')).toBeVisible()
+})
+
+test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await card(page, 'Bootleg').getByRole('button', { name: 'Add tag' }).tap()
+  const picker = page.getByRole('dialog', { name: 'Tags' })
+  await expect(picker).toBeVisible()
+  await picker.getByRole('checkbox', { name: 'Car', exact: true }).tap()
+  await expect(card(page, 'Bootleg').getByRole('button', { name: '1 tag' })).toBeVisible()
+  await page.getByTestId('sheet-scrim').tap({ position: { x: 20, y: 20 } })
+  await expect(picker).toHaveCount(0)
+  await waitForSaved(page, state => {
+    const car = state.collections.find(c => c.name === 'Car')
+    const bootleg = state.albums.find(a => a.name === 'Bootleg')
+    return (state.collectionAlbums[car.id] || []).includes(bootleg.service_id)
   })
+})
 
-  test('Tab navigation switches views', async ({ page }) => {
-    await mockAuthenticated(page)
-    await page.goto('/')
+test('the filter button filters the library from a sheet', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByRole('group', { name: 'Decades' })).toBeVisible()
+  // A folder opens and keeps the sheet up, so a tag inside it can be picked.
+  await sheet.getByText('Moods', { exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: Moods' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Collapse Moods' })).toBeVisible()
+  await sheet.getByText('Just one', { exact: true }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+})
 
-    // Wait for initial render
-    await expect(page.getByRole('button', { name: 'Home' })).toBeVisible({ timeout: 5000 })
+test('Organize by sorts the library from a sheet, with no groups', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: /Organize by/ }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Organize by' })
+  await sheet.getByText('Year', { exact: true }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Organize by/ })).toContainText('Year')
+  await expect(page.locator('[data-testid^="library-group-"]')).toHaveCount(0)
+})
 
-    // Tap Library tab
-    await page.getByRole('button', { name: 'Library' }).click()
-    await expect(page.getByText('Kind of Blue')).toBeVisible({ timeout: 3000 })
+test('the Artists and Labels tabs span the width and open their pages', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  await expect(page.getByRole('tab', { name: 'Labels', selected: true })).toBeVisible()
+  await page.getByTestId('label-row-Blue Lantern').tap()
+  await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
+})
 
-    // Tap Collections tab
-    await page.getByRole('button', { name: 'Collections' }).click()
-    await expect(page.getByText('No collections yet')).toBeVisible({ timeout: 3000 })
+test('the page never scrolls sideways', async ({ page }) => {
+  await openApp(page)
+  for (const name of ['Home', 'Library', 'Digest']) {
+    await tab(page, name)
+    await page.waitForTimeout(300)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, `${name} overflows horizontally`).toBeLessThanOrEqual(0)
+  }
+})
 
-    // Tap Home tab
-    await page.getByRole('button', { name: 'Home' }).click()
-    // Home view should be visible — look for a heading or section that indicates home content
-    await expect(page.getByRole('button', { name: 'Home' })).toBeVisible()
+// One-finger swipe of 70% of the width through CDP touch events (#326):
+// dir -1 = towards the next tab, 1 = the previous one. The tabs page through
+// the browser's own scroll-snap, which settles on the nearest page.
+async function swipe(page, locator, dir) {
+  const box = await locator.boundingBox()
+  const width = page.viewportSize().width
+  const y = box.y + Math.min(box.height / 2, 200)
+  const from = dir < 0 ? width * 0.85 : width * 0.15
+  const cdp = await page.context().newCDPSession(page)
+  const point = px => [{ x: px, y }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from) })
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from + (dir * width * 0.7 * i) / 10) })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+test('swiping left/right on the content switches Home and Library tabs (#326)', async ({ page }) => {
+  await openApp(page)
+  const homeList = page.locator('[data-testid^="album-item-"]:visible').first()
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  await swipe(page, homeList, -1)
+  await expect(page.getByRole('tab', { name: 'Played', selected: true })).toBeVisible()
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 1)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  // Past the first tab nothing happens.
+  await swipe(page, page.locator('[data-testid^="album-item-"]:visible').first(), 1)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await swipe(page, page.locator('[data-testid^="library-row-"]').first(), -1)
+  await expect(page.getByRole('tab', { name: 'Artists', selected: true })).toBeVisible()
+})
+
+test('a vertical scroll on Home does not switch tabs (#326)', async ({ page }) => {
+  await openApp(page)
+  const item = page.locator('[data-testid^="album-item-"]:visible').first()
+  const box = await item.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const x = box.x + box.width / 2
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 500 }] })
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - i * 8, y: 500 - i * 40 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(500)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+})
+
+test('Home opens on Added, with tabs in the order Added, Played, Related, Lost', async ({ page }) => {
+  await openApp(page)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  // Accessible names, not innerText: the labels are styled uppercase.
+  const names = await page.getByRole('tablist').first().getByRole('tab').evaluateAll(els => els.map(el => el.textContent.trim()))
+  expect(names).toEqual(['Added', 'Played', 'Related', 'Lost'])
+})
+
+test('Home keeps its sub-tab and scroll position across a trip to the Library', async ({ page }) => {
+  await openApp(page)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  const list = page.locator('[data-testid^="album-item-"]:visible').first()
+  await expect(list).toBeVisible()
+  const pane = await list.evaluateHandle(el => {
+    let node = el.parentElement
+    while (node && !(node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY))) node = node.parentElement
+    return node
   })
+  await pane.evaluate(el => { el.scrollTop = 300 })
+  const scrolled = await pane.evaluate(el => el.scrollTop)
+  expect(scrolled).toBeGreaterThan(0)
 
-  test('MiniPlaybackBar shows track info when playing', async ({ page }) => {
-    await mockAuthenticated(page, { withPlayback: true })
-    await page.goto('/')
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  await tab(page, 'Home')
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+  expect(await pane.evaluate(el => el.isConnected && el.scrollTop)).toBe(scrolled)
+})
 
-    const miniBar = page.getByTestId('mini-playback-bar')
-    await expect(miniBar).toBeVisible({ timeout: 5000 })
-    await expect(miniBar.getByText('So What')).toBeVisible()
-    await expect(miniBar.getByText('Miles Davis')).toBeVisible()
-  })
+test('the filter icon in the search bar filters while searching', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  const input = page.getByRole('textbox', { name: 'Search…' })
+  await input.fill('a')
+  const all = await page.locator('[data-testid^="library-row-"]').count()
+  expect(all).toBeGreaterThan(1)
 
-  test('MiniPlaybackBar is hidden when nothing playing', async ({ page }) => {
-    await mockAuthenticated(page, { withPlayback: false })
-    await page.goto('/')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await sheet.getByText('Moods', { exact: true }).tap()
+  await sheet.getByText('Just one', { exact: true }).tap()
+  await expect(sheet).toHaveCount(0)
 
-    // Wait for app to fully load
-    await expect(page.getByRole('button', { name: 'Home' })).toBeVisible({ timeout: 5000 })
+  // Still searching, now inside the tag too.
+  await expect(input).toHaveValue('a')
+  await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+  await expect(card(page, 'Cumbia del Sol')).toBeVisible()
 
-    await expect(page.getByTestId('mini-playback-bar')).not.toBeVisible()
-  })
+  // A search the tag doesn't match shows nothing.
+  await input.fill('Brass Republic')
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(0)
 
-  test('Tapping MiniPlaybackBar opens FullScreenNowPlaying', async ({ page }) => {
-    await mockAuthenticated(page, { withPlayback: true })
-    await page.goto('/')
+  // Cancel clears the search; the filter stays.
+  await page.getByRole('button', { name: 'Cancel' }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
+  await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+})
 
-    const miniBar = page.getByTestId('mini-playback-bar')
-    await expect(miniBar).toBeVisible({ timeout: 5000 })
+test('search finds labels on the Labels tab and artists on the Artists tab', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  await page.getByRole('button', { name: 'Search' }).tap()
+  const input = page.getByRole('textbox', { name: 'Search…' })
+  await input.fill('copper')
+  await expect(page.locator('[data-testid^="label-row-"]')).toHaveCount(1)
+  await expect(page.getByTestId('label-row-Copperleaf')).toBeVisible()
 
-    // Click the bar itself (not the play button)
-    await miniBar.click({ position: { x: 100, y: 20 } })
+  await input.press('Escape')
+  await expect(input).toHaveCount(0)
+  expect(await page.locator('[data-testid^="label-row-"]').count()).toBeGreaterThan(5)
 
-    // FullScreenNowPlaying renders as role="dialog"
-    const dialog = page.getByRole('dialog', { name: 'Now playing' })
-    await expect(dialog).toBeVisible({ timeout: 3000 })
-    await expect(dialog.getByText('So What')).toBeVisible()
-    await expect(dialog.getByText('Miles Davis')).toBeVisible()
-  })
+  await page.getByRole('tab', { name: 'Artists' }).tap()
+  await page.getByRole('button', { name: 'Search' }).tap()
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Agnes')
+  await expect(page.locator('[data-testid^="artist-row-"]')).toHaveCount(1)
+  await expect(page.getByTestId('artist-row-Agnes Thorne')).toBeVisible()
+})
 
-  test('FullScreenNowPlaying has close button', async ({ page }) => {
-    await mockAuthenticated(page, { withPlayback: true })
-    await page.goto('/')
+test('label rows show logos, and artists that don\'t fit fold into a +N tile', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  const copperleaf = page.getByTestId('label-row-Copperleaf')
+  await expect(copperleaf.getByTestId('label-logo')).toBeVisible()
+  await expect(page.getByTestId('label-row-Blue Lantern').getByTestId('label-logo')).toHaveCount(0)
 
-    const miniBar = page.getByTestId('mini-playback-bar')
-    await expect(miniBar).toBeVisible({ timeout: 5000 })
+  // Copperleaf has 8 artists, more than fit on a phone row.
+  const strip = copperleaf.getByTestId('group-albums')
+  await expect(strip).toHaveAttribute('aria-label', /^8 artists, /)
+  const more = copperleaf.getByTestId('group-albums-more')
+  await expect(more).toBeVisible()
+  const n = Number((await more.innerText()).replace('+', ''))
+  const shown = await strip.locator(':scope > *').count() - 1
+  expect(shown + n).toBe(8)
+  expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
 
-    // Open full-screen
-    await miniBar.click({ position: { x: 100, y: 20 } })
-    const dialog = page.getByRole('dialog', { name: 'Now playing' })
-    await expect(dialog).toBeVisible({ timeout: 3000 })
+test('Organize by Albums sorts labels from the sheet', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('tab', { name: 'Labels' }).tap()
+  await page.getByRole('button', { name: /Organize by/ }).tap()
+  await page.getByRole('dialog', { name: 'Organize by' }).getByText('Albums', { exact: true }).tap()
+  await expect(page.getByRole('button', { name: /Organize by/ })).toContainText('Albums')
+  const counts = await page.locator('[data-testid^="label-row-"] [data-testid="group-albums"]').evaluateAll(els => els.map(el => Number(el.getAttribute('aria-label').match(/(\d+) albums?$/)[1])))
+  expect(counts.length).toBeGreaterThan(5)
+  expect(counts).toEqual([...counts].sort((a, b) => b - a))
+})
 
-    // Close via the close button
-    await page.getByRole('button', { name: 'Close now playing' }).click()
+test('the device picker opens as a bottom sheet and switches device (#314)', async ({ page }) => {
+  await openApp(page)
+  await page.getByTestId('mini-device-indicator').click()
+  const sheet = page.getByRole('dialog', { name: 'Connect to a device' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('option', { name: /Demo iPhone/ }).click()
+  await expect(sheet).toHaveCount(0)
+})
 
-    // Dialog should slide away — it becomes aria-hidden="true" when closed,
-    // so getByRole won't find it (filters hidden elements by default)
-    await expect(dialog).not.toBeVisible({ timeout: 3000 })
+test('swiping down on the full-screen player closes it (#324)', async ({ page }) => {
+  await openApp(page)
+  await miniBar(page).getByText('Atlas (Interlude)').tap()
+  const full = page.getByRole('dialog', { name: 'Now playing' })
+  await expect(full).toBeVisible()
+  // Wait for the slide-up to finish so the touch lands on the player.
+  await expect.poll(async () => (await full.boundingBox()).y).toBe(0)
+  const cdp = await page.context().newCDPSession(page)
+  const point = y => [{ x: 200, y }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(300) })
+  for (let y = 320; y <= 600; y += 20) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(y) })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.getByRole('dialog', { name: 'Now playing', includeHidden: true })).toHaveAttribute('aria-hidden', 'true')
+  await expect(miniBar(page)).toBeVisible()
+})
 
-    // Mini bar should still be visible
-    await expect(miniBar).toBeVisible()
-  })
+test('Back from a label opened on an album returns to the album, scrolled as it was (#336)', async ({ page }) => {
+  // A short phone, so the album page has room to scroll.
+  await page.setViewportSize({ width: 412, height: 600 })
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
+  await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  const album = page.getByTestId('album-page')
+  await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
+  const label = album.getByRole('button', { name: 'Blue Lantern' })
+  const pane = album.locator('[data-nav-scroll="album"]')
+  // To the bottom, once the tracks have loaded and the page stopped growing.
+  await expect.poll(async () => {
+    const before = await pane.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop })
+    await page.waitForTimeout(200)
+    return before > 50 && before === await pane.evaluate(el => el.scrollTop)
+  }).toBe(true)
+  const scrolled = await pane.evaluate(el => el.scrollTop)
 
-  test('FullScreenNowPlaying shows transport controls', async ({ page }) => {
-    await mockAuthenticated(page, { withPlayback: true })
-    await page.goto('/')
-
-    const miniBar = page.getByTestId('mini-playback-bar')
-    await expect(miniBar).toBeVisible({ timeout: 5000 })
-
-    // Open full-screen
-    await miniBar.click({ position: { x: 100, y: 20 } })
-    const dialog = page.getByRole('dialog', { name: 'Now playing' })
-    await expect(dialog).toBeVisible({ timeout: 3000 })
-
-    // Verify transport controls
-    await expect(dialog.getByRole('button', { name: 'Pause' })).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Previous track' })).toBeVisible()
-    await expect(dialog.getByRole('button', { name: 'Next track' })).toBeVisible()
-  })
+  await label.tap()
+  await expect(page.getByTestId('label-meta')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toContainText('Album')
+  await page.getByRole('button', { name: 'Back', exact: true }).tap()
+  await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(scrolled)
 })

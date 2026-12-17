@@ -1,7 +1,9 @@
+import { albumArtProps } from '../lib/albumArt'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
-import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
+import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon, SpeakerIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function VinylIcon() {
   return (
@@ -15,8 +17,9 @@ function VinylIcon() {
 
 const THUMB = 12
 
-function ProgressBar({ progressMs, durationMs, onSeek }) {
+function ProgressBar({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
   const barRef = useRef(null)
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
   const pct = durationMs > 0 ? Math.min(1, (progressMs || 0) / durationMs) : 0
 
   const getPositionFromPointer = useCallback((e) => {
@@ -152,11 +155,13 @@ export default function PlaybackBar({
   const { is_playing, track, device } = state
   const [volume, setVolume] = useState(state?.device?.volume_percent ?? 50)
 
-  useEffect(() => {
-    if (state?.device?.volume_percent != null) {
-      setVolume(state.device.volume_percent)
-    }
-  }, [state?.device?.volume_percent])
+  // Follow the device's volume when Spotify reports a new one.
+  const deviceVolume = state?.device?.volume_percent
+  const [lastDeviceVolume, setLastDeviceVolume] = useState(deviceVolume)
+  if (deviceVolume !== lastDeviceVolume) {
+    setLastDeviceVolume(deviceVolume)
+    if (deviceVolume != null) setVolume(deviceVolume)
+  }
 
   const artistLine = track ? track.artists.join(', ') : null
 
@@ -190,12 +195,12 @@ export default function PlaybackBar({
     <div
       role="region"
       aria-label="Playback bar"
-      className="fixed bottom-0 left-0 right-0 min-h-20 bg-surface border-t border-border grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-[env(safe-area-inset-bottom,0px)] z-[200] gap-2 overflow-hidden"
+      className="fixed bottom-0 left-0 right-0 min-h-20 bg-bar border-t border-border grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-[env(safe-area-inset-bottom,0px)] z-[200] gap-2 overflow-hidden"
     >
       {/* LEFT ZONE: album art + track info */}
       <div data-testid="playback-left" className="flex items-center gap-2.5 min-w-0 overflow-hidden">
         <div
-          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-lg p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
+          className={`flex items-center gap-2.5 min-w-0 border border-border rounded-[3px] p-1.5 transition-colors duration-150 ${track && nowPlayingServiceId ? 'cursor-pointer hover:bg-hover' : ''}`}
           onClick={track && nowPlayingServiceId ? () => onFocusAlbum(nowPlayingServiceId) : undefined}
           role={track && nowPlayingServiceId ? 'button' : undefined}
           aria-label={track && nowPlayingServiceId ? 'Go to now playing album' : undefined}
@@ -204,12 +209,12 @@ export default function PlaybackBar({
         >
           {albumImageUrl ? (
             <img
-              src={albumImageUrl}
+              {...albumArtProps(albumImageUrl, 40)}
               alt="Album art"
               className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
             />
           ) : (
-            <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg">♪</div>
+            <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
           )}
 
           <div className="flex flex-col min-w-0 overflow-hidden">
@@ -220,13 +225,14 @@ export default function PlaybackBar({
               </>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (
               <button
-                className="bg-transparent border-none cursor-pointer p-0 text-left"
+                className="bg-transparent border-none cursor-pointer p-0 text-left flex flex-col hover:bg-transparent"
                 onClick={onOpenDevicePicker}
               >
-                <span className="text-sm text-text-dim italic">Connect a device</span>
+                <span className="text-sm font-semibold text-text">Not playing</span>
+                <span className="text-xs text-text-dim hover:text-text">Connect a device</span>
               </button>
             ) : (
-              <span className="text-sm text-text-dim italic">Nothing playing</span>
+              <span className="text-sm font-semibold text-text-dim">Not playing</span>
             )}
           </div>
         </div>
@@ -247,7 +253,7 @@ export default function PlaybackBar({
             <button
               aria-label="Pause"
               data-prominent="true"
-              className="bg-text border-none text-bg cursor-pointer w-7 h-7 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
+              className="bg-accent hover:bg-accent hover:brightness-110 border-none text-on-accent cursor-pointer w-8 h-8 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
               onClick={onPause}
             >
               <PauseIcon />
@@ -256,7 +262,7 @@ export default function PlaybackBar({
             <button
               aria-label="Play"
               data-prominent="true"
-              className="bg-text border-none text-bg cursor-pointer w-7 h-7 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
+              className="bg-accent hover:bg-accent hover:brightness-110 border-none text-on-accent cursor-pointer w-8 h-8 p-0 rounded-full text-base leading-none flex items-center justify-center transition-[transform,background] duration-150 flex-shrink-0"
               onClick={() => onPlay()}
             >
               <PlayIcon />
@@ -273,14 +279,14 @@ export default function PlaybackBar({
         </div>
 
         {track && track.duration_ms != null && (
-          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} onSeek={onSeek} />
+          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} playing={!!state.is_playing} at={state.progress_at} onSeek={onSeek} />
         )}
 
         {message && (
           <span
             role="status"
             className="text-xs truncate max-w-[420px]"
-            style={{ color: isError ? 'rgba(255,100,100,0.85)' : 'var(--text-dim)' }}
+            style={{ color: isError ? 'rgba(255,100,100,0.85)' : 'var(--color-text-dim)' }}
           >{message.text}</span>
         )}
       </div>
@@ -299,7 +305,7 @@ export default function PlaybackBar({
             data-testid="device-indicator"
             aria-label="Select playback device"
             className="bg-transparent border-none cursor-pointer p-1 rounded flex items-center justify-center"
-            style={{ color: device?.type && device.type !== 'Computer' ? 'var(--accent)' : 'var(--text-dim)' }}
+            style={{ color: device?.type && device.type !== 'Computer' ? 'var(--color-accent)' : 'var(--color-text-dim)' }}
             onClick={() => onOpenDevicePicker()}
           >
             <DeviceTypeIcon type={device?.type} />

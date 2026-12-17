@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import pytest
 import spotipy.exceptions
 from fastapi.testclient import TestClient
 
@@ -73,6 +74,44 @@ def test_get_playback_state_returns_simplified_shape():
     clear_overrides()
 
 
+def test_get_playback_state_returns_track_ids_and_context():
+    """Relinked tracks (#308): the album page needs the original track id
+    (linked_from) and the album being played (context) to find the track."""
+    item = {
+        **PLAYBACK_STATE["item"],
+        "id": "relinked-track-id",
+        "linked_from": {"id": "original-track-id"},
+    }
+    sp = make_sp(
+        playback={
+            **PLAYBACK_STATE,
+            "item": item,
+            "context": {"uri": "spotify:album:original-album-id"},
+        }
+    )
+    override_spotify(sp)
+
+    data = client.get("/playback/state").json()
+
+    assert data["track"]["service_id"] == "relinked-track-id"
+    assert data["track"]["linked_from_service_id"] == "original-track-id"
+    assert data["context_uri"] == "spotify:album:original-album-id"
+
+    clear_overrides()
+
+
+def test_get_playback_state_without_link_or_context():
+    sp = make_sp()
+    override_spotify(sp)
+
+    data = client.get("/playback/state").json()
+
+    assert data["track"]["linked_from_service_id"] is None
+    assert data["context_uri"] is None
+
+    clear_overrides()
+
+
 def test_get_playback_state_idle_when_nothing_playing():
     sp = make_sp(playback=None)
     override_spotify(sp)
@@ -82,6 +121,7 @@ def test_get_playback_state_idle_when_nothing_playing():
     assert response.status_code == 200
     data = response.json()
     assert data["is_playing"] is False
+    assert data["context_uri"] is None
     assert data["track"] is None
     assert data["device"] is None
 
@@ -204,6 +244,27 @@ def test_play_with_track_uri():
 
     assert response.status_code == 204
     sp.start_playback.assert_called_once_with(uris=["spotify:track:xyz789"])
+
+    clear_overrides()
+
+
+def test_play_track_within_album_starts_album_at_that_track():
+    """Picking a track on an album plays the album from that track (#264)."""
+    sp = make_sp()
+    override_spotify(sp)
+
+    response = client.put(
+        "/playback/play",
+        json={
+            "context_uri": "spotify:album:abc123",
+            "track_uri": "spotify:track:xyz789",
+        },
+    )
+
+    assert response.status_code == 204
+    sp.start_playback.assert_called_once_with(
+        context_uri="spotify:album:abc123", offset={"uri": "spotify:track:xyz789"}
+    )
 
     clear_overrides()
 
@@ -696,7 +757,7 @@ def test_unhandled_spotify_exception_returns_502_generic_message():
     response = client.put("/playback/pause")
 
     assert response.status_code == 502
-    assert response.json()["detail"] == "Spotify API error"
+    assert response.json()["code"] == "spotify_unavailable"
     # Must NOT contain the raw Spotify error message
     assert "sensitive" not in response.text.lower()
 
@@ -730,7 +791,7 @@ def test_unhandled_spotify_exception_on_next_returns_502():
     response = client.post("/playback/next")
 
     assert response.status_code == 502
-    assert response.json()["detail"] == "Spotify API error"
+    assert response.json()["code"] == "spotify_unavailable"
 
     clear_overrides()
 
@@ -908,3 +969,31 @@ def test_play_real_rate_limit_still_returns_503():
 
         assert response.status_code == 503
         clear_overrides()
+
+
+@pytest.mark.parametrize(
+    ("sp_method", "http_method", "path", "body"),
+    [
+        ("previous_track", "post", "/playback/previous", None),
+        ("volume", "put", "/playback/volume", {"volume_percent": 50}),
+        ("seek_track", "put", "/playback/seek", {"position_ms": 1000}),
+        ("queue", "get", "/playback/queue", None),
+        ("transfer_playback", "put", "/playback/transfer", {"device_id": "d1"}),
+    ],
+)
+def test_other_spotify_errors_return_502_on_every_endpoint(
+    sp_method, http_method, path, body
+):
+    """Errors that are neither no_device nor restricted reach the 502 handler."""
+    sp = make_sp()
+    getattr(sp, sp_method).side_effect = _make_generic_spotify_error()
+    override_spotify(sp)
+
+    kwargs = {"json": body} if body is not None else {}
+    response = getattr(client, http_method)(path, **kwargs)
+
+    assert response.status_code == 502
+    assert response.json()["code"] == "spotify_unavailable"
+    assert "sensitive" not in response.text.lower()
+
+    clear_overrides()
