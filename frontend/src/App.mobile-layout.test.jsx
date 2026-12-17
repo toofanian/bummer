@@ -93,7 +93,7 @@ describe('App layout', () => {
     mockMatchMedia(true)
     render(<App />)
     const content = await waitFor(() => screen.getByTestId('mobile-content-area'))
-    expect(content.parentElement.className).toMatch(/pt-\[env\(safe-area-inset-top,0px\)\]/)
+    expect(content.parentElement.className).toMatch(/pt-\[var\(--app-top-inset\)\]/)
   })
 
   it('opens Settings from the bottom bar on the phone (#281)', async () => {
