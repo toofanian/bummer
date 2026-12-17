@@ -34,7 +34,7 @@ export function tourSteps({ isMobile }) {
       id: 'library',
       title: 'Library',
       body: 'Every album you’ve saved in Spotify. Browse it by Albums, Artists or Labels.',
-      target: '[data-tour="library-tabs"]',
+      target: '[role="tablist"][aria-label="Library view"]',
       view: 'library',
     },
     {

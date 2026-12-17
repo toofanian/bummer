@@ -29,7 +29,7 @@ test('the Library step lights up the Albums / Artists / Labels tabs', async ({ p
   await expect(page.getByRole('dialog', { name: 'Library' })).toBeVisible()
   // The spotlight settles around the tabs.
   await expect.poll(async () => {
-    const tabs = await page.locator('[data-tour="library-tabs"]').boundingBox()
+    const tabs = await page.getByRole('tablist', { name: 'Library view' }).boundingBox()
     const spot = await page.locator('[data-tour-overlay] > div').first().boundingBox()
     // (kept 2px inside the screen at the top edge)
     return !!spot && spot.x <= tabs.x && spot.x + spot.width >= tabs.x + tabs.width &&

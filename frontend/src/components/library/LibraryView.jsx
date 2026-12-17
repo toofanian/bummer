@@ -57,9 +57,9 @@ const LIBRARY_TAB_IDS = LIBRARY_TABS.map(t => t.id)
 
 function LibraryTabs({ value, onChange, isMobile }) {
   // Phone: the same tab bar as Home (full-width underline).
-  if (isMobile) return <div data-tour="library-tabs" className="flex-shrink-0"><TabBar tabs={LIBRARY_TABS} activeTab={value} onTabChange={onChange} ariaLabel="Library view" /></div>
+  if (isMobile) return <TabBar tabs={LIBRARY_TABS} activeTab={value} onTabChange={onChange} ariaLabel="Library view" />
   return (
-    <div role="tablist" aria-label="Library view" data-tour="library-tabs" className={isMobile ? 'flex border-b border-border flex-shrink-0' : 'flex items-stretch gap-6 h-full'}>
+    <div role="tablist" aria-label="Library view" className={isMobile ? 'flex border-b border-border flex-shrink-0' : 'flex items-stretch gap-6 h-full'}>
       {LIBRARY_TABS.map(t => {
         const active = value === t.id
         return (
