@@ -74,6 +74,31 @@ describe('useEdgeSwipeBack', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
+  it('counts a short drag whose moves all land at once as a flick', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} />)
+    swipe(screen.getByTestId('body'), 5, 105, 0)
+    vi.runAllTimers()
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('judges the flick by the last moment of the drag, not one jittery move', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} />)
+    const body = screen.getByTestId('body')
+    fireEvent.touchStart(body, touch(5))
+    // Slow drag, then the finger stops...
+    for (let x = 15; x <= 105; x += 10) { now += 100; fireEvent.touchMove(body, touch(x)) }
+    now += 200
+    fireEvent.touchMove(body, touch(106))
+    // ...and one last move a millisecond later jumps a few pixels.
+    now += 1
+    fireEvent.touchMove(body, touch(110))
+    fireEvent.touchEnd(body, touch(110))
+    vi.runAllTimers()
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
   it('springs back after a short slow drag', () => {
     const onBack = vi.fn()
     render(<Screen onBack={onBack} />)

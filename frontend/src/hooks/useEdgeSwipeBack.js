@@ -39,6 +39,19 @@ const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
+// Speed over the last ~100 ms of a drag, in px per ms. One move's speed is
+// jittery (touch events can bunch up or land a millisecond apart). Moves that
+// all land at once count as very fast.
+const SPEED_WINDOW_MS = 100
+function endSpeed(samples) {
+  const [tEnd, xEnd] = samples[samples.length - 1]
+  let anchor = samples[0]
+  for (const s of samples) if (s[0] <= tEnd - SPEED_WINDOW_MS) anchor = s
+  const dt = tEnd - anchor[0]
+  if (dt <= 0) return xEnd > anchor[1] ? Infinity : 0
+  return (xEnd - anchor[1]) / dt
+}
+
 function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 }
@@ -53,7 +66,7 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
 
   useEffect(() => {
     if (!el) return undefined
-    let g = null // { x, y, mode: 'pending' | 'drag' | 'off', dx, lastX, lastT, v, width }
+    let g = null // { x, y, mode: 'pending' | 'drag' | 'off', dx, lastX, lastT, v, width, samples: [[t, x]] }
     let ghost = null
     let shade = null
     let busy = null // what is sliding: 'in' (a page opening), 'back' (springing back) or 'off' (going back)
@@ -178,6 +191,7 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
       // A page still gliding in (or back) can be caught by the finger.
       if (busy) finishNow()
       g = { x: t.clientX, y: t.clientY, mode: 'pending', dx: 0, lastX: t.clientX, lastT: performance.now(), v: 0, width: r.width || window.innerWidth }
+      g.samples = [[g.lastT, g.x]]
     }
 
     function move(e) {
@@ -203,6 +217,8 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
       if (dt > 0) g.v = (t.clientX - g.lastX) / dt
       g.lastX = t.clientX
       g.lastT = now
+      g.samples.push([now, t.clientX])
+      if (g.samples.length > 32) g.samples.shift()
       g.dx = Math.max(0, dx)
       paint(g.dx, g.width)
     }
@@ -210,8 +226,10 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
     function end() {
       if (g?.mode === 'drag') {
         const { dx, v, width } = g
-        const go = v > FLICK || (dx > width * DISTANCE && v > -0.2)
-        if (go) slideOff(width, Math.round(clamp((width - dx) / Math.max(v, 1), 140, 320)))
+        const vEnd = endSpeed(g.samples)
+        // A flick: fast over the last moment, and not turning back at the end.
+        const go = v > -0.2 && (vEnd > FLICK || (dx > width * DISTANCE && vEnd > -0.2))
+        if (go) slideOff(width, Math.round(clamp((width - dx) / Math.max(Math.min(vEnd, 4), 1), 140, 320)))
         else springBack(Math.round(clamp(dx / 1, 140, 280)))
       }
       g = null

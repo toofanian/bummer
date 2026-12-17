@@ -89,9 +89,27 @@ test('a short slow edge swipe springs back and stays on the page (#342)', async 
   await expect(albumHeading(page)).toBeVisible()
 })
 
+// A flick needs real speed (over 0.5 px/ms), and CDP touch events here land
+// 40-120 ms apart, so this one is dispatched inside the page, 8 ms apart.
+async function flick(page, x0, x1, steps = 4) {
+  await page.evaluate(async ([x0, x1, steps]) => {
+    const y = innerHeight / 2
+    const target = document.elementFromPoint(x0, y)
+    const fire = (type, x) => {
+      const t = new Touch({ identifier: 1, target, clientX: x, clientY: y })
+      const touches = type === 'touchend' ? [] : [t]
+      target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [t] }))
+    }
+    const wait = ms => new Promise(r => setTimeout(r, ms))
+    fire('touchstart', x0)
+    for (let i = 1; i <= steps; i++) { await wait(8); fire('touchmove', x0 + ((x1 - x0) * i) / steps) }
+    fire('touchend', x1)
+  }, [x0, x1, steps])
+}
+
 test('a quick flick from the edge goes back even when short (#342)', async ({ page }) => {
   await openAlbum(page)
-  await drag(page, 5, page.viewportSize().width * 0.25, { steps: 4 })
+  await flick(page, 5, page.viewportSize().width * 0.25)
   await expect(albumPage(page)).toHaveCount(0)
 })
 
