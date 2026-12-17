@@ -1102,9 +1102,6 @@ export default function App() {
     setAlbumMenu({ album: full, el })
   })
   const closeAlbumMenu = useCallback(() => setAlbumMenu(null), [])
-  // A track's long-press menu offers "Go to" only for artists with a page.
-  const libraryArtistNames = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
-  const isLibraryArtist = useCallback(name => libraryArtistNames.has(name), [libraryArtistNames])
   const closeMenuRotation = useCallback(() => setMenuRotation(null), [])
   const onCreateTag = useStableCallback(handleCreateCollectionInFolder)
   const onCreateFolder = useStableCallback(handleCreateFolder)
@@ -1206,7 +1203,6 @@ export default function App() {
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
-        isLibraryArtist={isLibraryArtist}
       />
     )
   }
@@ -1401,8 +1397,6 @@ export default function App() {
           onSetVolume={guardedSetVolume}
           onFetchTracks={handleFetchTracks}
           onPlayTrack={handlePlayTrack}
-          onArtistClick={name => { setNowPlayingOpen(false); closeAlbum(); onArtistClick(name) }}
-          isLibraryArtist={isLibraryArtist}
           albumSpotifyId={nowPlayingServiceId}
           albumImageUrl={nowPlayingImageUrl}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
@@ -1526,8 +1520,6 @@ export default function App() {
         albumServiceId={nowPlayingServiceId}
         albumImageUrl={nowPlayingImageUrl}
         onPlayTrack={handlePlayTrack}
-        onArtistClick={name => { closeAlbum(); onArtistClick(name) }}
-        isLibraryArtist={isLibraryArtist}
       />
       <PlaybackBar
         state={playback}

@@ -1,7 +1,6 @@
 // FullScreenNowPlaying.jsx
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
-import { useTrackMenu } from '../hooks/useTrackMenu'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
@@ -130,9 +129,6 @@ export default function FullScreenNowPlaying({
   onSeek,
   detailsAlbum,
   onOpenAlbum,
-  // Long press on a track (#348): Go to artist, for artists with a page.
-  onArtistClick,
-  isLibraryArtist,
 }) {
   const { is_playing, track, device } = state
   const [tracks, setTracks] = useState([])
@@ -184,8 +180,6 @@ export default function FullScreenNowPlaying({
   function playTrack(t) {
     onPlayTrack?.(`spotify:track:${t.service_id}`, albumSpotifyId ? `spotify:album:${albumSpotifyId}` : null)
   }
-
-  const trackMenu = useTrackMenu({ tracks, onPlay: onPlayTrack ? playTrack : undefined, onArtist: onArtistClick, isLibraryArtist })
 
   const albumArt = albumImageUrl ? (
     <img
@@ -377,12 +371,11 @@ export default function FullScreenNowPlaying({
               </div>
               {tracksLoading ? (
                 <TrackRowsSkeleton />
-              ) : <div className="select-none [-webkit-touch-callout:none]" {...trackMenu.press}>{tracks.map((t, i) => {
+              ) : tracks.map(t => {
                 const isActive = t.name === currentTrackName
                 return (
                   <div
                     key={t.track_number}
-                    data-track-index={i}
                     role="button"
                     tabIndex={0}
                     aria-label={`Play ${t.name}`}
@@ -400,8 +393,7 @@ export default function FullScreenNowPlaying({
                     <span className="text-xs text-text-dim tabular-nums flex-shrink-0">{t.duration}</span>
                   </div>
                 )
-              })}</div>}
-              {trackMenu.menu}
+              })}
             </div>
           )}
         </div>

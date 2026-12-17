@@ -393,7 +393,7 @@ test('long press on a Home tile opens the album menu; it sets rotation from a sh
   await expect(page.getByTestId('album-page')).toBeVisible()
 })
 
-test('long press on a Library grid tile goes to the artist; a track row plays from there', async ({ page }) => {
+test('long press on a Library grid tile goes to the artist', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await page.getByRole('radio', { name: 'Grid view' }).tap()
@@ -402,13 +402,4 @@ test('long press on a Library grid tile goes to the artist; a track row plays fr
   const menu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Go to artist' }) })
   await menu.getByRole('menuitem', { name: 'Go to artist' }).tap()
   await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
-
-  await tab(page, 'Home')
-  await (await homeTile(page)).tap()
-  const albumPage = page.getByTestId('album-page')
-  const track = albumPage.getByRole('listitem').nth(1)
-  await longPress(page, track)
-  const trackMenu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Play from here' }) })
-  await trackMenu.getByRole('menuitem', { name: 'Play from here' }).tap()
-  await expect(track).toHaveAttribute('aria-current', 'true')
 })

@@ -1,5 +1,5 @@
-// The long-press menus (#348), end to end through the real App and the demo
-// backend. jsdom has no long touch, so these open the menus with a right
+// The long-press album menu (#348), end to end through the real App and the demo
+// backend. jsdom has no long touch, so these open the menu with a right
 // click, which takes the same path once the press fires (useLongPress has
 // the timing tests).
 import { configure, render, screen, waitFor, within } from '@testing-library/react'
@@ -96,35 +96,5 @@ describe('album tile menu', () => {
     await user.click(within(rotation).getByRole('menuitemradio', { name: 'Situational' }))
     await waitFor(() => expect(harness.callsTo('PUT', `/metadata/${id}/rotation`).at(-1).body).toEqual({ rotation: 'situational' }))
     expect(screen.queryByRole('menu', { name: 'Rotation' })).toBeNull()
-  })
-})
-
-describe('track menu', () => {
-  it('plays from a track on the album page, and goes to its artist', async () => {
-    render(<App />)
-    const album = albumNamed('Quarry')
-    const { user, tile } = await libraryTile('Quarry')
-    await user.click(tile)
-    const page = await screen.findByTestId('album-page')
-    const items = await waitFor(() => {
-      const li = within(page).getAllByRole('listitem')
-      expect(li.length).toBeGreaterThan(1)
-      return li
-    })
-    await openMenu(user, items[1])
-    const trackName = items[1].querySelector('.flex-1').textContent
-    const menu = await screen.findByRole('menu', { name: trackName })
-    expect(menuItems(menu)).toEqual(['Play from here', 'Go to artist'])
-    expect(harness.callsTo('PUT', '/playback/play')).toHaveLength(0)
-    await user.click(within(menu).getByRole('menuitem', { name: 'Play from here' }))
-    await waitFor(() => expect(harness.callsTo('PUT', '/playback/play').at(-1).body).toEqual({
-      track_uri: expect.stringMatching(/^spotify:track:/),
-      context_uri: `spotify:album:${album.service_id}`,
-    }))
-
-    await openMenu(user, items[2])
-    await user.click(within(await screen.findByRole('menu', { name: items[2].querySelector('.flex-1').textContent })).getByRole('menuitem', { name: 'Go to artist' }))
-    await screen.findByRole('heading', { name: album.artists[0].name ?? album.artists[0], level: 2 })
-    expect(screen.queryByTestId('album-page')).toBeNull()
   })
 })
