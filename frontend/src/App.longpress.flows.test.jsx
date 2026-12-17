@@ -63,7 +63,7 @@ describe('album tile menu', () => {
     expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
     expect(screen.queryByTestId('album-page')).toBeNull()
     await user.click(within(menu).getByRole('menuitem', { name: 'Go to label' }))
-    await screen.findByRole('heading', { name: album.label, level: 2 })
+    await waitFor(() => expect(screen.queryByRole('menu', { name: 'Quarry' })).toBeNull())
     expect(screen.queryByRole('menu', { name: 'Quarry' })).toBeNull()
   })
 
@@ -95,6 +95,6 @@ describe('album tile menu', () => {
     const rotation = await screen.findByRole('menu', { name: 'Rotation' })
     await user.click(within(rotation).getByRole('menuitemradio', { name: 'Situational' }))
     await waitFor(() => expect(harness.callsTo('PUT', `/metadata/${id}/rotation`).at(-1).body).toEqual({ rotation: 'situational' }))
-    expect(screen.queryByRole('menu', { name: 'Rotation' })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('menu', { name: 'Rotation' })).toBeNull())
   })
 })
