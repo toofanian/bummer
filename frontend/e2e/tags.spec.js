@@ -1,5 +1,5 @@
-// The Tags section (#354): the tag tree with the picked tag's albums beside
-// it. Desktop project; the phone flow is in mobile.spec.js.
+// The Tags section (#354): the tag tree; folders open in place, a tag opens
+// as its own page. Desktop project; the phone flow is in mobile.spec.js.
 import { test, expect, openApp, waitForSaved } from './fixtures'
 
 const tree = page => page.getByRole('tree', { name: 'Tags' })
@@ -11,21 +11,53 @@ async function openTags(page) {
   await expect(tree(page).getByRole('treeitem').first()).toBeVisible()
 }
 
-test('shows the tag tree and the picked tag\'s albums beside it', async ({ page }) => {
+// Tags in no folder sit in "No folder".
+async function openTag(page, name) {
+  if (!(await row(page, name).count())) await row(page, 'No folder').click()
+  await row(page, name).click()
+}
+
+test('a tag opens as its own page, and Back returns to the tree as it was', async ({ page }) => {
   await openTags(page)
-  // Opens on the first tag.
-  await expect(page.getByTestId('tag-albums').getByRole('heading')).toBeVisible()
-  await row(page, 'Car').click()
+  // Tags in no folder are grouped under "No folder", after the real folders.
+  await expect(tree(page).getByRole('treeitem').last()).toContainText('No folder')
+  await row(page, 'Moods').click()
+  await expect(row(page, 'Calm')).toBeVisible()
+  await openTag(page, 'Car')
+  await expect(tree(page)).toHaveCount(0)
   const pane = page.getByTestId('tag-albums')
   await expect(pane.getByRole('heading', { name: 'Car' })).toBeVisible()
   await expect(pane.getByText('20 albums')).toBeVisible()
   await expect(pane.locator('[data-testid^="library-tile-"]').first()).toBeVisible()
-  await expect(row(page, 'Car')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('page-bar').getByRole('button', { name: 'Back' }).click()
+  await expect(row(page, 'Calm')).toBeVisible()
+  await expect(row(page, 'Car')).toBeVisible()
+})
+
+test('dragging a tag into "No folder" takes it out of its folders', async ({ page }) => {
+  await openTags(page)
+  await row(page, 'Moods').click()
+  await row(page, 'No folder').click()
+  await page.getByRole('button', { name: 'Edit tags' }).click()
+  await expect(page.getByRole('button', { name: 'Drag No folder' })).toHaveCount(0)
+  const handle = page.getByRole('button', { name: 'Drag Dinner party', exact: true })
+  const from = await handle.boundingBox()
+  const to = await row(page, 'No folder').boundingBox()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 8, { steps: 3 })
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 12 })
+  await page.mouse.up()
+  await waitForSaved(page, s => {
+    const id = s.collections.find(c => c.name === 'Dinner party').id
+    const moods = s.tags.find(t => t.name === 'Moods').id
+    return !s.collectionTags.some(r => r.collection_id === id && r.tag_id === moods)
+  })
 })
 
 test('an album opened from a tag comes back to that tag', async ({ page }) => {
   await openTags(page)
-  await row(page, 'Car').click()
+  await openTag(page, 'Car')
   await page.getByTestId('tag-albums').locator('[data-testid^="library-tile-"]').first().click()
   const album = page.getByTestId('album-page')
   await expect(album).toBeVisible()
@@ -36,7 +68,7 @@ test('an album opened from a tag comes back to that tag', async ({ page }) => {
 
 test('a tag link on an album page opens the tag here, with Back to the album', async ({ page }) => {
   await openTags(page)
-  await row(page, 'Car').click()
+  await openTag(page, 'Car')
   await page.getByTestId('tag-albums').locator('[data-testid^="library-tile-"]').first().click()
   const album = page.getByTestId('album-page')
   await album.getByRole('button', { name: 'Car', exact: true }).click()
@@ -55,6 +87,7 @@ test('makes a tag and renames it from the Tags section', async ({ page }) => {
   await input.fill('Road trip')
   await input.press('Enter')
   await waitForSaved(page, s => s.collections.some(c => c.name === 'Road trip'))
+  await row(page, 'No folder').click()
   await expect(row(page, 'Road trip')).toBeVisible()
 
   await page.getByRole('button', { name: 'Edit tags' }).click()

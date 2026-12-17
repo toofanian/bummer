@@ -5,7 +5,7 @@ import TagTree from '../library/TagTree'
 import { Menu, NameInput } from '../library/TagMenus'
 import LibraryAlbumList from '../library/LibraryAlbumList'
 import { MoreIcon, PlusIcon } from '../icons'
-import { albumsByTag, firstTagId, tagsInFolder } from '../../lib/tagTree'
+import { albumsByTag, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
 import { organizeAlbums } from '../../lib/organize'
 import { plural } from '../../lib/libraryGroups'
 
@@ -53,7 +53,7 @@ function TagAlbums({ tag, albums, isMobile, listProps }) {
   const groups = useMemo(() => organizeAlbums(albums, 'artist'), [albums])
   return (
     <div data-testid="tag-albums" className="flex-1 min-h-0 flex flex-col">
-      <div className={`flex-shrink-0 flex items-baseline gap-3 px-3 md:px-6 ${isMobile ? 'pt-4 pb-3' : 'h-12 items-center bg-bar border-b border-border'}`}>
+      <div className="flex-shrink-0 flex items-baseline gap-3 px-3 md:px-6 pt-4 pb-3">
         <h2 className={`m-0 min-w-0 truncate font-display font-extrabold normal-case tracking-normal leading-tight text-text ${isMobile ? 'text-[26px]' : 'text-[22px]'}`}>{tag.name}</h2>
         <span className="flex-shrink-0 text-[13px] text-text-dim">{plural(albums.length, 'album')}</span>
       </div>
@@ -78,16 +78,15 @@ function TagAlbums({ tag, albums, isMobile, listProps }) {
 
 /**
  * The Tags section (#354): the user's tags and folders as a big tree, to keep
- * them and their organization in view. Desktop shows the picked tag's albums
- * beside the tree (the first tag until one is picked); on the phone a picked
- * tag opens as its own page with Back.
+ * them and their organization in view. Folders open in place to show their
+ * tags; a picked tag opens as its own page with Back.
  *
- * selectedId: the picked tag, or null. onSelect(id) picks one; onBack leaves a
- * tag's page on the phone. Organizing (+, Edit, the tag menu) works as in the
+ * selectedId: the open tag, or null for the tree. onSelect(id) opens one;
+ * onBack leaves it. Organizing (+, Edit, the tag menu) works as in the
  * Library filter.
  */
 function TagsPage({
-  tree,
+  tree: realTree,
   albums,
   albumCollectionMap = {},
   selectedId = null,
@@ -113,6 +112,12 @@ function TagsPage({
   const [editing, setEditing] = useState(false)
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
+  // Tags in no folder show in a "No folder" folder of their own.
+  const tree = useMemo(() => withNoFolder(realTree), [realTree])
+  const onDrop = useMemo(() => onTreeDrop && ((drag, target) => {
+    const real = noFolderDrop(drag, target)
+    if (real) onTreeDrop(...real)
+  }), [onTreeDrop])
   const byTag = useMemo(() => albumsByTag(albums, albumCollectionMap), [albums, albumCollectionMap])
 
   const tagsById = useMemo(() => {
@@ -126,9 +131,7 @@ function TagsPage({
   const hasTags = tree.folders.length > 0 || tree.tags.length > 0
   const canEdit = !!onTreeDrop && hasTags
   const isEditing = editing && canEdit
-  // The phone shows a picked tag on its own page; desktop always shows one.
-  const shownId = tagsById.has(selectedId) ? selectedId : (isMobile ? null : firstTagId(tree))
-  const shown = shownId ? tagsById.get(shownId) : null
+  const shown = tagsById.get(selectedId) ?? null
   const listProps = { albumCollectionMap, playingId, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotationMap }
 
   const rowDetail = node => {
@@ -175,73 +178,61 @@ function TagsPage({
     onManageFolders && { label: 'Manage folders', onSelect: onManageFolders },
   ].filter(Boolean)
 
-  if (isMobile && shown) {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col">
-        <PageBar title="Tag" backLabel={backLabel} onBack={onBack} />
-        <TagAlbums tag={shown} albums={byTag.get(shown.id) ?? NO_ALBUMS} isMobile listProps={listProps} />
-      </div>
-    )
-  }
-
-  const treePane = (
-    <div className={`min-h-0 flex flex-col ${isMobile ? 'flex-1' : 'w-[320px] flex-shrink-0 border-r border-border'}`}>
-      <TreeHeader
-        canEdit={canEdit}
-        editing={isEditing}
-        addItems={addItems}
-        onToggleEdit={() => {
-          if (!isEditing) { setNaming(null); setTagMenu(null) }
-          setEditing(!isEditing)
-        }}
-      />
-      <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain ${isMobile ? 'pb-4' : 'pb-24'}`}>
-        {naming && (
-          <div className="px-3">
-            <NameInput
-              placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
-              onSubmit={name => (naming === 'tag' ? onCreateTag(name, null) : onCreateFolder(name, null))}
-              onDone={() => setNaming(null)}
-            />
-          </div>
-        )}
-        {tagsError && !hasTags ? (
-          <div className="flex items-center gap-2 px-4 py-3 text-[14px] text-text-dim">
-            <span>Couldn’t load your tags.</span>
-            {onRetryTags && (
-              <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
-            )}
-          </div>
-        ) : hasTags ? (
-          <TagTree
-            tree={tree}
-            selected={shown ? { kind: 'tag', id: shown.id } : null}
-            onSelect={filter => { if (filter?.kind === 'tag') onSelect?.(filter.id) }}
-            variant="page"
-            rowDetail={rowDetail}
-            renderExtra={tagExtra}
-            editing={isEditing}
-            onDrop={onTreeDrop}
-            onRename={onRenameTag}
-          />
-        ) : !naming && (
-          <p className="px-4 py-3 text-[14px] text-text-dim">No tags yet.</p>
-        )}
-      </div>
-    </div>
-  )
-
-  if (isMobile) return <div className="flex-1 min-h-0 flex flex-col">{treePane}</div>
-
   return (
-    <div className="flex-1 min-h-0 flex">
-      {treePane}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-        {shown
-          ? <TagAlbums tag={shown} albums={byTag.get(shown.id) ?? NO_ALBUMS} listProps={listProps} />
-          : <p className="px-6 py-6 text-sm text-text-dim">Your tags’ albums show here.</p>}
+    <>
+      {shown && (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <PageBar title="Tag" backLabel={backLabel} onBack={onBack} />
+          <TagAlbums tag={shown} albums={byTag.get(shown.id) ?? NO_ALBUMS} isMobile={isMobile} listProps={listProps} />
+        </div>
+      )}
+      {/* Kept while a tag is open, only hidden, so Back finds the same
+          folders open and the same scroll. */}
+      <div hidden={!!shown} className="flex-1 min-h-0 flex flex-col">
+        <TreeHeader
+          canEdit={canEdit}
+          editing={isEditing}
+          addItems={addItems}
+          onToggleEdit={() => {
+            if (!isEditing) { setNaming(null); setTagMenu(null) }
+            setEditing(!isEditing)
+          }}
+        />
+        <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain ${isMobile ? 'pb-4' : 'pb-24'}`}>
+          {naming && (
+            <div className="px-3">
+              <NameInput
+                placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
+                onSubmit={name => (naming === 'tag' ? onCreateTag(name, null) : onCreateFolder(name, null))}
+                onDone={() => setNaming(null)}
+              />
+            </div>
+          )}
+          {tagsError && !hasTags ? (
+            <div className="flex items-center gap-2 px-4 py-3 text-[14px] text-text-dim">
+              <span>Couldn’t load your tags.</span>
+              {onRetryTags && (
+                <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
+              )}
+            </div>
+          ) : hasTags ? (
+            <TagTree
+              tree={tree}
+              selected={null}
+              onSelect={filter => { if (filter?.kind === 'tag') onSelect?.(filter.id) }}
+              variant="page"
+              rowDetail={rowDetail}
+              renderExtra={tagExtra}
+              editing={isEditing}
+              onDrop={onDrop}
+              onRename={onRenameTag}
+            />
+          ) : !naming && (
+            <p className="px-4 py-3 text-[14px] text-text-dim">No tags yet.</p>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   )
 }
 

@@ -189,13 +189,15 @@ describe('Tags section (#354)', () => {
   const tagsTree = () => screen.getByRole('tree', { name: 'Tags' })
   const tagRowIn = name => within(tagsTree()).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
 
-  it('the Tags tab shows the tag tree and the picked tag\'s albums', async () => {
+  it('the Tags tab shows the tag tree; a tag opens as its own page', async () => {
     render(<App />)
     const user = await goTo('Tags')
     await screen.findByRole('heading', { name: 'Tags' })
-    await waitFor(() => expect(tagRowIn('Everything I love')).toBeTruthy())
+    await waitFor(() => expect(tagRowIn('No folder')).toBeTruthy())
+    await user.click(tagRowIn('No folder'))
     await user.click(tagRowIn('Everything I love'))
     const pane = screen.getByTestId('tag-albums')
+    expect(screen.queryByRole('tree', { name: 'Tags' })).toBeNull()
     expect(within(pane).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
     expect(within(pane).getByText(`${membersOf('Everything I love').length} albums`)).toBeInTheDocument()
   })
@@ -203,7 +205,8 @@ describe('Tags section (#354)', () => {
   it('Back from an album opened in a tag returns to that tag', async () => {
     render(<App />)
     const user = await goTo('Tags')
-    await waitFor(() => expect(tagRowIn('Car')).toBeTruthy())
+    await waitFor(() => expect(tagRowIn('No folder')).toBeTruthy())
+    await user.click(tagRowIn('No folder'))
     await user.click(tagRowIn('Car'))
     const pane = screen.getByTestId('tag-albums')
     const tile = await waitFor(() => {
@@ -226,6 +229,7 @@ describe('Tags section (#354)', () => {
     await user.click(screen.getByRole('menuitem', { name: 'New tag' }))
     await user.type(screen.getByPlaceholderText('New tag name'), 'Road trip{Enter}')
     await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
+    await user.click(tagRowIn('No folder'))
     await waitFor(() => expect(tagRowIn('Road trip')).toBeTruthy())
   })
 })

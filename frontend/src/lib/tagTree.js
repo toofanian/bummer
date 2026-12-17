@@ -104,23 +104,33 @@ export function albumsByTag(albums = [], albumCollectionMap = {}) {
   return out
 }
 
-/** The first tag in the order the tree is drawn (folders, then loose tags), or null. */
-export function firstTagId(tree) {
-  const walk = nodes => {
-    for (const n of nodes) {
-      if (n.kind === 'tag') return n.id
-      const found = walk(n.children)
-      if (found) return found
-    }
-    return null
-  }
-  return walk(tree.folders) ?? tree.tags[0]?.id ?? null
-}
-
 /** How many different tags sit anywhere inside a folder node. */
 export function tagsInFolder(folder) {
   const ids = new Set()
   const walk = node => node.children.forEach(c => (c.kind === 'tag' ? ids.add(c.id) : walk(c)))
   walk(folder)
   return ids.size
+}
+
+// The Tags section shows tags in no folder inside a folder of their own (#354).
+// It is not a real folder: it can't be dragged, and dropping into it, onto it
+// or among its tags means the top level.
+export const NO_FOLDER = 'no-folder'
+
+/** The tree with its loose tags moved into a "No folder" folder, last. */
+export function withNoFolder(tree) {
+  if (!tree.tags.length) return tree
+  return {
+    folders: [...tree.folders, { kind: 'folder', id: NO_FOLDER, name: 'No folder', fixed: true, children: tree.tags }],
+    tags: [],
+  }
+}
+
+/** A drag and target from a tree with "No folder", as the real tree sees them; null to ignore. */
+export function noFolderDrop(drag, target) {
+  if (drag.id === NO_FOLDER) return null
+  const real = id => (id === NO_FOLDER ? null : id)
+  const d = { ...drag, parentId: real(drag.parentId ?? null) }
+  if (target.id === NO_FOLDER) return [d, { position: 'into', id: null }]
+  return [d, { ...target, parentId: real(target.parentId ?? null) }]
 }

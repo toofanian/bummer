@@ -69,7 +69,8 @@ function RenameInput({ name, sheet, onSave, onDone }) {
 function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, dragging, onPick, onToggle, renderExtra, renaming, onRename, onRenameDone }) {
   const { key, label, icon, depth, folder, node, parentId } = row
   const data = { kind: node.kind, id: node.id, parentId, open: !!isOpen }
-  const { attributes, listeners, setNodeRef: setDragNode, setActivatorNodeRef } = useDraggable({ id: key, data, disabled: !editing })
+  // A fixed row (the Tags section's "No folder", #354) can't be dragged.
+  const { attributes, listeners, setNodeRef: setDragNode, setActivatorNodeRef } = useDraggable({ id: key, data, disabled: !editing || !!node.fixed })
   const { setNodeRef: setDropNode } = useDroppable({ id: key, data, disabled: !editing })
   const setRef = el => { setDragNode(el); setDropNode(el) }
 
@@ -132,7 +133,8 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
           : <span className={`flex-1 min-w-0 truncate ${page ? 'font-semibold' : ''}`}>{label}</span>}
       {info.count != null && !editing && <span className="flex-shrink-0 text-[12px] tabular-nums text-text-dim">{info.count}</span>}
       {!editing && renderExtra?.(node)}
-      {editing && (
+      {editing && node.fixed && <span aria-hidden="true" className={`flex-shrink-0 ${sheet || page ? 'w-9 h-9' : 'w-5 h-5'}`} />}
+      {editing && !node.fixed && (
         <button
           type="button"
           ref={setActivatorNodeRef}

@@ -361,6 +361,7 @@ test('Tags tab: a tag opens as its own page and Back returns to the tree (#354)'
   await openApp(page)
   await tab(page, 'Tags')
   const tree = page.getByRole('tree', { name: 'Tags' })
+  await tree.getByRole('treeitem').filter({ hasText: 'No folder' }).tap()
   await tree.getByRole('treeitem').filter({ hasText: 'Everything I love' }).tap()
   const pane = page.getByTestId('tag-albums')
   await expect(pane.getByRole('heading', { name: 'Everything I love' })).toBeVisible()

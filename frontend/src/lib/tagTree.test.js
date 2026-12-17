@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, firstTagId, tagsInFolder } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -76,15 +76,34 @@ describe('Tags section helpers (#354)', () => {
     expect(byTag.get('t-coffee')).toBeUndefined()
   })
 
-  it('firstTagId is the first tag in the order the tree shows (folders first)', () => {
-    expect(firstTagId(tree)).toBe('t-coffee')
-    expect(firstTagId(buildTagTree([], collections, {}))).toBe('t-love')
-    expect(firstTagId(buildTagTree([], [], {}))).toBeNull()
-  })
-
   it('tagsInFolder counts distinct tags anywhere inside a folder', () => {
     const moods = tree.folders[0]
     expect(tagsInFolder(moods)).toBe(2)
     expect(tagsInFolder(tree.folders[1])).toBe(1)
+  })
+})
+
+describe('withNoFolder (#354)', () => {
+  it('puts the tags in no folder into a "No folder" folder after the real ones', () => {
+    const tree = withNoFolder(buildTagTree(folders, collections, map))
+    expect(tree.tags).toEqual([])
+    const last = tree.folders.at(-1)
+    expect(last).toMatchObject({ kind: 'folder', id: NO_FOLDER, name: 'No folder', fixed: true })
+    expect(last.children.map(n => n.name)).toEqual(['Everything I love', 'Stale'])
+  })
+
+  it('leaves a tree with no loose tags alone', () => {
+    const t = buildTagTree(folders, [collections[1]], { 't-coffee': ['f-calm'] })
+    expect(withNoFolder(t)).toBe(t)
+  })
+
+  it('noFolderDrop reads "No folder" as the top level', () => {
+    expect(noFolderDrop({ kind: 'tag', id: 't', parentId: NO_FOLDER }, { position: 'into', id: NO_FOLDER }))
+      .toEqual([{ kind: 'tag', id: 't', parentId: null }, { position: 'into', id: null }])
+    expect(noFolderDrop({ kind: 'tag', id: 't', parentId: 'f' }, { position: 'before', kind: 'tag', id: 'u', parentId: NO_FOLDER }))
+      .toEqual([{ kind: 'tag', id: 't', parentId: 'f' }, { position: 'before', kind: 'tag', id: 'u', parentId: null }])
+    expect(noFolderDrop({ kind: 'folder', id: 'f', parentId: null }, { position: 'after', kind: 'folder', id: NO_FOLDER, parentId: null }))
+      .toEqual([{ kind: 'folder', id: 'f', parentId: null }, { position: 'into', id: null }])
+    expect(noFolderDrop({ kind: 'folder', id: NO_FOLDER, parentId: null }, { position: 'into', id: 'f' })).toBeNull()
   })
 })

@@ -52,6 +52,7 @@ describe('TagsPage (#354)', () => {
 
   it('lists folders with their tag count and tags with album counts and a cover thumbnail', () => {
     renderPage()
+    fireEvent.click(row('No folder'))
     expect(within(row('Moods')).getByText('1')).toBeInTheDocument()
     expect(within(row('Everything I love')).getByText('2 albums')).toBeInTheDocument()
     expect(within(row('Empty for now')).getByText('0 albums')).toBeInTheDocument()
@@ -71,56 +72,52 @@ describe('TagsPage (#354)', () => {
 
   it('picks a tag when its row is tapped', () => {
     const { onSelect } = renderPage()
+    fireEvent.click(row('No folder'))
     fireEvent.click(row('Everything I love'))
     expect(onSelect).toHaveBeenCalledWith('t-love')
   })
 
-  describe('desktop', () => {
-    it('shows the picked tag\'s albums beside the tree, with its name and count', () => {
-      renderPage({ selectedId: 't-love' })
-      const pane = screen.getByTestId('tag-albums')
-      expect(within(pane).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
-      expect(within(pane).getByText('2 albums')).toBeInTheDocument()
-      expect(row('Everything I love')).toHaveAttribute('aria-selected', 'true')
+  describe('a picked tag (phone and desktop)', () => {
+    for (const isMobile of [false, true]) {
+      const where = isMobile ? 'phone' : 'desktop'
+
+      it(`${where}: shows only the tree until a tag is picked`, () => {
+        renderPage({ isMobile })
+        expect(screen.queryByTestId('tag-albums')).toBeNull()
+        expect(treeEl()).toBeInTheDocument()
+      })
+
+      it(`${where}: shows the picked tag as its own page with Back to Tags`, () => {
+        const { onBack } = renderPage({ isMobile, selectedId: 't-love' })
+        expect(screen.queryByRole('tree')).toBeNull()
+        const bar = screen.getByTestId('page-bar')
+        expect(within(bar).getByText('Tags')).toBeInTheDocument()
+        const pane = screen.getByTestId('tag-albums')
+        expect(within(pane).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
+        expect(within(pane).getByText('2 albums')).toBeInTheDocument()
+        fireEvent.click(within(bar).getByRole('button', { name: 'Back' }))
+        expect(onBack).toHaveBeenCalled()
+      })
+    }
+
+    it('keeps the folders that were open when Back returns to the tree', () => {
+      const { view, ...props } = renderPage({ isMobile: true })
+      fireEvent.click(row('Moods'))
+      expect(row('Calm')).toBeTruthy()
+      view.rerender(<TagsPage {...props} selectedId="t-love" />)
+      expect(screen.queryByRole('tree')).toBeNull()
+      view.rerender(<TagsPage {...props} selectedId={null} />)
+      expect(row('Calm')).toBeTruthy()
     })
 
-    it('opens on the first tag when none is picked, with its folder open', () => {
-      renderPage()
-      expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Sunday coffee' })).toBeInTheDocument()
-      expect(row('Sunday coffee')).toHaveAttribute('aria-selected', 'true')
+    it('names Back after the screen it returns to', () => {
+      renderPage({ selectedId: 't-love', backLabel: 'Album' })
+      expect(within(screen.getByTestId('page-bar')).getByText('Album')).toBeInTheDocument()
     })
 
     it('says so when the tag has no albums', () => {
       renderPage({ selectedId: 't-empty' })
       expect(within(screen.getByTestId('tag-albums')).getByText('No albums with this tag yet.')).toBeInTheDocument()
-    })
-
-    it('has no Back bar', () => {
-      renderPage({ selectedId: 't-love' })
-      expect(screen.queryByTestId('page-bar')).toBeNull()
-    })
-  })
-
-  describe('phone', () => {
-    it('shows only the tree until a tag is picked', () => {
-      renderPage({ isMobile: true })
-      expect(screen.queryByTestId('tag-albums')).toBeNull()
-      expect(treeEl()).toBeInTheDocument()
-    })
-
-    it('shows the picked tag as its own page with Back to Tags', () => {
-      const { onBack } = renderPage({ isMobile: true, selectedId: 't-love' })
-      expect(screen.queryByRole('tree')).toBeNull()
-      const bar = screen.getByTestId('page-bar')
-      expect(within(bar).getByText('Tags')).toBeInTheDocument()
-      expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
-      fireEvent.click(within(bar).getByRole('button', { name: 'Back' }))
-      expect(onBack).toHaveBeenCalled()
-    })
-
-    it('names Back after the screen it returns to', () => {
-      renderPage({ isMobile: true, selectedId: 't-love', backLabel: 'Album' })
-      expect(within(screen.getByTestId('page-bar')).getByText('Album')).toBeInTheDocument()
     })
   })
 
@@ -150,6 +147,7 @@ describe('TagsPage (#354)', () => {
 
     it('Edit gives every row a drag handle and turns a tag tap into rename', () => {
       const { onRenameTag, onSelect } = renderPage()
+      fireEvent.click(row('No folder'))
       fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
       expect(screen.getByRole('button', { name: 'Done editing tags' })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Drag Moods' })).toBeInTheDocument()
@@ -165,6 +163,7 @@ describe('TagsPage (#354)', () => {
 
     it('deletes a tag from its menu, after a confirm', () => {
       const { onDeleteTag } = renderPage()
+      fireEvent.click(row('No folder'))
       fireEvent.click(within(row('Everything I love')).getByRole('button', { name: 'More for Everything I love' }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
       expect(onDeleteTag).not.toHaveBeenCalled()
@@ -184,5 +183,30 @@ describe('TagsPage (#354)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
       expect(onRetryTags).toHaveBeenCalled()
     })
+  })
+})
+
+describe('No folder (#354)', () => {
+  it('groups tags in no folder under a "No folder" folder, after the real ones', () => {
+    renderPage({ isMobile: true })
+    const names = within(treeEl()).getAllByRole('treeitem').map(el => el.querySelector('.truncate')?.textContent)
+    expect(names).toEqual(['Moods', 'No folder'])
+    expect(within(row('No folder')).getByText('2')).toBeInTheDocument()
+    fireEvent.click(row('No folder'))
+    expect(row('Everything I love')).toBeTruthy()
+    expect(row('Empty for now')).toBeTruthy()
+  })
+
+  it('has no "No folder" when every tag is in a folder', () => {
+    const filed = buildTagTree(folders, [collections[0]], { 't-coffee': ['f-calm'] })
+    renderPage({ isMobile: true, tree: filed })
+    expect(row('No folder')).toBeUndefined()
+  })
+
+  it('cannot be dragged, and a drop into it or among its tags means the top level', () => {
+    renderPage({ isMobile: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    expect(screen.queryByRole('button', { name: 'Drag No folder' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Drag Moods' })).toBeInTheDocument()
   })
 })

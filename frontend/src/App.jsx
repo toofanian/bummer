@@ -15,7 +15,7 @@ function backLabelFor(entry, fallback) {
   if (!entry) return fallback
   if (entry.detailsAlbumId) return 'Album'
   if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind === 'artist' ? 'Artist' : 'Label'
-  if (entry.view === 'tags' && entry.tagsTagId && entry.isMobile) return 'Tag'
+  if (entry.view === 'tags' && entry.tagsTagId) return 'Tag'
   return albumBackLabel(entry.view)
 }
 
@@ -93,8 +93,7 @@ async function loadCollectionFoldersMap(session) {
 
 export default function App() {
   const [view, setView] = useState('home') // 'home' | 'library' | 'tags' | 'digest' | 'settings' | 'folder-manager'
-  // The tag shown in the Tags section (#354), or null (the phone's tree; the
-  // first tag on desktop).
+  // The tag open in the Tags section (#354), or null for its tree.
   const [tagsTagId, setTagsTagId] = useState(null)
   // The screen Manage folders returns to.
   const [folderManagerFrom, setFolderManagerFrom] = useState('library')
@@ -511,7 +510,7 @@ export default function App() {
   // The trail of screens Back returns through (#336): album -> artist ->
   // album -> label, then Back, Back, Back. Switching tabs drops it.
   const nav = useNavStack({
-    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search, tagsTagId, isMobile }),
+    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search, tagsTagId }),
     restore: s => {
       // The screen comes back whole, so the view-change reset below must not
       // run on it.
@@ -1105,16 +1104,16 @@ export default function App() {
     closeAlbum()
     setView(tab)
     if (tab === 'library') setLibraryPage(null)
-    // The phone's Tags tab opens on the tree; desktop keeps the tag shown.
-    if (tab === 'tags' && isMobile) setTagsTagId(null)
+    // The Tags tab opens on its tree.
+    if (tab === 'tags') setTagsTagId(null)
     setSearch('')
-  }, [closeAlbum, navClear, isMobile])
-  // Picking a tag in the Tags section (#354). On the phone it opens the tag's
-  // own page, which Back (or an edge swipe) leaves.
+  }, [closeAlbum, navClear])
+  // Picking a tag in the Tags section (#354) opens its own page, which Back
+  // (or an edge swipe) leaves.
   const pickTag = useCallback(id => {
-    if (isMobile) navPush()
+    navPush()
     setTagsTagId(id)
-  }, [isMobile, navPush])
+  }, [navPush])
   const closeTag = useCallback(() => { if (!navBack()) setTagsTagId(null) }, [navBack])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
@@ -1213,12 +1212,9 @@ export default function App() {
 
   // The Library (#263): the Albums / Artists / Labels list, or the artist or
   // label page opened from it.
-  // The Tags section (#354). Reached from another screen (a tag link on an
-  // album page), desktop gets a bar with Back to it, as the Library does; the
-  // phone's tag page has its own.
+  // The Tags section (#354).
   function renderTags(mobile) {
-    const showBar = !mobile && !!nav.top && view === 'tags' && !detailsAlbumId
-    const page = (
+    return (
       <TagsPage
         isMobile={mobile}
         tree={tagTree}
@@ -1243,13 +1239,6 @@ export default function App() {
         onEditTags={onEditTags}
         rotationMap={rotationMap}
       />
-    )
-    if (mobile) return page
-    return (
-      <div className="flex-1 min-h-0 flex flex-col">
-        {showBar && <PageBar title="Tag" backLabel={backLabelFor(nav.top, 'Back')} onBack={closeTag} />}
-        {page}
-      </div>
     )
   }
 

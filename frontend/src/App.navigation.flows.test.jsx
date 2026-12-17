@@ -187,7 +187,8 @@ describe('Tags section on the phone (#354)', () => {
       await user.click((await screen.findAllByRole('button', { name: 'Tags' }, { timeout: 3000 }))[0])
       const tree = await screen.findByRole('tree', { name: 'Tags' })
       const row = name => within(tree).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
-      await waitFor(() => expect(row('Car')).toBeTruthy())
+      await waitFor(() => expect(row('No folder')).toBeTruthy())
+      await user.click(row('No folder'))
       await user.click(row('Car'))
 
       const pane = await screen.findByTestId('tag-albums')
@@ -211,6 +212,8 @@ describe('Tags section on the phone (#354)', () => {
       await user.click(within(screen.getByTestId('page-bar')).getByRole('button', { name: 'Back' }))
       await screen.findByRole('tree', { name: 'Tags' })
       expect(screen.queryByTestId('tag-albums')).toBeNull()
+      // The folder opened before is still open.
+      expect(row('Car')).toBeTruthy()
     } finally {
       window.matchMedia = realMatchMedia
     }
