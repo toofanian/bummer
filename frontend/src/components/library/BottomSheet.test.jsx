@@ -198,5 +198,54 @@ describe('BottomSheet', () => {
       spy.mockRestore()
     }
   })
+
+  it('leaves room between the drag bar and the title', () => {
+    render(<BottomSheet title="Tags" onClose={() => {}}>x</BottomSheet>)
+    expect(screen.getByTestId('sheet-grabber').parentElement).toHaveClass('pb-2.5')
+  })
+
+  describe('with a subject (#348)', () => {
+    const subject = { image: 'https://i.example/c.jpg', title: 'Blue Train', subtitle: 'John Coltrane' }
+    function drag(from, to) {
+      const area = screen.getByTestId('sheet-drag-area')
+      fireEvent.pointerDown(area, { clientY: from, pointerId: 1 })
+      fireEvent.pointerMove(area, { clientY: to, pointerId: 1 })
+      fireEvent.pointerUp(area, { clientY: to, pointerId: 1 })
+    }
+
+    it('floats the album above the sheet, with the header row folded away', () => {
+      render(<BottomSheet title="Rotation" subject={subject} onClose={() => {}}>x</BottomSheet>)
+      const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+      const float = screen.getByTestId('sheet-subject')
+      expect(float).toHaveTextContent('Blue Train')
+      expect(float).toHaveTextContent('John Coltrane')
+      expect(float.querySelector('img')).not.toBeNull()
+      expect(sheet).toHaveAttribute('data-expanded', 'false')
+      expect(screen.getByTestId('sheet-subject-row')).toHaveAttribute('aria-hidden', 'true')
+    })
+
+    it('dragged up, the album shrinks into a row in the sheet header', () => {
+      const onClose = vi.fn()
+      render(<BottomSheet title="Rotation" subject={subject} onClose={onClose}>x</BottomSheet>)
+      drag(400, 250)
+      const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+      expect(sheet).toHaveAttribute('data-expanded', 'true')
+      const row = screen.getByTestId('sheet-subject-row')
+      expect(row).toHaveAttribute('aria-hidden', 'false')
+      expect(row).toHaveTextContent('Blue Train')
+      expect(screen.getByTestId('sheet-subject')).toHaveAttribute('aria-hidden', 'true')
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('dragged back down, the album floats again before the sheet would close', async () => {
+      const onClose = vi.fn()
+      render(<BottomSheet title="Rotation" subject={subject} onClose={onClose}>x</BottomSheet>)
+      drag(400, 250)
+      drag(250, 400)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'false')
+      await new Promise(r => setTimeout(r, 400))
+      expect(onClose).not.toHaveBeenCalled()
+    })
+  })
 })
 

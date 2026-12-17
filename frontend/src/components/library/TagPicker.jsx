@@ -4,6 +4,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { albumArtProps } from '../../lib/albumArt'
 import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
+import { albumSubject } from '../../lib/sheetSubject'
 import { CheckIcon } from '../icons'
 
 const WIDTH = 300
@@ -33,7 +34,8 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
 
   return (
     <div className="flex flex-col min-h-0 h-full">
-      <div className={`flex items-center gap-3 ${px} py-2.5 border-b border-border flex-shrink-0`}>
+      {/* On the phone the sheet shows the album itself (#348). */}
+      {!isMobile && <div className={`flex items-center gap-3 ${px} py-2.5 border-b border-border flex-shrink-0`}>
         {album.image_url
           ? <img {...albumArtProps(album.image_url, 40)} alt="" className="w-9 h-9 object-cover flex-shrink-0" />
           : <div className="w-9 h-9 bg-surface-2 flex-shrink-0" />}
@@ -41,7 +43,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
           <div className={`truncate font-semibold text-text ${text}`}>{album.name}</div>
           <div className="text-xs text-text-dim">{plural(memberIds.size, 'tag')}</div>
         </div>
-      </div>
+      </div>}
       <div className={`${px} pt-3 pb-2 flex-shrink-0`}>
         <input
           autoFocus={autoFocus}
@@ -172,7 +174,7 @@ export default function TagPicker({ album, collections, albumCollectionMap = {},
 
   if (isMobile) {
     return (
-      <BottomSheet title="Tags" onClose={onClose} className="h-[70dvh]">
+      <BottomSheet title="Tags" subject={albumSubject(album, plural(memberIds.size, 'tag'))} grow onClose={onClose} className="h-[60dvh]">
         {body}
       </BottomSheet>
     )

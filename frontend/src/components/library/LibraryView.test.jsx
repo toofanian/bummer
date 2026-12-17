@@ -522,7 +522,7 @@ describe('LibraryView (phone)', () => {
     expect(cell.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
     fireEvent.click(cell)
     const sheet = screen.getByRole('dialog', { name: 'Rotation' })
-    expect(within(sheet).getByTestId('rotation-subject')).toHaveTextContent(albums[1].name)
+    expect(within(sheet).getByTestId('sheet-subject')).toHaveTextContent(albums[1].name)
     expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(within(sheet).getByRole('menuitemradio', { name: 'Low' }))
     expect(onSetRotation).toHaveBeenCalledWith('a2', 'low')

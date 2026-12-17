@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import BottomSheet from './BottomSheet'
 import { ROTATION_LEVELS } from '../../lib/rotation'
-import { albumArtProps } from '../../lib/albumArt'
+import { albumSubject } from '../../lib/sheetSubject'
 import { CheckIcon } from '../icons'
 
 const MENU_W = 184
@@ -80,31 +80,6 @@ export function RotationOptions({ value, onPick, sheet = false }) {
 }
 
 /**
- * The phone Rotation sheet's body: the album it sets on top (cover, title,
- * artist), like the Tags sheet, then the levels.
- */
-export function RotationSheetBody({ album, value, onPick }) {
-  return (
-    <>
-      {album && (
-        <div data-testid="rotation-subject" className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
-          {album.image_url
-            ? <img {...albumArtProps(album.image_url, 40)} alt="" className="w-9 h-9 object-cover flex-shrink-0" />
-            : <div className="w-9 h-9 bg-surface-2 flex-shrink-0" />}
-          <div className="min-w-0 leading-tight">
-            <div className="truncate font-semibold text-text text-[15px]">{album.name}</div>
-            <div className="truncate text-xs text-text-dim">{(album.artists ?? []).join(', ')}</div>
-          </div>
-        </div>
-      )}
-      <div role="menu" aria-label="Rotation" className="py-2">
-        <RotationOptions sheet value={value} onPick={onPick} />
-      </div>
-    </>
-  )
-}
-
-/**
  * Desktop: a small menu under the row's Rotation cell (`anchor` is its
  * bounding rect), closed by a pick, a click outside or Escape.
  */
@@ -159,8 +134,10 @@ export function RotationChooser({ isMobile, album, anchor, value, onPick, onClos
   const [open, setOpen] = useState(true)
   if (isMobile) {
     return (
-      <BottomSheet title="Rotation" open={open} onClose={onClose}>
-        <RotationSheetBody album={album} value={value} onPick={level => { onPick(level); setOpen(false) }} />
+      <BottomSheet title="Rotation" subject={albumSubject(album)} open={open} onClose={onClose}>
+        <div role="menu" aria-label="Rotation" className="py-2">
+          <RotationOptions sheet value={value} onPick={level => { onPick(level); setOpen(false) }} />
+        </div>
       </BottomSheet>
     )
   }

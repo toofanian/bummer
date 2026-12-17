@@ -24,7 +24,7 @@ describe('RotationChooser sheet (#348)', () => {
     const album = { service_id: 'x', name: 'Blue Train', artists: ['John Coltrane'], image_url: 'https://i.example/c.jpg' }
     render(<RotationChooser isMobile album={album} value="high" onPick={() => {}} onClose={() => {}} />)
     const sheet = screen.getByRole('dialog', { name: 'Rotation' })
-    const subject = within(sheet).getByTestId('rotation-subject')
+    const subject = within(sheet).getByTestId('sheet-subject')
     expect(subject).toHaveTextContent('Blue Train')
     expect(subject).toHaveTextContent('John Coltrane')
     expect(subject.querySelector('img')).not.toBeNull()

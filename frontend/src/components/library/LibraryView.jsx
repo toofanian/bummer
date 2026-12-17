@@ -8,13 +8,14 @@ import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganiz
 import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
+import { albumSubject } from '../../lib/sheetSubject'
 import TabBar from '../TabBar'
 import { useScrollPager } from '../../hooks/useScrollPager'
 import { TabStack, TabPane } from '../TabPanes'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
-import { RotationPopover, RotationSheetBody } from './RotationMenu'
+import { RotationOptions, RotationPopover } from './RotationMenu'
 import { rotationCounts } from '../../lib/rotation'
 
 
@@ -440,8 +441,10 @@ function LibraryView({
           </BottomSheet>
         )}
         {rotationMenu && (
-          <BottomSheet title="Rotation" open={rotationSheetOpen} onClose={closeRotationMenu}>
-            <RotationSheetBody album={rotationMenu.album} value={currentRotation} onPick={pickRotation} />
+          <BottomSheet title="Rotation" subject={albumSubject(rotationMenu.album)} open={rotationSheetOpen} onClose={closeRotationMenu}>
+            <div role="menu" aria-label="Rotation" className="py-2">
+              <RotationOptions sheet value={currentRotation} onPick={pickRotation} />
+            </div>
           </BottomSheet>
         )}
         {sheet === 'organize' && (
