@@ -319,4 +319,36 @@ describe('DevicePicker — look (#314)', () => {
     expect(await within(dialog).findByRole('listbox', { name: 'Select device' })).toBeInTheDocument()
     expect(within(dialog).getByText('My Mac')).toBeInTheDocument()
   })
+
+  it('on the phone, while loading, the sheet keeps room for as many devices as last time (#332)', async () => {
+    const { unmount } = render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockResolvedValue(DEVICES)} onDeviceSelected={vi.fn()} />)
+    await screen.findByTestId('device-row-mac-id')
+    unmount()
+    render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockReturnValue(new Promise(() => {}))} onDeviceSelected={vi.fn()} />)
+    const loading = screen.getByTestId('device-picker-loading')
+    expect(loading).toHaveAttribute('role', 'status')
+    const rows = loading.querySelectorAll('[data-testid="device-row-placeholder"]')
+    expect(rows).toHaveLength(3)
+    rows.forEach(r => expect(r).toHaveClass('min-h-14'))
+  })
+
+  it('on the phone, the placeholders follow a shorter device list too (#332)', async () => {
+    const { unmount } = render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockResolvedValue(DEVICES.slice(0, 1))} onDeviceSelected={vi.fn()} />)
+    await screen.findByTestId('device-row-mac-id')
+    unmount()
+    render(<DevicePicker sheet onClose={vi.fn()} onFetchDevices={vi.fn().mockReturnValue(new Promise(() => {}))} onDeviceSelected={vi.fn()} />)
+    expect(screen.getByTestId('device-picker-loading').querySelectorAll('[data-testid="device-row-placeholder"]')).toHaveLength(1)
+  })
+
+  it('on the phone, open={false} slides the sheet away before onClose (#332)', async () => {
+    const onClose = vi.fn()
+    const props = { sheet: true, onClose, onFetchDevices: vi.fn().mockResolvedValue(DEVICES), onDeviceSelected: vi.fn() }
+    const { rerender } = render(<DevicePicker {...props} />)
+    await screen.findByTestId('device-row-mac-id')
+    rerender(<DevicePicker {...props} open={false} />)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.getByRole('dialog').style.transform).toBe('translateY(100%)'))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
 })
+
