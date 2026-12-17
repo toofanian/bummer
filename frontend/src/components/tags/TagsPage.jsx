@@ -219,6 +219,7 @@ function TagsPage({
           }}
         />
         <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain ${isMobile ? 'pb-4' : 'px-3 pb-24'}`}>
+          <div data-testid="tag-tree-column" className={isMobile ? '' : 'max-w-[720px]'}>
           {naming && (
             <div className="px-3">
               <NameInput
@@ -250,6 +251,7 @@ function TagsPage({
           ) : !naming && (
             <p className="px-4 py-3 text-[14px] text-text-dim">No tags yet.</p>
           )}
+          </div>
         </div>
       </div>
     </>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
 import TagsPage from './TagsPage'
 import { buildTagTree } from '../../lib/tagTree'
 
@@ -184,6 +184,16 @@ describe('TagsPage (#354)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
       expect(onRetryTags).toHaveBeenCalled()
     })
+  })
+})
+
+describe('desktop width (#354)', () => {
+  it('keeps the tree to a readable width on desktop, full width on the phone', () => {
+    renderPage()
+    expect(screen.getByTestId('tag-tree-column').className).toContain('max-w-[720px]')
+    cleanup()
+    renderPage({ isMobile: true })
+    expect(screen.getByTestId('tag-tree-column').className).not.toContain('max-w-')
   })
 })
 
