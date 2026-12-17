@@ -106,17 +106,30 @@ describe('useTrackSwipe', () => {
     delete HTMLElement.prototype.animate
   })
 
-  it('while it spins it shrinks so its corners stay inside the original square', () => {
+  it('while it spins it shrinks to fit inside the original square and stays shrunk until the turn is done', () => {
     const calls = mockAnimate()
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
     const frames = calls.at(-1).keyframes.map(k => /rotate\((-?[\d.]+)deg\) scale\(([\d.]+)\)/.exec(k.transform).slice(1).map(Number))
+    // It shrinks as it leaves upright, stays at its smallest (45 deg) size for
+    // the rest of the turn, and only grows back over the last 45 deg.
     for (const [deg, scale] of frames) {
       const r = (deg * Math.PI) / 180
-      expect(scale).toBeCloseTo(1 / (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r))), 2)
+      const fit = 1 / (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r)))
+      const nearUpright = Math.abs(deg) <= 45 || Math.abs(deg - 360) <= 45
+      expect(scale).toBeCloseTo(nearUpright ? fit : Math.SQRT1_2, 2)
     }
-    expect(Math.min(...frames.map(f => f[1]))).toBeLessThan(0.72)
+    expect(frames.filter(f => f[0] > 90 && f[0] < 270).every(f => f[1] < 0.71)).toBe(true)
+    expect(frames.at(-1)[1]).toBe(1)
     delete HTMLElement.prototype.animate
+  })
+
+  it('dragged past 45 degrees it stays at its smallest instead of growing back at 90', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const el = screen.getByTestId('area')
+    now = 0; fireEvent.touchStart(el, t(300, 50))
+    now = 100; fireEvent.touchMove(el, t(210, 52))
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(90deg) scale(0.707)')
   })
 
   it('after a skip the content comes to rest upright', () => {

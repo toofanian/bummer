@@ -33,9 +33,18 @@ function round(n, places) {
   return Math.round(n * f) / f
 }
 
-function transformAt(deg) {
+// The cover shrinks to fit as it leaves upright, stays at its smallest
+// (the 45deg size) for the rest of the turn, and only grows back over the
+// last 45deg before it comes to rest at `rest` (0 or a full turn), so it
+// doesn't pulse back to full size at every quarter turn (Alex).
+function scaleAt(deg, rest) {
+  const nearUpright = Math.abs(deg) <= 45 || Math.abs(deg - rest) <= 45
+  return nearUpright ? fitScale(deg) : Math.SQRT1_2
+}
+
+function transformAt(deg, rest = 0) {
   const d = round(deg, 2)
-  return `rotate(${d}deg) scale(${round(fitScale(d), 3)})`
+  return `rotate(${d}deg) scale(${round(scaleAt(d, rest), 3)})`
 }
 
 // The angle last set on the element (0 if none).
@@ -70,9 +79,9 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
 
     // Set the cover's angle, shrunk so its turned corners stay inside the
     // square it started as (Alex: keep the old square's outer bounds).
-    function set(deg) {
+    function set(deg, rest = 0) {
       const c = content()
-      if (c) c.style.transform = transformAt(deg)
+      if (c) c.style.transform = transformAt(deg, rest)
     }
 
     // Animate from the current angle to `to` over ms, recomputing the shrink
@@ -83,10 +92,10 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       anim?.cancel()
       anim = null
       const from = angle(c)
-      if (!ms || from === to || typeof c.animate !== 'function') { set(to); return }
+      if (!ms || from === to || typeof c.animate !== 'function') { set(to, to); return }
       const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 15))
-      const keyframes = Array.from({ length: steps + 1 }, (_, i) => ({ transform: transformAt(from + ((to - from) * i) / steps) }))
-      set(to)
+      const keyframes = Array.from({ length: steps + 1 }, (_, i) => ({ transform: transformAt(from + ((to - from) * i) / steps, to) }))
+      set(to, to)
       anim = c.animate(keyframes, { duration: ms, easing: EASE })
       anim.onfinish = () => { anim = null }
     }
