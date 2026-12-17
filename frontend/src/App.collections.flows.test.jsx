@@ -45,9 +45,16 @@ const membersOf = name => {
   return c ? (state().collectionAlbums[c.id] || []) : []
 }
 
+// Role queries over the whole App walk every row of every mounted tab and
+// take seconds each on a CI runner (#340), so look inside the part of the
+// page under test: the side rail, the Library's filter pane, the folder page.
+const nav = () => within(document.querySelector('nav[aria-label="Main"]'))
+const filter = () => within(screen.getByTestId('library-filter-sidebar'))
+
 async function goTo(tab) {
   const user = userEvent.setup()
-  await user.click((await screen.findAllByRole('button', { name: tab }, { timeout: 3000 }))[0])
+  await waitFor(() => expect(document.querySelector('nav[aria-label="Main"]')).not.toBeNull(), { timeout: 3000 })
+  await user.click(nav().getByRole('button', { name: tab }))
   return user
 }
 
@@ -61,13 +68,14 @@ async function openLibraryAndFind(title) {
 // Tags and folders live in the Library filter sidebar (#263).
 async function openCollections() {
   const user = await goTo('Library')
-  await screen.findByRole('button', { name: 'Expand Moods' }, { timeout: 3000 })
+  await within(await screen.findByTestId('library-filter-sidebar')).findByRole('button', { name: 'Expand Moods' }, { timeout: 3000 })
   return user
 }
 
 // The filter row for a tag, or null.
 function card(name) {
-  return screen.queryAllByRole('treeitem').find(el => el.querySelector('.truncate')?.textContent === name) ?? null
+  const pane = screen.queryByTestId('library-filter-sidebar')
+  return (pane ? within(pane).queryAllByRole('treeitem') : []).find(el => el.querySelector('.truncate')?.textContent === name) ?? null
 }
 
 describe('tag picker', () => {
@@ -86,11 +94,11 @@ describe('tag picker', () => {
 })
 
 async function newFromMenu(user, kind, name) {
-  await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
-  await user.click(screen.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
+  await user.click(filter().getByRole('button', { name: 'Add tag or folder' }))
+  await user.click(filter().getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
   // Pasted, not typed key by key: each key re-renders the whole App, which
   // took this past the timeout on busy CI runners.
-  await user.click(screen.getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'))
+  await user.click(filter().getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'))
   await user.paste(name)
   await user.keyboard('{Enter}')
 }
@@ -109,7 +117,7 @@ describe('creating collections', () => {
     render(<App />)
     const user = await openCollections()
     // With the Moods folder picked in the filter, a new tag goes in it.
-    await user.click(card('Moods') ?? screen.getAllByRole('treeitem').find(el => el.textContent.includes('Moods')))
+    await user.click(card('Moods') ?? filter().getAllByRole('treeitem').find(el => el.textContent.includes('Moods')))
     await newFromMenu(user, 'collection', 'Rainy day')
     const moods = state().tags.find(t => t.name === 'Moods')
     await waitFor(() => {
@@ -140,9 +148,9 @@ describe('creating collections', () => {
 
 describe('renaming a tag (#283)', () => {
   async function rename(user, from, to) {
-    await user.click(screen.getByRole('button', { name: 'Edit tags' }))
+    await user.click(filter().getByRole('button', { name: 'Edit tags' }))
     await user.click(card(from).querySelector('.truncate'))
-    const input = screen.getByRole('textbox', { name: `Rename ${from}` })
+    const input = filter().getByRole('textbox', { name: `Rename ${from}` })
     await user.clear(input)
     await user.type(input, `${to}{Enter}`)
   }
@@ -177,7 +185,7 @@ describe('tag links (#283, #354)', () => {
     const page = await screen.findByTestId('album-page')
     await user.click(within(page).getByRole('button', { name: 'Just one' }))
     await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Tags' }).className).toContain('text-accent')
+    expect(nav().getByRole('button', { name: 'Tags' }).className).toContain('text-accent')
     const pane = await screen.findByTestId('tag-albums')
     expect(within(pane).getByRole('heading', { name: 'Just one' })).toBeInTheDocument()
     expect(within(pane).getByText('1 album')).toBeInTheDocument()
@@ -236,9 +244,9 @@ describe('Tags section (#354)', () => {
 
 describe('deleting a collection', () => {
   async function deleteFromList(user, name) {
-    await user.click(await screen.findByRole('button', { name: `More for ${name}` }))
-    await user.click(screen.getByRole('menuitem', { name: 'Delete tag' }))
-    await user.click(screen.getByRole('menuitem', { name: `Delete “${name}”?` }))
+    await user.click(await filter().findByRole('button', { name: `More for ${name}` }))
+    await user.click(filter().getByRole('menuitem', { name: 'Delete tag' }))
+    await user.click(filter().getByRole('menuitem', { name: `Delete “${name}”?` }))
   }
 
   it('removes it and its album memberships', async () => {
@@ -312,9 +320,10 @@ describe('adding albums', () => {
 
 describe('folders (tag manager)', () => {
   async function openFolderManager(user) {
-    await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
-    await user.click(screen.getByRole('menuitem', { name: 'Manage folders' }))
-    await screen.findByRole('heading', { name: 'Folders' })
+    await user.click(filter().getByRole('button', { name: 'Add tag or folder' }))
+    await user.click(filter().getByRole('menuitem', { name: 'Manage folders' }))
+    const heading = await screen.findByRole('heading', { name: 'Folders' })
+    return within(heading.closest('.h-full'))
   }
   const tagNamed = name => state().tags.find(t => t.name === name)
 
@@ -323,7 +332,7 @@ describe('folders (tag manager)', () => {
     const user = await openCollections()
     await newFromMenu(user, 'folder', 'Seasonal')
     // Looked up in the tag tree only: a role query over the whole App is slow.
-    const tree = screen.getByRole('tree', { name: 'Tags' })
+    const tree = filter().getByRole('tree', { name: 'Tags' })
     expect(await within(tree).findByRole('button', { name: 'Expand Seasonal' })).toBeInTheDocument()
     expect(tagNamed('Seasonal').parent_tag_id ?? null).toBeNull()
   })
@@ -331,9 +340,9 @@ describe('folders (tag manager)', () => {
   it('creates, renames and deletes folders in the folder manager', async () => {
     render(<App />)
     const user = await openCollections()
-    await openFolderManager(user)
+    const manager = await openFolderManager(user)
 
-    await user.click(screen.getByRole('button', { name: '+ New Folder' }))
+    await user.click(manager.getByRole('button', { name: '+ New Folder' }))
     await user.type(screen.getByPlaceholderText('New folder name'), 'Decades{Enter}')
     await waitFor(() => expect(tagNamed('Decades')).toBeTruthy())
 
