@@ -296,6 +296,17 @@ describe('compact top bar long names (#344)', () => {
   })
 })
 
+describe('Now Playing background', () => {
+  it('uses the same grey as the mini player bar, not the page black', () => {
+    render(<FullScreenNowPlaying state={{ is_playing: false, track: null, device: null }} open onClose={vi.fn()}
+      onPlay={vi.fn()} onPause={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} onSetVolume={vi.fn()}
+      onFetchTracks={vi.fn()} onPlayTrack={vi.fn()} />)
+    const pane = screen.getByRole('dialog')
+    expect(pane).toHaveClass('bg-bar')
+    expect(pane).not.toHaveClass('bg-bg')
+  })
+})
+
 describe('device indicator', () => {
   const track = {
     name: 'Test Track',

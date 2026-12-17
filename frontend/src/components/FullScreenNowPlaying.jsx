@@ -81,7 +81,7 @@ function Slider({ label, value, max, step, onChange, className = '' }) {
       <div className="relative w-full h-1 rounded-full bg-[color-mix(in_srgb,var(--color-text)_16%,transparent)]">
         <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
         <div
-          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bg)]"
+          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bar)]"
           style={{ left: `${pct}%` }}
         />
       </div>
@@ -213,7 +213,7 @@ export default function FullScreenNowPlaying({
       role="dialog"
       aria-label="Now playing"
       aria-hidden={!open ? 'true' : undefined}
-      className={`fixed inset-0 z-[300] bg-bg flex flex-col ease-out ${dragging ? '' : 'transition-transform duration-300'} ${
+      className={`fixed inset-0 z-[300] bg-bar flex flex-col ease-out ${dragging ? '' : 'transition-transform duration-300'} ${
         open ? 'translate-y-0' : 'translate-y-full'
       }`}
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)', transform }}
