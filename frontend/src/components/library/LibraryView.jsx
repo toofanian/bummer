@@ -165,6 +165,8 @@ function LibraryView({
   onOpenArtist,
   onOpenLabel,
   onEditTags,
+  // Long press (or right click) on a grid tile (#348): onAlbumMenu(album, tileEl).
+  onAlbumMenu,
   onCreateTag,
   onCreateFolder,
   onManageFolders,
@@ -310,6 +312,7 @@ function LibraryView({
           onEditTags={onEditTags}
           rotationMap={rotationMap}
           onRotationClick={onSetRotation ? openRotationMenu : undefined}
+          onTileMenu={onAlbumMenu}
           resetKey={resetKey}
           scrollKey={scrollKey}
         />

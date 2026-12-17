@@ -1,4 +1,5 @@
 import { TrackRowsSkeleton } from './ui/Skeleton'
+import { useTrackMenu } from '../hooks/useTrackMenu'
 import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
@@ -74,6 +75,8 @@ export default function AlbumPage({
   onOpenCollection,
   rotation = null,
   onSetRotation,
+  // Long press on a track (#348): artists to offer "Go to" for.
+  isLibraryArtist,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -99,15 +102,18 @@ export default function AlbumPage({
     if (err) setPendingTrack(p => (p === t ? null : p))
   }
 
+  const trackMenu = useTrackMenu({ tracks, onPlay: onPlayTrack ? playTrack : undefined, onArtist: onArtistClick, isLibraryArtist })
+
   const trackList = tracks == null ? (
     <TrackRowsSkeleton />
   ) : (
-    <ol>
-      {tracks.map(t => {
+    <ol className="select-none [-webkit-touch-callout:none]" {...trackMenu.press}>
+      {tracks.map((t, i) => {
         const playing = pendingTrack ? t === pendingTrack : isPlayingTrack(t, playingTrack)
         return (
           <li
             key={t.service_id || t.track_number}
+            data-track-index={i}
             aria-current={playing ? 'true' : undefined}
             className={`flex items-center gap-3 px-3 py-2 min-h-11 md:min-h-10 rounded-md cursor-pointer hover:bg-hover active:bg-now-playing${playing ? ' now-playing bg-now-playing' : ''}`}
             onClick={() => playTrack(t)}
@@ -213,6 +219,7 @@ export default function AlbumPage({
           <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             <div className="max-w-[760px]">
               {trackList}
+              {trackMenu.menu}
             </div>
           </section>
         </div>

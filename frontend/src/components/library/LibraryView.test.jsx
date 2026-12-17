@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
 import { swipeToPage } from '../../test/swipe'
@@ -346,6 +346,44 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(badge)
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
     expect(screen.getByRole('menu', { name: 'Rotation' })).toBeInTheDocument()
+  })
+
+  describe('long press on a tile (#348)', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('asks for the album menu instead of opening the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      vi.useFakeTimers()
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0, clientX: 20, clientY: 20 })
+      act(() => { vi.advanceTimersByTime(600) })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[0], tile)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    })
+
+    it('a normal tap still opens the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0 })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(h.onOpenAlbum).toHaveBeenCalledWith('a1', albums[0])
+      expect(onAlbumMenu).not.toHaveBeenCalled()
+    })
+
+    it('right click opens it on desktop', () => {
+      const onAlbumMenu = vi.fn()
+      renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      fireEvent.contextMenu(screen.getByTestId('library-tile-a2'))
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], screen.getByTestId('library-tile-a2'))
+    })
   })
 
   it('has no multi-select', () => {

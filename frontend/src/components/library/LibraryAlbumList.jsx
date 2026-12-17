@@ -7,6 +7,7 @@ import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
 import { rotationLabel } from '../../lib/rotation'
 import { RotationSymbol } from './RotationMenu'
+import { useLongPress } from '../../hooks/useLongPress'
 
 // Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
 // (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
@@ -188,17 +189,20 @@ function RotationBadge({ album, level, onRotationClick }) {
   )
 }
 
-const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick }) {
+const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying, playbackPaused, onOpenAlbum, onArtistClick, onEditTags, rotation, onRotationClick, onTileMenu }) {
+  // Long press (or right click) opens the album menu (#348).
+  const press = useLongPress(onTileMenu ? el => onTileMenu(album, el) : undefined)
   return (
     <div
       data-testid={`library-tile-${album.service_id}`}
       id={`row-album-${album.service_id}`}
       tabIndex={0}
-      className="min-w-0 cursor-pointer group focus:outline-none"
+      className="min-w-0 cursor-pointer group focus:outline-none select-none [-webkit-touch-callout:none]"
+      {...press}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); onOpenAlbum?.(album.service_id, album) } }}
     >
-      <div className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
+      <div data-tile-cover className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
         {album.image_url
           ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
           : <NoCover name={album.name} className="album-cover w-full h-full" />}
@@ -251,6 +255,7 @@ export default function LibraryAlbumList({
   onEditTags,
   rotationMap = null,
   onRotationClick,
+  onTileMenu,
   resetKey,
   scrollKey,
 }) {
@@ -343,6 +348,7 @@ export default function LibraryAlbumList({
               onEditTags={onEditTags}
               rotation={rotationMap?.[album.service_id] ?? null}
               onRotationClick={onRotationClick}
+              onTileMenu={onTileMenu}
             />
           ))}
         </div>

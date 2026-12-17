@@ -12,8 +12,32 @@ import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 import { TabStack, TabPane } from './TabPanes'
 import { useScrollPager } from '../hooks/useScrollPager'
+import { useLongPress } from '../hooks/useLongPress'
 
-function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
+// One cover. A tap opens the album; a long press (or right click) opens the
+// album menu (#348).
+const HomeTile = memo(function HomeTile({ album, isPlaying, playbackPaused, onPlay, onOpenAlbum, onAlbumMenu }) {
+  const press = useLongPress(onAlbumMenu ? el => onAlbumMenu(album, el) : undefined)
+  return (
+    <div
+      data-testid={`album-item-${album.service_id}`}
+      {...press}
+      onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
+      className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out select-none [-webkit-touch-callout:none]"
+    >
+      <div data-tile-cover className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
+        {album.image_url ? (
+          <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-[3px] object-cover block" />
+        ) : (
+          <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
+        )}
+        {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
+      </div>
+    </div>
+  )
+})
+
+function AlbumList({ albums, onPlay, onOpenAlbum, onAlbumMenu, playingId, playbackPaused }) {
   const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
 
   if (!albums || albums.length === 0) {
@@ -22,26 +46,17 @@ function AlbumList({ albums, onPlay, onOpenAlbum, playingId, playbackPaused }) {
 
   return (
     <div className="grid grid-cols-3 gap-1 p-2">
-      {visible.map(album => {
-        const isPlaying = playingId != null && album.service_id === playingId
-        return (
-        <div
+      {visible.map(album => (
+        <HomeTile
           key={album.service_id}
-          data-testid={`album-item-${album.service_id}`}
-          onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
-          className="relative hover:z-10 cursor-pointer will-change-transform hover:scale-105 hover:brightness-110 active:scale-95 active:opacity-80 transition-all duration-200 ease-out"
-        >
-          <div className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
-            {album.image_url ? (
-              <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-[3px] object-cover block" />
-            ) : (
-              <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
-            )}
-            {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 right-1.5" />}
-          </div>
-        </div>
-        )
-      })}
+          album={album}
+          isPlaying={playingId != null && album.service_id === playingId}
+          playbackPaused={playbackPaused}
+          onPlay={onPlay}
+          onOpenAlbum={onOpenAlbum}
+          onAlbumMenu={onAlbumMenu}
+        />
+      ))}
       {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
     </div>
   )
@@ -55,7 +70,7 @@ const TABS = [
 ]
 const TAB_IDS = TABS.map(t => t.id)
 
-function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
+function HomePage({ onPlay, onAlbumMenu, session, onOpenAlbum, playingId = null, playbackPaused = false, active = true }) {
   const isMobile = useIsMobile()
   const userId = session?.user?.id ?? null
   // Last Home data, shown at once while it refreshes in the background (#232).
@@ -133,7 +148,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
         <TabStack ref={swipeRef} paged className="flex-1">
           {TABS.map(tab => (
             <TabPane key={tab.id} tabId={tab.id} paged active={activeTab === tab.id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-              <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+              <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} onAlbumMenu={onAlbumMenu} />
             </TabPane>
           ))}
         </TabStack>
@@ -147,7 +162,7 @@ function HomePage({ onPlay, session, onOpenAlbum, playingId = null, playbackPaus
         <div key={tab.id} className="flex-1 flex flex-col">
           <div className="px-4 py-2 font-display text-[19px] leading-none tracking-[0.04em] uppercase text-text text-center flex-shrink-0 flex items-center justify-center" style={{ height: 44 }}>{tab.label}</div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain prompt-row-scroll">
-            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} />
+            <AlbumList albums={sections[tab.id]} onPlay={onPlay} playingId={playingId} playbackPaused={playbackPaused} onOpenAlbum={onOpenAlbum} onAlbumMenu={onAlbumMenu} />
           </div>
         </div>
       ))}

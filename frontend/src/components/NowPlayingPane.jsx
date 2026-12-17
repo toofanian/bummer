@@ -1,6 +1,7 @@
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
+import { useTrackMenu } from '../hooks/useTrackMenu'
 
 function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
   return (
@@ -58,9 +59,15 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
  *   albumServiceId  — string | null  service_id of the currently playing album
  *   albumImageUrl   — string | undefined  album art URL for the vinyl label
  */
-export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum }) {
+export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum, onArtistClick, isLibraryArtist }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
+  const trackMenu = useTrackMenu({
+    tracks,
+    onPlay: onPlayTrack && albumServiceId ? t => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${albumServiceId}`) : undefined,
+    onArtist: onArtistClick,
+    isLibraryArtist,
+  })
 
   useEffect(() => {
     if (!albumServiceId) {
@@ -150,12 +157,13 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           ) : tracksLoading ? (
             <TrackRowsSkeleton className="flex flex-col px-4" />
           ) : (
-            tracks.map(t => {
+            <div className="select-none" {...trackMenu.press}>{tracks.map((t, i) => {
               const isActive = t.name === currentTrackName
               const clickable = !!onPlayTrack
               return (
                 <div
                   key={t.track_number}
+                  data-track-index={i}
                   data-active={isActive ? 'true' : undefined}
                   className={`now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150${clickable ? ' hover:bg-hover active:bg-selected' : ''}`}
                   style={{ cursor: clickable ? 'pointer' : 'default' }}
@@ -166,8 +174,9 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
                   <span className="text-xs text-text-dim flex-shrink-0">{t.duration}</span>
                 </div>
               )
-            })
+            })}</div>
           )}
+          {trackMenu.menu}
 
         </div>
       )}
