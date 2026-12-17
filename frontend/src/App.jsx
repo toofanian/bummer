@@ -1366,6 +1366,7 @@ export default function App() {
         {menuRotation && (
           <RotationChooser
             isMobile={isMobile}
+            album={menuRotation.album}
             anchor={menuRotation.anchor}
             value={rotationMap[menuRotation.album.service_id] ?? null}
             onPick={level => setRotation(menuRotation.album.service_id, level)}
@@ -1493,6 +1494,7 @@ export default function App() {
       {menuRotation && (
         <RotationChooser
           isMobile={isMobile}
+          album={menuRotation.album}
           anchor={menuRotation.anchor}
           value={rotationMap[menuRotation.album.service_id] ?? null}
           onPick={level => setRotation(menuRotation.album.service_id, level)}

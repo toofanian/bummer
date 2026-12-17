@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { render } from '@testing-library/react'
-import { RotationSymbol } from './RotationMenu'
+import { render, screen, within } from '@testing-library/react'
+import { RotationSymbol, RotationChooser } from './RotationMenu'
 
 describe('RotationSymbol (#333)', () => {
   it('draws Core as a single solid star, not chevrons', () => {
@@ -16,5 +16,17 @@ describe('RotationSymbol (#333)', () => {
       const { container } = render(<RotationSymbol level={level} />)
       expect(container.querySelectorAll('path')).toHaveLength(3)
     }
+  })
+})
+
+describe('RotationChooser sheet (#348)', () => {
+  it('shows the album it sets, like the Tags sheet', () => {
+    const album = { service_id: 'x', name: 'Blue Train', artists: ['John Coltrane'], image_url: 'https://i.example/c.jpg' }
+    render(<RotationChooser isMobile album={album} value="high" onPick={() => {}} onClose={() => {}} />)
+    const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+    const subject = within(sheet).getByTestId('rotation-subject')
+    expect(subject).toHaveTextContent('Blue Train')
+    expect(subject).toHaveTextContent('John Coltrane')
+    expect(subject.querySelector('img')).not.toBeNull()
   })
 })

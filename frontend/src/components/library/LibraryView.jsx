@@ -14,7 +14,7 @@ import { TabStack, TabPane } from '../TabPanes'
 import LibraryFilter from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
-import { RotationOptions, RotationPopover } from './RotationMenu'
+import { RotationPopover, RotationSheetBody } from './RotationMenu'
 import { rotationCounts } from '../../lib/rotation'
 
 
@@ -441,9 +441,7 @@ function LibraryView({
         )}
         {rotationMenu && (
           <BottomSheet title="Rotation" open={rotationSheetOpen} onClose={closeRotationMenu}>
-            <div role="menu" aria-label="Rotation" className="py-2">
-              <RotationOptions sheet value={currentRotation} onPick={pickRotation} />
-            </div>
+            <RotationSheetBody album={rotationMenu.album} value={currentRotation} onPick={pickRotation} />
           </BottomSheet>
         )}
         {sheet === 'organize' && (

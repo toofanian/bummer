@@ -300,6 +300,8 @@ describe('AlbumPage — label link (#279)', () => {
     const options = within(group).getAllByRole('radio')
     expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Situational'])
     expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
+    expect(options.map(o => o.querySelector('[data-rotation-symbol]')?.dataset.rotationSymbol))
+      .toEqual(['core', 'high', 'low', 'situational'])
     await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
     expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
   })
