@@ -1241,3 +1241,28 @@ describe('AlbumTable — virtualized rows (#248)', () => {
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('row-album-alb3'))
   })
 })
+
+describe('AlbumTable — album menu (#348)', () => {
+  afterEach(() => useIsMobile.mockReturnValue(false))
+
+  it('right click on a desktop album row asks for the menu and does not open the album', () => {
+    const onAlbumMenu = vi.fn()
+    const onOpenAlbum = vi.fn()
+    render(<AlbumTable albums={ALBUMS} loading={false} onAlbumMenu={onAlbumMenu} onOpenAlbum={onOpenAlbum} />)
+    const row = document.getElementById('row-album-id2')
+    fireEvent.contextMenu(row)
+    expect(onAlbumMenu).toHaveBeenCalledWith(ALBUMS[1], row)
+    expect(onOpenAlbum).not.toHaveBeenCalled()
+    expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+  })
+
+  it('long press on a phone album card asks for the menu', () => {
+    useIsMobile.mockReturnValue(true)
+    const onAlbumMenu = vi.fn()
+    render(<AlbumTable albums={ALBUMS} loading={false} onAlbumMenu={onAlbumMenu} onOpenAlbum={vi.fn()} />)
+    const card = screen.getByTestId('album-card-id1')
+    fireEvent.contextMenu(card)
+    expect(onAlbumMenu).toHaveBeenCalledWith(ALBUMS[0], card)
+    expect(card.querySelector('[data-tile-cover]')).not.toBeNull()
+  })
+})

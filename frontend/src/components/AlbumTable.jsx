@@ -6,6 +6,7 @@ import MobileAlbumCard, { ArtistLinks } from './MobileAlbumCard'
 import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps, decodeAhead } from '../lib/albumArt'
 import { TagBadge } from './library/LibraryAlbumList'
+import { useLongPress } from '../hooks/useLongPress'
 
 const EMPTY_ARRAY = []
 const DEFAULT_SORT = { key: 'added_at', dir: 'desc' }
@@ -70,7 +71,9 @@ function buildNavList(sorted, expanded) {
 
 const HIGHLIGHT_MS = 2000
 
-const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, onEditTags, collectionCount, onArtistClick, listenCount, onOpenAlbum }) {
+const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, isExpanded, isPlaying, playbackPaused, expandedEntry, playingTrackId, playingTrackName, onPlay, onPlayTrack, onExpand, navigateRow, onEditTags, collectionCount, onArtistClick, listenCount, onOpenAlbum, onAlbumMenu }) {
+  // Right click (or long press) opens the album menu (#348).
+  const press = useLongPress(onAlbumMenu ? el => onAlbumMenu(album, el) : undefined)
   function handleAlbumKeyDown(e) {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -96,6 +99,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   return [
     <tr
       key={album.service_id}
+      {...press}
       id={`row-album-${album.service_id}`}
       className={`album-row border-b cursor-pointer border-border transition-colors duration-100 hover:bg-hover focus:outline-none focus:bg-selected focus:shadow-[inset_3px_0_0_var(--color-accent)]${isPlaying ? ' now-playing bg-now-playing' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
       tabIndex={0}
@@ -114,7 +118,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         </button>
       </td>
       <td className="px-2 py-1.5 align-middle">
-        <div className={`relative w-10 h-10 rounded-sm${isPlaying ? ' now-playing-art' : ''}`}>
+        <div data-tile-cover className={`relative w-10 h-10 rounded-sm${isPlaying ? ' now-playing-art' : ''}`}>
           {album.image_url
             ? <img ref={decodeAhead} {...albumArtProps(album.image_url, 40, 300)} alt={album.name} width={40} height={40} className="bg-surface-2 w-10 h-10 rounded-sm object-cover block" />
             : <img src={null} alt="No cover" width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" style={{ background: '#333' }} />
@@ -256,6 +260,7 @@ export default function AlbumTable({
   onArtistClick,
   listenCounts,
   onOpenAlbum,
+  onAlbumMenu,
   focusRequest = null,
   onFocusRequestHandled,
   emptyMessage = 'No albums found.',
@@ -440,6 +445,7 @@ export default function AlbumTable({
       collectionCount: (albumCollectionMap?.[album.service_id] || []).length,
       onArtistClick,
       onOpenAlbum,
+      onAlbumMenu,
     }
 
     return <MobileAlbumCard {...commonProps} />
@@ -466,6 +472,7 @@ export default function AlbumTable({
       onArtistClick,
       listenCount: (listenCounts || {})[album.service_id] || 0,
       onOpenAlbum,
+      onAlbumMenu,
     }
 
     return <DesktopAlbumRow {...commonProps} />

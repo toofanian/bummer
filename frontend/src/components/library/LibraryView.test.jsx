@@ -394,6 +394,16 @@ describe('LibraryView (desktop)', () => {
       fireEvent.contextMenu(screen.getByTestId('library-tile-a2'))
       expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], screen.getByTestId('library-tile-a2'))
     })
+
+    it('right click on a list row opens it too, growing from the row cover', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      const row = screen.getByTestId('library-row-a2')
+      fireEvent.contextMenu(row)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], row)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+      expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+    })
   })
 
   it('has no multi-select', () => {

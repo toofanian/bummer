@@ -37,8 +37,13 @@ function restRect(el) {
  * items: [{ key, label, icon, run }] or, for a choice (e.g. one of several
  * artists), [{ key, label, icon, choices: [{ key, label, run }] }]: tapping
  * it swaps the row for the choices by name.
+ *
+ * Keyboard: focus moves to the first action on open (and to the first name
+ * when the row swaps), Tab and the arrow keys stay inside the row, and on
+ * close focus goes back to `returnFocus` (the pressed tile), or to whatever
+ * had it before, unless something else (a sheet the action opened) took it.
  */
-export default function ContextMenu({ title, subtitle, preview, origin = null, items, onClose }) {
+export default function ContextMenu({ title, subtitle, preview, origin = null, returnFocus = null, items, onClose }) {
   const [shown, setShown] = useState(false)
   // While it closes, taps go through to the page.
   const [gone, setGone] = useState(false)
@@ -56,6 +61,16 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
   useEffect(() => { onCloseRef.current = onClose })
   // The pressed tile's cover, hidden while its copy floats.
   const originRef = useRef(origin)
+  const menuRef = useRef(null)
+  const rootRef = useRef(null)
+  const focusBackRef = useRef(returnFocus ?? (typeof document !== 'undefined' ? document.activeElement : null))
+  const giveFocusBack = useCallback(() => {
+    const back = focusBackRef.current
+    const now = document.activeElement
+    if (!back?.isConnected || !back.focus) return
+    if (now && now !== document.body && !rootRef.current?.contains(now)) return
+    back.focus({ preventScroll: true })
+  }, [])
   const showTile = useCallback(() => { if (originRef.current) originRef.current.style.visibility = '' }, [])
 
   // Where the cover starts and ends: over the tile, or nowhere special.
@@ -80,8 +95,21 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
     }
     setShown(false)
     setGone(true)
-    timer.current = setTimeout(() => { showTile(); onCloseRef.current?.() }, OUT_MS)
-  }, [overTile, showTile])
+    timer.current = setTimeout(() => { showTile(); giveFocusBack(); onCloseRef.current?.() }, OUT_MS)
+  }, [overTile, showTile, giveFocusBack])
+
+  // Tab and the arrow keys move along the row and wrap; focus never leaves it.
+  const moveFocus = useCallback(e => {
+    const forward = (e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowRight'
+    const back = (e.key === 'Tab' && e.shiftKey) || e.key === 'ArrowLeft'
+    if (!forward && !back) return
+    const all = [...(menuRef.current?.querySelectorAll('[role="menuitem"]') ?? [])]
+    if (!all.length) return
+    e.preventDefault()
+    const at = all.indexOf(document.activeElement)
+    const next = at === -1 ? 0 : (at + (forward ? 1 : -1) + all.length) % all.length
+    all[next].focus({ preventScroll: true })
+  }, [])
 
   // Drawn first over the tile, then eased to rest.
   useLayoutEffect(() => {
@@ -108,20 +136,27 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
         setShown(true)
       })
     })
-    const onKey = e => { if (e.key === 'Escape') dismiss() }
+    const onKey = e => { if (e.key === 'Escape') dismiss(); else moveFocus(e) }
     document.addEventListener('keydown', onKey)
     return () => {
       cancelAnimationFrame(id)
       cancelAnimationFrame(id2)
       document.removeEventListener('keydown', onKey)
     }
-  }, [dismiss])
+  }, [dismiss, moveFocus])
   useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => giveFocusBack, [giveFocusBack])
+
+  // Focus the first action, and the first name once the row swaps.
+  useEffect(() => {
+    menuRef.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true })
+  }, [picking])
+
 
   const fade = `transition-opacity ease-out ${shown ? 'opacity-100 duration-300' : 'opacity-0 duration-200'}`
   const choosing = items.find(i => i.key === picking)?.choices
   return createPortal(
-    <div className={`fixed inset-0 z-[400] flex items-center justify-center p-4 select-none${gone ? ' pointer-events-none' : ''}`} style={{ WebkitTouchCallout: 'none' }}>
+    <div ref={rootRef} className={`fixed inset-0 z-[400] flex items-center justify-center p-4 select-none${gone ? ' pointer-events-none' : ''}`} style={{ WebkitTouchCallout: 'none' }}>
       <div
         data-testid="context-menu-backdrop"
         className={`absolute inset-0 bg-black/50 backdrop-blur-md ${fade}`}
@@ -150,6 +185,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
           {subtitle && <div className="text-[14px] text-white/70 mt-1 break-words">{subtitle}</div>}
         </div>
         <div
+          ref={menuRef}
           role="menu"
           aria-label={title}
           aria-orientation="horizontal"
@@ -161,7 +197,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
                 key={c.key}
                 type="button"
                 role="menuitem"
-                className="flex-none h-11 px-4 text-[15px] font-semibold text-white bg-white/15 border-0 rounded-full whitespace-nowrap hover:bg-white/25 active:bg-white/30"
+                className="flex-none h-11 px-4 text-[15px] font-semibold text-white bg-white/15 border-0 rounded-full whitespace-nowrap hover:bg-white/25 active:bg-white/30 outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 onClick={e => {
                   if (e.detail > 0 && !pressedCard.current) return
                   c.run()
@@ -178,7 +214,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, i
                 role="menuitem"
                 aria-label={item.label}
                 title={item.label}
-                className="flex-none w-12 h-12 flex items-center justify-center p-0 text-white bg-transparent border-0 rounded-full hover:bg-white/10 active:bg-white/20"
+                className="flex-none w-12 h-12 flex items-center justify-center p-0 text-white bg-transparent border-0 rounded-full hover:bg-white/10 active:bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 onClick={e => {
                   if (e.detail > 0 && !pressedCard.current) return
                   if (item.choices) setPicking(item.key)

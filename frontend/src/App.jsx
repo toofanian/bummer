@@ -1096,7 +1096,7 @@ export default function App() {
   const onArtistClick = useStableCallback(handleArtistClick)
   const onLabelClick = useStableCallback(handleLabelClick)
   const onEditTags = useStableCallback(handleEditTags)
-  // Library and Home tiles pass what they show; the menu uses the library's
+  // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
   // copy of the album (label, artists as names) when there is one.
   const onAlbumMenu = useStableCallback((album, el) => {
     const full = albums.find(a => a.service_id === album.service_id) ?? album
@@ -1248,6 +1248,7 @@ export default function App() {
       playbackPaused: !playback.is_playing,
       albumCollectionMap,
       onEditTags,
+      onAlbumMenu,
     }
     // The artist and label pages scroll inside themselves, below their bar (#291).
     const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
@@ -1371,8 +1372,8 @@ export default function App() {
         {albumMenu && (
           <AlbumContextMenu
             album={albumMenu.album}
-          origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
             origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+            returnFocus={albumMenu.el}
             playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
             rotation={rotationMap[albumMenu.album.service_id] ?? null}
             onClose={closeAlbumMenu}
@@ -1502,6 +1503,7 @@ export default function App() {
         <AlbumContextMenu
           album={albumMenu.album}
           origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+          returnFocus={albumMenu.el}
           playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
           rotation={rotationMap[albumMenu.album.service_id] ?? null}
           onClose={closeAlbumMenu}

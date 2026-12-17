@@ -145,4 +145,54 @@ describe('AlbumContextMenu', () => {
     fireEvent.click(screen.getByTestId('context-menu-backdrop'))
     expect(h.onClose).not.toHaveBeenCalled()
   })
+
+  describe('keyboard focus', () => {
+    it('moves focus to Play when it opens', async () => {
+      setup()
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Play' })).toHaveFocus())
+    })
+
+    it('keeps Tab inside the menu, wrapping both ways', async () => {
+      setup()
+      const play = screen.getByRole('menuitem', { name: 'Play' })
+      const label = screen.getByRole('menuitem', { name: 'Go to label' })
+      await waitFor(() => expect(play).toHaveFocus())
+      fireEvent.keyDown(play, { key: 'Tab', shiftKey: true })
+      expect(label).toHaveFocus()
+      fireEvent.keyDown(label, { key: 'Tab' })
+      expect(play).toHaveFocus()
+      fireEvent.keyDown(play, { key: 'Tab' })
+      expect(screen.getByRole('menuitem', { name: 'Set rotation' })).toHaveFocus()
+    })
+
+    it('arrow keys move along the row', async () => {
+      setup()
+      const play = screen.getByRole('menuitem', { name: 'Play' })
+      await waitFor(() => expect(play).toHaveFocus())
+      fireEvent.keyDown(play, { key: 'ArrowRight' })
+      expect(screen.getByRole('menuitem', { name: 'Set rotation' })).toHaveFocus()
+      fireEvent.keyDown(document.activeElement, { key: 'ArrowLeft' })
+      fireEvent.keyDown(document.activeElement, { key: 'ArrowLeft' })
+      expect(screen.getByRole('menuitem', { name: 'Go to label' })).toHaveFocus()
+    })
+
+    it('gives focus back to the tile when it closes', async () => {
+      const tile = document.createElement('div')
+      tile.tabIndex = 0
+      document.body.appendChild(tile)
+      const h = setup({ returnFocus: tile })
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Play' })).toHaveFocus())
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(h.onClose).toHaveBeenCalled())
+      expect(tile).toHaveFocus()
+      tile.remove()
+    })
+
+    it('focuses the first name when the artist symbol swaps the row', async () => {
+      setup({ album: { ...album, artists: ['Joni Mitchell', 'David Crosby'] } })
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Play' })).toHaveFocus())
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Go to artist' }))
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Joni Mitchell' })).toHaveFocus())
+    })
+  })
 })
