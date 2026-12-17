@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { scrollToTop } from './scrollToTop'
+import { scrollToTop, scrollTabToTop } from './scrollToTop'
 
 function scrolled(el, top) {
   Object.defineProperty(el, 'scrollTop', { value: top, writable: true, configurable: true })
@@ -63,5 +63,24 @@ describe('scrollToTop (#343)', () => {
     expect(scrollToTop(root)).toBe(1)
     expect(root.scrollTop).toBe(0)
     expect(scrollToTop(null)).toBe(0)
+  })
+})
+
+describe('scrollTabToTop (#343)', () => {
+  it("scrolls the open pane of the tab that was tapped again, found near the tab", () => {
+    const root = pane('<div role="tablist"><button id="t">Lost</button></div><div><div data-tab="added" inert id="a"></div><div data-tab="lost" id="l"></div></div>')
+    const a = scrolled(root.querySelector('#a'), 80)
+    const l = scrolled(root.querySelector('#l'), 80)
+    l.scrollTo = undefined
+    expect(scrollTabToTop(root.querySelector('#t'), 'lost')).toBe(1)
+    expect(l.scrollTop).toBe(0)
+    expect(a.scrollTop).toBe(80)
+  })
+
+  it('skips a hidden pane of the same name', () => {
+    const root = pane('<button id="t"></button><div aria-hidden="true"><div data-tab="x" id="h"></div></div>')
+    const h = scrolled(root.querySelector('#h'), 80)
+    expect(scrollTabToTop(root.querySelector('#t'), 'x')).toBe(0)
+    expect(h.scrollTop).toBe(80)
   })
 })

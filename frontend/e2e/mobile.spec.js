@@ -388,3 +388,22 @@ test('tapping Home on Home scrolls the open section to the top (#343)', async ({
   await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(0)
   await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
 })
+
+test('tapping the open top tab scrolls its list to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+  const lost = page.locator('[data-tab="rediscover"]')
+  await lost.evaluate(el => { el.scrollTop = 300 })
+  await expect.poll(() => lost.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect.poll(() => lost.evaluate(el => el.scrollTop)).toBe(0)
+
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  const albums = page.locator('[data-tab="albums"]')
+  await albums.evaluate(el => { el.scrollTop = 600 })
+  await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Albums' }).tap()
+  await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBe(0)
+})

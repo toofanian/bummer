@@ -29,3 +29,14 @@ export function scrollToTop(root) {
   }
   return n
 }
+
+// A sub-tab tapped again while open (Home's Added/Played, the Library's
+// Albums/Artists/Labels, Digest's sections): its pane is the nearest
+// [data-tab=id] around the tab bar that is in view.
+export function scrollTabToTop(fromEl, id) {
+  for (let el = fromEl?.parentElement; el; el = el.parentElement) {
+    const panes = [...el.querySelectorAll(`[data-tab="${id}"]`)].filter(p => !p.closest(HIDDEN))
+    if (panes.length) return scrollToTop(panes[0])
+  }
+  return 0
+}
