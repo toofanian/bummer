@@ -1,4 +1,5 @@
 // FullScreenNowPlaying.jsx
+import { albumArt as fullSizeArt } from '../lib/albumArt'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
@@ -183,7 +184,7 @@ export default function FullScreenNowPlaying({
 
   const albumArt = albumImageUrl ? (
     <img
-      src={albumImageUrl}
+      src={fullSizeArt(albumImageUrl, 640)}
       alt="Album art"
       className="w-full aspect-square object-cover rounded-md shadow-[0_18px_40px_-14px_rgb(0_0_0/0.65)]"
     />
