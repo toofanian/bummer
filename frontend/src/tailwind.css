@@ -60,11 +60,15 @@
    and the @media block below swaps the underlying values at runtime.
    Light mode is light everywhere: header, player and tab bar included.
    spotify-green and delete-red are mode-independent — same value in both modes. */
-/* The bottom tab bar, and every bar stacked on it, sits 14px into the
+/* The bottom tab bar, and every bar stacked on it, sits 6px into the
    home-indicator inset instead of leaving all of it empty under the tab
-   labels (#266). Still clear of the home indicator itself. */
+   labels (#266). Still clear of the home indicator itself.
+   The page starts 8px into the status-bar inset (--app-top-inset): the whole
+   phone screen sits 8px higher than the insets alone would put it, so the tab
+   labels stay out of the curved bottom corners (#352). */
 :root {
-  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 6px));
+  --app-top-inset: max(0px, calc(env(safe-area-inset-top, 0px) - 8px));
 }
 
 @media (prefers-color-scheme: light) {
@@ -127,7 +131,7 @@
      safe-area strip is painted; the rest of the page keeps --color-bg. */
   .app:has(.page-bar) {
     background-image: linear-gradient(var(--color-bar), var(--color-bar));
-    background-size: 100% env(safe-area-inset-top, 0px);
+    background-size: 100% var(--app-top-inset);
     background-repeat: no-repeat;
   }
 
