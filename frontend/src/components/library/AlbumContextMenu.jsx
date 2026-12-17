@@ -5,11 +5,12 @@ import { PauseIcon, PlayIcon, PersonIcon, RecordIcon, TagIcon } from '../icons'
 import { RotationSymbol } from './RotationMenu'
 
 /**
- * The long-press menu for an album tile (#348): the cover lifts and Play,
- * Set rotation, Tags, Go to artist and Go to label open next to it. Actions
+ * The long-press menu for an album tile (#348): a centred card with the
+ * cover, the title and artist, then Play, Set rotation, Tags, Go to artist
+ * and Go to label. Actions
  * it can't do (no label, no handler) are left out.
  */
-export default function AlbumContextMenu({ album, rect, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onClose }) {
+export default function AlbumContextMenu({ album, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onClose }) {
   const artists = album.artists ?? []
   const items = [
     { key: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? <PauseIcon size={15} /> : <PlayIcon size={15} />, run: () => onPlay?.(album) },
@@ -28,11 +29,9 @@ export default function AlbumContextMenu({ album, rect, playing = false, rotatio
     <ContextMenu
       title={album.name}
       subtitle={artists.join(', ')}
-      rect={rect}
-      previewClassName="rounded-md"
       preview={album.image_url
-        ? <img {...albumArtProps(album.image_url, Math.round(rect.width) || 300)} alt="" className="w-full h-full object-cover block" />
-        : <NoCover name={album.name} className="w-full h-full" />}
+        ? <img {...albumArtProps(album.image_url, 640)} alt="" className="w-full aspect-square object-cover block" />
+        : <NoCover name={album.name} className="w-full aspect-square" />}
       items={items}
       onClose={onClose}
     />

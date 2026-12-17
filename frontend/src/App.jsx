@@ -172,7 +172,7 @@ export default function App() {
   showPlaybackErrorRef.current = showPlaybackError
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
-  // Long-press menu on an album tile (#348): { album, el, rect }, and the
+  // Long-press menu on an album tile (#348): { album, el }, and the
   // rotation picker it can open: { album, anchor }.
   const [albumMenu, setAlbumMenu] = useState(null)
   const [menuRotation, setMenuRotation] = useState(null)
@@ -1099,8 +1099,7 @@ export default function App() {
   // copy of the album (label, artists as names) when there is one.
   const onAlbumMenu = useStableCallback((album, el) => {
     const full = albums.find(a => a.service_id === album.service_id) ?? album
-    const cover = el?.querySelector?.('[data-tile-cover]') ?? el
-    setAlbumMenu({ album: full, el, rect: rectOf(cover) })
+    setAlbumMenu({ album: full, el })
   })
   const closeAlbumMenu = useCallback(() => setAlbumMenu(null), [])
   // A track's long-press menu offers "Go to" only for artists with a page.
@@ -1358,7 +1357,6 @@ export default function App() {
         {albumMenu && (
           <AlbumContextMenu
             album={albumMenu.album}
-            rect={albumMenu.rect}
             playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
             rotation={rotationMap[albumMenu.album.service_id] ?? null}
             onClose={closeAlbumMenu}
@@ -1488,7 +1486,6 @@ export default function App() {
       {albumMenu && (
         <AlbumContextMenu
           album={albumMenu.album}
-          rect={albumMenu.rect}
           playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
           rotation={rotationMap[albumMenu.album.service_id] ?? null}
           onClose={closeAlbumMenu}

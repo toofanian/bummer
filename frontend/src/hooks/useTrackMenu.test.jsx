@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, within, act } from '@testing-library/react'
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react'
 import { useTrackMenu } from './useTrackMenu'
 
 const tracks = [
@@ -42,13 +42,13 @@ describe('useTrackMenu (#348)', () => {
     expect(onTap).not.toHaveBeenCalled()
   })
 
-  it('plays from that track', () => {
+  it('plays from that track', async () => {
     const onPlay = vi.fn()
     render(<List onPlay={onPlay} onArtist={vi.fn()} />)
     longPress(screen.getByText('Duet'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Play from here' }))
     expect(onPlay).toHaveBeenCalledWith(tracks[1])
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
   })
 
   it('offers only artists that have a page in the library', () => {

@@ -1,15 +1,14 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import AlbumContextMenu from './AlbumContextMenu'
 
 const album = { service_id: 'a1', name: 'Blue', artists: ['Joni Mitchell'], label: 'Reprise', image_url: 'https://i.scdn.co/image/x' }
-const rect = { left: 10, top: 100, width: 120, height: 120, right: 130, bottom: 220 }
 
 function setup(props = {}) {
   const handlers = {
     onPlay: vi.fn(), onRotation: vi.fn(), onTags: vi.fn(), onArtist: vi.fn(), onLabel: vi.fn(), onClose: vi.fn(),
   }
-  render(<AlbumContextMenu album={album} rect={rect} {...handlers} {...props} />)
+  render(<AlbumContextMenu album={album} {...handlers} {...props} />)
   return handlers
 }
 
@@ -22,19 +21,27 @@ describe('AlbumContextMenu', () => {
     expect(screen.getByRole('menu')).toHaveAccessibleName('Blue')
   })
 
-  it('shows a copy of the cover lifted over the tile', () => {
+  it('is a card centred on the screen: the cover, then the title and artist, then the actions', () => {
     setup()
-    const cover = screen.getByTestId('context-menu-preview')
-    expect(cover.style.left).toBe('10px')
-    expect(cover.style.top).toBe('100px')
-    expect(cover.style.width).toBe('120px')
+    const card = screen.getByTestId('context-menu-card')
+    expect(card.parentElement.className).toMatch(/items-center/)
+    expect(card.parentElement.className).toMatch(/justify-center/)
+    const cover = within(card).getByTestId('context-menu-preview')
+    const title = within(card).getByText('Blue')
+    const menu = within(card).getByRole('menu')
+    expect(cover.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(title.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(card).getByText('Joni Mitchell')).toBeInTheDocument()
   })
 
-  it('runs an action, then closes', () => {
+  it('runs an action, then fades out and closes', async () => {
     const h = setup()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Play' }))
     expect(h.onPlay).toHaveBeenCalledWith(album)
-    expect(h.onClose).toHaveBeenCalled()
+    // It fades out first, then reports closed.
+    expect(h.onClose).not.toHaveBeenCalled()
+    expect(screen.getByTestId('context-menu-card').className).toMatch(/opacity-0/)
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled())
   })
 
   it('passes the artist name and the label', () => {
@@ -60,27 +67,35 @@ describe('AlbumContextMenu', () => {
     expect(items()[0]).toBe('Pause')
   })
 
-  it('closes on a tap outside and on Escape', () => {
+  it('closes on a tap outside, fading out', async () => {
     const h = setup()
     const backdrop = screen.getByTestId('context-menu-backdrop')
     fireEvent.pointerDown(backdrop)
     fireEvent.click(backdrop)
-    expect(h.onClose).toHaveBeenCalledTimes(1)
+    expect(backdrop.className).toMatch(/opacity-0/)
+    // Taps go through to the page while it fades out.
+    expect(backdrop.parentElement.className).toMatch(/pointer-events-none/)
+    await waitFor(() => expect(h.onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('closes on Escape', async () => {
+    const h = setup()
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(h.onClose).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(h.onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('ignores the click of the finger that opened it, landing on an action', () => {
+    const h = setup()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to artist' }), { detail: 1 })
+    expect(h.onArtist).not.toHaveBeenCalled()
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Go to artist' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Go to artist' }), { detail: 1 })
+    expect(h.onArtist).toHaveBeenCalled()
   })
 
   it('stays open when the finger that opened it lifts over the backdrop', () => {
     const h = setup()
     fireEvent.click(screen.getByTestId('context-menu-backdrop'))
     expect(h.onClose).not.toHaveBeenCalled()
-  })
-
-  it('opens above the tile when there is no room below', () => {
-    window.innerHeight = 800
-    setup({ rect: { ...rect, top: 600, bottom: 720 } })
-    const menu = screen.getByRole('menu')
-    expect(menu.style.bottom).not.toBe('')
-    expect(menu.style.top).toBe('')
   })
 })
