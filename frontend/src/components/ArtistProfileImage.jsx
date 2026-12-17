@@ -6,10 +6,8 @@ export default function ArtistProfileImage({ name, imageUrl, size = 40 }) {
     return (
       <img
         {...albumArtProps(imageUrl, size)}
-        loading="lazy"
-        decoding="async"
         alt={name}
-        className="rounded-full object-cover flex-shrink-0"
+        className="rounded-full bg-surface-2 object-cover flex-shrink-0"
         style={{ width: size, height: size }}
       />
     )

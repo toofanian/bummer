@@ -81,7 +81,7 @@ function Cover({ album, size, isPlaying, playbackPaused, className = '' }) {
   return (
     <div className={`relative flex-shrink-0${isPlaying ? ' now-playing-art' : ''} ${className}`} style={size ? { width: size, height: size } : undefined}>
       {album.image_url
-        ? <img {...albumArtProps(album.image_url, size || 300)} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
+        ? <img {...albumArtProps(album.image_url, size || 300)} alt="" className="bg-surface-2 album-cover w-full h-full object-cover block" />
         : <NoCover className="album-cover w-full h-full" />}
       {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
     </div>
@@ -200,7 +200,7 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
     >
       <div className={`relative aspect-square transition-[filter] duration-150 group-hover:brightness-110 group-focus-visible:ring-2 group-focus-visible:ring-accent${isPlaying ? ' now-playing-art' : ''}`}>
         {album.image_url
-          ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} loading="lazy" decoding="async" alt="" className="album-cover w-full h-full object-cover block" />
+          ? <img {...albumArtProps(album.image_url, isMobile ? '33vw' : '9vw')} alt="" className="bg-surface-2 album-cover w-full h-full object-cover block" />
           : <NoCover name={album.name} className="album-cover w-full h-full" />}
         {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-1.5 left-1.5" />}
         {onRotationClick && <RotationBadge album={album} level={rotation} onRotationClick={onRotationClick} />}
