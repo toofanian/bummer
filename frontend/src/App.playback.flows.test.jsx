@@ -43,7 +43,10 @@ const playCalls = () => harness.callsTo('PUT', '/playback/play')
 
 async function openLibraryRow(title) {
   const user = userEvent.setup()
-  await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+  // A button query over the whole App walks every row of every mounted tab
+  // and takes seconds on a CI runner (#340), so look only in the tab bar.
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull(), { timeout: 3000 })
+  await user.click(within(document.querySelector('nav')).getByRole('button', { name: 'Library' }))
   await user.type(screen.getByPlaceholderText('Search…'), title)
   const row = await screen.findByTestId(`library-row-${albumNamed(title).service_id}`, {}, { timeout: 3000 })
   return { user, row, cell: row }

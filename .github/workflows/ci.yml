@@ -97,7 +97,20 @@ jobs:
       - run: npm ci
         working-directory: frontend/
 
-      - run: npx playwright install --with-deps chromium
+      # Most of the old `--with-deps` step (~20 s) was apt installing system
+      # libraries the runner image already has for its own Chrome, so only the
+      # browser is installed, from a cache keyed on the Playwright version
+      # (#340).
+      - id: playwright-version
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        working-directory: frontend/
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - run: npx playwright install chromium
         working-directory: frontend/
 
       - run: npm run test:e2e
