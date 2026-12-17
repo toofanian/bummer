@@ -101,4 +101,17 @@ describe('useAuth', () => {
     await act(async () => { await result.current.logout().catch(() => {}) })
     expect(localStorage.getItem('bsi_albums_cache')).toBeNull()
   })
+
+  it('lets apiFetch get a fresh session from Supabase (#327)', async () => {
+    const { apiFetch, setSessionRefresher } = await import('../api')
+    setSessionRefresher(null)
+    const fresh = { access_token: 'fresh', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    supabase.auth.getSession.mockResolvedValue({ data: { session: fresh } })
+    renderHook(() => useAuth())
+    await act(async () => {})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+    await apiFetch('/x', {}, { access_token: 'stale', expires_at: 1 })
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer fresh')
+    vi.unstubAllGlobals()
+  })
 })

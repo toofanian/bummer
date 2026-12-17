@@ -38,6 +38,11 @@ function sameIds(a, b) {
   return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
+// The library refresh that runs by itself (app open, back online) says
+// nothing when it fails: the saved library stays on screen and it tries again
+// after these delays, then waits for the next open or reconnect (#327).
+export const QUIET_RETRY_DELAYS_MS = [15_000, 60_000, 300_000]
+
 // Sync pages and the final commit can run long on big libraries (#236).
 export const SYNC_TIMEOUT_MS = 90_000
 
