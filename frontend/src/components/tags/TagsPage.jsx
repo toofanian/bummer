@@ -10,37 +10,63 @@ import { plural } from '../../lib/libraryGroups'
 
 const NO_ALBUMS = []
 
-// The bar at the top of the tree: the section's name, + and Edit/Done. It sits
-// above the scroll pane, never in it (#291).
-function TreeHeader({ canEdit, editing, onToggleEdit, addItems }) {
+// The header, in the Library's style (#354): the section name as an
+// uppercase tab label with the amber underline, then + New and Edit as plain
+// controls. Phone: the label across the width, the controls in a row under
+// it, like the Library's tabs and control row. Desktop: one row. It sits above
+// the scroll pane, never in it (#291).
+const control = 'flex items-center gap-1.5 h-9 px-1 bg-transparent border-none rounded-none text-[13px] font-semibold hover:bg-transparent'
+
+function TreeHeader({ isMobile, canEdit, editing, onToggleEdit, addItems }) {
   const [addMenu, setAddMenu] = useState(false)
-  return (
-    <div className="flex-shrink-0 flex items-center gap-1 h-12 pl-3 md:pl-4 pr-2 bg-bar border-b border-border">
-      <h1 className="flex-1 min-w-0 m-0 font-display font-extrabold text-[22px] leading-none normal-case tracking-normal text-text">Tags</h1>
-      {/* Hidden, not removed, while editing, so Done takes Edit's place. */}
+  const title = (
+    <h1 className={`relative m-0 flex items-center justify-center font-display font-normal uppercase tracking-[0.03em] leading-none text-text ${isMobile ? 'h-11 text-[15px]' : 'h-full text-[18px]'}`}>
+      Tags
+      <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />
+    </h1>
+  )
+  const controls = (
+    <>
+      {/* Hidden, not removed, while editing, so the row doesn't shift. */}
       <span className="relative" style={editing ? { visibility: 'hidden' } : undefined}>
         <button
           type="button"
           aria-label="Add tag or folder"
           aria-haspopup="menu"
           title="New tag or folder"
-          className="flex items-center justify-center w-10 h-10 p-0 bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent"
+          className={`${control} text-text`}
           onClick={() => setAddMenu(v => !v)}
         >
-          <PlusIcon size={18} />
+          <span className="flex text-text-dim"><PlusIcon size={14} /></span>
+          New
         </button>
-        {addMenu && <Menu label="Add" items={addItems} onClose={() => setAddMenu(false)} />}
+        {addMenu && <Menu label="Add" align={isMobile ? 'left' : 'right'} items={addItems} onClose={() => setAddMenu(false)} />}
       </span>
       {canEdit && (
         <button
           type="button"
           aria-label={editing ? 'Done editing tags' : 'Edit tags'}
-          className={`flex-shrink-0 flex items-center justify-center w-14 h-10 p-0 bg-transparent border-none text-[15px] font-semibold hover:bg-transparent ${editing ? 'text-accent' : 'text-text-dim hover:text-text'}`}
+          className={`${control} ${editing ? 'text-accent' : 'text-text'}`}
           onClick={onToggleEdit}
         >
           {editing ? 'Done' : 'Edit'}
         </button>
       )}
+    </>
+  )
+  if (isMobile) {
+    return (
+      <div className="flex-shrink-0">
+        <div className="border-b border-border">{title}</div>
+        <div className="flex items-center justify-between gap-2 h-11 px-3 border-b border-border">{controls}</div>
+      </div>
+    )
+  }
+  return (
+    <div className="flex-shrink-0 mx-6 flex items-stretch gap-4 h-12 border-b border-border">
+      {title}
+      <div className="flex-1" />
+      <div className="flex items-center gap-3">{controls}</div>
     </div>
   )
 }
@@ -183,6 +209,7 @@ function TagsPage({
           folders open and the same scroll. */}
       <div hidden={!!shown} className="flex-1 min-h-0 flex flex-col">
         <TreeHeader
+          isMobile={isMobile}
           canEdit={canEdit}
           editing={isEditing}
           addItems={addItems}
@@ -191,7 +218,7 @@ function TagsPage({
             setEditing(!isEditing)
           }}
         />
-        <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain ${isMobile ? 'pb-4' : 'pb-24'}`}>
+        <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain ${isMobile ? 'pb-4' : 'px-3 pb-24'}`}>
           {naming && (
             <div className="px-3">
               <NameInput
