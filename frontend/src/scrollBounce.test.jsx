@@ -76,6 +76,6 @@ describe('status-bar strip above a page bar (#291)', () => {
     const rule = css.match(/\.app:has\(\.page-bar\)\s*\{[^}]*\}/)
     expect(rule).not.toBeNull()
     expect(rule[0]).toMatch(/var\(--color-bar\)/)
-    expect(rule[0]).toMatch(/env\(safe-area-inset-top/)
+    expect(rule[0]).toMatch(/var\(--app-top-inset\)/)
   })
 })
