@@ -83,7 +83,7 @@ export function usePlayback(session = null) {
   const refreshSoon = useCallback((delayMs = 500) => {
     setTimeout(async () => {
       try {
-        const stateRes = await apiFetch('/playback/state', {}, sessionRef.current)
+        const stateRes = await apiFetch('/playback/state', { background: true }, sessionRef.current)
         if (stateRes.ok) applySnapshot(await stateRes.json())
       } catch { /* the next poll reconciles */ }
     }, delayMs)
@@ -123,7 +123,7 @@ export function usePlayback(session = null) {
       }
       inFlight = true
       try {
-        const res = await apiFetch('/playback/state', {}, sessionRef.current)
+        const res = await apiFetch('/playback/state', { background: true }, sessionRef.current)
         if (!mounted) return
         if (res.ok) {
           failures = 0
