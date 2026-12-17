@@ -146,6 +146,22 @@ describe('MiniPlaybackBar', () => {
     }
   })
 
+  it('draws a smaller 30px play bubble so it does not dwarf the device icon (#371)', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: true, track, device: { name: 'My Mac', type: 'Computer' } }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+        onOpenDevicePicker={vi.fn()}
+      />
+    )
+    const button = screen.getByRole('button', { name: 'Pause' })
+    expect(button.className).toContain('w-[30px]')
+    expect(button.className).toContain('h-[30px]')
+    expect(button.className).toContain('tap-target')
+    expect(button.querySelector('svg').getAttribute('width')).toBe('15')
+  })
+
   it('does not show device indicator when onOpenDevicePicker is not provided', () => {
     render(
       <MiniPlaybackBar

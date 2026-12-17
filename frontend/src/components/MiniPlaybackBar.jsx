@@ -61,10 +61,10 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
 
       <button
         aria-label={is_playing ? 'Pause' : 'Play'}
-        className="tap-target w-9 h-9 flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
+        className="tap-target w-[30px] h-[30px] flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
         onClick={e => { e.stopPropagation(); onPlayPause() }}
       >
-        {is_playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+        {is_playing ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
       </button>
     </div>
   )
