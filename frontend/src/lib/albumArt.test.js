@@ -66,3 +66,25 @@ describe('albumArtProps', () => {
     expect(albumArtProps(null, 44)).toEqual({ src: null })
   })
 })
+
+describe('albumArtProps with a size cap (#338)', () => {
+  it('leaves sizes above the cap out of the srcset, so a phone grid never decodes 640px covers', () => {
+    const p = albumArtProps(big, '33vw', 300)
+    expect(p.src).toBe(mid)
+    expect(p.srcSet).toBe(`${small} 64w, ${mid} 300w`)
+    expect(p.sizes).toBe('33vw')
+  })
+
+  it('keeps the closest artist size at or above the cap', () => {
+    const a640 = `https://i.scdn.co/image/ab6761610000e5eb${HASH}`
+    const a320 = `https://i.scdn.co/image/ab67616100005174${HASH}`
+    const a160 = `https://i.scdn.co/image/ab6761610000f178${HASH}`
+    const p = albumArtProps(a640, '33vw', 300)
+    expect(p.src).toBe(a320)
+    expect(p.srcSet).toBe(`${a160} 160w, ${a320} 320w`)
+  })
+
+  it('leaves other URLs alone', () => {
+    expect(albumArtProps('data:image/png;base64,xx', '33vw', 300)).toEqual({ src: 'data:image/png;base64,xx' })
+  })
+})

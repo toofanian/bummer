@@ -10,14 +10,12 @@ vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
 }))
 
-let intersectionCallback = null
 const mockObserverInstance = {
   observe: vi.fn(),
   disconnect: vi.fn(),
   unobserve: vi.fn(),
 }
-global.IntersectionObserver = vi.fn(function (callback) {
-  intersectionCallback = callback
+global.IntersectionObserver = vi.fn(function () {
   return mockObserverInstance
 })
 
@@ -220,7 +218,7 @@ describe('HomePage', () => {
     })
   })
 
-  it('renders only first 30 albums initially when section has more', async () => {
+  it('renders every album at once, so tiles never pop in while scrolling (#338)', async () => {
     const largeData = {
       ...HOME_DATA,
       recently_added: LARGE_SECTION,
@@ -233,32 +231,24 @@ describe('HomePage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('album-item-lg29')).toBeInTheDocument()
-    expect(screen.queryByTestId('album-item-lg30')).not.toBeInTheDocument()
+    expect(screen.getByTestId(`album-item-lg${LARGE_SECTION.length - 1}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
 
-  it('renders remaining albums when sentinel becomes visible', async () => {
-    const largeData = {
-      ...HOME_DATA,
-      recently_added: LARGE_SECTION,
-    }
+  it('loads covers straight away, over a grey square (#338)', async () => {
+    const BIG = 'https://i.scdn.co/image/ab67616d0000b2736c0b5c8b0d6f1b3f4e1b5a1a2a3a4a5a6a7a8a9a'
+    const withCover = { ...HOME_DATA, recently_added: [{ service_id: 'c1', name: 'Covered', artists: ['A'], image_url: BIG }] }
     global.fetch.mockImplementation(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
+      Promise.resolve({ ok: true, json: () => Promise.resolve(withCover) })
     )
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
-    await waitFor(() => {
-      expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
-    })
-
-    act(() => {
-      intersectionCallback([{ isIntersecting: true }])
-    })
-
-    // act() flushes the update synchronously, so no polling: if the batch is
-    // not rendered now, something reset it (see #199).
-    expect(screen.getByTestId('album-item-lg44')).toBeInTheDocument()
-    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
+    const img = await screen.findByAltText('Covered')
+    expect(img).not.toHaveAttribute('loading', 'lazy')
+    expect(img).not.toHaveAttribute('decoding', 'async')
+    expect(img.className).toMatch(/\bbg-surface-2\b/)
+    // 300px at most: a phone tile never decodes the 640px cover.
+    expect(img.getAttribute('srcset')).not.toContain(BIG)
   })
 
   it('renders all items without sentinel when section has 30 or fewer', async () => {

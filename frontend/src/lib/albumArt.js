@@ -36,15 +36,33 @@ export function albumArt(url, size) {
  * <img> props for a cover shown at `display` (CSS px number, or a CSS `sizes`
  * value such as '33vw'). Spotify covers get a srcset of all three sizes so the
  * browser picks the smallest that is sharp on this screen.
+ *
+ * `maxSize` caps the srcset at the first size >= it. Grid tiles pass 300: on
+ * a 3x phone a third-of-the-screen tile would otherwise load the 640px cover,
+ * 4.5x the pixels to decode while scrolling, and iPhones decode big images
+ * asynchronously as they come on screen, so covers popped in (#338).
  */
-export function albumArtProps(url, display) {
+export function albumArtProps(url, display, maxSize = Infinity) {
   const p = parse(url)
   if (!p) return { src: url ?? null }
   const sizes = typeof display === 'number' ? `${display}px` : display
+  const cap = p.sizes.find(s => s >= maxSize) ?? p.sizes[p.sizes.length - 1]
+  const allowed = p.sizes.filter(s => s <= cap)
   const large = typeof display === 'number' && display > 300
   return {
-    src: build(p, large ? 640 : 300),
-    srcSet: p.sizes.map(s => `${build(p, s)} ${s}w`).join(', '),
+    src: build(p, Math.min(large ? 640 : 300, cap)),
+    srcSet: allowed.map(s => `${build(p, s)} ${s}w`).join(', '),
     sizes,
   }
+}
+
+/**
+ * Ref for a cover <img> in a list or grid: decode it as soon as it mounts.
+ * iPhones otherwise decode an image only when it is first painted, and do it
+ * asynchronously, so covers scrolled or swiped into view popped in a moment
+ * late, even in tabs that were built ahead (#338). Rows are built ahead of
+ * the screen (overscan, preloaded tabs), so this has them ready in time.
+ */
+export function decodeAhead(img) {
+  img?.decode?.().catch(() => {})
 }

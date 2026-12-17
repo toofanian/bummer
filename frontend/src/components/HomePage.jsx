@@ -1,6 +1,6 @@
 import NoCover from './ui/NoCover'
 import { CoverGridSkeleton } from './ui/Skeleton'
-import { albumArtProps } from '../lib/albumArt'
+import { albumArtProps, decodeAhead } from '../lib/albumArt'
 import { memo, useState, useEffect } from 'react'
 import { apiFetch } from '../api'
 import { jsonOrThrow } from '../errors'
@@ -8,7 +8,6 @@ import ErrorState from './ErrorState'
 import { useIsMobile } from '../hooks/useIsMobile'
 import TabBar from './TabBar'
 import NowPlayingBadge from './NowPlayingBadge'
-import { useLazyRender } from '../hooks/useLazyRender'
 import { readHomeCache, writeHomeCache } from '../homeCache'
 import { TabStack, TabPane } from './TabPanes'
 import { useScrollPager } from '../hooks/useScrollPager'
@@ -27,7 +26,7 @@ const HomeTile = memo(function HomeTile({ album, isPlaying, playbackPaused, onPl
     >
       <div data-tile-cover className={`relative rounded-[3px]${isPlaying ? ' now-playing-art' : ''}`}>
         {album.image_url ? (
-          <img {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw')} loading="lazy" decoding="async" alt={album.name} className="w-full aspect-square rounded-[3px] object-cover block" />
+          <img ref={decodeAhead} {...albumArtProps(album.image_url, '(max-width: 768px) 33vw, 9vw', 300)} alt={album.name} className="bg-surface-2 w-full aspect-square rounded-[3px] object-cover block" />
         ) : (
           <NoCover name={album.name} showName className="w-full aspect-square rounded-[3px]" />
         )}
@@ -37,16 +36,16 @@ const HomeTile = memo(function HomeTile({ album, isPlaying, playbackPaused, onPl
   )
 })
 
+// Home lists are short (60 at most), so every tile renders at once: revealing
+// them in batches made a block of tiles pop in at the bottom mid-scroll (#338).
 function AlbumList({ albums, onPlay, onOpenAlbum, onAlbumMenu, playingId, playbackPaused }) {
-  const { visible, hasMore, sentinelRef } = useLazyRender(albums, 30, 0, null)
-
   if (!albums || albums.length === 0) {
     return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
   }
 
   return (
     <div className="grid grid-cols-3 gap-1 p-2">
-      {visible.map(album => (
+      {albums.map(album => (
         <HomeTile
           key={album.service_id}
           album={album}
@@ -57,7 +56,6 @@ function AlbumList({ albums, onPlay, onOpenAlbum, onAlbumMenu, playingId, playba
           onAlbumMenu={onAlbumMenu}
         />
       ))}
-      {hasMore && <div ref={sentinelRef} data-testid="load-more-sentinel" className="h-1" />}
     </div>
   )
 }

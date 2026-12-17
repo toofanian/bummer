@@ -66,3 +66,15 @@ describe('TabBar — underline (#326)', () => {
     expect(line.style.transform).toBe('translateX(calc(var(--tab-pos, 1) * 100%))')
   })
 })
+
+describe('TabBar — label highlight follows the pager (#350)', () => {
+  const tabs = [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }]
+
+  it('mixes each label between bright and dim by its distance from --tab-pos', () => {
+    render(<TabBar tabs={tabs} activeTab="b" onTabChange={() => {}} />)
+    const c = screen.getByRole('tab', { name: 'C' }).style.color
+    expect(c).toContain('color-mix(in srgb, var(--color-text)')
+    expect(c).toContain('var(--tab-pos, 1) - 2')
+    expect(c).toContain('var(--color-text-dim)')
+  })
+})
