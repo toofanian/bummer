@@ -1,10 +1,12 @@
 // FullScreenNowPlaying.jsx
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useImperativeHandle } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
 import useSwipeDown from '../hooks/useSwipeDown'
+import useTrackSwipe from '../hooks/useTrackSwipe'
+import MarqueeText from './ui/MarqueeText'
 import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function ChevronDown() {
@@ -129,6 +131,7 @@ export default function FullScreenNowPlaying({
   onSeek,
   detailsAlbum,
   onOpenAlbum,
+  sheetRef,
 }) {
   const { is_playing, track, device } = state
   const [tracks, setTracks] = useState([])
@@ -138,7 +141,28 @@ export default function FullScreenNowPlaying({
   const scrollRef = useRef(null)
   const controlsRef = useRef(null)
   const [compact, setCompact] = useState(false)
+  const coverRef = useRef(null)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
+  // Swipe the cover sideways to skip (#344).
+  useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
+
+  // Swipe up on the mini player (#344): it moves the sheet's top with the
+  // finger through peek(top), then peek(null) hands back to the open/closed
+  // classes, which animate from wherever the finger let go. Imperative so a
+  // drag does not re-render the app.
+  useImperativeHandle(sheetRef, () => ({
+    peek(top) {
+      const pane = paneRef.current
+      if (!pane) return
+      if (top == null) {
+        pane.style.transition = ''
+        pane.style.translate = ''
+        return
+      }
+      pane.style.transition = 'none'
+      pane.style.translate = `0 ${top}px`
+    },
+  }), [])
 
   const debouncedSetVolume = useDebouncedCallback(
     (v) => { if (onSetVolume) onSetVolume(v) },
@@ -247,7 +271,7 @@ export default function FullScreenNowPlaying({
               <div className="w-10 h-10 rounded bg-surface-2 flex-shrink-0" />
             )}
             <span className="min-w-0 flex flex-col">
-              <span className="text-sm font-semibold text-text truncate">{track?.name ?? ''}</span>
+              <MarqueeText className="text-sm font-semibold text-text">{track?.name ?? ''}</MarqueeText>
               <span className="text-xs text-text-dim truncate">{track?.artists?.join(', ') ?? ''}</span>
             </span>
           </button>
@@ -287,7 +311,8 @@ export default function FullScreenNowPlaying({
         className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-7 pb-[env(safe-area-inset-bottom,0px)]"
       >
         <div className="max-w-[360px] mx-auto flex flex-col items-center">
-          {/* Album art */}
+          {/* Album art (swipe sideways to skip) */}
+          <div ref={coverRef} data-testid="now-playing-cover" className="w-full">
           {track && detailsAlbum && onOpenAlbum ? (
             <button
               type="button"
@@ -300,6 +325,7 @@ export default function FullScreenNowPlaying({
           ) : (
             <div className="w-full mt-2">{albumArt}</div>
           )}
+          </div>
 
           {/* Track info */}
           <div className="w-full mt-7 text-center">

@@ -192,6 +192,13 @@
   to   { transform: rotate(360deg); }
 }
 
+/* Long names in the player glide to show the rest, pausing at each end (#344) */
+@keyframes marquee {
+  0%, 15%   { transform: translateX(0); }
+  45%, 60%  { transform: translateX(var(--marquee-shift, 0)); }
+  90%, 100% { transform: translateX(0); }
+}
+
 /* Equalizer animation for now-playing indicators */
 @keyframes eq-bounce {
   0%, 100% { transform: scaleY(0.3); }

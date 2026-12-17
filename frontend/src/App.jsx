@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
@@ -133,6 +134,15 @@ export default function App() {
 
   const [playbackMessage, setPlaybackMessage] = useState(null)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  // Swipe up on the mini player raises the Now Playing sheet with the finger
+  // (#344). Open in the same frame as the hand-back, so the sheet carries on
+  // up from where it was let go instead of dropping first.
+  const nowPlayingSheetRef = useRef(null)
+  const expandDrag = useCallback(top => nowPlayingSheetRef.current?.peek(top), [])
+  const expandEnd = useCallback(open => {
+    if (open) flushSync(() => setNowPlayingOpen(true))
+    nowPlayingSheetRef.current?.peek(null)
+  }, [])
   const { session, loading: authLoading, logout } = useAuth()
   const spotifyAuth = useSpotifyAuth()
 
@@ -1363,6 +1373,7 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
           onSeek={guardedSeek}
+          sheetRef={nowPlayingSheetRef}
         />
 
         <MiniPlaybackBar
@@ -1370,6 +1381,10 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onPlayPause={() => playback.is_playing ? pause() : play()}
           onExpand={() => setNowPlayingOpen(true)}
+          onNext={guardedNext}
+          onPrevious={guardedPrevious}
+          onExpandDrag={expandDrag}
+          onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
         />
 

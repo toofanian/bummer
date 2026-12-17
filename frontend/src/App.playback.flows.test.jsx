@@ -1,6 +1,6 @@
 // Playback, end to end through the real App, usePlayback and the demo
 // backend: play/pause, tracks, the device picker and every error path.
-import { configure, render, screen, waitFor, within } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, describe, it, expect } from 'vitest'
 import { installDemoFetch } from './test/demoHarness'
@@ -287,5 +287,45 @@ describe('transport controls', () => {
     const picker = await screen.findByRole('listbox', { name: 'Select device' })
     // usePlayback treats a failed device list as empty.
     expect(await within(picker).findByText(/No devices found|Couldn't load devices/)).toBeInTheDocument()
+  })
+})
+
+describe('mini player swipes on the phone (#344)', () => {
+  const t = (x, y) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] })
+  let realMatchMedia
+  beforeEach(() => {
+    realMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+  })
+  afterEach(() => { window.matchMedia = realMatchMedia })
+
+  function swipe(el, from, to) {
+    fireEvent.touchStart(el, t(...from))
+    fireEvent.touchMove(el, t(...to))
+    fireEvent.touchEnd(el, t(...to))
+  }
+
+  it('swiping left on the mini player skips to the next track, right goes back', async () => {
+    render(<App />)
+    const mini = await screen.findByTestId('mini-playback-bar', {}, { timeout: 3000 })
+    await within(mini).findByText('Atlas (Interlude)', {}, { timeout: 3000 })
+    const start = state().playback.track_index
+    swipe(mini, [300, 20], [150, 20])
+    await waitFor(() => expect(state().playback.track_index).toBe(start + 1))
+    swipe(mini, [100, 20], [250, 20])
+    await waitFor(() => expect(state().playback.track_index).toBe(start))
+    expect(screen.queryByRole('dialog', { name: 'Now playing' })).toBeNull()
+  })
+
+  it('swiping up on the mini player opens Now Playing', async () => {
+    render(<App />)
+    const mini = await screen.findByTestId('mini-playback-bar', {}, { timeout: 3000 })
+    await within(mini).findByText('Atlas (Interlude)', {}, { timeout: 3000 })
+    swipe(mini, [200, 20], [200, -250])
+    const sheet = screen.getByRole('dialog', { name: 'Now playing' })
+    expect(sheet).not.toHaveAttribute('aria-hidden')
+    expect(sheet.style.translate).toBe('')
   })
 })

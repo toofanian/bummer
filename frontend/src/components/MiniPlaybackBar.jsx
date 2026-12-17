@@ -1,9 +1,22 @@
+import { useRef } from 'react'
 import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
+import useTrackSwipe from '../hooks/useTrackSwipe'
+import MarqueeText from './ui/MarqueeText'
 
-export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker }) {
+// Swipes (#344): left/right skips (onNext/onPrevious), up raises the Now
+// Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
+export default function MiniPlaybackBar({
+  state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker,
+  onNext, onPrevious, onExpandDrag, onExpandEnd,
+}) {
   const { is_playing, track, device } = state
+  const barRef = useRef(null)
+  const contentRef = useRef(null)
+  useTrackSwipe(barRef, {
+    contentRef, onNext, onPrevious, onUpDrag: onExpandDrag, onUpEnd: onExpandEnd, enabled: !!track,
+  })
 
   // Nothing playing and no device: a quiet player that opens the device picker.
   if (!track && !device && !is_playing) {
@@ -28,20 +41,23 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
 
   return (
     <div
+      ref={barRef}
       data-testid="mini-playback-bar"
-      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
+      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden"
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
-      {albumImageUrl ? (
-        <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
-      ) : (
-        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
-      )}
+      <div ref={contentRef} data-testid="mini-playback-content" className="flex-1 min-w-0 flex items-center gap-3">
+        {albumImageUrl ? (
+          <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+        ) : (
+          <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
+        )}
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <span className="text-sm font-semibold text-text truncate">{track.name}</span>
-        <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
+          <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+        </div>
       </div>
 
       {device && onOpenDevicePicker && (
