@@ -47,16 +47,26 @@ afterEach(() => {
   localStorage.clear()
 })
 
+// Button queries over the whole App walk every row of every mounted tab and
+// take seconds each on a CI runner (#340), so look only in the part of the
+// page under test: the tab bar (side rail on desktop, bottom bar on the
+// phone), the Library's view tabs, and the phone Library's bar below them.
+const nav = () => within(document.querySelector('nav'))
+const libraryTabs = () => within(document.querySelector('[role="tablist"][aria-label="Library view"]'))
+const libraryBar = () => within(document.querySelector('[role="tablist"][aria-label="Library view"]').nextElementSibling)
+
 async function goTo(name) {
   const user = userEvent.setup()
-  await user.click((await screen.findAllByRole('button', { name }, { timeout: 3000 }))[0])
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull(), { timeout: 3000 })
+  await user.click(nav().getByRole('button', { name }))
   return user
 }
 
 async function openLibraryTab(tab) {
   const user = await goTo('Library')
-  await user.click(await screen.findByRole('tab', { name: tab }))
-  await screen.findByRole('tab', { name: tab, selected: true })
+  await waitFor(() => expect(document.querySelector('[role="tablist"][aria-label="Library view"]')).not.toBeNull())
+  await user.click(libraryTabs().getByRole('tab', { name: tab }))
+  await libraryTabs().findByRole('tab', { name: tab, selected: true })
   return user
 }
 
@@ -149,7 +159,7 @@ describe('phone Library search', () => {
     const user = await openLibraryTab('Labels')
     await screen.findByTestId('label-row-Copperleaf')
     const before = document.querySelectorAll('[data-testid^="label-row-"]').length
-    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(libraryBar().getByRole('button', { name: 'Search' }))
     const input = screen.getByRole('textbox', { name: 'Search…' })
     expect(input).toHaveFocus()
     await user.type(input, 'copper')
@@ -164,14 +174,14 @@ describe('phone Library search', () => {
   it('keeps the filter in the bar: a tag picked while searching narrows the results', async () => {
     render(<App />)
     const user = await openLibraryTab('Albums')
-    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(libraryBar().getByRole('button', { name: 'Search' }))
     await user.type(screen.getByRole('textbox', { name: 'Search…' }), 'a')
-    await user.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    await user.click(libraryBar().getByRole('button', { name: 'Filter: All albums' }))
     const sheet = await screen.findByRole('dialog', { name: 'Filter' })
     await user.click(within(sheet).getByText('Moods'))
     await user.click(await within(sheet).findByText('Just one'))
     expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('a')
-    expect(screen.getByRole('button', { name: 'Filter: Just one' })).toBeInTheDocument()
+    expect(libraryBar().getByRole('button', { name: 'Filter: Just one' })).toBeInTheDocument()
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="library-row-"]')).toHaveLength(1))
   })
 })
