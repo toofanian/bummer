@@ -60,11 +60,13 @@ class TestRefreshLock:
         results = []
         errors = []
 
+        # Patched once for both threads: a patch per thread is undone when
+        # the first thread finishes, so the other one could reach the real
+        # Spotify token endpoint mid-refresh (flaky invalid_client on CI).
         def worker():
             try:
                 db = mock_db_factory()
-                with patch("spotify_client.requests.post", side_effect=fake_post):
-                    result = get_spotify_for_user("user-concurrent", db)
+                result = get_spotify_for_user("user-concurrent", db)
                 results.append(result)
             except Exception as e:
                 errors.append(e)
@@ -74,12 +76,13 @@ class TestRefreshLock:
         # The lock ensures they serialize. With the re-check inside the lock,
         # if the first thread already refreshed, the second should skip.
         # For this test, we just verify the lock exists and serializes access.
-        t1 = threading.Thread(target=worker)
-        t2 = threading.Thread(target=worker)
-        t1.start()
-        t2.start()
-        t1.join(timeout=5)
-        t2.join(timeout=5)
+        with patch("spotify_client.requests.post", side_effect=fake_post):
+            t1 = threading.Thread(target=worker)
+            t2 = threading.Thread(target=worker)
+            t1.start()
+            t2.start()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
 
         assert not errors, f"Unexpected errors: {errors}"
         assert len(results) == 2

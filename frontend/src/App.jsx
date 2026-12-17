@@ -1309,7 +1309,7 @@ export default function App() {
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
-      <div className="app flex flex-col h-[var(--app-height)] pt-[env(safe-area-inset-top,0px)]">
+      <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
