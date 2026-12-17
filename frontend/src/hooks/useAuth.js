@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import supabase from '../supabaseClient'
+import { setSessionRefresher } from '../api'
 
 // Per-user data kept in localStorage. Cleared on logout so the next person on
 // a shared device doesn't see this user's library or reuse their tokens.
@@ -14,6 +15,11 @@ export const USER_DATA_KEYS = [
   'spotify_client_id',
   'spotify_pkce_verifier',
   'spotify_oauth_state',
+  'spotify_pending_client_id',
+  'bsi_home_cache',
+  'bsi_sync_fingerprint',
+  // Onboarding wizard step and Client ID; not keyed by user (#318).
+  'bummer_onboarding',
 ]
 
 export function clearUserData(storage = globalThis.localStorage) {
@@ -27,6 +33,10 @@ export function useAuth() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // apiFetch asks for a fresh session when the one it was handed has
+    // expired (#327). getSession refreshes an expired session first.
+    setSessionRefresher(() => supabase.auth.getSession().then(({ data }) => data?.session ?? null))
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       setLoading(false)

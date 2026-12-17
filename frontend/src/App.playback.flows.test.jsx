@@ -43,7 +43,10 @@ const playCalls = () => harness.callsTo('PUT', '/playback/play')
 
 async function openLibraryRow(title) {
   const user = userEvent.setup()
-  await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+  // A button query over the whole App walks every row of every mounted tab
+  // and takes seconds on a CI runner (#340), so look only in the tab bar.
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull(), { timeout: 3000 })
+  await user.click(within(document.querySelector('nav')).getByRole('button', { name: 'Library' }))
   await user.type(screen.getByPlaceholderText('Search…'), title)
   const row = await screen.findByTestId(`library-row-${albumNamed(title).service_id}`, {}, { timeout: 3000 })
   return { user, row, cell: row }
@@ -255,6 +258,27 @@ describe('transport controls', () => {
     await user.click(within(picker).getByRole('option', { name: /Living Room TV/ }))
     await waitFor(() => expect(state().playback.device_id).toBe('demo-tv'))
     expect(playCalls()).toHaveLength(0)
+  })
+
+  it('on the phone, picking a device slides the sheet away instead of cutting it (#332)', async () => {
+    const realMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    try {
+      render(<App />)
+      const user = userEvent.setup()
+      await user.click(await screen.findByTestId('mini-device-indicator', {}, { timeout: 3000 }))
+      const sheet = await screen.findByRole('dialog', { name: 'Connect to a device' })
+      await user.click(await within(sheet).findByRole('option', { name: /Living Room TV/ }))
+      await waitFor(() => expect(state().playback.device_id).toBe('demo-tv'))
+      // Still on screen, sliding down; gone once it is out of sight.
+      expect(screen.getByRole('dialog', { name: 'Connect to a device' })).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('dialog', { name: 'Connect to a device' }).style.transform).toBe('translateY(100%)'))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Connect to a device' })).not.toBeInTheDocument())
+    } finally {
+      window.matchMedia = realMatchMedia
+    }
   })
 
   it('the device picker offers a retry when devices fail to load', async () => {

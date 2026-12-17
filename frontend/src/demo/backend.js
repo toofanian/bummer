@@ -6,7 +6,9 @@
 // are saved to localStorage so they survive a reload; reset() starts over.
 // Nothing here talks to Supabase or Spotify.
 
-import { artistGenresFor, createSeed, labelLogoFor, tracksFor } from './seed'
+import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
+
+const ROTATIONS = ['core', 'high', 'low', 'situational']
 
 export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
@@ -54,6 +56,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     try { storage?.setItem(DEMO_STORAGE_KEY, JSON.stringify(state)) } catch { /* storage full */ }
   }
 
+  // Saved demo states from before #312 have no rotations: seed them then.
+  const rotations = () => (state.rotations ||= seedRotations(state.albums))
+
   const albumById = id => state.albums.find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
   const collectionById = id => state.collections.find(c => c.id === id)
@@ -88,11 +93,14 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     const current = settle()
     const p = state.playback
     const device = state.devices.find(d => d.id === p.device_id)
-    if (!current) return { is_playing: false, track: null, device: null }
+    if (!current) return { is_playing: false, context_uri: null, track: null, device: null }
     const track = current.tracks[p.track_index]
     return {
       is_playing: p.is_playing,
+      context_uri: `spotify:album:${current.album.service_id}`,
       track: {
+        service_id: track.service_id,
+        linked_from_service_id: null,
         name: track.name,
         album: current.album.name,
         album_service_id: current.album.service_id,
@@ -312,6 +320,23 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['DELETE', '/auth/apple-music/token', () => ok({ status: 'ok' })],
 
     // library
+    // Everything the app loads on open (#317), built from the separate
+    // routes below so the two can't disagree.
+    ['GET', '/startup', () => {
+      const part = (path, pick = b => b) => {
+        const res = handle('GET', path)
+        return res.status === 200 ? pick(res.body) : null
+      }
+      return ok({
+        library: part('/library/albums'),
+        collections: part('/collections'),
+        album_index: part('/collections/album-index', b => b.collections),
+        collection_folders: part('/collection-folders'),
+        folders: part('/folders'),
+        label_aliases: part('/labels/aliases', b => b.aliases),
+        listen_counts: part('/library/listen-counts', b => b.counts),
+      })
+    }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
     ['POST', '/library/sync', (_, body) => {
       const offset = body?.offset
@@ -383,8 +408,19 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ deleted: true })
     }],
 
-    // tiers (backend only, hidden in the UI)
-    ['GET', '/metadata/all', () => ok({})],
+    // album metadata: rotation (#312); tiers are backend only, hidden in the UI
+    ['GET', '/metadata/all', () => ok(Object.fromEntries(
+      Object.entries(rotations()).map(([id, rotation]) => [id, { tier: null, rotation }]),
+    ))],
+    ['PUT', '/metadata/:id/rotation', ({ id }, body) => {
+      if (!ROTATIONS.includes(body?.rotation)) return error(422, 'rotation must be core, high, low or situational')
+      rotations()[id] = body.rotation
+      return ok({ service_id: id, tier: null, rotation: body.rotation })
+    }],
+    ['DELETE', '/metadata/:id/rotation', ({ id }) => {
+      delete rotations()[id]
+      return ok({ service_id: id, tier: null, rotation: null })
+    }],
 
     // collections
     ['GET', '/collections', () => ok(

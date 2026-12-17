@@ -27,3 +27,14 @@ describe('ErrorState', () => {
     expect(onSignOut).toHaveBeenCalled()
   })
 })
+
+describe('ErrorState look (#314)', () => {
+  it('uses real buttons in sentence case, not tiny tracked caps', () => {
+    render(<ErrorState error={new Error('x')} onRetry={() => {}} secondaryAction={{ label: 'Sign out', onClick: () => {} }} />)
+    for (const name of ['Try again', 'Sign out']) {
+      const b = screen.getByRole('button', { name })
+      expect(b.className).not.toMatch(/\buppercase\b|tracking-/)
+      expect(b.className).toMatch(/h-11/)
+    }
+  })
+})

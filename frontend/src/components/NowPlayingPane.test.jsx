@@ -213,7 +213,7 @@ describe('NowPlayingPane', () => {
         albumServiceId="abc123"
       />
     )
-    expect(screen.getByText(/loading/i)).toBeInTheDocument()
+    expect(screen.getByTestId('tracks-loading')).toBeInTheDocument()
     resolve(TRACKS)
     expect(await screen.findByText('No Ordinary Love')).toBeInTheDocument()
   })

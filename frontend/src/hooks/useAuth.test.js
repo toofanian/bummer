@@ -76,6 +76,23 @@ describe('useAuth', () => {
     expect(localStorage.getItem('library_view')).toBe('table')
   })
 
+  it('clears per-user caches added since #238 on logout (#318)', async () => {
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
+    supabase.auth.signOut.mockResolvedValue({})
+    const userData = {
+      bsi_home_cache: '{"userId":"u","data":{}}',
+      bsi_sync_fingerprint: '{"u":"f"}',
+      spotify_pending_client_id: 'cid',
+      bummer_onboarding: '{"step":"connect","clientId":"cid"}',
+    }
+    for (const [k, v] of Object.entries(userData)) localStorage.setItem(k, v)
+
+    const { result } = renderHook(() => useAuth())
+    await act(async () => { await result.current.logout() })
+
+    for (const k of Object.keys(userData)) expect(localStorage.getItem(k)).toBeNull()
+  })
+
   it('clears user data even if signOut fails', async () => {
     supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
     supabase.auth.signOut.mockRejectedValue(new Error('offline'))
@@ -83,5 +100,18 @@ describe('useAuth', () => {
     const { result } = renderHook(() => useAuth())
     await act(async () => { await result.current.logout().catch(() => {}) })
     expect(localStorage.getItem('bsi_albums_cache')).toBeNull()
+  })
+
+  it('lets apiFetch get a fresh session from Supabase (#327)', async () => {
+    const { apiFetch, setSessionRefresher } = await import('../api')
+    setSessionRefresher(null)
+    const fresh = { access_token: 'fresh', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    supabase.auth.getSession.mockResolvedValue({ data: { session: fresh } })
+    renderHook(() => useAuth())
+    await act(async () => {})
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+    await apiFetch('/x', {}, { access_token: 'stale', expires_at: 1 })
+    expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer fresh')
+    vi.unstubAllGlobals()
   })
 })

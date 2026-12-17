@@ -4,19 +4,18 @@ import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
 import { resetHomeCache } from '../homeCache'
 import { useIsMobile } from '../hooks/useIsMobile'
+import { swipeToPage } from '../test/swipe'
 
 vi.mock('../hooks/useIsMobile', () => ({
   useIsMobile: vi.fn(() => false)
 }))
 
-let intersectionCallback = null
 const mockObserverInstance = {
   observe: vi.fn(),
   disconnect: vi.fn(),
   unobserve: vi.fn(),
 }
-global.IntersectionObserver = vi.fn(function (callback) {
-  intersectionCallback = callback
+global.IntersectionObserver = vi.fn(function () {
   return mockObserverInstance
 })
 
@@ -110,12 +109,27 @@ describe('HomePage', () => {
     })
   })
 
-  it('defaults to Recently Played tab on mobile', async () => {
+  it('orders the mobile tabs Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    await screen.findByRole('tab', { name: /added/i })
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Added', 'Played', 'Related', 'Lost'])
+  })
+
+  it('orders the desktop columns Added, Played, Related, Lost (#303)', async () => {
+    useIsMobile.mockReturnValue(false)
+    render(<HomePage onPlay={() => {}} />)
+    const added = await screen.findByText('Recently Added')
+    const played = screen.getByText('Recently Played')
+    expect(added.compareDocumentPosition(played) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('defaults to Recently Added tab on mobile (#303)', async () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
-      expect(screen.queryByAltText('Old Gem')).not.toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
+      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
     })
   })
 
@@ -124,14 +138,28 @@ describe('HomePage', () => {
     const user = userEvent.setup()
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
 
     await user.click(screen.getByRole('tab', { name: /lost/i }))
     await waitFor(() => {
       expect(screen.getByAltText('Old Gem')).toBeInTheDocument()
-      expect(screen.queryByAltText('Today Album')).not.toBeInTheDocument()
+      // The Added list stays mounted but hidden (#295).
+      expect(screen.queryByRole('img', { name: 'New Album' })).not.toBeInTheDocument()
     })
+  })
+
+  it('swiping left or right on the list switches tabs on mobile (#326)', async () => {
+    useIsMobile.mockReturnValue(true)
+    render(<HomePage onPlay={() => {}} />)
+    const added = await screen.findByAltText('New Album')
+    expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true')
+
+    swipeToPage(added, 1)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /played/i })).toHaveAttribute('aria-selected', 'true'))
+
+    swipeToPage(screen.getByAltText('Today Album'), 0)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /added/i })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('calls onPlay when an album is clicked', async () => {
@@ -170,10 +198,10 @@ describe('HomePage', () => {
     })
   })
 
-  it('renders only first 30 albums initially when section has more', async () => {
+  it('renders every album at once, so tiles never pop in while scrolling (#338)', async () => {
     const largeData = {
       ...HOME_DATA,
-      recently_played: LARGE_SECTION,
+      recently_added: LARGE_SECTION,
     }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
@@ -183,39 +211,31 @@ describe('HomePage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('album-item-lg29')).toBeInTheDocument()
-    expect(screen.queryByTestId('album-item-lg30')).not.toBeInTheDocument()
+    expect(screen.getByTestId(`album-item-lg${LARGE_SECTION.length - 1}`)).toBeInTheDocument()
+    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
 
-  it('renders remaining albums when sentinel becomes visible', async () => {
-    const largeData = {
-      ...HOME_DATA,
-      recently_played: LARGE_SECTION,
-    }
+  it('loads covers straight away, over a grey square (#338)', async () => {
+    const BIG = 'https://i.scdn.co/image/ab67616d0000b2736c0b5c8b0d6f1b3f4e1b5a1a2a3a4a5a6a7a8a9a'
+    const withCover = { ...HOME_DATA, recently_added: [{ service_id: 'c1', name: 'Covered', artists: ['A'], image_url: BIG }] }
     global.fetch.mockImplementation(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(largeData) })
+      Promise.resolve({ ok: true, json: () => Promise.resolve(withCover) })
     )
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
-    await waitFor(() => {
-      expect(screen.getByTestId('album-item-lg0')).toBeInTheDocument()
-    })
-
-    act(() => {
-      intersectionCallback([{ isIntersecting: true }])
-    })
-
-    // act() flushes the update synchronously, so no polling: if the batch is
-    // not rendered now, something reset it (see #199).
-    expect(screen.getByTestId('album-item-lg44')).toBeInTheDocument()
-    expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
+    const img = await screen.findByAltText('Covered')
+    expect(img).not.toHaveAttribute('loading', 'lazy')
+    expect(img).not.toHaveAttribute('decoding', 'async')
+    expect(img.className).toMatch(/\bbg-surface-2\b/)
+    // 300px at most: a phone tile never decodes the 640px cover.
+    expect(img.getAttribute('srcset')).not.toContain(BIG)
   })
 
   it('renders all items without sentinel when section has 30 or fewer', async () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+      expect(screen.getByTestId('album-item-a5')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('load-more-sentinel')).not.toBeInTheDocument()
   })
@@ -223,7 +243,10 @@ describe('HomePage', () => {
   it('shows loading state initially', () => {
     global.fetch.mockReturnValueOnce(new Promise(() => {}))
     render(<HomePage onPlay={() => {}} />)
-    expect(screen.getByText(/loading/i)).toBeInTheDocument()
+    // A grid of placeholder tiles, not a "Loading..." line (#314).
+    expect(screen.getByTestId('home-loading')).toBeInTheDocument()
+    expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/loading/i)).toBeNull()
   })
 
   it('desktop column scroll containers have prompt-row-scroll class', async () => {
@@ -254,7 +277,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     const { container } = render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByAltText('Today Album')).toBeInTheDocument()
+      expect(screen.getByAltText('New Album')).toBeInTheDocument()
     })
     const scrollContainers = container.querySelectorAll('.overflow-y-auto')
     expect(scrollContainers).toHaveLength(1)
@@ -312,7 +335,7 @@ describe('HomePage cache (#232)', () => {
     global.fetch = vi.fn(() => new Promise(r => { resolveFetch = r }))
     render(<HomePage onPlay={() => {}} />)
     // No loading state: the previous data is on screen at once
-    expect(screen.queryByText('Loading...')).toBeNull()
+    expect(screen.queryByTestId('home-loading')).toBeNull()
     expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
     expect(global.fetch).toHaveBeenCalledTimes(1)
 
@@ -354,5 +377,64 @@ describe('HomePage cache (#232)', () => {
     global.fetch = vi.fn(() => new Promise(() => {}))
     render(<HomePage onPlay={() => {}} session={session} />)
     expect(screen.getByTestId('album-item-a1')).toBeInTheDocument()
+  })
+})
+
+describe('HomePage tab switching (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+  })
+
+  it('keeps each phone sub-tab list as it was when switching back', async () => {
+    useIsMobile.mockReturnValue(true)
+    const user = userEvent.setup()
+    render(<HomePage onPlay={() => {}} />)
+    const tile = await screen.findByTestId('album-item-a5')
+    await user.click(screen.getByRole('tab', { name: 'Played' }))
+    await user.click(screen.getByRole('tab', { name: 'Added' }))
+    expect(screen.getByTestId('album-item-a5')).toBe(tile)
+  })
+
+  it('refreshes quietly when its tab is opened again', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<HomePage onPlay={() => {}} active />)
+    await screen.findByTestId('album-item-a5')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+    rerender(<HomePage onPlay={() => {}} active={false} />)
+    rerender(<HomePage onPlay={() => {}} active />)
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('HomePage warm-up (#295)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_DATA) }))
+  })
+
+  it('loads while built hidden, so the first open shows it at once', async () => {
+    useIsMobile.mockReturnValue(true)
+    const { rerender } = render(<HomePage onPlay={() => {}} active={false} />)
+    await screen.findByTestId('album-item-a5')
+    rerender(<HomePage onPlay={() => {}} active />)
+    expect(screen.queryByTestId('home-loading')).not.toBeInTheDocument()
+  })
+})
+
+
+describe('HomePage missing covers (#314)', () => {
+  it('shows the album name on a placeholder instead of a blank grey tile', async () => {
+    resetHomeCache()
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({
+      recently_played: [], recently_added: [{ service_id: 'nc', name: 'No Art Album', artists: ['X'], image_url: null }], recommended: [], rediscover: [],
+    }) }))
+    render(<HomePage onPlay={() => {}} />)
+    const tile = await screen.findByTestId('album-item-nc')
+    expect(tile.querySelector('[data-testid="no-cover"]')).not.toBeNull()
+    expect(tile.textContent).toContain('No Art Album')
   })
 })

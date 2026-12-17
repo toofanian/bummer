@@ -44,6 +44,25 @@ jobs:
       - run: pytest
         working-directory: backend/
 
+  frontend-lint:
+    name: Lint (eslint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+        working-directory: frontend/
+
+      # Fails on any error or warning (--max-warnings 0 in the lint script).
+      - run: npm run lint
+        working-directory: frontend/
+
   frontend-tests:
     name: Frontend Tests (vitest)
     runs-on: ubuntu-latest
@@ -78,7 +97,11 @@ jobs:
       - run: npm ci
         working-directory: frontend/
 
-      - run: npx playwright install --with-deps chromium
+      # Only the browser (~5 s): the old `--with-deps` step spent ~20 s on apt
+      # installing system libraries the runner image already has for its own
+      # Chrome. Not cached: saving the cache took longer than the download
+      # (#340).
+      - run: npx playwright install chromium
         working-directory: frontend/
 
       - run: npm run test:e2e

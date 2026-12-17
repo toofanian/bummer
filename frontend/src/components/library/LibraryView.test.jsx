@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import LibraryView from './LibraryView'
+import { swipeToPage } from '../../test/swipe'
 
 function setMobile(matches) {
   window.matchMedia = vi.fn().mockImplementation(query => ({
@@ -106,7 +108,7 @@ describe('LibraryView (desktop)', () => {
   it('sorts by the picked option without group bars', () => {
     renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Added' }))
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
     expect(screen.getAllByTestId(/^library-group-/).map(g => g.getAttribute('data-testid'))).toEqual(['library-group-all'])
     expect(localStorage.getItem('library_organize')).toBe('added')
     fireEvent.click(screen.getByRole('radio', { name: 'Year' }))
@@ -181,6 +183,56 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toHaveLength(3)
   })
 
+  it('filters by rotation from chips with counts, Unassigned included (#312)', () => {
+    renderView({ rotationMap: { a1: 'core', a2: 'low' } })
+    const group = screen.getByRole('group', { name: 'Rotation' })
+    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Situational0', 'Unassigned1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
+    expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
+    expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Unassigned' }))
+    expect(rowNames()).toEqual(['a3'])
+  })
+
+  it('shows a Rotation column, and its menu sets or clears the level (#312)', () => {
+    const onSetRotation = vi.fn()
+    const h = renderView({ rotationMap: { a1: 'core' }, onSetRotation })
+    // Left of Tags, after Plays.
+    const bar = screen.getByTestId('library-group-all')
+    expect([...bar.children].map(c => c.textContent).filter(Boolean)).toEqual(['Year', 'Added', 'Plays', 'Rotation', 'Tags'])
+    const row = screen.getByTestId('library-row-a1')
+    const cell = within(row).getByRole('button', { name: 'Rotation: Core' })
+    // A symbol, not the word.
+    expect(cell).not.toHaveTextContent('Core')
+    expect(cell.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
+    expect(cell.parentElement.nextElementSibling).toContainElement(within(row).getByRole('button', { name: '2 tags' }))
+    expect(within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })).toBeInTheDocument()
+    fireEvent.click(cell)
+    // Opening the menu doesn't open the album.
+    expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    const menu = screen.getByRole('menu', { name: 'Rotation' })
+    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Situational', 'No rotation'])
+    // The picker shows each level's symbol next to its word.
+    expect(within(menu).getByRole('menuitemradio', { name: 'Situational' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
+    expect(within(menu).getByRole('menuitemradio', { name: 'Core' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Situational' }))
+    expect(onSetRotation).toHaveBeenCalledWith('a1', 'situational')
+    expect(screen.queryByRole('menu', { name: 'Rotation' })).not.toBeInTheDocument()
+    fireEvent.click(cell)
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Rotation' })).getByRole('menuitemradio', { name: 'No rotation' }))
+    expect(onSetRotation).toHaveBeenLastCalledWith('a1', null)
+  })
+
+  it('closes the Rotation menu with Escape or a click outside (#312)', () => {
+    renderView({ rotationMap: {}, onSetRotation: vi.fn() })
+    fireEvent.click(within(screen.getByTestId('library-row-a1')).getByRole('button', { name: 'Rotation: none' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('library-row-a1')).getByRole('button', { name: 'Rotation: none' }))
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('shows small covers of an artist\'s albums, only the matching ones under a filter', () => {
     renderView({ tab: 'artists', albumCollectionMap: { a2: ['t-love'] }, albums: [...albums, { ...albums[1], service_id: 'a4', name: 'Shale', image_url: 'x.jpg' }, ] })
     const strip = () => within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
@@ -191,6 +243,37 @@ describe('LibraryView (desktop)', () => {
     expect(strip()).toHaveAttribute('aria-label', '1 of 2 albums')
     expect(strip().children).toHaveLength(1)
     expect(screen.queryByTestId('artist-row-Kwame Asante')).not.toBeInTheDocument()
+  })
+
+  it('ends an artist\'s album strip with a +N tile when the covers run out of room', () => {
+    const many = Array.from({ length: 5 }, (_, i) => ({ ...albums[1], service_id: `m${i}`, name: `More ${i}`, image_url: 'x.jpg' }))
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    // Every strip measures 100px: room for 2 covers (32px + 3px gap).
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.dataset?.testid === 'group-albums' ? 100 : 0 } })
+    try {
+      renderView({ tab: 'artists', albums: [...albums, ...many] })
+      const strip = within(screen.getByTestId('artist-row-Basalt')).getByTestId('group-albums')
+      expect(strip.children).toHaveLength(2)
+      expect(within(strip).getByTestId('group-albums-more')).toHaveTextContent('+5')
+    } finally {
+      if (desc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', desc)
+    }
+  })
+
+  it('ends a label\'s artist strip with a +N tile when the pictures run out of room', () => {
+    const many = Array.from({ length: 4 }, (_, i) => ({ ...albums[1], service_id: `g${i}`, name: `Gravel ${i}`, artists: [`Artist ${i}`] }))
+    const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    // Every strip measures 100px: room for 2 pictures (32px + 3px gap).
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return this.dataset?.testid === 'group-albums' ? 100 : 0 } })
+    try {
+      renderView({ tab: 'labels', albums: [...albums, ...many] })
+      const strip = within(screen.getByTestId('label-row-Gravel Pit Records')).getByTestId('group-albums')
+      expect(strip.children).toHaveLength(2)
+      expect(within(strip).getByTestId('group-albums-more')).toHaveTextContent('+4')
+      expect(strip).toHaveAttribute('aria-label', '5 artists, 5 albums')
+    } finally {
+      if (desc) Object.defineProperty(HTMLElement.prototype, 'clientWidth', desc)
+    }
   })
 
   it('shows a label\'s artists as small pictures, with no names under the label', () => {
@@ -234,12 +317,35 @@ describe('LibraryView (desktop)', () => {
     expect(h.onTabChange).toHaveBeenCalledWith('artists')
   })
 
+  it('on the phone, swiping the list left or right switches tabs (#326)', async () => {
+    setMobile(true)
+    const h = renderView({ tab: 'artists' })
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 2)
+    await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('labels'))
+    swipeToPage(screen.getAllByTestId(/^artist-row-/)[0], 0)
+    await waitFor(() => expect(h.onTabChange).toHaveBeenCalledWith('albums'))
+  })
+
   it('switches to a grid of covers', () => {
     renderView()
     fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
     expect(screen.getByTestId('library-tile-a1')).toBeInTheDocument()
     expect(screen.queryByTestId('library-row-a1')).not.toBeInTheDocument()
     expect(localStorage.getItem('library_view_mode')).toBe('grid')
+  })
+
+  it('shows the rotation symbol over the top right of a tile\'s cover, and it opens the menu (#312)', () => {
+    const h = renderView({ rotationMap: { a1: 'high' }, onSetRotation: vi.fn() })
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    const badge = within(screen.getByTestId('library-tile-a1')).getByRole('button', { name: 'Rotation: High' })
+    expect(badge.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
+    expect(badge.className).toMatch(/top-1/)
+    expect(badge.className).toMatch(/right-1/)
+    // Nothing over the cover of an album with no rotation.
+    expect(within(screen.getByTestId('library-tile-a2')).queryByRole('button', { name: /^Rotation/ })).not.toBeInTheDocument()
+    fireEvent.click(badge)
+    expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu', { name: 'Rotation' })).toBeInTheDocument()
   })
 
   it('has no multi-select', () => {
@@ -280,12 +386,73 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
   })
 
-  it('opens search from an icon at the end of the filter row (#281)', () => {
-    const onSearch = vi.fn()
-    renderView({ onSearch })
+  function SearchHarness(props) {
+    const [search, setSearch] = useState('')
+    return <LibraryView albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} onTabChange={() => {}} {...props} search={search} onSearchChange={setSearch} />
+  }
+
+  it('turns the control row into a search bar, with no full-screen overlay (#292)', () => {
+    render(<SearchHarness tab="albums" />)
     expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
-    expect(onSearch).toHaveBeenCalled()
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    expect(box).toHaveFocus()
+    // The bar takes over the row (only the filter icon stays); tabs and list stay on screen.
+    expect(screen.queryByRole('button', { name: /Organize by/ })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(document.querySelector('.fixed')).toBeNull()
+  })
+
+  it('filters the albums in place as you type, and Cancel restores the row (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'quar' } })
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
+  })
+
+  it('Escape closes the search bar and clears it (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    fireEvent.change(box, { target: { value: 'quar' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
+  })
+
+  it('filters the Artists tab in place too (#292)', () => {
+    render(<SearchHarness tab="artists" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'basalt' } })
+    expect(screen.getByText('Basalt')).toBeInTheDocument()
+    expect(screen.queryByText('Yusuf Demir')).not.toBeInTheDocument()
+  })
+
+  it('keeps the filter icon in the search bar, showing an active filter and opening the Filter sheet (#292)', () => {
+    render(<SearchHarness tab="albums" filter={{ kind: 'tag', id: 't-love' }} onFilterChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const btn = screen.getByRole('button', { name: 'Filter: Everything I love' })
+    expect(btn.className).toContain('text-accent')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search…' }), { target: { value: 'quar' } })
+    expect(rowNames()).toEqual(['a2'])
+    fireEvent.click(btn)
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+  })
+
+  it('shows the filter icon dimmed in the search bar when no filter is set (#292)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.getByRole('button', { name: 'Filter: All albums' }).className).not.toContain('text-accent')
+  })
+
+  it('keeps the bar open when it comes back with search text (#292)', () => {
+    renderView({ search: 'quar', onSearchChange: vi.fn() })
+    expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('quar')
+    expect(rowNames()).toEqual(['a2'])
   })
 
   it('picks a tag from the Filter sheet, which then closes', async () => {
@@ -310,6 +477,29 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: 'Filter: Calm' })).toBeInTheDocument()
   })
 
+  it('sets rotation from a sheet opened on the row\'s Rotation cell (#312)', async () => {
+    const onSetRotation = vi.fn()
+    renderView({ rotationMap: { a2: 'high' }, onSetRotation })
+    const cell = within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: High' })
+    expect(cell.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
+    fireEvent.click(cell)
+    const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+    expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(sheet).getByRole('menuitemradio', { name: 'Low' }))
+    expect(onSetRotation).toHaveBeenCalledWith('a2', 'low')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('filters by rotation from the Filter sheet (#312)', async () => {
+    renderView({ rotationMap: { a2: 'high' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    fireEvent.click(within(within(sheet).getByRole('group', { name: 'Rotation' })).getByRole('button', { name: 'High' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Filter: High' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a2'])
+  })
+
   it('picks a mode from the Organize by sheet', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
@@ -319,7 +509,7 @@ describe('LibraryView (phone)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('Added')
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
-    expect(rowNames()).toEqual(['a1', 'a2', 'a3'])
+    expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
   })
 
   it('shows no column bar when organized by None', () => {

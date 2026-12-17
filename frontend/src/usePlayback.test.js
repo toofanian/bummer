@@ -1,5 +1,5 @@
 import { renderHook, act } from '@testing-library/react'
-import { usePlayback } from './usePlayback'
+import { usePlayback, POLL_PLAYING_MS, POLL_IDLE_MS, POLL_MAX_BACKOFF_MS, TRACK_END_SLACK_MS } from './usePlayback'
 import { resetSpotifyRateLimit } from './api'
 
 const PLAYBACK_STATE = {
@@ -55,20 +55,147 @@ describe('usePlayback', () => {
     }))
   })
 
-  it('polls at interval after mount', async () => {
+  it('polls every few seconds while playing, less often while paused (#317)', async () => {
     vi.useFakeTimers()
-    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => IDLE_STATE })
+    let playing = true
+    fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      json: async () => (playing ? PLAYBACK_STATE : { ...PLAYBACK_STATE, is_playing: false }),
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     renderHook(() => usePlayback({ access_token: 'test-jwt' }))
     await act(async () => {})  // flush initial poll
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    playing = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(3)  // sees the pause
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_IDLE_MS - 1) })
     expect(fetchMock).toHaveBeenCalledTimes(3)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('polls less often when nothing is playing', async () => {
+    vi.useFakeTimers()
+    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => IDLE_STATE })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(1 + 60_000 / POLL_IDLE_MS)
+  })
+
+  it('polls just after the current track ends, so the next one shows promptly', async () => {
+    vi.useFakeTimers()
+    const endingSoon = { ...PLAYBACK_STATE, track: { ...PLAYBACK_STATE.track, progress_ms: 238_000, duration_ms: 240_000 } }
+    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => endingSoon })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000 + TRACK_END_SLACK_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('backs off after failed polls and returns to normal once one succeeds', async () => {
+    vi.useFakeTimers()
+    let down = true
+    fetchMock = vi.fn().mockImplementation(async () => {
+      if (down) throw new TypeError('Failed to fetch')
+      return { ok: true, json: async () => PLAYBACK_STATE }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    // 10 s, then 20, 40, 60, 60 ... instead of every few seconds
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000 + 20_000 + 40_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MAX_BACKOFF_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+
+    down = false
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MAX_BACKOFF_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(6)
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(7)
+  })
+
+  it('polls at once when the window gets focus', async () => {
+    vi.useFakeTimers()
+    fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => IDLE_STATE })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // and the next poll counts from there
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_IDLE_MS - 1) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('goes back to the playing pace right after a control starts playback', async () => {
+    vi.useFakeTimers()
+    let playing = false
+    fetchMock = vi.fn().mockImplementation(async (url) => {
+      if (url.includes('/playback/play')) { playing = true; return { ok: true, status: 204 } }
+      return { ok: true, json: async () => (playing ? PLAYBACK_STATE : { ...PLAYBACK_STATE, is_playing: false }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await result.current.play() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })  // reconciliation fetch
+    const stateCalls = () => fetchMock.mock.calls.filter(([u]) => u.includes('/playback/state')).length
+    expect(stateCalls()).toBe(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(stateCalls()).toBe(3)
+  })
+
+  it('does not re-render for progress that moves with the clock', async () => {
+    vi.useFakeTimers()
+    let progress = 45_000
+    fetchMock = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ ...PLAYBACK_STATE, track: { ...PLAYBACK_STATE.track, progress_ms: progress } }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return usePlayback({ access_token: 'test-jwt' }) })
+    await act(async () => {})
+    const first = result.current.state
+    const rendersAfterFirst = renders
+
+    progress += POLL_PLAYING_MS
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.state).toBe(first)
+    expect(renders).toBe(rendersAfterFirst)
+
+    // A seek on another device moves it off the clock: that's news.
+    progress = 10_000
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(result.current.state.track.progress_ms).toBe(10_000)
+  })
+
+  it('stamps each snapshot with the time it was taken, for the progress bar', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-16T00:00:00Z'))
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(result.current.state.progress_at).toBe(new Date('2026-12-16T00:00:00Z').getTime())
   })
 
   it('stops polling while Spotify is rate-limiting, then resumes', async () => {

@@ -9,6 +9,15 @@ function albumBackLabel(view) {
   return VIEW_LABELS[view] || 'Back'
 }
 
+// Back is named after the screen it returns to (#336): the last one left, or
+// the tab the page was opened over when there is none.
+function backLabelFor(entry, fallback) {
+  if (!entry) return fallback
+  if (entry.detailsAlbumId) return 'Album'
+  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind === 'artist' ? 'Artist' : 'Label'
+  return albumBackLabel(entry.view)
+}
+
 function flattenArtists(albums) {
   return albums.map(a => ({
     ...a,
@@ -17,7 +26,7 @@ function flattenArtists(albums) {
 }
 
 import PlaybackBar from './components/PlaybackBar'
-import { syncLibrary } from './librarySync'
+import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
 import { cachedTracks } from './trackCache'
 import {
   ArtistPage,
@@ -27,18 +36,20 @@ import {
   SettingsPage,
   OnboardingWizard,
   SignupScreen,
-  SearchOverlay,
   FullScreenNowPlaying,
   NowPlayingPane,
   prefetchViews,
 } from './lazyViews'
 import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
+import Spinner from './components/ui/Spinner'
 import HomePage from './components/HomePage'
 import BottomTabBar from './components/BottomTabBar'
+import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
 import MiniPlaybackBar from './components/MiniPlaybackBar'
 import AlbumPage from './components/AlbumPage'
+import { findNowPlayingAlbum } from './lib/nowPlaying'
 import { groupByLabel, normalizeLabel, splitLabels } from './lib/labels'
 import { groupByArtist } from './lib/artists'
 import { useIsMobile } from './hooks/useIsMobile'
@@ -48,14 +59,18 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
-import { apiFetch, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
-import { errorFromResponse, errorKind, jsonOrThrow } from './errors'
+import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
+import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
 import Notices from './components/Notices'
 import StatusBanner from './components/StatusBanner'
 import ErrorState from './components/ErrorState'
 import { useOnlineStatus } from './hooks/useOnlineStatus'
+import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
+import { useRotation } from './hooks/useRotation'
+import { useNavStack } from './hooks/useNavStack'
+import PageBar from './components/PageBar'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -92,37 +107,25 @@ export default function App() {
     deleteCollection: removeCollectionFromMap,
   } = useCollectionMembership({})
   const [albumsLoading, setAlbumsLoading] = useState(true)
-  const [collectionsLoading, setCollectionsLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState(null)
   const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [librarySubView, setLibrarySubViewRaw] = useState(() => {
+  const [librarySubView, setLibrarySubView] = useState(() => {
     try {
       const stored = localStorage.getItem('library_view')
-      const val = stored === 'artists' || stored === 'labels' ? stored : 'albums'
-      localStorage.setItem('library_view', val)
-      return val
+      return stored === 'artists' || stored === 'labels' ? stored : 'albums'
     } catch { return 'albums' }
   }) // 'albums' | 'artists' | 'labels'
-  const setLibrarySubView = (val) => {
-    try { localStorage.setItem('library_view', val) } catch {}
-    setLibrarySubViewRaw(val)
-  }
+  useEffect(() => {
+    try { localStorage.setItem('library_view', librarySubView) } catch { /* storage unavailable */ }
+  }, [librarySubView])
   // An artist or label page opened from the Library (#263):
   // null | { kind: 'artist' | 'label', key }
   const [libraryPage, setLibraryPage] = useState(null)
   // The Library filter lasts for the session (across screens), not across
   // reloads: the Library always opens on All albums.
   const [libraryFilter, setLibraryFilter] = useState(null)
-  // The Library opens on Albums again after leaving it.
-  useEffect(() => {
-    if (view !== 'library') {
-      setLibraryPage(null)
-      setLibrarySubView('albums')
-    }
-  }, [view])  // eslint-disable-line react-hooks/exhaustive-deps
   // Artist name -> Spotify genres, for the Genres filter. null until loaded.
   const [artistGenres, setArtistGenres] = useState(null)
   const [playingId, setPlayingId] = useState(null)
@@ -143,6 +146,11 @@ export default function App() {
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
   // Shape: null | { type: 'album'|'track', contextUri?, trackUri?, albumId? }
   const [devicePickerOpen, setDevicePickerOpen] = useState(false)
+  // Phone: the device sheet stays mounted after it is closed (by a pick) until
+  // it has slid out of sight, then its onClose unmounts it (#332).
+  const devicePickerShown = devicePickerOpen || !!pendingPlayIntent
+  const [devicePickerMounted, setDevicePickerMounted] = useState(false)
+  if (devicePickerShown && !devicePickerMounted) setDevicePickerMounted(true)
   const [pickerRestrictedDevice, setPickerRestrictedDevice] = useState(false)
   const [connectingDeviceId, setConnectingDeviceId] = useState(null)
   // Picker is shown when: devicePickerOpen OR pendingPlayIntent !== null
@@ -162,14 +170,11 @@ export default function App() {
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
   const [artistImages, setArtistImages] = useState({})
-  const nowPlayingAlbum = useMemo(() => {
-    const trackAlbumServiceId = playback.track?.album_service_id
-    if (trackAlbumServiceId) {
-      return albums.find(a => a.service_id === trackAlbumServiceId)
-    }
-    // Fallback (older backend responses without album_service_id)
-    return albums.find(a => a.name === playback.track?.album)
-  }, [albums, playback.track?.album_service_id, playback.track?.album])
+  const nowPlayingAlbum = useMemo(
+    () => findNowPlayingAlbum(albums, playback),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [albums, playback.track?.album_service_id, playback.track?.album, playback.context_uri],
+  )
   const nowPlayingServiceId = nowPlayingAlbum?.service_id ?? playback.track?.album_service_id ?? null
   const nowPlayingImageUrl = nowPlayingAlbum?.image_url ?? playback.track?.image_url ?? null
   // Album for the album page from the now-playing views: the library copy,
@@ -192,13 +197,20 @@ export default function App() {
     : null
 
   // Restore playingId from Spotify playback state on reload
-  useEffect(() => {
-    if (playingId === null && nowPlayingServiceId && playback.is_playing) {
-      setPlayingId(nowPlayingServiceId)
-    }
-  }, [nowPlayingServiceId, playback.is_playing, playingId])
+  if (playingId === null && nowPlayingServiceId && playback.is_playing) {
+    setPlayingId(nowPlayingServiceId)
+  }
 
-  const loadData = useCallback(async () => {
+  // loadData runs by itself on open and when the device is back online, and
+  // when the user asks (a Try again or Retry button). Only a refresh the user
+  // asked for reports a failure; the automatic one keeps the saved library,
+  // retries quietly a few times and otherwise says nothing (#327).
+  const quietRetry = useRef({ attempt: 0, timer: null })
+  useEffect(() => () => clearTimeout(quietRetry.current.timer), [])
+  const loadData = useCallback(async ({ userInitiated = false, retryAttempt = 0 } = {}) => {
+    clearTimeout(quietRetry.current.timer)
+    quietRetry.current.attempt = retryAttempt
+    const background = !userInitiated
     setError(null)
     // Don't clear collections/albumCollectionMap — keep existing data visible
     // during background operations. Only replace when new data arrives.
@@ -220,42 +232,34 @@ export default function App() {
       setAlbumsLoading(true)
     }
 
-    // Fetch folders in parallel with collections (non-fatal: a failure leaves the
-    // sidebar empty rather than breaking the page).
-    const foldersPromise = (async () => {
-      try {
-        const foldersRaw = await apiFetch('/folders', {}, sessionRef.current).then(jsonOrThrow)
-        setFolders(Array.isArray(foldersRaw) ? foldersRaw : [])
-      } catch {
-        // swallow — keep whatever folders we already have
-      }
-    })()
+    // Everything the app needs on open comes in one request (#317): the
+    // cached library, tags and their album index, folders, folder
+    // memberships, label aliases and listen counts. A part the server
+    // couldn't read comes back null and is handled like that request failing
+    // used to be: the library is an error, the tags show their error state,
+    // and the rest keep what they have.
+    const objectOrNull = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : null)
 
-    // Label rename/merge aliases (#210). Non-fatal: labels group without them.
-    apiFetch('/labels/aliases', {}, sessionRef.current)
-      .then(jsonOrThrow)
-      .then(data => {
-        if (data?.aliases && typeof data.aliases === 'object') setLabelAliases(data.aliases)
+    try {
+      let startupError = null
+      const startup = await apiFetch('/startup', { background }, sessionRef.current).then(jsonOrThrow).catch(err => {
+        startupError = err
+        return {}
       })
-      .catch(() => {})
 
-    // Collection<->folder membership map: { collection_id: [folder_id] }.
-    const collectionFoldersPromise = loadCollectionFoldersMap(sessionRef.current)
-      .then(setCollectionFoldersMap)
-      .catch(() => {}) // non-fatal
-
-    // Start collections fetch immediately (parallel with sync)
-    const collectionsPromise = (async () => {
-      try {
-        const collectionsRaw = await apiFetch('/collections', {}, sessionRef.current).then(jsonOrThrow)
-        const collectionsData = Array.isArray(collectionsRaw) ? collectionsRaw : []
-        setCollections(collectionsData)
+      if (Array.isArray(startup.folders)) setFolders(startup.folders)
+      const aliases = objectOrNull(startup.label_aliases)
+      if (aliases) setLabelAliases(aliases)
+      const collectionFolders = objectOrNull(startup.collection_folders)
+      if (collectionFolders) setCollectionFoldersMap(collectionFolders)
+      const counts = objectOrNull(startup.listen_counts)
+      if (counts) setListenCounts(counts)
+      if (Array.isArray(startup.collections)) {
+        setCollections(startup.collections)
         setCollectionsError(null)
-        // One request for every collection's album ids + first covers. Builds
-        // albumCollectionMap and the app-level mosaic cache, so the Collections
-        // tab renders covers instantly on every visit (no per-collection
-        // fetches). Non-fatal: on failure, mosaics show placeholders.
-        const index = await fetchCollectionAlbumIndex()
+        // Every tag's album ids: builds albumCollectionMap. On failure the
+        // album -> tags map keeps what it had.
+        const index = objectOrNull(startup.album_index)
         if (index) {
           const map = {}
           Object.entries(index).forEach(([colId, entry]) => {
@@ -266,26 +270,16 @@ export default function App() {
           })
           setAlbumCollectionMap(map)
         }
-        setCollectionsLoading(false)
-      } catch (err) {
-        // Collections fetch failed — keep any existing state. With nothing to
-        // show, the Collections tab shows an error state rather than "No
-        // collections yet".
-        setCollectionsError(err)
-        setCollectionsLoading(false)
+      } else {
+        // Keep any existing tags. With nothing to show, the tag list shows an
+        // error state rather than "No tags yet".
+        setCollectionsError(startupError ?? new Error('Tags failed to load'))
       }
-    })()
 
-    // Fire-and-forget: listen counts don't depend on the album list.
-    apiFetch('/library/listen-counts', {}, sessionRef.current)
-      .then(r => r.json())
-      .then(data => setListenCounts(data.counts || {}))
-      .catch(() => {})
-
-    try {
-      // 2. Fetch current Supabase cache state (fast, bounded)
-      const cacheResp = await apiFetch('/library/albums', {}, sessionRef.current).then(jsonOrThrow)
-      const serverAlbums = cacheResp.albums ?? []
+      if (startupError) throw startupError
+      // The server couldn't read the saved library: a server error.
+      if (!startup.library) throw new ApiError({ status: 500 })
+      const serverAlbums = startup.library.albums ?? []
 
       if (serverAlbums.length > 0) {
         setAlbums(flattenArtists(serverAlbums))
@@ -303,7 +297,7 @@ export default function App() {
       // unchanged since the last full sync on this device (#232).
       setSyncing(true)
       const { albums: syncedAlbums } = await syncLibrary(
-        (path, options) => apiFetch(path, options, sessionRef.current),
+        (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
       )
       const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
@@ -318,50 +312,61 @@ export default function App() {
         } catch { /* storage full or unavailable */ }
       }
       setSyncing(false)
-
-      // Await collections + folders + memberships (already started in parallel)
-      await Promise.all([collectionsPromise, foldersPromise, collectionFoldersPromise])
     } catch (err) {
       // If we had cached data, keep it visible and swallow the error — a
       // failed background sync shouldn't wipe a warm UI. On cold start the
       // user has nothing to show, so surface the error so they can retry.
       if (isColdStart) {
         setError(err)
-      } else {
-        console.warn('Background sync failed, keeping cached library:', err)
+      } else if (userInitiated) {
+        console.warn('Library refresh failed, keeping cached library:', err)
         // Offline, rate limiting and Spotify outages have their own banner;
         // anything else gets a notice so the stale library isn't a mystery.
         const kind = errorKind(err)
         if (!['offline', 'rate_limited', 'spotify_down', 'reauth'].includes(kind)) {
           notify("Couldn't refresh your library. Showing your saved copy.", {
             key: 'sync-failed',
-            action: { label: 'Retry', onClick: () => loadDataRef.current?.() },
+            action: { label: 'Retry', onClick: () => loadDataRef.current?.({ userInitiated: true }) },
             durationMs: 8000,
           })
+        }
+      } else {
+        console.warn('Background sync failed, keeping cached library:', err)
+        // Offline: the reconnect handler refreshes once the network is back.
+        // Rate limited: not before Spotify's backoff ends.
+        const delay = QUIET_RETRY_DELAYS_MS[retryAttempt]
+        if (delay !== undefined && errorKind(err) !== 'offline') {
+          quietRetry.current.timer = setTimeout(
+            () => loadDataRef.current?.({ retryAttempt: retryAttempt + 1 }),
+            Math.max(delay, rateLimitedUntilMs() - Date.now()),
+          )
         }
       }
     } finally {
       setAlbumsLoading(false)
       setSyncing(false)
     }
-  }, [])
+  }, [setAlbumCollectionMap])
   const loadDataRef = useRef(loadData)
   loadDataRef.current = loadData
+  const retryLoadData = useCallback(() => loadData({ userInitiated: true }), [loadData])
 
   const hasSession = !!session
 
-  // Fetch artist images when the Artists or Labels tab (label rows show artists) or an artist page opens
+  // Fetch artist images once the library is loaded, ahead of the Artists and
+  // Labels tabs (label rows show artists) and artist pages, so their first
+  // open shows the photos instead of letters that then swap (#295). The
+  // backend caches them; this is one request per session.
   const artistImagesFetched = useRef(false)
   useEffect(() => {
-    const wantImages = librarySubView === 'artists' || librarySubView === 'labels' || libraryPage?.kind === 'artist'
-    if (view === 'library' && wantImages && albums.length > 0 && !artistImagesFetched.current) {
+    if (albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
-      apiFetch('/library/artist-images', {}, sessionRef.current)
+      apiFetch('/library/artist-images', { background: true }, sessionRef.current)
         .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
     }
-  }, [view, librarySubView, libraryPage, albums.length])
+  }, [albums.length])
 
   // Real label logos (#277) for the Labels tab and label pages: the backend
   // looks labels up a few at a time, so the hook asks until all are answered.
@@ -369,6 +374,7 @@ export default function App() {
     method: 'POST',
     body: JSON.stringify({ labels }),
     timeoutMs: 58_000,
+    background: true,
   }, sessionRef.current).then(jsonOrThrow), [])
   const labelLogos = useLabelLogos({
     enabled: view === 'library' && albums.length > 0 && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
@@ -385,7 +391,7 @@ export default function App() {
     if (view !== 'library' || albums.length === 0) return
     if (artistGenresFetchedFor.current === albums.length) return
     artistGenresFetchedFor.current = albums.length
-    apiFetch('/library/artist-genres', {}, sessionRef.current)
+    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
       .then(jsonOrThrow)
       .then(data => setArtistGenres(data.artist_genres || {}))
       .catch(() => {
@@ -394,10 +400,6 @@ export default function App() {
       })
   }, [view, albums.length])
 
-  // The tag picker belongs to the screen it was opened on.
-  useEffect(() => {
-    setTagPicker(null)
-  }, [view])
 
   async function handleCreateCollection(name) {
     // Optimistic update: add a temporary collection immediately so the UI
@@ -467,18 +469,6 @@ export default function App() {
     }
   }
 
-  async function fetchCollectionAlbumIndex() {
-    try {
-      const res = await apiFetch('/collections/album-index', {}, sessionRef.current)
-      if (!res.ok) return null
-      const data = await res.json()
-      const index = data?.collections
-      return index && typeof index === 'object' && !Array.isArray(index) ? index : null
-    } catch {
-      return null
-    }
-  }
-
   // Track lists are cached for the session (#232). Never throws: on failure
   // the caller gets null (and the user a notice), so a track list spinner
   // can't spin forever.
@@ -503,17 +493,75 @@ export default function App() {
   const [detailsFallback, setDetailsFallback] = useState(null)
   const [detailsTracks, setDetailsTracks] = useState(null)
   const [detailsStats, setDetailsStats] = useState(null)
+  const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
+
+  // Changing view resets what belonged to the old one. Adjusted during render
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes);
+  // null makes it run on the first render too.
+  const [resetForView, setResetForView] = useState(null)
+
+  // The trail of screens Back returns through (#336): album -> artist ->
+  // album -> label, then Back, Back, Back. Switching tabs drops it.
+  const nav = useNavStack({
+    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search }),
+    restore: s => {
+      // The screen comes back whole, so the view-change reset below must not
+      // run on it.
+      setResetForView(s.view)
+      setView(s.view)
+      setTagPicker(null)
+      setNowPlayingOpen(false)
+      setLibrarySubView(s.librarySubView)
+      setLibraryPage(s.libraryPage)
+      setLibraryFilter(s.libraryFilter)
+      setSearch(s.search)
+      setDetailsFallback(s.detailsFallback)
+      setDetailsAlbumId(s.detailsAlbumId)
+    },
+  })
+  const navPush = nav.push
+  const navBack = nav.back
+  const navClear = nav.clear
+  const detailsAlbumIdRef = useRef(detailsAlbumId)
+  detailsAlbumIdRef.current = detailsAlbumId
   const openAlbum = useCallback((albumId, album = null) => {
+    setNowPlayingOpen(false)
+    if (albumId === detailsAlbumIdRef.current) return
+    navPush()
     setDetailsFallback(album)
     setDetailsAlbumId(albumId)
-    setSearchOpen(false)
-    setNowPlayingOpen(false)
+  }, [navPush])
+  const albumBack = useCallback(() => { if (!navBack()) setDetailsAlbumId(null) }, [navBack])
+  if (view !== resetForView) {
+    setResetForView(view)
+    // The tag picker belongs to the screen it was opened on.
+    setTagPicker(null)
+    // Navigating to another view (tab, artist, collection) leaves the album page.
+    setDetailsAlbumId(null)
+    // The Library opens on Albums again after leaving it.
+    if (view !== 'library') {
+      setLibraryPage(null)
+      setLibrarySubView('albums')
+    }
+  }
+
+  // Album rotation levels (#312), set by hand: loaded once the Library or an
+  // album page is open; a change shows at once and is put back if it fails.
+  const fetchRotation = useCallback(() => apiFetch('/metadata/all', {}, sessionRef.current).then(jsonOrThrow), [])
+  const saveRotation = useCallback(async (albumId, level) => {
+    const res = level
+      ? await apiFetch(`/metadata/${albumId}/rotation`, { method: 'PUT', body: JSON.stringify({ rotation: level }) }, sessionRef.current)
+      : await apiFetch(`/metadata/${albumId}/rotation`, { method: 'DELETE' }, sessionRef.current)
+    if (!res.ok) throw await errorFromResponse(res)
   }, [])
-  const closeAlbum = useCallback(() => setDetailsAlbumId(null), [])
-  // Navigating to another view (tab, artist, collection) leaves the album page.
-  useEffect(() => { setDetailsAlbumId(null) }, [view])
+  const { rotationMap, setRotation } = useRotation({
+    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId),
+    fetchAll: fetchRotation,
+    save: saveRotation,
+  })
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the previous album before fetching the new one
     setDetailsTracks(null)
     setDetailsStats(null)
     if (!detailsAlbumId) return
@@ -521,7 +569,7 @@ export default function App() {
     handleFetchTracks(detailsAlbumId)
       .then(tracks => { if (!cancelled) setDetailsTracks(tracks || []) })
       .catch(() => { if (!cancelled) setDetailsTracks([]) })
-    apiFetch(`/library/albums/${detailsAlbumId}/stats`, {}, sessionRef.current)
+    apiFetch(`/library/albums/${detailsAlbumId}/stats`, { background: true }, sessionRef.current)
       .then(r => r.json())
       .then(stats => { if (!cancelled) setDetailsStats(stats) })
       .catch(() => {})
@@ -544,6 +592,7 @@ export default function App() {
       // Log the play intent for history/recommendations
       apiFetch('/home/history/log', {
         method: 'POST',
+        background: true,
         body: JSON.stringify({ album_id: albumId }),
       }, sessionRef.current).catch(() => {})
       return null
@@ -574,6 +623,7 @@ export default function App() {
       if (!err) {
         apiFetch('/home/history/log', {
           method: 'POST',
+          background: true,
           body: JSON.stringify({ album_id: albumId }),
         }, sessionRef.current).catch(() => {})
         setListenCounts(prev => ({
@@ -667,6 +717,7 @@ export default function App() {
 
   // An artist link anywhere opens that artist's page in the Library.
   function handleArtistClick(artistName) {
+    navPush()
     setView('library')
     setLibrarySubView('artists')
     setLibraryPage({ kind: 'artist', key: artistName })
@@ -679,6 +730,7 @@ export default function App() {
     const wanted = normalizeLabel(splitLabels(label)[0] ?? '').key
     const group = groups.find(g => g.key === wanted || g.aliasedFrom?.some(f => f.rawKey === wanted))
       ?? groups.find(g => g.albums.some(a => a.service_id === album?.service_id))
+    navPush()
     setView('library')
     setLibrarySubView('labels')
     if (group) setLibraryPage({ kind: 'label', key: group.key })
@@ -687,6 +739,7 @@ export default function App() {
   // A tag link anywhere (album page, search) opens the Library's Albums
   // filtered to that tag (#283).
   function handleOpenTag(id) {
+    navPush()
     closeAlbum()
     setView('library')
     setLibrarySubView('albums')
@@ -897,8 +950,7 @@ export default function App() {
   })
 
   // Transition from 'idle' once session arrives
-  useEffect(() => {
-    if (onboardingCheckState !== 'idle' || !session) return
+  if (onboardingCheckState === 'idle' && session) {
     if (isSpotifyCallback) {
       setOnboardingCheckState('needs_onboarding')
     } else if (hasLocalClientId) {
@@ -906,7 +958,7 @@ export default function App() {
     } else {
       setOnboardingCheckState('checking')
     }
-  }, [onboardingCheckState, session, isSpotifyCallback, hasLocalClientId])
+  }
 
   useEffect(() => {
     if (onboardingCheckState !== 'checking' || !session) return
@@ -966,7 +1018,9 @@ export default function App() {
   // show a calm notice until the backoff ends. Polling pauses in api.js.
   const [spotifyRateLimitedUntil, setSpotifyRateLimitedUntil] = useState(0)
   useEffect(() => {
-    const onRateLimited = (e) => setSpotifyRateLimitedUntil(e.detail?.until ?? 0)
+    // A background request (polling, the automatic refresh) that hits the
+    // limit pauses polling (api.js) but puts up no banner (#327).
+    const onRateLimited = (e) => { if (!e.detail?.background) setSpotifyRateLimitedUntil(e.detail?.until ?? 0) }
     window.addEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
     return () => window.removeEventListener(SPOTIFY_RATE_LIMITED_EVENT, onRateLimited)
   }, [])
@@ -983,7 +1037,7 @@ export default function App() {
   // Backend says Spotify itself is down or timing out.
   const [spotifyDownUntil, setSpotifyDownUntil] = useState(0)
   useEffect(() => {
-    const onDown = () => setSpotifyDownUntil(Date.now() + SPOTIFY_DOWN_BANNER_MS)
+    const onDown = (e) => { if (!e.detail?.background) setSpotifyDownUntil(Date.now() + SPOTIFY_DOWN_BANNER_MS) }
     window.addEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
     return () => window.removeEventListener(SPOTIFY_UNAVAILABLE_EVENT, onDown)
   }, [])
@@ -1018,16 +1072,52 @@ export default function App() {
   // Re-run when session becomes available AND onboarding is complete
   useEffect(() => {
     if (hasSession && onboardingCheckState === 'ready') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loads data once signed in and onboarded
       loadData()
       // Warm the other views' code once the first screen is up (#232).
       prefetchViews()
     }
   }, [loadData, hasSession, onboardingCheckState])
 
+  // Stable props for the memoized screens (#317). Home, Library, Digest and
+  // Settings stay mounted (#295); with these, a change they don't show (the
+  // now-playing pane, a picker, the playback bar) doesn't re-render them.
+  const onPlay = useStableCallback(handlePlay)
+  const onPlayTrack = useStableCallback(handlePlayTrack)
+  const onLogout = useStableCallback(handleLogout)
+  const onArtistClick = useStableCallback(handleArtistClick)
+  const onLabelClick = useStableCallback(handleLabelClick)
+  const onEditTags = useStableCallback(handleEditTags)
+  const onCreateTag = useStableCallback(handleCreateCollectionInFolder)
+  const onCreateFolder = useStableCallback(handleCreateFolder)
+  const onRenameTag = useStableCallback(handleRenameCollection)
+  const onDeleteTag = useStableCallback(handleDeleteCollection)
+  const onTreeDrop = useStableCallback(handleTagTreeDrop)
+  const onLibraryTabChange = useStableCallback(v => { navClear(); closeAlbum(); setLibrarySubView(v) })
+  const switchTab = useCallback(tab => {
+    navClear()
+    closeAlbum()
+    setView(tab)
+    if (tab === 'library') setLibraryPage(null)
+    setSearch('')
+  }, [closeAlbum, navClear])
+  const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
+  const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
+  const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
+  const manageFolders = useCallback(() => setView('folder-manager'), [])
+  const artistGroups = useMemo(
+    () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
+    [libraryPage?.kind, albums],
+  )
+  const labelGroups = useMemo(
+    () => (libraryPage?.kind === 'label' ? groupByLabel(albums, labelAliases) : null),
+    [libraryPage?.kind, albums, labelAliases],
+  )
+
   if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-gray-500">Loading…</div>
+        <Spinner size={28} />
       </div>
     )
   }
@@ -1049,7 +1139,7 @@ export default function App() {
   if (onboardingCheckState === 'checking' || onboardingCheckState === 'reconnecting') {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="text-gray-500">Loading…</div>
+        <Spinner size={28} />
       </div>
     )
   }
@@ -1068,7 +1158,7 @@ export default function App() {
     <ErrorState
       error={error}
       kind={spotifyRateLimited ? 'rate_limited' : (!online ? 'offline' : undefined)}
-      onRetry={loadData}
+      onRetry={() => loadData({ userInitiated: true })}
       retrying={albumsLoading}
     />
   )
@@ -1088,14 +1178,16 @@ export default function App() {
         tracks={detailsTracks}
         stats={detailsStats}
         collections={detailsCollections}
-        playingTrackName={nowPlayingServiceId === detailsAlbumId ? (playback.track?.name ?? null) : null}
-        backLabel={albumBackLabel(view)}
-        onBack={closeAlbum}
+        playingTrack={nowPlayingServiceId === detailsAlbumId ? playback.track : null}
+        backLabel={backLabelFor(nav.top, albumBackLabel(view))}
+        onBack={albumBack}
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
         onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
         onOpenCollection={handleOpenTag}
+        rotation={rotationMap[detailsAlbumId] ?? null}
+        onSetRotation={setRotation}
       />
     )
   }
@@ -1106,58 +1198,59 @@ export default function App() {
     if (albumsLoading && albums.length === 0) {
       return (
         <div data-testid="inline-loading-spinner" className="flex items-center justify-center py-16">
-          <div className="w-7 h-7 border-[2.5px] border-border border-t-accent rounded-full animate-spin" />
+          <Spinner size={28} />
         </div>
       )
     }
     const pageProps = {
       listenCounts,
-      onBack: () => setLibraryPage(null),
-      onPlay: handlePlay,
+      onBack: closeLibraryPage,
+      backLabel: backLabelFor(nav.top, 'Back'),
+      onPlay,
       onFetchTracks: handleFetchTracks,
-      onPlayTrack: handlePlayTrack,
+      onPlayTrack,
       onOpenAlbum: openAlbum,
       playingId: indicatorAlbumId,
       playingTrackName: playback.track?.name ?? null,
       playbackPaused: !playback.is_playing,
       albumCollectionMap,
-      onEditTags: handleEditTags,
+      onEditTags,
     }
-    const scroller = mobile ? 'flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain' : 'flex-1 overflow-y-auto pb-20'
+    // The artist and label pages scroll inside themselves, below their bar (#291).
+    const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
     if (libraryPage?.kind === 'artist') {
-      const group = groupByArtist(albums).find(g => g.key === libraryPage.key)
+      const group = artistGroups?.find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
-            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={handleLabelClick} labelAliases={labelAliases} {...pageProps} />
+          <div className={pageWrap}>
+            <ArtistPage group={group} imageUrl={artistImages[group.name] ?? null} onLabelClick={onLabelClick} labelAliases={labelAliases} {...pageProps} />
           </div>
         )
       }
     }
     if (libraryPage?.kind === 'label') {
-      const labelGroups = groupByLabel(albums, labelAliases)
-      const group = labelGroups.find(g => g.key === libraryPage.key)
+      const group = labelGroups?.find(g => g.key === libraryPage.key)
       if (group) {
         return (
-          <div className={scroller}>
+          <div className={pageWrap}>
             <LabelPage
               group={group}
               logo={labelLogos[group.key] ?? null}
-              onArtistClick={handleArtistClick}
+              onArtistClick={onArtistClick}
               {...pageProps}
             />
           </div>
         )
       }
     }
-    const view = (
+    const libraryList = (
       <LibraryView
         tab={librarySubView}
         filter={libraryFilter}
         onFilterChange={setLibraryFilter}
         tagsError={!!collectionsError}
-        onRetryTags={loadData}
-        onTabChange={v => { closeAlbum(); setLibrarySubView(v) }}
+        onRetryTags={retryLoadData}
+        onTabChange={onLibraryTabChange}
         albums={albums}
         folders={folders}
         collections={collections}
@@ -1168,72 +1261,77 @@ export default function App() {
         labelAliases={labelAliases}
         artistImages={artistImages}
         labelLogos={labelLogos}
-        search={mobile ? '' : search}
-        onSearch={mobile ? () => setSearchOpen(true) : undefined}
-        onSearchChange={mobile ? undefined : setSearch}
+        rotationMap={rotationMap}
+        onSetRotation={setRotation}
+        search={search}
+        onSearchChange={setSearch}
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
         onOpenAlbum={openAlbum}
-        onArtistClick={handleArtistClick}
-        onLabelClick={handleLabelClick}
-        onOpenArtist={row => setLibraryPage({ kind: 'artist', key: row.key })}
-        onOpenLabel={row => setLibraryPage({ kind: 'label', key: row.key })}
-        onEditTags={handleEditTags}
-        onCreateTag={handleCreateCollectionInFolder}
-        onCreateFolder={handleCreateFolder}
-        onManageFolders={() => setView('folder-manager')}
-        onRenameTag={handleRenameCollection}
-        onDeleteTag={handleDeleteCollection}
-        onTreeDrop={handleTagTreeDrop}
+        onArtistClick={onArtistClick}
+        onLabelClick={onLabelClick}
+        onOpenArtist={openArtistPage}
+        onOpenLabel={openLabelPage}
+        onEditTags={onEditTags}
+        onCreateTag={onCreateTag}
+        onCreateFolder={onCreateFolder}
+        onManageFolders={manageFolders}
+        onRenameTag={onRenameTag}
+        onDeleteTag={onDeleteTag}
+        onTreeDrop={onTreeDrop}
       />
     )
-    return mobile ? view : <div className="flex-1 flex min-h-0 pb-20">{view}</div>
+    const list = mobile ? libraryList : <div className="flex-1 flex min-h-0 pb-20">{libraryList}</div>
+    // Reached from another screen (a tag link on an album page): a bar with
+    // Back to it, as on the album, artist and label pages (#336).
+    // Always in the same wrapper, so the list isn't rebuilt when the bar comes or goes.
+    const showBar = !!nav.top && view === 'library' && !detailsAlbumId
+    return (
+      <div className="flex-1 min-h-0 flex flex-col">
+        {showBar && <PageBar title={libraryFilter?.kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
+        {list}
+      </div>
+    )
   }
 
   // Mobile layout
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
-      <div className="app flex flex-col h-[var(--app-height)] pt-[env(safe-area-inset-top,0px)]">
+      <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
         <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
-          {view === 'home' && (
-            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'library' && (
-            <div className="flex-1 flex flex-col overflow-hidden">
+          {/* The tab screens stay built once opened; switching tabs only
+              hides and shows them, so nothing reloads or flashes (#295). */}
+          <TabStack className="flex-1">
+            <TabPane active={view === 'home'} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+              <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+            </TabPane>
+            <TabPane active={view === 'library'} className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
-            </div>
-          )}
-
-          {view === 'digest' && (
-            <div className="flex-1 overflow-hidden">
-              <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-            </div>
-          )}
-
-          {view === 'folder-manager' && (
-            <div className="flex-1 overflow-hidden">
-              <FolderManagerPage
-                allFolders={folders}
-                onCreate={createFolder}
-                onRename={handleRenameFolder}
-                onDelete={handleDeleteFolder}
-                onMove={handleMoveFolder}
-                onReorder={handleReorderFolders}
-                onClose={() => setView('library')}
-              />
-            </div>
-          )}
-
-          {view === 'settings' && (
-            <SettingsPage onLogout={handleLogout} session={session} />
-          )}
+            </TabPane>
+            <TabPane active={view === 'digest'} className="overflow-hidden">
+              <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+            </TabPane>
+            <TabPane active={view === 'settings'} className="flex flex-col">
+              <SettingsPage onLogout={onLogout} session={session} />
+            </TabPane>
+            {view === 'folder-manager' && (
+              <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+                <FolderManagerPage
+                  allFolders={folders}
+                  onCreate={createFolder}
+                  onRename={handleRenameFolder}
+                  onDelete={handleDeleteFolder}
+                  onMove={handleMoveFolder}
+                  onReorder={handleReorderFolders}
+                  onClose={() => setView('library')}
+                />
+              </div>
+            )}
+          </TabStack>
         </div>
 
         {tagPicker && (
@@ -1263,8 +1361,6 @@ export default function App() {
           onPlayTrack={handlePlayTrack}
           albumSpotifyId={nowPlayingServiceId}
           albumImageUrl={nowPlayingImageUrl}
-          onFetchDevices={fetchDevices}
-          onTransferPlayback={transferPlayback}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
           onSeek={guardedSeek}
         />
@@ -1279,41 +1375,19 @@ export default function App() {
 
         <BottomTabBar
           activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
-          onTabChange={(tab) => {
-            closeAlbum()
-            setView(tab)
-            if (tab === 'library') setLibraryPage(null)
-            setSearch('')
-            setSearchOpen(false)
-          }}
+          onTabChange={switchTab}
           syncing={albumsLoading || syncing}
         />
 
-        {searchOpen && (
-          <SearchOverlay
-            mode={librarySubView === 'artists' ? 'artists' : 'albums'}
-            albums={albums}
-            collections={collections}
-            onClose={() => { setSearchOpen(false); setSearch('') }}
-            onPlay={handlePlay}
-            onOpenAlbum={openAlbum}
-            playback={playback}
-            albumCollectionMap={albumCollectionMap}
-            onEditTags={handleEditTags}
-            onArtistClick={handleArtistClick}
-            onSelectArtist={(name) => { handleArtistClick(name); setSearchOpen(false) }}
-            onEnterCollection={(col) => { handleOpenTag(col.id); setSearchOpen(false) }}
-            bottomOffset="calc(106px + var(--tab-bar-inset))"
-          />
-        )}
-        {(devicePickerOpen || pendingPlayIntent) && (
+        {devicePickerMounted && (
           <DevicePicker
-            onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false) }}
+            open={devicePickerShown}
+            onClose={() => { setDevicePickerOpen(false); setPendingPlayIntent(null); setPickerRestrictedDevice(false); setDevicePickerMounted(false) }}
             onFetchDevices={fetchDevices}
             onDeviceSelected={handleModalDeviceSelected}
             restrictedDevice={pickerRestrictedDevice}
             connectingDeviceId={connectingDeviceId}
-            bottom="calc(114px + var(--tab-bar-inset))"
+            sheet
           />
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
@@ -1330,46 +1404,39 @@ export default function App() {
       <SideRail
         active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
         syncing={albumsLoading || syncing}
-        onChange={id => {
-          closeAlbum()
-          setView(id)
-          if (id === 'library') setLibraryPage(null)
-          setSearch('')
-        }}
+        onChange={switchTab}
       />
       <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
-        {view === 'home' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <HomePage onPlay={handlePlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} />
-          </div>
-        )}
+        {/* Tab screens stay built once opened, only hidden (#295). */}
+        <TabStack className="flex-1">
+          <TabPane active={view === 'home'} className="overflow-y-auto pb-20">
+            <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+          </TabPane>
+          <TabPane active={view === 'library'} className="flex flex-col">
+            {renderLibrary(false)}
+          </TabPane>
+          <TabPane active={view === 'digest'} className="overflow-y-auto pb-20">
+            <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+          </TabPane>
+          <TabPane active={view === 'settings'} className="flex flex-col">
+            <SettingsPage onLogout={onLogout} session={session} />
+          </TabPane>
+          {view === 'folder-manager' && (
+            <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+              <FolderManagerPage
+                allFolders={folders}
+                onCreate={createFolder}
+                onRename={handleRenameFolder}
+                onDelete={handleDeleteFolder}
+                onMove={handleMoveFolder}
+                onReorder={handleReorderFolders}
+                onClose={() => setView('library')}
+              />
+            </div>
+          )}
+        </TabStack>
 
-        {view === 'library' && renderLibrary(false)}
-
-        {view === 'digest' && (
-          <div className="flex-1 overflow-y-auto pb-20">
-            <DigestView onPlay={handlePlay} session={session} onOpenAlbum={openAlbum} />
-          </div>
-        )}
-
-        {view === 'folder-manager' && (
-          <div className="flex-1 overflow-hidden">
-            <FolderManagerPage
-              allFolders={folders}
-              onCreate={createFolder}
-              onRename={handleRenameFolder}
-              onDelete={handleDeleteFolder}
-              onMove={handleMoveFolder}
-              onReorder={handleReorderFolders}
-              onClose={() => setView('library')}
-            />
-          </div>
-        )}
-
-        {view === 'settings' && (
-          <SettingsPage onLogout={handleLogout} session={session} />
-        )}
       </div>
       </div>
       {tagPicker && (

@@ -1,8 +1,9 @@
 import { albumArtProps } from '../lib/albumArt'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
-import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon } from './icons'
+import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon, SpeakerIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
+import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function VinylIcon() {
   return (
@@ -16,8 +17,9 @@ function VinylIcon() {
 
 const THUMB = 12
 
-function ProgressBar({ progressMs, durationMs, onSeek }) {
+function ProgressBar({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
   const barRef = useRef(null)
+  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
   const pct = durationMs > 0 ? Math.min(1, (progressMs || 0) / durationMs) : 0
 
   const getPositionFromPointer = useCallback((e) => {
@@ -153,11 +155,13 @@ export default function PlaybackBar({
   const { is_playing, track, device } = state
   const [volume, setVolume] = useState(state?.device?.volume_percent ?? 50)
 
-  useEffect(() => {
-    if (state?.device?.volume_percent != null) {
-      setVolume(state.device.volume_percent)
-    }
-  }, [state?.device?.volume_percent])
+  // Follow the device's volume when Spotify reports a new one.
+  const deviceVolume = state?.device?.volume_percent
+  const [lastDeviceVolume, setLastDeviceVolume] = useState(deviceVolume)
+  if (deviceVolume !== lastDeviceVolume) {
+    setLastDeviceVolume(deviceVolume)
+    if (deviceVolume != null) setVolume(deviceVolume)
+  }
 
   const artistLine = track ? track.artists.join(', ') : null
 
@@ -210,7 +214,7 @@ export default function PlaybackBar({
               className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg object-cover"
             />
           ) : (
-            <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim text-lg">♪</div>
+            <div role="img" aria-label="Album art" className="w-10 h-10 bg-surface-2 rounded flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
           )}
 
           <div className="flex flex-col min-w-0 overflow-hidden">
@@ -221,13 +225,14 @@ export default function PlaybackBar({
               </>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (
               <button
-                className="bg-transparent border-none cursor-pointer p-0 text-left"
+                className="bg-transparent border-none cursor-pointer p-0 text-left flex flex-col hover:bg-transparent"
                 onClick={onOpenDevicePicker}
               >
-                <span className="text-sm text-text-dim italic">Connect a device</span>
+                <span className="text-sm font-semibold text-text">Not playing</span>
+                <span className="text-xs text-text-dim hover:text-text">Connect a device</span>
               </button>
             ) : (
-              <span className="text-sm text-text-dim italic">Nothing playing</span>
+              <span className="text-sm font-semibold text-text-dim">Not playing</span>
             )}
           </div>
         </div>
@@ -274,14 +279,14 @@ export default function PlaybackBar({
         </div>
 
         {track && track.duration_ms != null && (
-          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} onSeek={onSeek} />
+          <ProgressBar progressMs={track.progress_ms} durationMs={track.duration_ms} playing={!!state.is_playing} at={state.progress_at} onSeek={onSeek} />
         )}
 
         {message && (
           <span
             role="status"
             className="text-xs truncate max-w-[420px]"
-            style={{ color: isError ? 'rgba(255,100,100,0.85)' : 'var(--text-dim)' }}
+            style={{ color: isError ? 'rgba(255,100,100,0.85)' : 'var(--color-text-dim)' }}
           >{message.text}</span>
         )}
       </div>
@@ -300,7 +305,7 @@ export default function PlaybackBar({
             data-testid="device-indicator"
             aria-label="Select playback device"
             className="bg-transparent border-none cursor-pointer p-1 rounded flex items-center justify-center"
-            style={{ color: device?.type && device.type !== 'Computer' ? 'var(--accent)' : 'var(--text-dim)' }}
+            style={{ color: device?.type && device.type !== 'Computer' ? 'var(--color-accent)' : 'var(--color-text-dim)' }}
             onClick={() => onOpenDevicePicker()}
           >
             <DeviceTypeIcon type={device?.type} />

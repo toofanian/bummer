@@ -1,4 +1,3 @@
-/* global process */
 import { defineConfig, devices } from '@playwright/test'
 
 // End-to-end tests run against preview demo mode (src/demo/): a fake signed-in
@@ -27,7 +26,10 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } }, testIgnore: /mobile\.spec/ },
-    { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec/ },
+    // Desktop Chromium turns a sideways swipe into Back (touchpad history
+    // navigation), which phones don't do; it would leave the app mid-test
+    // when swiping between tabs (#326).
+    { name: 'mobile', use: { ...devices['Pixel 7'], launchOptions: { executablePath, args: ['--overscroll-history-navigation=0', '--disable-features=OverscrollHistoryNavigation'] } }, testMatch: /mobile\.spec/ },
   ],
   webServer: {
     command: `npm run dev -- --port ${PORT} --strictPort`,

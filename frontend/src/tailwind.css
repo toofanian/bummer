@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* "Pressed" is data-pressed, set by lib/pressFeedback.js, not CSS :active:
+   on iPhone :active lands as a finger touches down, before Safari knows it is
+   a scroll, so tiles and rows flashed at the start of every scroll (#338). */
+@custom-variant active (&[data-pressed]);
 
 /* Hide all scrollbars app-wide */
 * {
@@ -39,10 +43,12 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
 
-  /* Typography: Anton for display headings and the logo, Archivo for body
+  /* Typography: Barlow Semi Condensed (800) for display headings and tabs
+     (#314: Anton read as stretched), Anton for the logo, Archivo for body
      text, Archivo Narrow for small uppercase labels (font-mono). */
   --font-sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --font-logo: 'Anton', Impact, 'Arial Narrow', sans-serif;
   --font-mono: 'Archivo Narrow', 'Arial Narrow', system-ui, sans-serif;
   --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
 }
@@ -54,11 +60,15 @@
    and the @media block below swaps the underlying values at runtime.
    Light mode is light everywhere: header, player and tab bar included.
    spotify-green and delete-red are mode-independent — same value in both modes. */
-/* The bottom tab bar, and every bar stacked on it, sits 14px into the
+/* The bottom tab bar, and every bar stacked on it, sits 6px into the
    home-indicator inset instead of leaving all of it empty under the tab
-   labels (#266). Still clear of the home indicator itself. */
+   labels (#266). Still clear of the home indicator itself.
+   The page starts 8px into the status-bar inset (--app-top-inset): the whole
+   phone screen sits 8px higher than the insets alone would put it, so the tab
+   labels stay out of the curved bottom corners (#352). */
 :root {
-  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+  --tab-bar-inset: max(0px, calc(env(safe-area-inset-bottom, 0px) - 6px));
+  --app-top-inset: max(0px, calc(env(safe-area-inset-top, 0px) - 8px));
 }
 
 @media (prefers-color-scheme: light) {
@@ -115,6 +125,16 @@
     html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
   }
 
+  /* While a page bar (album, artist, label) is on screen, the phone's
+     status-bar strip above it takes the bar's colour, so the bar runs up to
+     the top edge instead of leaving a darker band over it (#291). Only the
+     safe-area strip is painted; the rest of the page keeps --color-bg. */
+  .app:has(.page-bar) {
+    background-image: linear-gradient(var(--color-bar), var(--color-bar));
+    background-size: 100% var(--app-top-inset);
+    background-repeat: no-repeat;
+  }
+
   #root {
     height: var(--app-height);
     display: flex;
@@ -137,7 +157,8 @@
 
   button:hover { background: var(--color-surface-2); border-color: var(--color-hover-border); }
 
-  /* Press feedback (#287): everything tappable dims while pressed, so a tap
+  /* Press feedback (#287, #338): everything tappable dims while pressed
+     ([data-pressed], see the active variant above), so a tap
      on the phone shows it landed. Zero specificity (:where), so any utility
      class wins. Skipped: disabled controls, sliders, drag handles, elements
      that set their own active: style (list rows use active:bg-selected), and
@@ -145,7 +166,7 @@
   :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"]) {
     -webkit-tap-highlight-color: transparent;
   }
-  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"]):active:where(:not(:disabled, [aria-disabled="true"], [role="slider"], [aria-roledescription="sortable"], [class*="active:"], :has(:is(button, a[href], select, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="treeitem"], [role="checkbox"], [role="switch"]):active))) {
+  :where(button, a[href], select, summary, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="treeitem"], [role="checkbox"], [role="switch"])[data-pressed]:where(:not(:disabled, [aria-disabled="true"], [role="slider"], [aria-roledescription="sortable"], [class*="active:"], :has(:is(button, a[href], select, .cursor-pointer, [role="button"], [role="link"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], [role="treeitem"], [role="checkbox"], [role="switch"])[data-pressed]))) {
     opacity: 0.6;
     transition-duration: 0s;
   }
@@ -166,7 +187,7 @@
 
   h1 { font-size: 1.2rem; font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; text-transform: uppercase; }
   /* The logo: condensed display type in amber. */
-  .app-logo { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
+  .app-logo { font-family: var(--font-logo); font-weight: 400; letter-spacing: 0.02em; color: var(--color-accent); line-height: 1; }
   /* Plain decade labels ("2020s"): the s sits small next to the digits. */
   .decade-s { font-size: 0.68em; text-transform: none; }
   h2 { font-size: 1rem; font-weight: 700; font-family: var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -283,23 +304,6 @@
   }
   .prompt-row-scroll::-webkit-scrollbar {
     display: none; /* Chrome/Safari */
-  }
-  .tab-underline {
-    position: relative;
-  }
-  .tab-underline::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    width: 0;
-    height: 2px;
-    background: var(--color-accent);
-    transition: width 0.2s ease, left 0.2s ease;
-  }
-  .tab-underline[aria-selected="true"]::after {
-    width: 100%;
-    left: 0;
   }
 }
 

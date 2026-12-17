@@ -41,6 +41,20 @@ describe('auth', () => {
   })
 })
 
+describe('startup', () => {
+  it('answers everything the app loads on open, as the separate routes do', () => {
+    const body = call('GET', '/startup').body
+    expect(body.library).toEqual(call('GET', '/library/albums').body)
+    expect(body.collections).toEqual(call('GET', '/collections').body)
+    expect(body.album_index).toEqual(call('GET', '/collections/album-index').body.collections)
+    expect(body.collection_folders).toEqual(call('GET', '/collection-folders').body)
+    expect(body.folders).toEqual(call('GET', '/folders').body)
+    expect(body.label_aliases).toEqual(call('GET', '/labels/aliases').body.aliases)
+    expect(body.listen_counts).toEqual(call('GET', '/library/listen-counts').body.counts)
+    expect(body.library.albums.length).toBeGreaterThan(0)
+  })
+})
+
 describe('library', () => {
   it('returns the cached library with artists as {name, id}', () => {
     const res = call('GET', '/library/albums')
@@ -404,5 +418,26 @@ describe('onboarding (#239)', () => {
     expect(call('GET', '/onboarding/progress').body).toEqual({ step: 'redirect', client_id: null, updated_at: new Date(NOW).toISOString() })
     call('DELETE', '/onboarding/progress')
     expect(call('GET', '/onboarding/progress').body.step).toBeNull()
+  })
+})
+
+describe('rotation (#312)', () => {
+  it('seeds some albums with each level', () => {
+    const all = call('GET', '/metadata/all').body
+    const levels = Object.values(all).map(m => m.rotation)
+    for (const l of ['core', 'high', 'low', 'situational']) expect(levels).toContain(l)
+  })
+
+  it('sets and clears an album rotation, and keeps it across reloads', () => {
+    const id = call('GET', '/library/albums').body.albums.at(-1).service_id
+    expect(call('PUT', `/metadata/${id}/rotation`, { rotation: 'low' }).body).toMatchObject({ service_id: id, rotation: 'low' })
+    backend = createDemoBackend({ storage, now: () => clock })
+    expect(call('GET', '/metadata/all').body[id].rotation).toBe('low')
+    expect(call('DELETE', `/metadata/${id}/rotation`).body).toMatchObject({ service_id: id, rotation: null })
+    expect(call('GET', '/metadata/all').body[id]?.rotation ?? null).toBe(null)
+  })
+
+  it('rejects an unknown level', () => {
+    expect(call('PUT', '/metadata/x/rotation', { rotation: 'heavy' }).status).toBe(422)
   })
 })

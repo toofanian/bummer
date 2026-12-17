@@ -16,6 +16,10 @@ class TierBody(BaseModel):
     tier: Literal["S", "A", "B", "C", "D"]
 
 
+class RotationBody(BaseModel):
+    rotation: Literal["core", "high", "low", "situational"]
+
+
 class CollectionBody(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
 
@@ -79,7 +83,10 @@ def _require_own_collection(db, collection_id: UUID, user_id: str) -> None:
 @router.get("/metadata/all")
 def get_all_metadata(db=Depends(get_authed_db)):
     result = db.table("album_metadata").select("*").execute()
-    return {row["service_id"]: {"tier": row["tier"]} for row in result.data}
+    return {
+        row["service_id"]: {"tier": row.get("tier"), "rotation": row.get("rotation")}
+        for row in result.data
+    }
 
 
 # --- Tier ---
@@ -126,14 +133,43 @@ def clear_tier(
     return result.data[0]
 
 
-# --- Collections ---
+# --- Rotation (#312) ---
+# Set by hand only. Upserts name just this column, so the tier is kept.
 
 
-@router.get("/collections")
-def list_collections(
+def _upsert_rotation(db, album_id: str, user_id: str, rotation: str | None):
+    result = (
+        db.table("album_metadata")
+        .upsert({"service_id": album_id, "rotation": rotation, "user_id": user_id})
+        .execute()
+    )
+    return result.data[0]
+
+
+@router.put("/metadata/{album_id}/rotation")
+def set_rotation(
+    album_id: ServiceIdPath,
+    body: RotationBody,
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    return _upsert_rotation(db, album_id, user["user_id"], body.rotation)
+
+
+@router.delete("/metadata/{album_id}/rotation")
+def clear_rotation(
+    album_id: ServiceIdPath,
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return _upsert_rotation(db, album_id, user["user_id"], None)
+
+
+# --- Collections ---
+
+
+def collections_with_counts(db) -> list[dict]:
+    """The user's collections (RLS), in order, each with its album_count."""
     result = (
         db.table("collections")
         .select("*, collection_albums(count)")
@@ -149,22 +185,21 @@ def list_collections(
     return rows
 
 
+@router.get("/collections")
+def list_collections(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    return collections_with_counts(db)
+
+
 _ALBUM_INDEX_PAGE = 1000
 _ALBUM_INDEX_COVERS = 4
 
 
-@router.get("/collections/album-index")
-def collection_album_index(
-    db=Depends(get_authed_db),
-    user: dict = Depends(get_current_user),
-):
-    """Every collection's album ids (in position order) plus its first covers.
-
-    One request replaces a GET /collections/{id}/albums per collection, each of
-    which re-read the whole library cache. Feeds the frontend's
-    album -> collections membership map and the collection/folder mosaics.
-    """
-    user_id = user["user_id"]
+def album_index_ids(db, user_id: str) -> dict:
+    """{collection_id: {"album_ids": [...in position order], "covers": []}}
+    for every collection the user owns. Covers are filled by add_index_covers."""
     owned = db.table("collections").select("id").eq("user_id", user_id).execute()
     index = {row["id"]: {"album_ids": [], "covers": []} for row in owned.data}
 
@@ -185,9 +220,12 @@ def collection_album_index(
         if len(page.data) < _ALBUM_INDEX_PAGE:
             break
         start += _ALBUM_INDEX_PAGE
+    return index
 
-    cached = library_module.get_album_cache(db, user_id=user_id)
-    by_id = {a["service_id"]: a for a in cached}
+
+def add_index_covers(index: dict, cached_albums: list) -> dict:
+    """Fill each collection's first covers from the library cache."""
+    by_id = {a["service_id"]: a for a in cached_albums}
     for entry in index.values():
         for sid in entry["album_ids"]:
             album = by_id.get(sid)
@@ -202,7 +240,24 @@ def collection_album_index(
             )
             if len(entry["covers"]) == _ALBUM_INDEX_COVERS:
                 break
-    return JSONResponse({"collections": index})
+    return index
+
+
+@router.get("/collections/album-index")
+def collection_album_index(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's album ids (in position order) plus its first covers.
+
+    One request replaces a GET /collections/{id}/albums per collection, each of
+    which re-read the whole library cache. Feeds the frontend's
+    album -> collections membership map and the collection/folder mosaics.
+    """
+    user_id = user["user_id"]
+    index = album_index_ids(db, user_id)
+    cached = library_module.get_album_cache(db, user_id=user_id)
+    return JSONResponse({"collections": add_index_covers(index, cached)})
 
 
 @router.post("/collections", status_code=201)
@@ -442,19 +497,9 @@ def get_collection_albums(
 _COLLECTION_FOLDERS_PAGE = 1000
 
 
-@router.get("/collection-folders")
-def collection_folders_map(
-    db=Depends(get_authed_db),
-    user: dict = Depends(get_current_user),
-):
-    """Every collection's folder ids for the current user: {collection_id: [folder_id]}.
-
-    Collections in no folder are left out. One request feeds the frontend's
-    folder membership map (#196).
-    """
-    owned = (
-        db.table("collections").select("id").eq("user_id", user["user_id"]).execute()
-    )
+def collection_folder_map(db, user_id: str) -> dict[str, list[str]]:
+    """{collection_id: [folder_id]} for the user's collections in any folder."""
+    owned = db.table("collections").select("id").eq("user_id", user_id).execute()
     owned_ids = {row["id"] for row in owned.data}
 
     result: dict[str, list[str]] = {}
@@ -475,6 +520,19 @@ def collection_folders_map(
             break
         start += _COLLECTION_FOLDERS_PAGE
     return result
+
+
+@router.get("/collection-folders")
+def collection_folders_map(
+    db=Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Every collection's folder ids for the current user: {collection_id: [folder_id]}.
+
+    Collections in no folder are left out. One request feeds the frontend's
+    folder membership map (#196).
+    """
+    return collection_folder_map(db, user["user_id"])
 
 
 @router.put("/collections/{collection_id}/folders")
@@ -521,18 +579,22 @@ def set_collection_folders(
 # --- Label aliases (manual rename/merge of record-label groups, #210) ---
 
 
+def label_alias_map(db, user_id: str) -> dict[str, str]:
+    result = (
+        db.table("label_aliases")
+        .select("raw_key, canonical")
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return {row["raw_key"]: row["canonical"] for row in result.data}
+
+
 @router.get("/labels/aliases")
 def list_label_aliases(
     db=Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    result = (
-        db.table("label_aliases")
-        .select("raw_key, canonical")
-        .eq("user_id", user["user_id"])
-        .execute()
-    )
-    return {"aliases": {row["raw_key"]: row["canonical"] for row in result.data}}
+    return {"aliases": label_alias_map(db, user["user_id"])}
 
 
 @router.put("/labels/aliases/{raw_key:path}")

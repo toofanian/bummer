@@ -243,3 +243,82 @@ describe('apiFetch spotify-unavailable signal', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 })
+
+describe('apiFetch keeps the sign-in token fresh (#327)', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+  })
+
+  const nowS = () => Math.floor(Date.now() / 1000)
+  const authOf = call => call[1].headers.Authorization
+
+  it('gets a fresh session before sending an expired token', async () => {
+    const { apiFetch, setSessionRefresher } = await import('./api')
+    const refresher = vi.fn().mockResolvedValue({ access_token: 'fresh', expires_at: nowS() + 3600 })
+    setSessionRefresher(refresher)
+    await apiFetch('/library/sync', {}, { access_token: 'stale', expires_at: nowS() - 60 })
+    expect(refresher).toHaveBeenCalledTimes(1)
+    expect(authOf(fetch.mock.calls[0])).toBe('Bearer fresh')
+  })
+
+  it('also refreshes a token about to expire', async () => {
+    const { apiFetch, setSessionRefresher } = await import('./api')
+    const refresher = vi.fn().mockResolvedValue({ access_token: 'fresh', expires_at: nowS() + 3600 })
+    setSessionRefresher(refresher)
+    await apiFetch('/x', {}, { access_token: 'stale', expires_at: nowS() + 10 })
+    expect(authOf(fetch.mock.calls[0])).toBe('Bearer fresh')
+  })
+
+  it('sends a token that is still good without asking', async () => {
+    const { apiFetch, setSessionRefresher } = await import('./api')
+    const refresher = vi.fn()
+    setSessionRefresher(refresher)
+    await apiFetch('/x', {}, { access_token: 'good', expires_at: nowS() + 3600 })
+    expect(refresher).not.toHaveBeenCalled()
+    expect(authOf(fetch.mock.calls[0])).toBe('Bearer good')
+  })
+
+  it('keeps the old token if the refresh fails', async () => {
+    const { apiFetch, setSessionRefresher } = await import('./api')
+    setSessionRefresher(vi.fn().mockRejectedValue(new Error('offline')))
+    await apiFetch('/x', {}, { access_token: 'stale', expires_at: nowS() - 60 })
+    expect(authOf(fetch.mock.calls[0])).toBe('Bearer stale')
+  })
+})
+
+describe('apiFetch background requests (#327)', () => {
+  beforeEach(() => vi.resetModules())
+
+  async function eventDetail(eventName, response, options) {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    const mod = await import('./api')
+    const handler = vi.fn()
+    window.addEventListener(mod[eventName], handler)
+    await mod.apiFetch('/playback/state', options)
+    await new Promise(r => setTimeout(r, 0))
+    window.removeEventListener(mod[eventName], handler)
+    return handler.mock.calls[0]?.[0]?.detail
+  }
+
+  const res = (status, body) => new Response(JSON.stringify(body), { status })
+
+  it('marks a Spotify-down signal from a background request', async () => {
+    expect(await eventDetail('SPOTIFY_UNAVAILABLE_EVENT', res(502, { code: 'spotify_unavailable' }), { background: true }))
+      .toMatchObject({ background: true })
+    expect(await eventDetail('SPOTIFY_UNAVAILABLE_EVENT', res(502, { code: 'spotify_unavailable' }), {}))
+      .toMatchObject({ background: false })
+  })
+
+  it('marks a rate-limit signal from a background request', async () => {
+    expect(await eventDetail('SPOTIFY_RATE_LIMITED_EVENT', res(503, { code: 'spotify_rate_limited' }), { background: true }))
+      .toMatchObject({ background: true })
+  })
+
+  it('does not send the background flag to fetch', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+    const { apiFetch } = await import('./api')
+    await apiFetch('/x', { background: true })
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty('background')
+  })
+})

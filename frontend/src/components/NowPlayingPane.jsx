@@ -1,3 +1,4 @@
+import { TrackRowsSkeleton } from './ui/Skeleton'
 import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
 
@@ -63,6 +64,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
 
   useEffect(() => {
     if (!albumServiceId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the track list when nothing is playing
       setTracks([])
       return
     }
@@ -103,7 +105,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-3.5 pb-2.5 border-b border-border flex-shrink-0">
-        <span className="text-xs font-bold tracking-wider uppercase text-text-dim">Now Playing</span>
+        <span className="text-[15px] font-semibold text-text">Now playing</span>
         <button
           aria-label="Close now playing"
           className="bg-transparent border-none text-text-dim cursor-pointer py-1 px-1.5 rounded text-base leading-none transition-colors duration-150 hover:text-text"
@@ -146,7 +148,7 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           {albumServiceId === null ? (
             <div className="p-4 text-sm text-text-dim italic">Track list unavailable</div>
           ) : tracksLoading ? (
-            <div className="p-4 text-sm text-text-dim">Loading tracks…</div>
+            <TrackRowsSkeleton className="flex flex-col px-4" />
           ) : (
             tracks.map(t => {
               const isActive = t.name === currentTrackName

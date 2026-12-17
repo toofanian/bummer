@@ -178,6 +178,20 @@ def test_never_skips_production_or_rc(repo, env):
     assert code == BUILD, out
 
 
+def test_never_builds_main(repo):
+    """main isn't deployed: beta (rc) is where merged work is checked, and the
+    Hobby plan's 100 deploys a day are better spent on PR previews."""
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, {"frontend/src/App.jsx": "code change"})
+    code, out = _run(repo, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="main")
+    assert code == SKIP, out
+
+
+def test_never_builds_main_on_first_deploy(repo):
+    code, out = _run(repo, VERCEL_GIT_COMMIT_REF="main")
+    assert code == SKIP, out
+
+
 def test_builds_when_branch_is_unknown(repo):
     base = _git(repo, "rev-parse", "HEAD")
     _commit(repo, {"README.md": "docs only"})
@@ -308,7 +322,7 @@ def test_builds_when_the_pr_lookup_fails(repo, pr, curl_exit):
     assert code == BUILD, out
 
 
-@pytest.mark.parametrize("branch", ["main", "rc", "production"])
+@pytest.mark.parametrize("branch", ["rc", "production"])
 def test_long_lived_branches_ignore_pr_status(repo, branch):
     base = _git(repo, "rev-parse", "HEAD")
     _commit(repo, {"frontend/src/App.jsx": "code"})
@@ -319,13 +333,14 @@ def test_long_lived_branches_ignore_pr_status(repo, branch):
     assert _curl_log(repo) == ""
 
 
-def test_main_still_skips_docs_only_pushes(repo):
+def test_main_skips_without_a_pr_lookup(repo):
     base = _git(repo, "rev-parse", "HEAD")
-    _commit(repo, {"README.md": "docs"})
+    _commit(repo, {"frontend/src/App.jsx": "code"})
     code, out = _run(
-        repo, pr=NO_PR, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="main"
+        repo, pr=READY_PR, VERCEL_GIT_PREVIOUS_SHA=base, VERCEL_GIT_COMMIT_REF="main"
     )
     assert code == SKIP, out
+    assert _curl_log(repo) == ""
 
 
 def test_ready_pr_still_skips_docs_only_pushes(repo):
