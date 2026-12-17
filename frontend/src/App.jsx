@@ -70,6 +70,8 @@ import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
+import useEdgeSwipeBack from './hooks/useEdgeSwipeBack'
+import { captureGhost, mountGhost } from './lib/screenGhost'
 import PageBar from './components/PageBar'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
@@ -502,8 +504,13 @@ export default function App() {
 
   // The trail of screens Back returns through (#336): album -> artist ->
   // album -> label, then Back, Back, Back. Switching tabs drops it.
+  // The phone's content area (album page over the tab screens), for the back
+  // swipe from the left edge (#342).
+  const contentRef = useRef(null)
   const nav = useNavStack({
     snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search }),
+    // A picture of the screen being left, shown under the swipe.
+    capture: () => (isMobile ? captureGhost(contentRef.current) : null),
     restore: s => {
       // The screen comes back whole, so the view-change reset below must not
       // run on it.
@@ -521,6 +528,13 @@ export default function App() {
   })
   const navPush = nav.push
   const navBack = nav.back
+  const navTop = nav.top
+  const edgeSwipeRef = useEdgeSwipeBack({
+    enabled: isMobile && !!navTop,
+    onBack: navBack,
+    underlay: () => (navTop?.ghost && contentRef.current ? mountGhost(navTop.ghost, contentRef.current) : null),
+  })
+  const setContentEl = useCallback(el => { contentRef.current = el; edgeSwipeRef(el) }, [edgeSwipeRef])
   const navClear = nav.clear
   const detailsAlbumIdRef = useRef(detailsAlbumId)
   detailsAlbumIdRef.current = detailsAlbumId
@@ -1301,7 +1315,7 @@ export default function App() {
     return (
       <div className="app flex flex-col h-[var(--app-height)] pt-[env(safe-area-inset-top,0px)]">
         {rateLimitNotice}
-        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
+        <div ref={setContentEl} data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
           {/* The tab screens stay built once opened; switching tabs only
               hides and shows them, so nothing reloads or flashes (#295). */}
