@@ -9,6 +9,7 @@ function LabelPage({
   logo = null,
   listenCounts = {},
   onBack,
+  backLabel,
   onPlay,
   ...tableProps
 }) {
@@ -30,6 +31,7 @@ function LabelPage({
       albums={group.albums}
       listenCounts={listenCounts}
       onBack={onBack}
+      backLabel={backLabel}
       onPlay={onPlay}
       tableProps={tableProps}
     />

@@ -128,7 +128,7 @@ export default function AlbumPage({
     >
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
-      <div data-testid="album-page-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <div data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         {/*
           Desktop (md+): a 340px sidebar with Back, art, title, Play and the
           details, scrolling on its own; the tracks fill the right column.
@@ -136,7 +136,7 @@ export default function AlbumPage({
           sit above and below the tracks by their order classes.
         */}
         <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
-          <aside data-testid="album-page-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
+          <aside data-testid="album-page-side" data-nav-scroll="album-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
             <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               {album.image_url
                 ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
@@ -210,7 +210,7 @@ export default function AlbumPage({
             </div>
           </aside>
 
-          <section data-testid="album-page-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+          <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             <div className="max-w-[760px]">
               {trackList}
             </div>

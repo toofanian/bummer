@@ -326,3 +326,31 @@ test('swiping down on the full-screen player closes it (#324)', async ({ page })
   await expect(page.getByRole('dialog', { name: 'Now playing', includeHidden: true })).toHaveAttribute('aria-hidden', 'true')
   await expect(miniBar(page)).toBeVisible()
 })
+
+test('Back from a label opened on an album returns to the album, scrolled as it was (#336)', async ({ page }) => {
+  // A short phone, so the album page has room to scroll.
+  await page.setViewportSize({ width: 412, height: 600 })
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
+  await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  const album = page.getByTestId('album-page')
+  await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
+  const label = album.getByRole('button', { name: 'Blue Lantern' })
+  const pane = album.locator('[data-nav-scroll="album"]')
+  // To the bottom, once the tracks have loaded and the page stopped growing.
+  await expect.poll(async () => {
+    const before = await pane.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop })
+    await page.waitForTimeout(200)
+    return before > 50 && before === await pane.evaluate(el => el.scrollTop)
+  }).toBe(true)
+  const scrolled = await pane.evaluate(el => el.scrollTop)
+
+  await label.tap()
+  await expect(page.getByTestId('label-meta')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toContainText('Album')
+  await page.getByRole('button', { name: 'Back', exact: true }).tap()
+  await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(scrolled)
+})
