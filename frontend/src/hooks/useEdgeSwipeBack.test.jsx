@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { useEffect } from 'react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import useEdgeSwipeBack, { EDGE } from './useEdgeSwipeBack'
 
 const WIDTH = 400
 
+const api = {}
 function Screen({ onBack, enabled = true, underlay }) {
-  const ref = useEdgeSwipeBack({ onBack, enabled, underlay })
+  const { ref, animateIn, animateBack } = useEdgeSwipeBack({ onBack, enabled, underlay })
+  useEffect(() => { Object.assign(api, { animateIn, animateBack }) })
   return (
     <div ref={ref} data-testid="screen">
       <div data-testid="body">album page</div>
@@ -202,6 +205,74 @@ describe('useEdgeSwipeBack', () => {
     vi.runAllTimers()
     expect(notPrevented).toBe(true)
     expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('slides a newly opened page in from the right over the previous screen', () => {
+    const ghost = document.createElement('div')
+    render(<Screen onBack={vi.fn()} underlay={() => ghost} />)
+    const el = screen.getByTestId('screen')
+    act(() => api.animateIn())
+    // Starts off to the right, then glides to its place.
+    expect(el.style.transform).toBe('translate3d(0px, 0, 0)')
+    expect(el.style.transition).toMatch(/transform \d+ms/)
+    expect(document.body.contains(ghost)).toBe(true)
+    expect(ghost.style.transform).toMatch(/translate3d\(-\d+(\.\d+)?px, 0, 0\)/)
+    vi.runAllTimers()
+    expect(el.style.transform).toBe('')
+    expect(document.body.contains(ghost)).toBe(false)
+  })
+
+  it('Back slides the page out to the right, then goes back', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} />)
+    let started
+    act(() => { started = api.animateBack() })
+    expect(started).toBe(true)
+    expect(screen.getByTestId('screen').style.transform).toBe(`translate3d(${WIDTH}px, 0, 0)`)
+    expect(onBack).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(onBack).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('screen').style.transform).toBe('')
+  })
+
+  it('a swipe from the edge can catch a page still sliding in', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} />)
+    act(() => api.animateIn())
+    swipe(screen.getByTestId('body'), 5, 300, 300)
+    vi.runAllTimers()
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('Back during the slide-in still goes back, once', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} />)
+    act(() => api.animateIn())
+    act(() => { api.animateBack() })
+    vi.runAllTimers()
+    expect(onBack).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('screen').style.transform).toBe('')
+  })
+
+  it('does not animate Back when there is nowhere to go back to', () => {
+    const onBack = vi.fn()
+    render(<Screen onBack={onBack} enabled={false} />)
+    expect(api.animateBack()).toBe(false)
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it('skips the animations when the phone asks for reduced motion', () => {
+    const mm = window.matchMedia
+    window.matchMedia = q => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })
+    try {
+      const onBack = vi.fn()
+      render(<Screen onBack={onBack} />)
+      act(() => api.animateIn())
+      expect(screen.getByTestId('screen').style.transform).toBe('')
+      expect(api.animateBack()).toBe(false)
+    } finally {
+      window.matchMedia = mm
+    }
   })
 
   it('ignores a second finger', () => {

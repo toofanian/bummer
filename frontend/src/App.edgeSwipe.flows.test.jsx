@@ -93,6 +93,27 @@ describe('Swipe from the left edge to go back (phone)', () => {
     expect(screen.getByTestId('album-page')).toBeInTheDocument()
   })
 
+  it('a page slides in from the right as it opens, and Back slides it out', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Library' }, { timeout: 3000 }))
+    await user.click(await screen.findByRole('button', { name: 'Search' }))
+    await user.type(await screen.findByPlaceholderText('Search…'), 'Brass Republic')
+    const content = screen.getByTestId('mobile-content-area')
+    await user.click(await screen.findByTestId(`library-row-${albumNamed('Brass Republic').service_id}`))
+    const page = await screen.findByTestId('album-page')
+    // Gliding in over the Library.
+    expect(content.style.transition).toMatch(/transform/)
+    await waitFor(() => expect(content.style.transform).toBe(''))
+
+    await user.click(within(page).getByRole('button', { name: 'Back' }))
+    // Sliding out to the right before the Library comes back.
+    expect(content.style.transform).toMatch(/translate3d\(\d+px, 0, 0\)/)
+    expect(screen.getByTestId('album-page')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    await waitFor(() => expect(content.style.transform).toBe(''))
+  })
+
   it('does nothing on a tab screen, where there is nothing to go back to', async () => {
     render(<App />)
     await screen.findByRole('button', { name: 'Library' }, { timeout: 3000 })

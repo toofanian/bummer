@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 // Swipe from the left edge to go back (#342), as in iOS apps. A drag that
@@ -15,8 +15,14 @@ import { flushSync } from 'react-dom'
 // Safari's own edge swipe may take the touch instead: it goes back through
 // history (popstate), and this stands down, so it never goes back twice.
 //
-// Returns a callback ref for the screen's element (it can mount later than
-// the hook, after the app's loading screens).
+// The same motion plays without a finger (#342 follow-up): animateIn() slides
+// a newly opened page in from the right over the previous screen, and
+// animateBack() slides it out to the right before going back (the Back
+// button). Both are skipped when the phone asks for reduced motion.
+//
+// Returns { ref, animateIn, animateBack }: ref is a callback ref for the
+// screen's element (it can mount later than the hook, after the app's
+// loading screens).
 //
 // Everything is set straight on the elements' styles, not through React
 // state, so a drag doesn't re-render the app on every frame.
@@ -26,22 +32,31 @@ const DISTANCE = 0.4 // share of the width past which letting go goes back
 const FLICK = 0.5 // px per ms to the right that goes back from anywhere
 const PARALLAX = 0.3 // the screen underneath starts this share of the width to the left
 const DIM = 0.2 // and this dark
+const IN_MS = 280 // a page opening
+const OUT_MS = 250 // Back
 const HOLD_MS = 120 // the copy stays over the restored screen this long, while it settles
 const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
+function reducedMotion() {
+  return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+}
+
 export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = {}) {
   const [el, setEl] = useState(null)
   const latest = useRef({ onBack, enabled, underlay })
-  useEffect(() => { latest.current = { onBack, enabled, underlay } })
+  // Layout effect: animateIn() runs from the app's layout effect right after
+  // a page opens, and must see that render's underlay.
+  useLayoutEffect(() => { latest.current = { onBack, enabled, underlay } })
+  const ctrl = useRef(null)
 
   useEffect(() => {
     if (!el) return undefined
     let g = null // { x, y, mode: 'pending' | 'drag' | 'off', dx, lastX, lastT, v, width }
     let ghost = null
     let shade = null
-    let busy = false // sliding off or back
+    let busy = null // what is sliding: 'in' (a page opening), 'back' (springing back) or 'off' (going back)
     let timers = []
 
     const later = (fn, ms) => { timers.push(setTimeout(fn, ms)) }
@@ -91,13 +106,13 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
     }
 
     function springBack(ms) {
-      busy = true
+      busy = 'back'
       paint(0, g?.width ?? 0, ms)
-      later(() => { settle(); dropGhost(); busy = false }, ms)
+      later(() => { settle(); dropGhost(); busy = null }, ms)
     }
 
     function slideOff(width, ms) {
-      busy = true
+      busy = 'off'
       paint(width, width, ms)
       later(() => {
         const g0 = ghost
@@ -110,17 +125,58 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
         }
         flushSync(() => { latest.current.onBack?.() })
         settle()
-        later(() => { dropGhost(); busy = false }, HOLD_MS)
+        later(() => { dropGhost(); busy = null }, HOLD_MS)
       }, ms)
     }
 
+    // Ends whatever is sliding at once, in its final place.
+    function finishNow() {
+      const pending = timers
+      timers = []
+      pending.forEach(clearTimeout)
+      settle()
+      dropGhost()
+      busy = null
+    }
+
+    function widthNow() {
+      return el.getBoundingClientRect().width || window.innerWidth
+    }
+
+    function animateIn() {
+      if (reducedMotion()) return
+      if (busy) finishNow()
+      g = null
+      const width = widthNow()
+      lift(width)
+      paint(width, width)
+      void el.offsetWidth // start from off to the right
+      busy = 'in'
+      paint(0, width, IN_MS)
+      later(() => { settle(); dropGhost(); busy = null }, IN_MS)
+    }
+
+    function animateBack() {
+      if (!latest.current.enabled || reducedMotion()) return false
+      if (busy) finishNow()
+      g = null
+      const width = widthNow()
+      lift(width)
+      void el.offsetWidth
+      slideOff(width, OUT_MS)
+      return true
+    }
+    ctrl.current = { animateIn, animateBack }
+
     function start(e) {
       g = null
-      if (busy || !latest.current.enabled || e.touches.length !== 1) return
+      if (busy === 'off' || !latest.current.enabled || e.touches.length !== 1) return
       if (e.target.closest?.('[data-own-swipe]')) return
       const t = e.touches[0]
       const r = el.getBoundingClientRect()
       if (t.clientX - r.left > EDGE) return
+      // A page still gliding in (or back) can be caught by the finger.
+      if (busy) finishNow()
       g = { x: t.clientX, y: t.clientY, mode: 'pending', dx: 0, lastX: t.clientX, lastT: performance.now(), v: 0, width: r.width || window.innerWidth }
     }
 
@@ -185,6 +241,7 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
       el.removeEventListener('touchend', end)
       el.removeEventListener('touchcancel', cancel)
       window.removeEventListener('popstate', onPop)
+      ctrl.current = null
       timers.forEach(clearTimeout)
       timers = []
       settle()
@@ -192,5 +249,7 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
     }
   }, [el])
 
-  return setEl
+  const animateIn = useCallback(() => { ctrl.current?.animateIn() }, [])
+  const animateBack = useCallback(() => ctrl.current?.animateBack() ?? false, [])
+  return { ref: setEl, animateIn, animateBack }
 }

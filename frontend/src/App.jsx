@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
@@ -529,12 +529,26 @@ export default function App() {
   const navPush = nav.push
   const navBack = nav.back
   const navTop = nav.top
-  const edgeSwipeRef = useEdgeSwipeBack({
+  const edgeSwipe = useEdgeSwipeBack({
     enabled: isMobile && !!navTop,
     onBack: navBack,
     underlay: () => (navTop?.ghost && contentRef.current ? mountGhost(navTop.ghost, contentRef.current) : null),
   })
+  const edgeSwipeRef = edgeSwipe.ref
+  const animateIn = edgeSwipe.animateIn
+  const animateBack = edgeSwipe.animateBack
   const setContentEl = useCallback(el => { contentRef.current = el; edgeSwipeRef(el) }, [edgeSwipeRef])
+  // On the phone a page that has a Back slides in from the right as it opens,
+  // over the screen it came from (#342).
+  const navDepth = nav.depth
+  const prevNavDepth = useRef(navDepth)
+  useLayoutEffect(() => {
+    const opened = navDepth > prevNavDepth.current
+    prevNavDepth.current = navDepth
+    if (opened && isMobile) animateIn()
+  }, [navDepth, isMobile, animateIn])
+  // Back: on the phone the page slides out to the right first.
+  const goBack = useCallback(() => (isMobile && animateBack()) || navBack(), [isMobile, animateBack, navBack])
   const navClear = nav.clear
   const detailsAlbumIdRef = useRef(detailsAlbumId)
   detailsAlbumIdRef.current = detailsAlbumId
@@ -545,7 +559,7 @@ export default function App() {
     setDetailsFallback(album)
     setDetailsAlbumId(albumId)
   }, [navPush])
-  const albumBack = useCallback(() => { if (!navBack()) setDetailsAlbumId(null) }, [navBack])
+  const albumBack = useCallback(() => { if (!goBack()) setDetailsAlbumId(null) }, [goBack])
   if (view !== resetForView) {
     setResetForView(view)
     // The tag picker belongs to the screen it was opened on.
@@ -1117,7 +1131,7 @@ export default function App() {
   }, [closeAlbum, navClear])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
-  const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
+  const closeLibraryPage = useCallback(() => { if (!goBack()) setLibraryPage(null) }, [goBack])
   const manageFolders = useCallback(() => setView('folder-manager'), [])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
