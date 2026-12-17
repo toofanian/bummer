@@ -1,21 +1,21 @@
 // BottomTabBar.jsx
 
 import { memo } from 'react'
-import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon } from './icons'
+import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon, TagIcon } from './icons'
 
-// Equal-width icons with small plain labels (#263): Home, Library, Digest,
-// Settings. Tags live in the Library filter. There is no top bar (#281), so
-// Settings lives here.
+// Equal-width icons with small plain labels (#263): Home, Library, Tags
+// (#354), Digest, Settings. There is no top bar (#281), so Settings lives here.
 const TABS = [
   { id: 'home', label: 'Home', icon: <HomeIcon /> },
   { id: 'library', label: 'Library', icon: <LibraryIcon /> },
+  { id: 'tags', label: 'Tags', icon: <TagIcon size={22} /> },
   { id: 'digest', label: 'Digest', icon: <DigestIcon /> },
   { id: 'settings', label: 'Settings', icon: <SettingsIcon /> },
 ]
 
 function BottomTabBar({ activeTab, onTabChange, syncing }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-4 items-stretch bg-bar border-t border-border pb-[var(--tab-bar-inset)]"
+    <nav className="fixed bottom-0 left-0 right-0 z-[200] grid grid-cols-5 items-stretch bg-bar border-t border-border pb-[var(--tab-bar-inset)]"
          style={{ height: `calc(50px + var(--tab-bar-inset))` }}
     >
       {TABS.map(({ id, label, icon }) => (

@@ -174,3 +174,45 @@ describe('Back returns to where you came from', () => {
     expect(screen.queryByTestId('album-page')).toBeNull()
   })
 })
+
+describe('Tags section on the phone (#354)', () => {
+  it('a tag opens as its own page; an album from it comes back to it; Back returns to the tree', async () => {
+    const realMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    try {
+      render(<App />)
+      const user = userEvent.setup()
+      await user.click((await screen.findAllByRole('button', { name: 'Tags' }, { timeout: 3000 }))[0])
+      const tree = await screen.findByRole('tree', { name: 'Tags' })
+      const row = name => within(tree).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
+      await waitFor(() => expect(row('Car')).toBeTruthy())
+      await user.click(row('Car'))
+
+      const pane = await screen.findByTestId('tag-albums')
+      expect(within(pane).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
+      expect(screen.queryByRole('tree', { name: 'Tags' })).toBeNull()
+      const bar = screen.getByTestId('page-bar')
+      expect(within(bar).getByText('Tags')).toBeInTheDocument()
+
+      const tile = await waitFor(() => {
+        const el = pane.querySelector('[data-testid^="library-tile-"]')
+        expect(el).toBeTruthy()
+        return el
+      })
+      await user.click(tile)
+      const page = await screen.findByTestId('album-page')
+      expect(within(page).getByText('Tag')).toBeInTheDocument()
+      await user.click(backButton())
+      await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+      expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
+
+      await user.click(within(screen.getByTestId('page-bar')).getByRole('button', { name: 'Back' }))
+      await screen.findByRole('tree', { name: 'Tags' })
+      expect(screen.queryByTestId('tag-albums')).toBeNull()
+    } finally {
+      window.matchMedia = realMatchMedia
+    }
+  })
+})

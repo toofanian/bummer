@@ -89,3 +89,38 @@ export function filterExists(filter, folders = [], collections = []) {
   const list = filter.kind === 'folder' ? folders : collections
   return list.some(x => x.id === filter.id)
 }
+
+// Tags section (#354) ---------------------------------------------------------
+
+/** Map of tag id -> its albums, in the order of `albums`. */
+export function albumsByTag(albums = [], albumCollectionMap = {}) {
+  const out = new Map()
+  for (const album of albums) {
+    for (const id of albumCollectionMap[album.service_id] ?? []) {
+      if (!out.has(id)) out.set(id, [])
+      out.get(id).push(album)
+    }
+  }
+  return out
+}
+
+/** The first tag in the order the tree is drawn (folders, then loose tags), or null. */
+export function firstTagId(tree) {
+  const walk = nodes => {
+    for (const n of nodes) {
+      if (n.kind === 'tag') return n.id
+      const found = walk(n.children)
+      if (found) return found
+    }
+    return null
+  }
+  return walk(tree.folders) ?? tree.tags[0]?.id ?? null
+}
+
+/** How many different tags sit anywhere inside a folder node. */
+export function tagsInFolder(folder) {
+  const ids = new Set()
+  const walk = node => node.children.forEach(c => (c.kind === 'tag' ? ids.add(c.id) : walk(c)))
+  walk(folder)
+  return ids.size
+}

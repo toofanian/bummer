@@ -168,20 +168,65 @@ describe('renaming a tag (#283)', () => {
   })
 })
 
-describe('tag links (#283)', () => {
-  it('a tag on the album page opens the Library filtered to that tag', async () => {
+describe('tag links (#283, #354)', () => {
+  it('a tag on the album page opens that tag in the Tags section', async () => {
     render(<App />)
     const { user, row } = await openLibraryAndFind('Cumbia del Sol')
     row.focus()
     await user.keyboard('{Enter}')
     const page = await screen.findByTestId('album-page')
     await user.click(within(page).getByRole('button', { name: 'Just one' }))
-    // Back on the Library's Albums tab, with the tag picked in the filter.
     await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    expect(screen.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
-    await waitFor(() => expect(card('Just one')).toHaveAttribute('aria-selected', 'true'))
-    expect(screen.queryByPlaceholderText('Tag name')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Tags' }).className).toContain('text-accent')
+    const pane = await screen.findByTestId('tag-albums')
+    expect(within(pane).getByRole('heading', { name: 'Just one' })).toBeInTheDocument()
+    expect(within(pane).getByText('1 album')).toBeInTheDocument()
     expect(harness.callsTo('GET', '/collections/[^/]+/albums')).toHaveLength(0)
+  })
+})
+
+describe('Tags section (#354)', () => {
+  const tagsTree = () => screen.getByRole('tree', { name: 'Tags' })
+  const tagRowIn = name => within(tagsTree()).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
+
+  it('the Tags tab shows the tag tree and the picked tag\'s albums', async () => {
+    render(<App />)
+    const user = await goTo('Tags')
+    await screen.findByRole('heading', { name: 'Tags' })
+    await waitFor(() => expect(tagRowIn('Everything I love')).toBeTruthy())
+    await user.click(tagRowIn('Everything I love'))
+    const pane = screen.getByTestId('tag-albums')
+    expect(within(pane).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
+    expect(within(pane).getByText(`${membersOf('Everything I love').length} albums`)).toBeInTheDocument()
+  })
+
+  it('Back from an album opened in a tag returns to that tag', async () => {
+    render(<App />)
+    const user = await goTo('Tags')
+    await waitFor(() => expect(tagRowIn('Car')).toBeTruthy())
+    await user.click(tagRowIn('Car'))
+    const pane = screen.getByTestId('tag-albums')
+    const tile = await waitFor(() => {
+      const el = pane.querySelector('[data-testid^="library-tile-"]')
+      expect(el).toBeTruthy()
+      return el
+    })
+    await user.click(tile)
+    const page = await screen.findByTestId('album-page')
+    await user.click(within(page).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
+    expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
+  })
+
+  it('a new tag made in the Tags section is saved and listed', async () => {
+    render(<App />)
+    const user = await goTo('Tags')
+    await screen.findByRole('heading', { name: 'Tags' })
+    await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    await user.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await user.type(screen.getByPlaceholderText('New tag name'), 'Road trip{Enter}')
+    await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
+    await waitFor(() => expect(tagRowIn('Road trip')).toBeTruthy())
   })
 })
 

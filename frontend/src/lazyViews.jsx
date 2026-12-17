@@ -49,6 +49,7 @@ export function lazyView(loader, fallback = <Spinner />) {
 export const ArtistPage = lazyView(() => import('./components/ArtistPage'))
 export const LabelPage = lazyView(() => import('./components/LabelPage'))
 export const FolderManagerPage = lazyView(() => import('./components/FolderManagerPage'))
+export const TagsPage = lazyView(() => import('./components/tags/TagsPage'))
 export const DigestView = lazyView(() => import('./components/DigestView'))
 export const SettingsPage = lazyView(() => import('./components/SettingsPage'))
 export const OnboardingWizard = lazyView(() => import('./components/OnboardingWizard'))

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, firstTagId, tagsInFolder } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -62,5 +62,29 @@ describe('filterName', () => {
     expect(filterName({ kind: 'folder', id: 'f-calm' }, folders, collections)).toBe('Calm')
     expect(filterName({ kind: 'tag', id: 't-love' }, folders, collections)).toBe('Everything I love')
     expect(filterName({ kind: 'tag', id: 'gone' }, folders, collections)).toBe('All albums')
+  })
+})
+
+describe('Tags section helpers (#354)', () => {
+  const tree = buildTagTree(folders, collections, map)
+
+  it('albumsByTag lists each tag\'s albums in library order', () => {
+    const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }]
+    const byTag = albumsByTag(albums, { a: ['t-love'], b: ['t-love', 't-dinner'], gone: ['t-love'] })
+    expect(byTag.get('t-love').map(a => a.service_id)).toEqual(['a', 'b'])
+    expect(byTag.get('t-dinner').map(a => a.service_id)).toEqual(['b'])
+    expect(byTag.get('t-coffee')).toBeUndefined()
+  })
+
+  it('firstTagId is the first tag in the order the tree shows (folders first)', () => {
+    expect(firstTagId(tree)).toBe('t-coffee')
+    expect(firstTagId(buildTagTree([], collections, {}))).toBe('t-love')
+    expect(firstTagId(buildTagTree([], [], {}))).toBeNull()
+  })
+
+  it('tagsInFolder counts distinct tags anywhere inside a folder', () => {
+    const moods = tree.folders[0]
+    expect(tagsInFolder(moods)).toBe(2)
+    expect(tagsInFolder(tree.folders[1])).toBe(1)
   })
 })
