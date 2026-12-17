@@ -4,6 +4,7 @@ import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
 import useTrackSwipe from '../hooks/useTrackSwipe'
 import MarqueeText from './ui/MarqueeText'
+import ProgressLine from './ui/ProgressLine'
 
 // Swipes (#344): left/right skips (onNext/onPrevious), up raises the Now
 // Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
@@ -47,6 +48,16 @@ export default function MiniPlaybackBar({
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
+      {track.duration_ms > 0 && (
+        <ProgressLine
+          data-testid="mini-progress-line"
+          className="-top-px z-10"
+          progressMs={track.progress_ms}
+          durationMs={track.duration_ms}
+          playing={!!is_playing}
+          at={state.progress_at}
+        />
+      )}
       <div ref={contentRef} data-testid="mini-playback-content" className="flex-1 min-w-0 flex items-center gap-3">
         {albumImageUrl ? (
           <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />

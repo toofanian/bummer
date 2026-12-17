@@ -250,3 +250,29 @@ describe('MiniPlaybackBar long names (#344)', () => {
     expect(screen.getByText('Little Red Corvette - 2019 Remaster').closest('[data-marquee-box]')).not.toBeNull()
   })
 })
+
+describe('MiniPlaybackBar progress line', () => {
+  it('shows a thin progress line along the top edge, as wide as the track has played', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'], progress_ms: 45000, duration_ms: 180000 }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    const line = screen.getByTestId('mini-progress-line')
+    expect(line).toHaveClass('-top-px', 'h-px', 'bg-accent')
+    expect(line.style.width).toBe('25%')
+  })
+
+  it('has no line when the track length is unknown', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'] }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    expect(screen.queryByTestId('mini-progress-line')).toBeNull()
+  })
+})

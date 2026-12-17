@@ -7,6 +7,7 @@ import { formatTime, useDebouncedCallback } from '../utils/playback'
 import useSwipeDown from '../hooks/useSwipeDown'
 import useTrackSwipe from '../hooks/useTrackSwipe'
 import MarqueeText from './ui/MarqueeText'
+import ProgressLine from './ui/ProgressLine'
 import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function ChevronDown() {
@@ -100,17 +101,6 @@ function TrackProgress({ progressMs: snapshotMs, durationMs, playing, at, onSeek
         <span>-{formatTime(Math.max(0, durationMs - (progressMs || 0)))}</span>
       </div>
     </div>
-  )
-}
-
-function CompactProgressLine({ visible, progressMs: snapshotMs, durationMs, playing, at }) {
-  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
-  return (
-    <div
-      aria-hidden="true"
-      className={`absolute left-0 bottom-0 h-px bg-accent transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}
-      style={{ width: `${Math.min(100, ((progressMs || 0) / durationMs) * 100)}%` }}
-    />
   )
 }
 
@@ -242,8 +232,8 @@ export default function FullScreenNowPlaying({
           className={`absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
         />
         {track?.duration_ms > 0 && (
-          <CompactProgressLine
-            visible={compact}
+          <ProgressLine
+            className={`bottom-0 transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
             progressMs={track.progress_ms}
             durationMs={track.duration_ms}
             playing={!!is_playing}
