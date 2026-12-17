@@ -5,6 +5,7 @@
 // in every other build these imports are dead code and dropped.
 
 import { resolveDemoActive } from './gate'
+import { createCoverRasterizer } from './rasterCovers'
 import { createDemoBackend } from './backend'
 import { SIMULATIONS, SIMULATE_KEY, SLOW_DELAY_MS, resolveSimulation, simulatedFailure } from './simulate'
 
@@ -60,6 +61,15 @@ function resetAndReload(backend, reload) {
   reload()
 }
 
+// Demo covers are served as bitmap URLs that only live as long as the page
+// (rasterCovers.js), so caches of them from a previous visit would show broken
+// images until the first response arrives. Start each visit without them.
+export function forgetCachedCovers(storage) {
+  for (const key of [ALBUMS_CACHE_KEY, 'bsi_home_cache', 'bsi_sync_fingerprint']) {
+    try { storage?.removeItem(key) } catch { /* ignore */ }
+  }
+}
+
 const defaultReload = () => window.location.reload()
 
 export function createDemoSupabase({ backend, reload = defaultReload }) {
@@ -88,7 +98,7 @@ function jsonResponse({ status, body }) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, simulate = () => 'none' }) {
+export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, simulate = () => 'none', covers = null }) {
   const origin = typeof window !== 'undefined' ? window.location.href : 'http://localhost/'
   const base = new URL(apiBase.replace(/\/+$/, '') + '/', origin)
   return async function demoFetch(input, init = {}) {
@@ -116,7 +126,10 @@ export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, si
     const failure = simulatedFailure(mode, method, path)
     if (failure === 'network') throw new TypeError('Failed to fetch')
     if (failure) return jsonResponse(failure)
-    return jsonResponse(backend.handle(method, path + url.search, body))
+    const res = backend.handle(method, path + url.search, body)
+    // Bitmaps for the demo's SVG covers (#338, see rasterCovers.js).
+    if (covers && res.body) return jsonResponse({ ...res, body: await covers.process(res.body) })
+    return jsonResponse(res)
   }
 }
 
@@ -249,9 +262,15 @@ export function activateDemo() {
       window.localStorage.setItem('spotify_expires_at', String(Date.now() + 365 * 86400000))
     } catch { /* storage blocked: onboarding check still passes via /auth/spotify-status */ }
   }
+  try { forgetCachedCovers(window.localStorage) } catch { /* storage blocked */ }
   const apiBase = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
   const mode = currentSimulation()
-  window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window), simulate: () => mode })
+  const covers = createCoverRasterizer()
+  // Start drawing the covers now, while the app's code loads.
+  for (const path of ['/startup', '/home']) {
+    try { covers.process(backend.handle('GET', path, null).body) } catch { /* drawn on first use */ }
+  }
+  window.fetch = createDemoFetch({ backend, apiBase, realFetch: window.fetch.bind(window), simulate: () => mode, covers })
   if (mode === 'offline') fakeOffline()
   // Settings holds the demo controls (#281); the onboarding wizard has no way
   // to Settings, so it keeps the floating badge.
