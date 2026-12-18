@@ -188,6 +188,30 @@ describe('AlbumContextMenu', () => {
       tile.remove()
     })
 
+    it('shows no focus ring when opened by touch or a right click', async () => {
+      setup()
+      const play = screen.getByRole('menuitem', { name: 'Play' })
+      await waitFor(() => expect(play).toHaveFocus())
+      expect(play.className).not.toMatch(/ring-2/)
+    })
+
+    it('shows the focus ring once a key moves focus', async () => {
+      setup()
+      const play = screen.getByRole('menuitem', { name: 'Play' })
+      await waitFor(() => expect(play).toHaveFocus())
+      fireEvent.keyDown(play, { key: 'ArrowRight' })
+      expect(screen.getByRole('menuitem', { name: 'Set rotation' }).className).toMatch(/focus-visible:ring-2/)
+    })
+
+    it('shows the focus ring when opened from a keyboard-focused tile', async () => {
+      const tile = document.createElement('div')
+      tile.matches = sel => sel === ':focus-visible'
+      setup({ returnFocus: tile })
+      const play = screen.getByRole('menuitem', { name: 'Play' })
+      await waitFor(() => expect(play).toHaveFocus())
+      expect(play.className).toMatch(/focus-visible:ring-2/)
+    })
+
     it('focuses the first name when the artist symbol swaps the row', async () => {
       setup({ album: { ...album, artists: ['Joni Mitchell', 'David Crosby'] } })
       await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Play' })).toHaveFocus())
