@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useRef } from 'react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
+import useTrackSwipe from './useTrackSwipe'
+
+function Probe({ onNext, onPrevious, onUpDrag, onUpEnd, onClick, enabled }) {
+  const ref = useRef(null)
+  const contentRef = useRef(null)
+  useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, enabled })
+  return (
+    <div ref={ref} data-testid="area" onClick={onClick}>
+      <div ref={contentRef} data-testid="content">Song</div>
+    </div>
+  )
+}
+
+const t = (x, y) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] })
+
+describe('useTrackSwipe', () => {
+  let now
+  beforeEach(() => {
+    now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  function drag(el, points) {
+    const [[x0, y0, t0], ...rest] = points
+    now = t0
+    fireEvent.touchStart(el, t(x0, y0))
+    let last = [x0, y0]
+    for (const [x, y, tt] of rest) {
+      now = tt
+      fireEvent.touchMove(el, t(x, y))
+      last = [x, y]
+    }
+    fireEvent.touchEnd(el, t(...last))
+  }
+
+  it('marks the area as owning its swipes', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    expect(screen.getByTestId('area')).toHaveAttribute('data-own-swipe')
+  })
+
+  it('content turns with the finger, like spinning a record', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const el = screen.getByTestId('area')
+    now = 0; fireEvent.touchStart(el, t(200, 50))
+    now = 100; fireEvent.touchMove(el, t(170, 52))
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(30deg) scale(0.732)')
+  })
+
+  it('a long slow drag left skips to the next track', () => {
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={onPrevious} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [250, 50, 500], [180, 50, 1000], [180, 50, 1200]])
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(onPrevious).not.toHaveBeenCalled()
+  })
+
+  it('a quick flick right goes to the previous track', () => {
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={onPrevious} />)
+    drag(screen.getByTestId('area'), [[100, 50, 0], [130, 50, 20], [160, 50, 40]])
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('a short slow drag springs back without skipping', () => {
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={onPrevious} />)
+    drag(screen.getByTestId('area'), [[200, 50, 0], [180, 50, 300], [170, 50, 600], [170, 50, 900]])
+    expect(onNext).not.toHaveBeenCalled()
+    expect(onPrevious).not.toHaveBeenCalled()
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg) scale(1)')
+  })
+
+  // jsdom has no Web Animations: record what the spin asks for.
+  function mockAnimate() {
+    const calls = []
+    HTMLElement.prototype.animate = function (keyframes, options) {
+      calls.push({ keyframes, options })
+      return { cancel() {}, set onfinish(fn) { fn?.() } }
+    }
+    return calls
+  }
+
+  it('a skip spins the content a full turn: forward (clockwise) for next', () => {
+    const calls = mockAnimate()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    const frames = calls.at(-1).keyframes.map(k => k.transform)
+    expect(frames.at(-1)).toBe('rotate(360deg) scale(1)')
+    delete HTMLElement.prototype.animate
+  })
+
+  it('and backward (anticlockwise) for previous', () => {
+    const calls = mockAnimate()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[100, 50, 0], [200, 50, 50]])
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    delete HTMLElement.prototype.animate
+  })
+
+  it('while it spins it shrinks to fit inside the original square and stays shrunk until the turn is done', () => {
+    const calls = mockAnimate()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    const frames = calls.at(-1).keyframes.map(k => /rotate\((-?[\d.]+)deg\) scale\(([\d.]+)\)/.exec(k.transform).slice(1).map(Number))
+    // It shrinks as it leaves upright, stays at its smallest (45 deg) size for
+    // the rest of the turn, and only grows back over the last 45 deg.
+    for (const [deg, scale] of frames) {
+      const r = (deg * Math.PI) / 180
+      const fit = 1 / (Math.abs(Math.cos(r)) + Math.abs(Math.sin(r)))
+      const nearUpright = Math.abs(deg) <= 45 || Math.abs(deg - 360) <= 45
+      expect(scale).toBeCloseTo(nearUpright ? fit : Math.SQRT1_2, 2)
+    }
+    expect(frames.filter(f => f[0] > 90 && f[0] < 270).every(f => f[1] < 0.71)).toBe(true)
+    expect(frames.at(-1)[1]).toBe(1)
+    delete HTMLElement.prototype.animate
+  })
+
+  it('dragged past 45 degrees it stays at its smallest instead of growing back at 90', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const el = screen.getByTestId('area')
+    now = 0; fireEvent.touchStart(el, t(300, 50))
+    now = 100; fireEvent.touchMove(el, t(210, 52))
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(90deg) scale(0.707)')
+  })
+
+  it('after a skip the content comes to rest upright', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    act(() => { vi.runAllTimers() })
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(0deg) scale(1)')
+  })
+
+  it('a mostly vertical drag is not a skip', () => {
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[200, 300, 0], [190, 200, 50], [100, 100, 100]])
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('swiping up reports where the sheet top should be, and opens past the distance', () => {
+    const onUpDrag = vi.fn(); const onUpEnd = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onUpDrag={onUpDrag} onUpEnd={onUpEnd} />)
+    const el = screen.getByTestId('area')
+    el.getBoundingClientRect = () => ({ top: 700, left: 0, right: 400, bottom: 756, width: 400, height: 56 })
+    drag(el, [[200, 720, 0], [200, 690, 300], [200, 560, 900], [200, 560, 1200]])
+    expect(onUpDrag).toHaveBeenCalledWith(670)
+    expect(onUpDrag).toHaveBeenLastCalledWith(540)
+    expect(onUpEnd).toHaveBeenCalledWith(true)
+  })
+
+  it('a quick flick up opens even if short', () => {
+    const onUpEnd = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onUpDrag={vi.fn()} onUpEnd={onUpEnd} />)
+    drag(screen.getByTestId('area'), [[200, 720, 0], [200, 700, 20], [200, 680, 40]])
+    expect(onUpEnd).toHaveBeenCalledWith(true)
+  })
+
+  it('a short slow drag up drops back', () => {
+    const onUpEnd = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onUpDrag={vi.fn()} onUpEnd={onUpEnd} />)
+    drag(screen.getByTestId('area'), [[200, 720, 0], [200, 700, 300], [200, 690, 600], [200, 690, 900]])
+    expect(onUpEnd).toHaveBeenCalledWith(false)
+  })
+
+  it('without an up handler, dragging up does nothing', () => {
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[200, 720, 0], [200, 600, 50]])
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('the click that follows a swipe is swallowed, a plain tap still clicks', () => {
+    const onClick = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onClick={onClick} />)
+    const el = screen.getByTestId('area')
+    drag(el, [[300, 50, 0], [200, 50, 50]])
+    fireEvent.click(el)
+    expect(onClick).not.toHaveBeenCalled()
+    fireEvent.click(el)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing when disabled', () => {
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} enabled={false} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    expect(onNext).not.toHaveBeenCalled()
+  })
+})

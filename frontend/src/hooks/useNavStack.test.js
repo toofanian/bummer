@@ -77,3 +77,68 @@ describe('restoreScroll', () => {
     expect(a.scrollTop).toBe(100)
   })
 })
+
+describe('useNavStack capture (#342)', () => {
+  it('keeps a picture of each screen it leaves, for the back swipe', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    let n = 0
+    const capture = vi.fn(() => ({ pic: ++n }))
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ view: 'home' }), restore: () => {}, capture }))
+    act(() => result.current.push())
+    act(() => result.current.push())
+    expect(result.current.top.ghost).toEqual({ pic: 2 })
+    act(() => { result.current.back() })
+    expect(result.current.top.ghost).toEqual({ pic: 1 })
+  })
+
+  it('works without capture', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ view: 'home' }), restore: () => {} }))
+    act(() => result.current.push())
+    expect(result.current.top.ghost).toBeNull()
+  })
+})
+
+describe('useNavStack root() (#343)', () => {
+  it('goes back to the first screen of the trail and empties it', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    let screenNow = 'list'
+    const restore = vi.fn(s => { screenNow = s.screen })
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ screen: screenNow }), restore }))
+    act(() => { result.current.push(); screenNow = 'artist' })
+    act(() => { result.current.push(); screenNow = 'album' })
+    expect(result.current.depth).toBe(2)
+
+    let ok
+    act(() => { ok = result.current.root() })
+    expect(ok).toBe(true)
+    expect(restore).toHaveBeenCalledTimes(1)
+    expect(restore.mock.calls[0][0].screen).toBe('list')
+    expect(result.current.depth).toBe(0)
+    expect(result.current.bottom).toBe(null)
+  })
+
+  it('does nothing on an empty trail', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    const restore = vi.fn()
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({}), restore }))
+    let ok
+    act(() => { ok = result.current.root() })
+    expect(ok).toBe(false)
+    expect(restore).not.toHaveBeenCalled()
+  })
+
+  it('exposes the first screen of the trail as bottom', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    let n = 0
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ n: n++ }), restore: () => {} }))
+    act(() => result.current.push())
+    act(() => result.current.push())
+    expect(result.current.bottom.n).toBe(0)
+  })
+})

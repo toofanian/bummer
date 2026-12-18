@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import BottomSheet from './BottomSheet'
 import { ROTATION_LEVELS } from '../../lib/rotation'
+import { albumSubject } from '../../lib/sheetSubject'
 import { CheckIcon } from '../icons'
 
 const MENU_W = 184
@@ -114,4 +116,23 @@ export function RotationPopover({ anchor, value, onPick, onClose }) {
       <RotationOptions value={value} onPick={onPick} />
     </div>
   )
+}
+
+/**
+ * Pick an album's rotation from anywhere (#348, the long-press menu): a
+ * sheet on the phone, a small menu at `anchor` on desktop. `onPick(level)`
+ * saves; `onClose` runs once it is gone.
+ */
+export function RotationChooser({ isMobile, album, anchor, value, onPick, onClose }) {
+  const [open, setOpen] = useState(true)
+  if (isMobile) {
+    return (
+      <BottomSheet title="Rotation" subject={albumSubject(album)} open={open} onClose={onClose}>
+        <div role="menu" aria-label="Rotation" className="py-2">
+          <RotationOptions sheet value={value} onPick={level => { onPick(level); setOpen(false) }} />
+        </div>
+      </BottomSheet>
+    )
+  }
+  return <RotationPopover anchor={anchor} value={value} onPick={level => { onPick(level); onClose() }} onClose={onClose} />
 }
