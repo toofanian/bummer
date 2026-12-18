@@ -35,51 +35,11 @@ const PRINCIPLES = [
 ]
 
 const TOUR = [
-  {
-    screen: 'home',
-    label: 'Home',
-    title: 'Four lists of your albums',
-    body: 'Home opens on four short lists, all from your own library.',
-    points: [
-      ['Added', 'the albums you saved most recently.'],
-      ['Played', 'what you have had on lately.'],
-      ['Related', 'other albums you saved by the artists you have been playing.'],
-      ['Lost', "albums you haven't played in two months or more."],
-    ],
-  },
-  {
-    screen: 'library',
-    label: 'Library',
-    title: 'Every saved album',
-    body: 'Every album you saved on Spotify, in a list or a grid. Sort by name, date added or plays. Switch to Artists or Labels to browse the same albums another way.',
-    points: [
-      ['Rotation', 'mark how often an album is in your rotation, and filter by it.'],
-      ['Genres', 'filter by the genres Spotify knows for each artist.'],
-    ],
-  },
-  {
-    screen: 'tags',
-    label: 'Tags',
-    title: 'Tags and folders',
-    body: 'Tag albums the way you think about them: a mood, a season, a friend who recommended them. Put tags in folders, nest folders, and filter the Library down to any of them.',
-    points: [],
-  },
-  {
-    screen: 'album',
-    label: 'Album and playback',
-    title: 'Play the whole record',
-    body: 'Each album has its own page with the tracklist, label and release details. Press play and it starts on your phone, your Mac or any Spotify Connect speaker. Bummer is the remote, Spotify does the playing.',
-    points: [
-      ['Long-press', 'any album for quick actions: play, tag, set rotation.'],
-    ],
-  },
-  {
-    screen: 'digest',
-    label: 'Digest',
-    title: 'What changed in your library',
-    body: 'The Digest lists the albums you added and removed, week by week. History shows what you played, and Stats shows your most played albums and artists.',
-    points: [],
-  },
+  { screen: 'home', label: 'Home', title: 'Four lists of your albums', body: 'Added, Played, Related and Lost.' },
+  { screen: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
+  { screen: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
+  { screen: 'album', label: 'Album and playback', title: 'Play the whole record', body: 'Plays on your phone, Mac or any Spotify Connect speaker.' },
+  { screen: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
 ]
 
 const COMMITMENTS = [
@@ -230,7 +190,8 @@ export default function LandingPage({ screens = SCREENS }) {
 
       <main id="top">
         <div className="lp-hero">
-          <div className="lp-wrap">
+          <div className="lp-wrap lp-hero-grid">
+            <div className="lp-hero-text">
             <p className="lp-label">An album-first app for your Spotify library</p>
             <h1 className="lp-h1">The death of shuffle.</h1>
             <p className="lp-hero-lead">
@@ -242,10 +203,11 @@ export default function LandingPage({ screens = SCREENS }) {
               <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
             </div>
             <p className="lp-fineprint">Runs in the browser on iPhone and Mac. Needs Spotify Premium.</p>
-          </div>
-          <div className="lp-wrap lp-hero-media">
-            <Screen screen={screen('hero-desktop')} />
-            <Screen screen={screen('hero-phone')} className="lp-hero-phone" />
+            </div>
+            <div className="lp-hero-media">
+              <Screen screen={screen('hero-desktop')} />
+              <Screen screen={screen('hero-phone')} className="lp-hero-phone" />
+            </div>
           </div>
         </div>
 
@@ -288,16 +250,6 @@ export default function LandingPage({ screens = SCREENS }) {
                       <p className="lp-label">{t.label}</p>
                       <h3 className="lp-h3">{t.title}</h3>
                       <p>{t.body}</p>
-                      {t.points.length > 0 && (
-                        <dl className="lp-points">
-                          {t.points.map(([term, def]) => (
-                            <div key={term}>
-                              <dt>{term}</dt>
-                              <dd>{def}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
                     </div>
                     <div className="lp-feature-media">
                       <Screen screen={s} />
