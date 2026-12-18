@@ -18,8 +18,8 @@ describe('tourSteps (#355)', () => {
   it('says press and hold on the phone, right-click on desktop', () => {
     const phone = tourSteps({ isMobile: true }).find(s => s.id === 'album')
     const desk = tourSteps({ isMobile: false }).find(s => s.id === 'album')
-    expect(phone.points.join()).toMatch(/press and hold/i)
-    expect(desk.points.join()).toMatch(/right-click/i)
+    expect(phone.body).toMatch(/press and hold/i)
+    expect(desk.body).toMatch(/right-click/i)
   })
 
   it('opens the tab each step points at', () => {
@@ -68,6 +68,14 @@ describe('tourSteps playback (#355)', () => {
 describe('tourSteps rotation levels (#355)', () => {
   it('names the levels as the app does (Niche, #362)', () => {
     const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
-    expect(rotation.points[0]).toBe('**Core**, **High**, **Low** or **Niche**')
+    const named = rotation.points.join(' ').match(/\*\*(.+?)\*\*/g).map(n => n.slice(2, -2))
+    expect(named).toEqual(['Core', 'High', 'Low', 'Niche'])
+  })
+})
+
+describe('tourSteps purpose (#355)', () => {
+  it('says what each Filter choice is for, not just its name', () => {
+    const filter = tourSteps({ isMobile: false }).find(s => s.id === 'filter')
+    for (const p of filter.points) expect(p).toMatch(/\*\*.+?\*\*.*:\s\S/)
   })
 })

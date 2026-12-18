@@ -11,7 +11,7 @@ export function tourSteps({ isMobile }) {
     {
       id: 'welcome',
       title: 'Welcome to Bummer',
-      body: 'A quick look around your library.',
+      body: 'Bummer is for choosing albums on purpose, not on shuffle. Here’s what each part is for.',
       points: [
         'Tap anywhere or **Next** to go on',
         '**Skip tour** to start using the app',
@@ -21,22 +21,24 @@ export function tourSteps({ isMobile }) {
     {
       id: 'player',
       title: 'Playback',
-      body: 'Albums play in Spotify on your phone or computer.',
-      points: isMobile
-        ? ['**Tap** the bar for the full player', '**Swipe** it sideways to skip', 'The **speaker** button picks where it plays', '**On iPhone**: start any track in the Spotify app first, so Bummer can find it']
-        : ['The **speaker** button picks where it plays', '**On iPhone**: start any track in the Spotify app first, so Bummer can find it'],
+      body: 'Bummer doesn’t play music itself. It runs the Spotify player on your phone, computer or speaker.',
+      points: [
+        'The **speaker** button picks which one plays',
+        ...(isMobile ? ['**Swipe** the bar sideways to skip a track'] : []),
+        '**On iPhone**: start any track in the Spotify app first, so Bummer can find it',
+      ],
       target: '[data-tour="player"]',
       view: 'home',
     },
     {
       id: 'home',
       title: 'Home',
-      body: 'Four rows of your albums:',
+      body: 'Start here when you don’t know what to play.',
       points: [
-        '**Added**: what you saved most recently',
-        '**Played**: what you played lately',
-        '**Related**: more from the artists you’ve been playing',
-        '**Lost**: albums you haven’t played in two months',
+        '**Added**: get to know what you saved recently',
+        '**Played**: go back to what you’ve been into',
+        '**Related**: other albums by artists you’ve been playing',
+        '**Lost**: albums you haven’t played in two months, worth another listen',
       ],
       target: '[data-tour="home-rows"]',
       union: true,
@@ -45,29 +47,34 @@ export function tourSteps({ isMobile }) {
     {
       id: 'album',
       title: 'Albums',
-      body: 'On any cover:',
-      points: isMobile
-        ? ['**Tap** to open the album', '**Press and hold** for a menu: play, rotation, tags, artist and label']
-        : ['**Click** to open the album', '**Right-click** for a menu: play, rotation, tags, artist and label'],
+      body: isMobile
+        ? '**Press and hold** a cover to act on an album without opening it:'
+        : '**Right-click** a cover to act on an album without opening it:',
+      points: ['Play it', 'Set its rotation or tags', 'Go to its artist or label'],
       target: '[data-tour="album-tile"]',
       view: 'home',
     },
     {
       id: 'filter',
       title: 'Filter',
-      body: 'Show one at a time:',
-      points: ['A **tag**', 'A **rotation** level', 'A **genre**', 'A **decade**'],
+      body: 'Narrow your library to what you’re in the mood for.',
+      points: [
+        '**Tag**: your own groups, like a mood or an occasion',
+        '**Rotation**: your regulars, or albums you haven’t sorted yet',
+        '**Genre** or **decade**: when you want a sound or an era',
+      ],
       target: '[data-tour="library-filter"]',
       view: 'library',
     },
     {
       id: 'rotation',
       title: 'Rotation',
-      body: 'How often an album is in your rotation:',
+      body: 'How often you want an album in your listening. You set it; Bummer never guesses.',
       points: [
-        '**Core**, **High**, **Low** or **Niche**',
-        'You set it yourself; Bummer never guesses',
-        'Tap the mark to change it',
+        '**Core**: your staples',
+        '**High** or **Low**: how often you reach for it',
+        '**Niche**: only for the right moment',
+        'No level yet: an album you haven’t sorted',
       ],
       target: '[data-tour="rotation"]',
       view: 'library',
@@ -75,27 +82,27 @@ export function tourSteps({ isMobile }) {
     {
       id: 'tags',
       title: 'Tags',
-      body: 'Your own words for albums: moods, occasions, anything.',
-      points: ['Tap here to tag an album', 'Group tags into folders from the filter'],
+      body: 'Your own way to group albums, for anything genres don’t cover.',
+      points: ['Tag albums for a mood, an occasion or a person', 'Then pull them up later with **Filter**'],
       target: '[data-tour="tags"]',
       view: 'library',
     },
     {
       id: 'tags-tab',
       title: 'Tags tab',
-      body: 'All your tags and folders in one place.',
-      points: ['Pick a tag to see its albums'],
+      body: 'Where you keep your tags in order.',
+      points: ['Sort them into folders', 'Pick a tag to see its albums'],
       target: '[data-tour="nav-tags"]',
       optional: true,
     },
     {
       id: 'digest',
       title: 'Digest',
-      body: 'Your listening, looking back:',
+      body: 'For looking back at your listening.',
       points: [
-        '**Changes**: what you added to or removed from your library',
+        '**Changes**: what came into and left your library',
         '**History**: what you played and when',
-        '**Stats**: your top albums and artists each month',
+        '**Stats**: what you played most each month',
       ],
       target: '[data-tour="nav-digest"]',
       view: 'digest',
@@ -105,9 +112,9 @@ export function tourSteps({ isMobile }) {
     steps.push({
       id: 'gestures',
       title: 'Swipes',
-      body: 'Anywhere in the app:',
+      body: 'Faster than reaching for the buttons:',
       points: [
-        '**Swipe left or right** to move between the tabs at the top of a page, like Added, Played, Related and Lost',
+        '**Swipe left or right** to switch the tabs at the top of a page',
         '**Swipe in from the left edge** to go back',
       ],
       view: 'home',
