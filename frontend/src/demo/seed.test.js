@@ -45,6 +45,12 @@ describe('createSeed', () => {
     expect(albumIds.size).toBe(seed.albums.length)
   })
 
+  it('uses real album covers, each album its own (#378)', () => {
+    const urls = [...seed.albums, ...seed.removedAlbums].map(a => a.image_url).filter(Boolean)
+    for (const u of urls) expect(u).toMatch(/^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273[0-9a-f]{24}$/)
+    expect(new Set(urls).size).toBe(urls.length)
+  })
+
   it('includes album edge cases', () => {
     const a = seed.albums
     expect(a.some(x => x.label === null)).toBe(true)

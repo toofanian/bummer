@@ -457,18 +457,19 @@ test('tapping the open top tab scrolls its list to the top (#343)', async ({ pag
   await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBe(0)
 })
 
-// Demo covers are drawn into 300px bitmaps for lists (#338); big views must
-// still get the full-size art, or they show a blurry upscale (#360).
-test('Now Playing and the album page show full-size art, lists the small bitmap (#360)', async ({ page }) => {
+// Lists load the 300px cover (#338); big views must still get the 640px
+// art, or they show a blurry upscale (#360). Demo covers are real Spotify
+// covers (#378).
+test('Now Playing and the album page show full-size art, lists the small cover (#360)', async ({ page }) => {
   await openApp(page)
   const tile = page.locator('[data-testid^="album-item-"]:visible img').first()
-  await expect.poll(() => tile.getAttribute('src')).toMatch(/^blob:/)
+  await expect.poll(() => tile.getAttribute('src')).toMatch(/^https:\/\/i\.scdn\.co\/image\/ab67616d00001e02/)
 
   await miniBar(page).getByText('Atlas (Interlude)').tap()
   const full = page.getByRole('dialog', { name: 'Now playing' })
   const art = full.getByRole('img', { name: 'Album art' })
   await expect(art).toBeVisible()
-  await expect(art).toHaveAttribute('src', /^data:image\/svg/)
+  await expect(art).toHaveAttribute('src', /^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273/)
   await full.getByRole('button', { name: 'Close now playing' }).tap()
 
   await tab(page, 'Library')
@@ -477,7 +478,7 @@ test('Now Playing and the album page show full-size art, lists the small bitmap 
   await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
   const cover = page.getByTestId('album-page').getByRole('img', { name: 'Brass Republic' })
   await expect(cover).toBeVisible()
-  await expect(cover).toHaveAttribute('src', /^data:image\/svg/)
+  await expect(cover).toHaveAttribute('src', /^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273/)
 })
 
 // Hold a one-finger swipe halfway across Home's tabs and read the labels.
