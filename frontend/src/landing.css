@@ -64,7 +64,6 @@
 
 /* ── Layout ── */
 .lp-wrap { width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 24px; }
-.lp-wrap--narrow { max-width: 760px; }
 @media (min-width: 768px) { .lp-wrap { padding: 0 40px; } }
 
 .lp-skip {
@@ -75,6 +74,7 @@
 
 /* ── Type ── */
 .lp-logo {
+  display: block;
   font-family: var(--font-logo);
   font-size: 1.6rem;
   letter-spacing: 0.02em;
@@ -141,7 +141,7 @@
 }
 
 .lp-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-.lp-actions--center { justify-content: center; margin-top: 32px; }
+.lp-actions--after { margin-top: 32px; }
 
 /* ── Top bar (sticky, but fixed in look: no scroll state) ── */
 .lp-topbar {
@@ -153,7 +153,7 @@
   padding-top: env(safe-area-inset-top, 0px);
 }
 .lp-topbar-inner { display: flex; align-items: center; gap: 24px; height: 60px; }
-.lp-topbar-inner > a:first-child { text-decoration: none; }
+.lp-topbar-inner > a:first-child { display: flex; align-items: center; text-decoration: none; }
 .lp-nav { display: none; gap: 28px; margin-left: auto; }
 .lp-nav a {
   font-family: var(--font-mono); font-weight: 600; font-size: 0.85rem;
@@ -169,7 +169,7 @@
 }
 
 /* ── Hero ── */
-.lp-hero { padding: 40px 0 64px; overflow: hidden; }
+.lp-hero { padding: 40px 0 48px; overflow: hidden; }
 @media (min-width: 768px) { .lp-hero { padding: 56px 0 80px; } }
 /* Desktop: text and screenshots side by side, so the app is visible
    without scrolling (#368: 1512×982). */
@@ -183,7 +183,7 @@
 .lp-hero-lead { font-size: clamp(1.1rem, 2vw, 1.35rem); max-width: 38rem; color: var(--color-text); opacity: 0.86; }
 .lp-fineprint { margin-top: 16px; font-size: 0.9rem; color: var(--color-text-dim); }
 
-.lp-hero-media { position: relative; margin-top: 40px; padding-bottom: 28px; }
+.lp-hero-media { position: relative; margin-top: 40px; padding-bottom: 6%; }
 .lp-hero-media > .lp-frame--desktop { width: 88%; }
 .lp-hero-phone {
   position: absolute !important;
@@ -257,13 +257,13 @@
   border-bottom: 1px solid var(--color-border);
   margin-bottom: 28px;
 }
-.lp-show-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.lp-show-tabs { display: flex; gap: 28px; overflow-x: auto; scrollbar-width: none; }
 .lp-show-tabs::-webkit-scrollbar { display: none; }
 .lp-show-tabs button {
   font: inherit; font-family: var(--font-mono); font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85rem;
   color: var(--color-text-dim); background: none; border: 0; cursor: pointer;
-  padding: 12px 12px 10px; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  padding: 12px 0 10px; border-bottom: 3px solid transparent; margin-bottom: -1px;
   white-space: nowrap;
 }
 .lp-show-tabs button:hover { color: var(--color-text); }
@@ -316,7 +316,13 @@
 .lp-bullets li::before { content: ''; position: absolute; left: 0; top: 0.7em; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); }
 
 /* FAQ */
-.lp-faq { margin-top: 40px; border-bottom: 1px solid var(--color-border); }
+.lp-split { display: grid; }
+@media (min-width: 900px) {
+  /* Same columns as the tour slides: heading left, content right. */
+  .lp-split { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 48px; align-items: start; }
+  .lp-split > .lp-faq { margin-top: 0; }
+}
+.lp-faq { margin-top: 32px; border-bottom: 1px solid var(--color-border); }
 .lp-faq details { border-top: 1px solid var(--color-border); }
 .lp-faq summary {
   list-style: none; cursor: pointer;
@@ -335,7 +341,7 @@
 
 /* Footer */
 .lp-footer { border-top: 1px solid var(--color-border); padding: 48px 0 calc(48px + env(safe-area-inset-bottom, 0px)); }
-.lp-footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px; align-items: flex-start; }
+.lp-footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px; align-items: baseline; }
 .lp-footer-tag { color: var(--color-text-dim); font-size: 0.9rem; margin-top: 8px; }
 .lp-footer-links { display: flex; flex-wrap: wrap; gap: 12px 26px; }
 .lp-footer-links a {

@@ -254,14 +254,14 @@ export default function LandingPage({ screens = SCREENS }) {
                 </li>
               ))}
             </ol>
-            <div className="lp-actions lp-actions--center">
+            <div className="lp-actions lp-actions--after">
               <OpenButton />
             </div>
           </div>
         </section>
 
         <section id="faq" className="lp-section lp-section--alt">
-          <div className="lp-wrap lp-wrap--narrow">
+          <div className="lp-wrap lp-split">
             <SectionHead label="Questions" title="Good to know." />
             <div className="lp-faq">
               {FAQ.map(f => (
