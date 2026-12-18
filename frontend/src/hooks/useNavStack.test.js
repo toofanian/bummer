@@ -78,6 +78,29 @@ describe('restoreScroll', () => {
   })
 })
 
+describe('useNavStack capture (#342)', () => {
+  it('keeps a picture of each screen it leaves, for the back swipe', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    let n = 0
+    const capture = vi.fn(() => ({ pic: ++n }))
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ view: 'home' }), restore: () => {}, capture }))
+    act(() => result.current.push())
+    act(() => result.current.push())
+    expect(result.current.top.ghost).toEqual({ pic: 2 })
+    act(() => { result.current.back() })
+    expect(result.current.top.ghost).toEqual({ pic: 1 })
+  })
+
+  it('works without capture', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { useNavStack } = await import('./useNavStack')
+    const { result } = renderHook(() => useNavStack({ snapshot: () => ({ view: 'home' }), restore: () => {} }))
+    act(() => result.current.push())
+    expect(result.current.top.ghost).toBeNull()
+  })
+})
+
 describe('useNavStack root() (#343)', () => {
   it('goes back to the first screen of the trail and empties it', async () => {
     const { renderHook, act } = await import('@testing-library/react')

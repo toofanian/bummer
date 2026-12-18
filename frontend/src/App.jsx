@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 // Normalize artist entries to plain strings. Backend may send either
@@ -78,6 +78,8 @@ import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
+import useEdgeSwipeBack from './hooks/useEdgeSwipeBack'
+import { captureGhost, mountGhost } from './lib/screenGhost'
 import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 const CACHE_KEY = 'bsi_albums_cache'
@@ -528,8 +530,13 @@ export default function App() {
 
   // The trail of screens Back returns through (#336): album -> artist ->
   // album -> label, then Back, Back, Back. Switching tabs drops it.
+  // The phone's content area (album page over the tab screens), for the back
+  // swipe from the left edge (#342).
+  const contentRef = useRef(null)
   const nav = useNavStack({
     snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search, tagsTagId }),
+    // A picture of the screen being left, shown under the swipe.
+    capture: () => (isMobile ? captureGhost(contentRef.current) : null),
     restore: s => {
       // The screen comes back whole, so the view-change reset below must not
       // run on it.
@@ -548,6 +555,27 @@ export default function App() {
   })
   const navPush = nav.push
   const navBack = nav.back
+  const navTop = nav.top
+  const edgeSwipe = useEdgeSwipeBack({
+    enabled: isMobile && !!navTop,
+    onBack: navBack,
+    underlay: () => (navTop?.ghost && contentRef.current ? mountGhost(navTop.ghost, contentRef.current) : null),
+  })
+  const edgeSwipeRef = edgeSwipe.ref
+  const animateIn = edgeSwipe.animateIn
+  const animateBack = edgeSwipe.animateBack
+  const setContentEl = useCallback(el => { contentRef.current = el; edgeSwipeRef(el) }, [edgeSwipeRef])
+  // On the phone a page that has a Back slides in from the right as it opens,
+  // over the screen it came from (#342).
+  const navDepth = nav.depth
+  const prevNavDepth = useRef(navDepth)
+  useLayoutEffect(() => {
+    const opened = navDepth > prevNavDepth.current
+    prevNavDepth.current = navDepth
+    if (opened && isMobile) animateIn()
+  }, [navDepth, isMobile, animateIn])
+  // Back: on the phone the page slides out to the right first.
+  const goBack = useCallback(() => (isMobile && animateBack()) || navBack(), [isMobile, animateBack, navBack])
   const navClear = nav.clear
   const detailsAlbumIdRef = useRef(detailsAlbumId)
   detailsAlbumIdRef.current = detailsAlbumId
@@ -558,7 +586,7 @@ export default function App() {
     setDetailsFallback(album)
     setDetailsAlbumId(albumId)
   }, [navPush])
-  const albumBack = useCallback(() => { if (!navBack()) setDetailsAlbumId(null) }, [navBack])
+  const albumBack = useCallback(() => { if (!goBack()) setDetailsAlbumId(null) }, [goBack])
   if (view !== resetForView) {
     setResetForView(view)
     // The tag picker belongs to the screen it was opened on.
@@ -1147,10 +1175,10 @@ export default function App() {
     navPush()
     setTagsTagId(id)
   }, [navPush])
-  const closeTag = useCallback(() => { if (!navBack()) setTagsTagId(null) }, [navBack])
+  const closeTag = useCallback(() => { if (!goBack()) setTagsTagId(null) }, [goBack])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
-  const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
+  const closeLibraryPage = useCallback(() => { if (!goBack()) setLibraryPage(null) }, [goBack])
   // Tapping the tab you are already on (#343), as on iOS. Deeper in the tab
   // (an album, artist or label page, a tag's albums, the folder manager) it
   // goes back to the tab's main screen: the one the trail started from when
@@ -1401,7 +1429,7 @@ export default function App() {
     return (
       <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
-        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
+        <div ref={setContentEl} data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
           {/* The tab screens stay built once opened; switching tabs only
               hides and shows them, so nothing reloads or flashes (#295). */}
