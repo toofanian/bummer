@@ -43,3 +43,22 @@ describe('DemoSettings (#281)', () => {
     expect(a.setSimulation).toHaveBeenCalledWith('offline')
   })
 })
+
+describe('DemoSettings on desktop (#373)', () => {
+  it('gives each control a short button on the right', async () => {
+    const { SettingsLayout } = await import('../components/SettingsList')
+    const a = actions()
+    render(<SettingsLayout desktop><DemoSettings actions={a} /></SettingsLayout>)
+    expect(screen.getByRole('heading', { name: 'Demo data' }).className).toMatch(/font-display/)
+    expect(screen.getByRole('button', { name: 'Reset' })).toHaveTextContent(/^Reset$/)
+    expect(screen.getByRole('button', { name: 'Real login' })).toHaveTextContent(/^Sign in$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Onboarding' }))
+    expect(a.onboarding).toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: 'Simulate a failure' })).toHaveValue('none')
+  })
+
+  it('has no explanatory footer copy', () => {
+    render(<DemoSettings actions={actions()} />)
+    expect(screen.queryByText(/made-up data/i)).not.toBeInTheDocument()
+  })
+})
