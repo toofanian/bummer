@@ -26,7 +26,7 @@ const PRINCIPLES = [
   },
   {
     title: 'Curated, not spoonfed',
-    body: 'Bummer sorts and filters your albums and shows you ones you haven't played in a while. It never picks what plays next.',
+    body: "Bummer sorts and filters your albums and shows you ones you haven't played in a while. It never picks what plays next.",
   },
   {
     title: 'Only albums you saved',
@@ -127,7 +127,7 @@ const STEPS = [
 const FAQ = [
   {
     q: 'Does Bummer replace Spotify?',
-    a: 'No. Bummer reads your Spotify library and controls Spotify's playback through Spotify Connect. Spotify, on your phone, Mac or a speaker, does the playing.',
+    a: 'No. Bummer reads your Spotify library and controls Spotify’s playback through Spotify Connect. Spotify, on your phone, Mac or a speaker, does the playing.',
   },
   {
     q: 'Why do I need Spotify Premium?',
