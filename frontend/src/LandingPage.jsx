@@ -29,7 +29,7 @@ const PRINCIPLES = [
     body: 'Bummer helps you find your way back to music you chose. It surfaces, sorts and reminds. It never decides what you hear next.',
   },
   {
-    title: 'Your library is the whole world',
+    title: 'Only albums you saved',
     body: 'Every list in Bummer is drawn from albums you saved. Nothing is promoted, sponsored or slipped in from outside.',
   },
 ]
