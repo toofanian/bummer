@@ -234,7 +234,7 @@ export default function LandingPage({ screens = SCREENS }) {
             <p className="lp-label">An album-first home for your Spotify library</p>
             <h1 className="lp-h1">The death of shuffle.</h1>
             <p className="lp-hero-lead">
-              Bummer turns your Spotify library into an album collection you can sort, tag and play on purpose.
+              Bummer turns your Spotify library into an album collection you can sort, tag and play with intention.
               No feed and no suggestions from outside what you saved.
             </p>
             <div className="lp-actions">
@@ -251,7 +251,7 @@ export default function LandingPage({ screens = SCREENS }) {
 
         <section id="ethos" className="lp-section">
           <div className="lp-wrap">
-            <SectionHead label="Ethos" title="Albums, on purpose." />
+            <SectionHead label="Ethos" title="Albums, with intention." />
             <div className="lp-manifesto">
               <p>
                 Streaming made every song available and every album optional. Shuffle, autoplay and endless
@@ -259,7 +259,7 @@ export default function LandingPage({ screens = SCREENS }) {
               </p>
               <p>
                 Bummer is built the other way around. The album is the unit, your library is the source, and you choose
-                what plays. It is a quieter way to listen: fewer suggestions, more of the music you already love.
+                what plays. It is a more intentional way to listen: fewer suggestions, more of the music you already love.
               </p>
             </div>
             <ol className="lp-principles">
