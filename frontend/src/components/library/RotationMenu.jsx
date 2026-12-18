@@ -14,7 +14,7 @@ const CHEVRON_Y = [14.5, 10.25, 6]
 /**
  * A level's symbol (#312), like rank insignia: a solid star for Core (#333),
  * three chevron slots lit from the bottom for High (two) and Low (one) with
- * the rest faint. Nothing for no level.
+ * the rest faint, and a solid diamond for Niche (stored as situational, #362). Nothing for no level.
  */
 export function RotationSymbol({ level, size = 16 }) {
   if (level === 'core') {
@@ -25,6 +25,13 @@ export function RotationSymbol({ level, size = 16 }) {
           d="M8 1.2 9.9 5.6 14.6 6 11 9.1 12.1 13.8 8 11.3 3.9 13.8 5 9.1 1.4 6 6.1 5.6Z"
           fill="currentColor"
         />
+      </svg>
+    )
+  }
+  if (level === 'situational') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol={level}>
+        <path d="M8 2.5 13.5 8 8 13.5 2.5 8Z" fill="currentColor" />
       </svg>
     )
   }
@@ -44,7 +51,7 @@ export function RotationSymbol({ level, size = 16 }) {
   )
 }
 
-/** Core / High / Low / No rotation (#312), the current one checked. */
+/** Core / High / Low / Niche / No rotation (#312), the current one checked. */
 export function RotationOptions({ value, onPick, sheet = false }) {
   const items = [...ROTATION_LEVELS, { value: null, label: 'No rotation' }]
   return items.map(item => {
