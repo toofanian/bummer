@@ -18,8 +18,8 @@ describe('tourSteps (#355)', () => {
   it('says press and hold on the phone, right-click on desktop', () => {
     const phone = tourSteps({ isMobile: true }).find(s => s.id === 'album')
     const desk = tourSteps({ isMobile: false }).find(s => s.id === 'album')
-    expect(phone.body).toMatch(/press and hold/i)
-    expect(desk.body).toMatch(/right-click/i)
+    expect(phone.points.join()).toMatch(/press and hold/i)
+    expect(desk.points.join()).toMatch(/right-click/i)
   })
 
   it('opens the tab each step points at', () => {
@@ -32,5 +32,21 @@ describe('tourSteps (#355)', () => {
   it('only shows the Tags tab step when the app has that tab', () => {
     const step = tourSteps({ isMobile: true }).find(s => s.id === 'tags-tab')
     expect(step.optional).toBe(true)
+  })
+})
+
+describe('tourSteps wording (#355)', () => {
+  it('names the buttons as they read, in bold', () => {
+    const steps = tourSteps({ isMobile: true })
+    expect(steps[0].points.join()).toContain('**Next**')
+    expect(steps[0].points.join()).toContain('**Skip tour**')
+    expect(steps.at(-1).points.join()).toContain('**Take the tour**')
+  })
+})
+
+describe('tourSteps lists (#355)', () => {
+  it('lists the Home rows one per bullet', () => {
+    const home = tourSteps({ isMobile: true }).find(s => s.id === 'home')
+    expect(home.points.map(p => p.match(/\*\*(.+?)\*\*/)[1])).toEqual(['Added', 'Played', 'Related', 'Lost'])
   })
 })

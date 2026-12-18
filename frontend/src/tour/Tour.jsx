@@ -8,6 +8,13 @@ import { createPortal } from 'react-dom'
 
 import { CARD_WIDTH, findTargetRect, placeCard, spotlightBox } from './tourLayout'
 
+// Button names in a step's text are written **Next**: set in bold, in the
+// card's main text colour, so they read as the buttons they name.
+function withButtonNames(text) {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, i) =>
+    i % 2 ? <strong key={i} className="font-semibold text-text">{part}</strong> : part)
+}
+
 export default function Tour({ steps: allSteps, onClose, onShowStep }) {
   // Optional steps whose part of the app isn't there are left out up front,
   // so the count stays right.
@@ -103,7 +110,14 @@ export default function Tour({ steps: allSteps, onClose, onShowStep }) {
           <h2 id="tour-title" className="font-sans text-[17px] font-semibold normal-case tracking-normal text-text">{step.title}</h2>
           <span className="text-[12px] text-text-dim whitespace-nowrap">{index + 1} of {steps.length}</span>
         </div>
-        <p id="tour-body" className="text-[15px] leading-snug text-text-dim">{step.body}</p>
+        <div id="tour-body" className="text-[15px] leading-snug text-text-dim flex flex-col gap-1.5">
+          <p>{withButtonNames(step.body)}</p>
+          {step.points?.length > 0 && (
+            <ul className="list-disc pl-5 flex flex-col gap-1 marker:text-accent">
+              {step.points.map(point => <li key={point}>{withButtonNames(point)}</li>)}
+            </ul>
+          )}
+        </div>
         <div className="flex items-center gap-2 pt-2">
           {!last && (
             <button

@@ -128,3 +128,21 @@ describe('placeCard (#355)', () => {
     expect(placeCard(null, { width: 340, height: 200 }, { width: 400, height: 800 })).toEqual({ left: 30, top: 300, width: 340 })
   })
 })
+
+describe('button names in the text (#355)', () => {
+  it('sets **names** in bold', () => {
+    render(<Tour steps={[{ id: 'a', title: 'A', body: 'Tap **Next** or **Skip tour**.' }]} onClose={() => {}} />)
+    const strong = document.querySelectorAll('#tour-body strong')
+    expect([...strong].map(s => s.textContent)).toEqual(['Next', 'Skip tour'])
+    expect(screen.getByText(/Tap/).textContent).toBe('Tap Next or Skip tour.')
+  })
+})
+
+describe('bullet points (#355)', () => {
+  it('shows a step’s points as a list under its text', () => {
+    render(<Tour steps={[{ id: 'a', title: 'A', body: 'Lead.', points: ['**Added**: newest', '**Played**: lately'] }]} onClose={() => {}} />)
+    const items = screen.getAllByRole('listitem')
+    expect(items.map(li => li.textContent)).toEqual(['Added: newest', 'Played: lately'])
+    expect(items[0].querySelector('strong').textContent).toBe('Added')
+  })
+})
