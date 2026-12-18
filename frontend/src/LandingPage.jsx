@@ -13,60 +13,16 @@ const LINKS = {
 }
 
 const NAV = [
-  { href: '#ethos', label: 'Ethos' },
   { href: '#tour', label: 'Tour' },
-  { href: '#commitments', label: 'Commitments' },
   { href: '#start', label: 'Get started' },
-]
-
-const PRINCIPLES = [
-  {
-    title: 'The album is the unit',
-    body: 'Everything is organized by album, not by song.',
-  },
-  {
-    title: 'Curated, not spoonfed',
-    body: 'Bummer helps you find albums. You pick what plays.',
-  },
-  {
-    title: 'Only albums you saved',
-    body: 'Every list comes from your own library.',
-  },
 ]
 
 const TOUR = [
   { screen: 'home', label: 'Home', title: 'Four lists of your albums', body: 'Added, Played, Related and Lost.' },
   { screen: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
   { screen: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
-  { screen: 'album', label: 'Album and playback', title: 'Play the whole record', body: 'Plays on your phone, your Mac or a speaker.' },
+  { screen: 'album', label: 'Album', title: 'Play the whole record', body: 'Plays on your phone, your Mac or a speaker.' },
   { screen: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
-]
-
-const COMMITMENTS = [
-  {
-    title: 'No algorithmic feed',
-    body: 'Only your albums, in an order you can see.',
-  },
-  {
-    title: 'No ads, no tracking',
-    body: 'No ad networks and no analytics scripts.',
-  },
-  {
-    title: 'Your library stays put',
-    body: 'Bummer stores only what you add: tags, rotation and plays.',
-  },
-  {
-    title: 'Your password stays yours',
-    body: 'Bummer never sees it.',
-  },
-  {
-    title: 'Take your data with you',
-    body: 'Export everything as CSV, any time.',
-  },
-  {
-    title: 'Public code',
-    body: 'The code and backlog are on GitHub.',
-  },
 ]
 
 const STEPS = [
@@ -88,6 +44,10 @@ const FAQ = [
   {
     q: 'Does Bummer replace my streaming service?',
     a: 'No. Bummer uses it to play your music.',
+  },
+  {
+    q: 'What does Bummer keep about me?',
+    a: 'Only what you add: tags, rotation and plays. No ads, no tracking. Export it all as CSV any time.',
   },
   {
     q: 'Which services and plans work?',
@@ -170,12 +130,76 @@ function SectionHead({ label, title, children }) {
   )
 }
 
+// The tour as a slideshow: one screen at a time, picked with tabs or arrows.
+// It never advances on its own.
+function Tour({ screen }) {
+  const [index, setIndex] = useState(0)
+  const go = i => setIndex((i + TOUR.length) % TOUR.length)
+  const onKey = e => {
+    if (e.key === 'ArrowRight') go(index + 1)
+    else if (e.key === 'ArrowLeft') go(index - 1)
+  }
+
+  return (
+    <div className="lp-show">
+      <div className="lp-show-bar">
+        <div role="tablist" aria-label="Screens" className="lp-show-tabs" onKeyDown={onKey}>
+          {TOUR.map((t, i) => (
+            <button
+              key={t.screen}
+              type="button"
+              role="tab"
+              id={`lp-tab-${t.screen}`}
+              aria-selected={i === index}
+              aria-controls={`lp-slide-${t.screen}`}
+              tabIndex={i === index ? 0 : -1}
+              onClick={() => go(i)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="lp-show-arrows">
+          <button type="button" aria-label="Previous screen" onClick={() => go(index - 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <button type="button" aria-label="Next screen" onClick={() => go(index + 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        </div>
+      </div>
+      {TOUR.map((t, i) => {
+        const s = screen(t.screen)
+        return (
+          <div
+            key={t.screen}
+            role="tabpanel"
+            id={`lp-slide-${t.screen}`}
+            aria-labelledby={`lp-tab-${t.screen}`}
+            hidden={i !== index}
+            className={`lp-slide lp-slide--${s.device}`}
+          >
+            <div className="lp-slide-text">
+              <h3 className="lp-h3">{t.title}</h3>
+              <p>{t.body}</p>
+              <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
+            </div>
+            <div className="lp-slide-media">
+              <Screen screen={s} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function LandingPage({ screens = SCREENS }) {
   const screen = id => screenById(screens, id)
 
   return (
     <div className="lp">
-      <a href="#ethos" className="lp-skip">Skip to content</a>
+      <a href="#tour" className="lp-skip">Skip to content</a>
 
       <header className="lp-topbar">
         <div className="lp-wrap lp-topbar-inner">
@@ -209,69 +233,14 @@ export default function LandingPage({ screens = SCREENS }) {
           </div>
         </div>
 
-        <section id="ethos" className="lp-section">
-          <div className="lp-wrap">
-            <SectionHead label="Ethos" title="Albums, with intention." />
-            <div className="lp-manifesto">
-              <p>
-                Streaming apps are built for shuffle, autoplay and recommendations. Albums get skipped and forgotten.
-              </p>
-              <p>
-                Bummer puts your albums first, and you choose what plays.
-              </p>
-            </div>
-            <ol className="lp-principles">
-              {PRINCIPLES.map((p, i) => (
-                <li key={p.title}>
-                  <span className="lp-num">{String(i + 1).padStart(2, '0')}</span>
-                  <h3>{p.title}</h3>
-                  <p>{p.body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
         <section id="tour" className="lp-section lp-section--alt">
           <div className="lp-wrap">
-            <SectionHead label="Tour" title="The main screens.">
-              Home, Library, Tags, the album page and Digest.
-            </SectionHead>
-            <div className="lp-tour">
-              {TOUR.map((t, i) => {
-                const s = screen(t.screen)
-                return (
-                  <article key={t.screen} className={`lp-feature ${i % 2 ? 'lp-feature--flip' : ''} lp-feature--${s.device}`}>
-                    <div className="lp-feature-text">
-                      <p className="lp-label">{t.label}</p>
-                      <h3 className="lp-h3">{t.title}</h3>
-                      <p>{t.body}</p>
-                    </div>
-                    <div className="lp-feature-media">
-                      <Screen screen={s} />
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
+            <SectionHead label="Tour" title="The main screens." />
+            <Tour screen={screen} />
           </div>
         </section>
 
-        <section id="commitments" className="lp-section">
-          <div className="lp-wrap">
-            <SectionHead label="Commitments" title="What Bummer will and won’t do." />
-            <ul className="lp-commitments">
-              {COMMITMENTS.map(c => (
-                <li key={c.title}>
-                  <h3>{c.title}</h3>
-                  <p>{c.body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        <section id="start" className="lp-section lp-section--alt">
+        <section id="start" className="lp-section">
           <div className="lp-wrap">
             <SectionHead label="Get started" title="Set up in a few minutes.">
               You need a Google account and a streaming account.
@@ -291,7 +260,7 @@ export default function LandingPage({ screens = SCREENS }) {
           </div>
         </section>
 
-        <section id="faq" className="lp-section">
+        <section id="faq" className="lp-section lp-section--alt">
           <div className="lp-wrap lp-wrap--narrow">
             <SectionHead label="Questions" title="Good to know." />
             <div className="lp-faq">

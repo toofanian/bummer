@@ -12,7 +12,7 @@ describe('LandingPage (#368)', () => {
     render(<LandingPage />)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const ids = [...document.querySelectorAll('main section[id]')].map(s => s.id)
-    expect(ids).toEqual(['ethos', 'tour', 'commitments', 'start', 'faq'])
+    expect(ids).toEqual(['tour', 'start', 'faq'])
   })
 
   it('links every "Open Bummer" button to the app', () => {
@@ -26,7 +26,7 @@ describe('LandingPage (#368)', () => {
     render(<LandingPage />)
     const nav = screen.getByRole('navigation', { name: /sections/i })
     const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
-    expect(hrefs).toEqual(['#ethos', '#tour', '#commitments', '#start'])
+    expect(hrefs).toEqual(['#tour', '#start'])
     for (const h of hrefs) expect(document.querySelector(h)).not.toBeNull()
   })
 
@@ -58,6 +58,46 @@ describe('LandingPage (#368)', () => {
     expect(video.muted).toBe(true)
     expect(video).toHaveAttribute('loop')
     expect(video).toHaveAttribute('playsinline')
+  })
+
+  it('shows the tour as a slideshow, one screen at a time', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const tabs = within(tour).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Album', 'Digest'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hidden)
+    expect(visible()).toHaveLength(1)
+    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'home')
+
+    fireEvent.click(tabs[2])
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
+    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'tags')
+  })
+
+  it('steps the slideshow with next/previous buttons and arrow keys, wrapping around', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hidden).querySelector('[data-screen]').dataset.screen
+    fireEvent.click(within(tour).getByRole('button', { name: /previous/i }))
+    expect(current()).toBe('digest')
+    fireEvent.click(within(tour).getByRole('button', { name: /next/i }))
+    expect(current()).toBe('home')
+    fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowRight' })
+    expect(current()).toBe('library')
+    fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowLeft' })
+    expect(current()).toBe('home')
+  })
+
+  it('does not advance the slideshow on its own', () => {
+    const src = readFileSync(resolve(__dirname, 'LandingPage.jsx'), 'utf8')
+    expect(src).not.toMatch(/setInterval|setTimeout/)
+  })
+
+  it('folds the data commitments into one FAQ answer', () => {
+    render(<LandingPage />)
+    expect(screen.getByText(/what does bummer keep about me/i)).toBeInTheDocument()
+    expect(screen.getByText(/no ads, no tracking/i)).toBeInTheDocument()
   })
 
   it('has no scroll listeners or scroll-driven animation', () => {

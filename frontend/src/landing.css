@@ -242,78 +242,65 @@
 }
 
 /* ── Sections ── */
-.lp-section { padding: 64px 0; border-top: 1px solid var(--color-border); }
-@media (min-width: 768px) { .lp-section { padding: 96px 0; } }
+.lp-section { padding: 56px 0; border-top: 1px solid var(--color-border); }
+@media (min-width: 768px) { .lp-section { padding: 80px 0; } }
 .lp-section--alt { background: var(--color-surface); }
 .lp-section--alt .lp-frame { background: var(--color-bg); }
 .lp-section--alt .lp-slot { background:
     repeating-linear-gradient(135deg, transparent 0 14px, color-mix(in srgb, var(--color-text) 4%, transparent) 14px 15px),
     var(--color-bg); }
 
-/* Ethos */
-.lp-manifesto {
-  margin-top: 24px;
-  display: grid; gap: 16px;
-  font-size: clamp(1.15rem, 2.1vw, 1.5rem);
-  line-height: 1.5;
-  max-width: 52rem;
+/* Tour: slideshow */
+.lp-show { margin-top: 32px; }
+.lp-show-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 28px;
 }
-.lp-manifesto p + p { color: var(--color-text-dim); }
-.lp-principles {
-  list-style: none;
-  margin-top: 40px;
-  display: grid; gap: 1px;
-  background: var(--color-border);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  overflow: hidden;
+.lp-show-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.lp-show-tabs::-webkit-scrollbar { display: none; }
+.lp-show-tabs button {
+  font: inherit; font-family: var(--font-mono); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85rem;
+  color: var(--color-text-dim); background: none; border: 0; cursor: pointer;
+  padding: 12px 12px 10px; border-bottom: 3px solid transparent; margin-bottom: -1px;
+  white-space: nowrap;
 }
-@media (min-width: 768px) { .lp-principles { grid-template-columns: repeat(3, 1fr); } }
-.lp-principles li { background: var(--color-bg); padding: 28px 26px 32px; }
-.lp-principles h3 {
-  font-family: var(--font-display); font-weight: 800; text-transform: uppercase;
-  font-size: 1.45rem; line-height: 1.05; margin: 14px 0 10px;
+.lp-show-tabs button:hover { color: var(--color-text); }
+.lp-show-tabs button[aria-selected="true"] { color: var(--color-text); border-bottom-color: var(--color-accent); }
+.lp-show-arrows { display: flex; gap: 8px; flex-shrink: 0; }
+.lp-show-arrows button {
+  width: 40px; height: 40px; border-radius: 999px; cursor: pointer;
+  display: grid; place-items: center;
+  background: none; border: 1px solid var(--color-border); color: var(--color-text);
 }
-.lp-principles p { color: var(--color-text-dim); font-size: 1rem; }
-.lp-num { font-family: var(--font-mono); font-weight: 700; color: var(--color-accent-text); letter-spacing: 0.1em; }
-
-/* Tour */
-.lp-tour { display: grid; gap: 64px; margin-top: 48px; }
-@media (min-width: 768px) { .lp-tour { gap: 88px; } }
-.lp-feature { display: grid; gap: 32px; align-items: center; }
-.lp-feature-text > p:not(.lp-label) { color: var(--color-text-dim); max-width: 34rem; }
-.lp-feature--phone .lp-feature-media { max-width: 240px; margin: 0 auto; width: 60%; }
+.lp-show-arrows button:hover { border-color: var(--color-accent); color: var(--color-accent-text); }
+.lp-show-arrows svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 599px) { .lp-show-arrows { display: none; } }
+.lp-slide { display: grid; gap: 20px; }
+.lp-slide[hidden] { display: none; }
+.lp-slide-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
+.lp-slide-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-text-dim); margin-top: 12px; }
+/* Every slide takes the same space, so switching never moves the page. */
+.lp-slide-media { aspect-ratio: 1512 / 908; display: flex; justify-content: center; min-width: 0; }
+.lp-slide-media .lp-frame { height: 100%; width: auto; max-width: 100%; }
+.lp-slide-text { order: 2; }
 @media (min-width: 900px) {
-  .lp-feature { grid-template-columns: 5fr 7fr; gap: 64px; }
-  .lp-feature--flip { grid-template-columns: 7fr 5fr; }
-  .lp-feature--flip .lp-feature-text { order: 2; }
-  .lp-feature--phone { grid-template-columns: 7fr 5fr; }
-  .lp-feature--phone.lp-feature--flip { grid-template-columns: 5fr 7fr; }
-  .lp-feature--phone .lp-feature-media { width: 100%; }
+  .lp-slide { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 48px; align-items: center; }
+  .lp-slide-text { order: 0; }
 }
-
-/* Commitments */
-.lp-commitments {
-  list-style: none; margin-top: 40px;
-  display: grid; gap: 0 48px;
-}
-@media (min-width: 768px) { .lp-commitments { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1024px) { .lp-commitments { grid-template-columns: repeat(3, 1fr); } }
-.lp-commitments li { padding: 26px 0 30px; border-top: 2px solid var(--color-text); }
-.lp-commitments h3 {
-  font-family: var(--font-display); font-weight: 800; text-transform: uppercase;
-  font-size: 1.4rem; line-height: 1.05; margin-bottom: 10px;
-}
-.lp-commitments p { color: var(--color-text-dim); font-size: 1rem; }
 
 /* Steps */
-.lp-steps { list-style: none; margin-top: 40px; display: grid; gap: 20px; }
+.lp-steps { list-style: none; margin-top: 32px; display: grid; gap: 20px; }
 @media (min-width: 900px) { .lp-steps { grid-template-columns: repeat(3, 1fr); } }
-.lp-steps li {
-  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 10px;
-  padding: 28px 26px 30px;
+.lp-steps > li {
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 10px;
+  padding: 20px 22px 22px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-content: start;
 }
+.lp-steps > li > :not(.lp-step-num) { grid-column: 2; }
 .lp-step-num {
+  grid-row: span 2;
   display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; border-radius: 50%;
   background: var(--color-accent); color: var(--color-on-accent);
@@ -321,7 +308,7 @@
 }
 .lp-steps h3 {
   font-family: var(--font-display); font-weight: 800; text-transform: uppercase;
-  font-size: 1.45rem; line-height: 1.05; margin: 16px 0 10px;
+  font-size: 1.45rem; line-height: 1.05; margin: 6px 0 8px;
 }
 .lp-steps p { color: var(--color-text-dim); font-size: 1rem; }
 .lp-bullets { list-style: none; display: grid; gap: 4px; color: var(--color-text-dim); font-size: 1rem; }
