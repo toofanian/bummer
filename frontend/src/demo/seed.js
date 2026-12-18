@@ -7,7 +7,7 @@
 //
 // The seed deliberately includes edge cases for UI review: folders nested
 // seven levels deep, empty folders and collections, a collection in two
-// folders, very long names, unicode, albums with no label or no cover,
+// folders, very long names, unicode, albums with no label,
 // many-artist collaborations, singles and 40-track box sets.
 
 import { COVER_URLS } from './coverPool'
@@ -340,14 +340,14 @@ export function createSeed(now = new Date()) {
 
   const albums = []
   const usedCovers = new Set()
-  function addAlbum({ name, artists, label, year, tracks, addedAt, cover = true }) {
+  function addAlbum({ name, artists, label, year, tracks, addedAt }) {
     const album = {
       service_id: spotifyId(),
       name,
       artists: artists.map(artistRef),
       release_date: releaseDate(year),
       total_tracks: tracks ?? 6 + Math.floor(rng() * 9),
-      image_url: cover ? coverArt(name, artists[0], usedCovers) : null,
+      image_url: coverArt(name, artists[0], usedCovers),
       added_at: iso(addedAt ?? nowMs - Math.floor(20 + rng() * 2400) * DAY - Math.floor(rng() * DAY)),
       label,
     }
@@ -380,8 +380,8 @@ export function createSeed(now = new Date()) {
     label: 'Copperleaf',
     year: 2023,
   })
-  addAlbum({ name: 'Basement Tapes (No Cover)', artists: ['Wilder Kin'], label: null, year: 2019, cover: false })
-  addAlbum({ name: 'Bootleg', artists: ['Ghost Orchard'], label: null, year: 2011, cover: false })
+  addAlbum({ name: 'Basement Tapes', artists: ['Wilder Kin'], label: null, year: 2019 })
+  addAlbum({ name: 'Bootleg', artists: ['Ghost Orchard'], label: null, year: 2011 })
   addAlbum({ name: 'Split 7"', artists: ['Juniper Wren', 'Oak & Ember'], label: 'Driftwood Records', year: 2018, tracks: 2 })
 
   // Messy label data for Labels v2 grouping (#210): spelling variants of one
@@ -420,7 +420,10 @@ export function createSeed(now = new Date()) {
   const collections = []
   const collectionAlbums = {}
   const collectionTags = []
-  const withCover = albums.filter(a => a.image_url)
+  // These two stay out of tags, so tests and reviews always have untagged
+  // albums to tag (they were the cover-less albums until #378).
+  const untagged = new Set(['Basement Tapes', 'Bootleg'])
+  const taggable = albums.filter(a => !untagged.has(a.name))
   COLLECTIONS.forEach(([name, folders, count, description], position) => {
     const id = uuid()
     const created = nowMs - Math.floor(30 + rng() * 500) * DAY
@@ -433,7 +436,7 @@ export function createSeed(now = new Date()) {
       created_at: iso(created),
       updated_at: iso(created),
     })
-    const pool = [...(name === 'Unlistened' ? albums : withCover)]
+    const pool = [...(name === 'Unlistened' ? albums : taggable)]
     const ids = []
     while (ids.length < count && pool.length) {
       ids.push(pool.splice(Math.floor(rng() * pool.length), 1)[0].service_id)
@@ -484,10 +487,7 @@ export function createSeed(now = new Date()) {
   ]
 
   const artistImages = {}
-  for (const name of Object.keys(artistIds)) {
-    // A few artists have no image, to exercise the fallback.
-    if (hashString(name) % 9 !== 0) artistImages[name] = artistArt(name)
-  }
+  for (const name of Object.keys(artistIds)) artistImages[name] = artistArt(name)
 
   const devices = [
     { id: 'demo-macbook', name: 'Demo MacBook Pro', type: 'Computer' },

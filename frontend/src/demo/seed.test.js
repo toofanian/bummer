@@ -50,6 +50,12 @@ describe('createSeed', () => {
     expect(COVER_URLS).toHaveLength(1000)
   })
 
+  it('gives every album and artist a picture: no broken-looking demo data (#378)', () => {
+    for (const a of [...seed.albums, ...seed.removedAlbums]) expect(a.image_url).toBeTruthy()
+    const artists = new Set(seed.albums.flatMap(a => a.artists.map(x => x.name)))
+    for (const name of artists) expect(seed.artistImages[name]).toBeTruthy()
+  })
+
   it('uses real album covers, each album its own (#378)', () => {
     const urls = [...seed.albums, ...seed.removedAlbums].map(a => a.image_url).filter(Boolean)
     for (const u of urls) expect(u).toMatch(/covers\/[0-9a-f]{24}\.jpg$/)
@@ -59,7 +65,6 @@ describe('createSeed', () => {
   it('includes album edge cases', () => {
     const a = seed.albums
     expect(a.some(x => x.label === null)).toBe(true)
-    expect(a.some(x => x.image_url === null)).toBe(true)
     expect(a.some(x => x.artists.length >= 4)).toBe(true)
     expect(a.some(x => x.name.length > 80)).toBe(true)
     expect(a.some(x => x.artists.some(r => r.name.length > 50))).toBe(true)
