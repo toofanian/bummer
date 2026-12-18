@@ -6,8 +6,8 @@ const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }, {
 const map = { a: 'core', b: 'core', c: 'situational' }
 
 describe('rotation (#312)', () => {
-  it('has the four levels in order', () => {
-    expect(ROTATION_LEVELS.map(l => l.label)).toEqual(['Core', 'High', 'Low', 'Situational'])
+  it('has the four levels in order, the last shown as Niche (#362)', () => {
+    expect(ROTATION_LEVELS.map(l => l.label)).toEqual(['Core', 'High', 'Low', 'Niche'])
     expect(ROTATION_LEVELS.map(l => l.value)).toEqual(['core', 'high', 'low', 'situational'])
   })
 
@@ -55,7 +55,7 @@ describe('rotation filter', () => {
   })
 
   it('is named after the level', () => {
-    expect(filterLabel({ kind: 'rotation', id: 'situational' }, ctx)).toBe('Situational')
+    expect(filterLabel({ kind: 'rotation', id: 'situational' }, ctx)).toBe('Niche')
     expect(filterLabel({ kind: 'rotation', id: 'none' }, ctx)).toBe('Unassigned')
   })
 })

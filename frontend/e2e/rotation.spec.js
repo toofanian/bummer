@@ -35,14 +35,14 @@ test('sets and clears a rotation on the album page', async ({ page }) => {
   const id = (await row.getAttribute('data-testid')).replace('library-row-', '')
   await row.locator('div.truncate.font-semibold').click()
   const rotation = page.getByRole('radiogroup', { name: 'Rotation' })
-  await rotation.getByRole('radio', { name: 'Situational' }).click()
-  await expect(rotation.getByRole('radio', { name: 'Situational' })).toHaveAttribute('aria-checked', 'true')
+  await rotation.getByRole('radio', { name: 'Niche' }).click()
+  await expect(rotation.getByRole('radio', { name: 'Niche' })).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('button', { name: /Library/ }).first().click()
-  await expect(page.getByTestId(`library-row-${id}`).getByRole('button', { name: 'Rotation: Situational' })).toBeVisible()
+  await expect(page.getByTestId(`library-row-${id}`).getByRole('button', { name: 'Rotation: Niche' })).toBeVisible()
 
   await page.getByTestId(`library-row-${id}`).locator('div.truncate.font-semibold').click()
-  await rotation.getByRole('radio', { name: 'Situational' }).click()
-  await expect(rotation.getByRole('radio', { name: 'Situational' })).toHaveAttribute('aria-checked', 'false')
+  await rotation.getByRole('radio', { name: 'Niche' }).click()
+  await expect(rotation.getByRole('radio', { name: 'Niche' })).toHaveAttribute('aria-checked', 'false')
 })
 
 test('shows the rotation symbol over the top right of grid tiles, and it opens the picker', async ({ page }) => {

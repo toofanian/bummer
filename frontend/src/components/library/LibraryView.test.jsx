@@ -196,7 +196,7 @@ describe('LibraryView (desktop)', () => {
   it('filters by rotation from chips with counts, Unassigned included (#312)', () => {
     renderView({ rotationMap: { a1: 'core', a2: 'low' } })
     const group = screen.getByRole('group', { name: 'Rotation' })
-    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Situational0', 'Unassigned1'])
+    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Niche0', 'Unassigned1'])
     fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toEqual(['a1'])
@@ -221,11 +221,11 @@ describe('LibraryView (desktop)', () => {
     // Opening the menu doesn't open the album.
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
     const menu = screen.getByRole('menu', { name: 'Rotation' })
-    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Situational', 'No rotation'])
+    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Niche', 'No rotation'])
     // The picker shows each level's symbol next to its word.
-    expect(within(menu).getByRole('menuitemradio', { name: 'Situational' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
+    expect(within(menu).getByRole('menuitemradio', { name: 'Niche' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
     expect(within(menu).getByRole('menuitemradio', { name: 'Core' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Situational' }))
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Niche' }))
     expect(onSetRotation).toHaveBeenCalledWith('a1', 'situational')
     expect(screen.queryByRole('menu', { name: 'Rotation' })).not.toBeInTheDocument()
     fireEvent.click(cell)
