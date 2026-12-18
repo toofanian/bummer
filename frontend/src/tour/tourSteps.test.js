@@ -59,3 +59,10 @@ describe('tourSteps playback (#355)', () => {
     }
   })
 })
+
+describe('tourSteps rotation levels (#355)', () => {
+  it('names the levels as the app does (Niche, #362)', () => {
+    const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
+    expect(rotation.points[0]).toBe('**Core**, **High**, **Low** or **Niche**')
+  })
+})

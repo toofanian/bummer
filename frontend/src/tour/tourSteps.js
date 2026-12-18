@@ -73,7 +73,7 @@ export function tourSteps({ isMobile }) {
       title: 'Rotation',
       body: 'How often an album is in your rotation:',
       points: [
-        '**Core**, **High**, **Low** or **Situational**',
+        '**Core**, **High**, **Low** or **Niche**',
         'You set it yourself; Bummer never guesses',
         'Tap the mark to change it',
       ],
