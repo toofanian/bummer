@@ -22,15 +22,15 @@ const NAV = [
 const PRINCIPLES = [
   {
     title: 'The album is the unit',
-    body: 'Your library, your tags and your history are all organized by album. Songs live inside their records, in the order the artist put them.',
+    body: 'Library, tags and listening history are organized by album, not by song. An album page shows the full tracklist in order.',
   },
   {
     title: 'Curated, not spoonfed',
-    body: 'Bummer helps you find your way back to music you chose. It surfaces, sorts and reminds. It never decides what you hear next.',
+    body: 'Bummer sorts and filters your albums and shows you ones you haven't played in a while. It never picks what plays next.',
   },
   {
     title: 'Only albums you saved',
-    body: 'Every list in Bummer is drawn from albums you saved. Nothing is promoted, sponsored or slipped in from outside.',
+    body: 'Every list in Bummer comes from albums you saved. No ads, no sponsored albums, no recommendations from outside your library.',
   },
 ]
 
@@ -38,7 +38,7 @@ const TOUR = [
   {
     screen: 'home',
     label: 'Home',
-    title: 'Four ways back into your albums',
+    title: 'Four lists of your albums',
     body: 'Home opens on four short lists, all from your own library.',
     points: [
       ['Added', 'the albums you saved most recently.'],
@@ -50,7 +50,7 @@ const TOUR = [
   {
     screen: 'library',
     label: 'Library',
-    title: 'Your whole library, as albums',
+    title: 'Every saved album',
     body: 'Every album you saved on Spotify, in a list or a grid. Sort by name, date added or plays. Switch to Artists or Labels to browse the same albums another way.',
     points: [
       ['Rotation', 'mark how often an album is in your rotation, and filter by it.'],
@@ -76,8 +76,8 @@ const TOUR = [
   {
     screen: 'digest',
     label: 'Digest',
-    title: 'A record of your library',
-    body: 'The Digest keeps a running log of what changed: albums added and removed, week by week. History shows what you played, and Stats shows your most played albums and artists.',
+    title: 'What changed in your library',
+    body: 'The Digest lists the albums you added and removed, week by week. History shows what you played, and Stats shows your most played albums and artists.',
     points: [],
   },
 ]
@@ -85,14 +85,14 @@ const TOUR = [
 const COMMITMENTS = [
   {
     title: 'No algorithmic feed',
-    body: 'Home, Library and Digest show only your own albums, chosen by rules written on this page.',
+    body: 'Home, Library and Digest show only your own albums, sorted by date, plays or name, or picked by the Home rules above.',
   },
   {
     title: 'No ads, no tracking',
-    body: 'No ad networks and no analytics scripts. Nothing on Bummer follows you around the web.',
+    body: 'No ad networks and no analytics scripts.',
   },
   {
-    title: 'Spotify stays the source of truth',
+    title: 'Spotify holds your library',
     body: 'Your library comes from Spotify. Bummer stores only what you add on top: tags, folders, rotation and play history.',
   },
   {
@@ -104,8 +104,8 @@ const COMMITMENTS = [
     body: 'Export your albums, tags and rotation from Settings at any time, as plain CSV files.',
   },
   {
-    title: 'Built in the open',
-    body: 'The code is public on GitHub, and so is the backlog. Bug reports and ideas go straight to it.',
+    title: 'Public code',
+    body: 'The code and the backlog are public on GitHub. Bug reports and ideas are filed there.',
   },
 ]
 
@@ -127,7 +127,7 @@ const STEPS = [
 const FAQ = [
   {
     q: 'Does Bummer replace Spotify?',
-    a: 'No. It is a different way into the same library. Spotify, on your phone, Mac or a speaker, does the playing, and Bummer controls it through Spotify Connect.',
+    a: 'No. Bummer reads your Spotify library and controls Spotify's playback through Spotify Connect. Spotify, on your phone, Mac or a speaker, does the playing.',
   },
   {
     q: 'Why do I need Spotify Premium?',
@@ -231,11 +231,11 @@ export default function LandingPage({ screens = SCREENS }) {
       <main id="top">
         <div className="lp-hero">
           <div className="lp-wrap">
-            <p className="lp-label">An album-first home for your Spotify library</p>
+            <p className="lp-label">An album-first app for your Spotify library</p>
             <h1 className="lp-h1">The death of shuffle.</h1>
             <p className="lp-hero-lead">
               Bummer turns your Spotify library into an album collection you can sort, tag and play with intention.
-              No feed and no suggestions from outside what you saved.
+              No feed, and no suggestions from outside your saved albums.
             </p>
             <div className="lp-actions">
               <OpenButton />
@@ -254,12 +254,12 @@ export default function LandingPage({ screens = SCREENS }) {
             <SectionHead label="Ethos" title="Albums, with intention." />
             <div className="lp-manifesto">
               <p>
-                Streaming made every song available and every album optional. Shuffle, autoplay and endless
-                recommendations decide what comes next, and the record you meant to hear gets lost in the queue.
+                Streaming apps are built around songs and playlists. Shuffle, autoplay and recommendations pick what
+                plays next, so albums rarely get played start to finish, and the ones you saved are easy to forget.
               </p>
               <p>
-                Bummer is built the other way around. The album is the unit, your library is the source, and you choose
-                what plays. It is a more intentional way to listen: fewer suggestions, more of the music you already love.
+                Bummer works the other way. It organizes everything by album, shows only albums you saved, and plays
+                only what you pick. It is a more intentional way to listen.
               </p>
             </div>
             <ol className="lp-principles">
@@ -276,8 +276,8 @@ export default function LandingPage({ screens = SCREENS }) {
 
         <section id="tour" className="lp-section lp-section--alt">
           <div className="lp-wrap">
-            <SectionHead label="Tour" title="A closer look.">
-              Five places you will spend your time in Bummer.
+            <SectionHead label="Tour" title="The main screens.">
+              Home, Library, Tags, the album page and Digest.
             </SectionHead>
             <div className="lp-tour">
               {TOUR.map((t, i) => {
@@ -326,7 +326,7 @@ export default function LandingPage({ screens = SCREENS }) {
         <section id="start" className="lp-section lp-section--alt">
           <div className="lp-wrap">
             <SectionHead label="Get started" title="Set up in about five minutes.">
-              You need a Spotify Premium account. That is all.
+              You need a Spotify Premium account and a Google account.
             </SectionHead>
             <ol className="lp-steps">
               {STEPS.map((s, i) => (
