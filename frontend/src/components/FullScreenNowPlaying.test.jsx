@@ -251,6 +251,87 @@ describe('polish (#324)', () => {
   })
 })
 
+describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
+  const track = { name: 'Test Track', artists: ['Artist 1'], progress_ms: 0, duration_ms: 180000 }
+  const base = {
+    state: { is_playing: true, track, device: null },
+    open: true,
+    onClose: vi.fn(), onPlay: vi.fn(), onPause: vi.fn(), onSetVolume: vi.fn(),
+    onFetchTracks: vi.fn().mockResolvedValue([]), onPlayTrack: vi.fn(),
+    albumSpotifyId: 'abc', albumImageUrl: 'https://example.com/art.jpg',
+  }
+  const t = (x, y) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] })
+
+  it('swiping the cover left skips to the next track, right to the previous', () => {
+    let now = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const onNext = vi.fn(); const onPrevious = vi.fn(); const onOpenAlbum = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={onPrevious}
+      detailsAlbum={{ service_id: 'abc', name: 'Album' }} onOpenAlbum={onOpenAlbum} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    fireEvent.touchStart(cover, t(300, 100)); now = 50; fireEvent.touchMove(cover, t(200, 100)); fireEvent.touchEnd(cover, t(200, 100))
+    fireEvent.click(screen.getByRole('button', { name: 'Open album: Album' }))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(onOpenAlbum).not.toHaveBeenCalled()
+    now = 1000; fireEvent.touchStart(cover, t(100, 100)); now = 1050; fireEvent.touchMove(cover, t(200, 100)); fireEvent.touchEnd(cover, t(200, 100))
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+    spy.mockRestore()
+  })
+
+  it('tapping Next or Previous spins the cover too, and skips once', async () => {
+    const calls = []
+    HTMLElement.prototype.animate = function (keyframes) {
+      calls.push({ el: this, keyframes })
+      return { cancel() {}, set onfinish(fn) { fn?.() } }
+    }
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={onPrevious} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    fireEvent.click(screen.getByRole('button', { name: 'Next track' }))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(calls.at(-1).el).toBe(cover)
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(360deg) scale(1)')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous track' }))
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    delete HTMLElement.prototype.animate
+  })
+
+  it('peek moves the closed sheet to a given top, and clearing it hands back to the open state', () => {
+    const sheetRef = { current: null }
+    render(<FullScreenNowPlaying {...base} open={false} onNext={vi.fn()} onPrevious={vi.fn()} sheetRef={sheetRef} />)
+    const pane = screen.getByRole('dialog', { hidden: true })
+    sheetRef.current.peek(500)
+    expect(pane.style.translate).toBe('0 500px')
+    expect(pane.style.transition).toBe('none')
+    sheetRef.current.peek(null)
+    expect(pane.style.translate).toBe('')
+    expect(pane.style.transition).toBe('')
+  })
+})
+
+describe('compact top bar long names (#344)', () => {
+  it('the compact bar\'s track name sits in a marquee, like the mini player', () => {
+    render(<FullScreenNowPlaying
+      state={{ is_playing: true, track: { name: 'Little Red Corvette - 2019 Remaster', artists: ['Prince'], progress_ms: 0, duration_ms: 1000 }, device: null }}
+      open onClose={vi.fn()} onPlay={vi.fn()} onPause={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()}
+      onSetVolume={vi.fn()} onFetchTracks={vi.fn().mockResolvedValue([])} onPlayTrack={vi.fn()} albumSpotifyId="a" albumImageUrl={null} />)
+    const name = within(screen.getByTestId('now-playing-compact')).getByText('Little Red Corvette - 2019 Remaster')
+    expect(name.closest('[data-marquee-box]')).not.toBeNull()
+  })
+})
+
+describe('Now Playing background', () => {
+  it('uses the same grey as the mini player bar, not the page black', () => {
+    render(<FullScreenNowPlaying state={{ is_playing: false, track: null, device: null }} open onClose={vi.fn()}
+      onPlay={vi.fn()} onPause={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} onSetVolume={vi.fn()}
+      onFetchTracks={vi.fn()} onPlayTrack={vi.fn()} />)
+    const pane = screen.getByRole('dialog')
+    expect(pane).toHaveClass('bg-bar')
+    expect(pane).not.toHaveClass('bg-bg')
+  })
+})
+
 describe('device indicator', () => {
   const track = {
     name: 'Test Track',

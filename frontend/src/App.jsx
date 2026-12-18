@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
@@ -27,7 +28,8 @@ function flattenArtists(albums) {
 
 import PlaybackBar from './components/PlaybackBar'
 import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
-import { cachedTracks } from './trackCache'
+import { cachedTracks, peekTracks } from './trackCache'
+import { skipGuess } from './lib/skipGuess'
 import {
   ArtistPage,
   LabelPage,
@@ -140,6 +142,15 @@ export default function App() {
 
   const [playbackMessage, setPlaybackMessage] = useState(null)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  // Swipe up on the mini player raises the Now Playing sheet with the finger
+  // (#344). Open in the same frame as the hand-back, so the sheet carries on
+  // up from where it was let go instead of dropping first.
+  const nowPlayingSheetRef = useRef(null)
+  const expandDrag = useCallback(top => nowPlayingSheetRef.current?.peek(top), [])
+  const expandEnd = useCallback(open => {
+    if (open) flushSync(() => setNowPlayingOpen(true))
+    nowPlayingSheetRef.current?.peek(null)
+  }, [])
   const { session, loading: authLoading, logout } = useAuth()
   const spotifyAuth = useSpotifyAuth()
 
@@ -667,8 +678,14 @@ export default function App() {
     if (err === 'control_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
     return err
   }, [])
-  const guardedPrevious = useMemo(() => guardControl(previousTrack), [guardControl, previousTrack])
-  const guardedNext = useMemo(() => guardControl(nextTrack), [guardControl, nextTrack])
+  // Skips show the guessed new track at once, from the album's track list
+  // (#344). Arguments from the caller (a click event) are ignored.
+  const skipGuessRef = useRef(null)
+  skipGuessRef.current = delta => skipGuess(peekTracks(nowPlayingServiceId), playback.track, delta)
+  const guardedPrevious = useMemo(
+    () => guardControl(() => previousTrack(skipGuessRef.current(-1))), [guardControl, previousTrack])
+  const guardedNext = useMemo(
+    () => guardControl(() => nextTrack(skipGuessRef.current(1))), [guardControl, nextTrack])
   const guardedSeek = useMemo(() => guardControl(seek), [guardControl, seek])
   const guardedSetVolume = useMemo(() => guardControl(setVolume), [guardControl, setVolume])
   handlePlayRef.current = handlePlay
@@ -1454,6 +1471,7 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
           onSeek={guardedSeek}
+          sheetRef={nowPlayingSheetRef}
         />
 
         <MiniPlaybackBar
@@ -1461,6 +1479,10 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onPlayPause={() => playback.is_playing ? pause() : play()}
           onExpand={() => setNowPlayingOpen(true)}
+          onNext={guardedNext}
+          onPrevious={guardedPrevious}
+          onExpandDrag={expandDrag}
+          onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
         />
 
