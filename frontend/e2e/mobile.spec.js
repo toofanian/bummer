@@ -534,15 +534,16 @@ test('scrolling does not flash tiles as pressed; a resting finger does (#338)', 
   expect(await page.evaluate(() => window.__pressed)).toBe(0)
 
   // Wait for the fling to stop (a touch on a moving list only stops it),
-  // then rest a finger on a row.
+  // then rest a finger where the row was: another row is there now (the
+  // list is virtual, so the row itself may have scrolled out of the DOM).
   const pane = page.locator('[data-tab="albums"]')
   await expect.poll(async () => {
     const before = await pane.evaluate(el => el.scrollTop)
     await page.waitForTimeout(250)
     return before === await pane.evaluate(el => el.scrollTop)
   }).toBe(true)
-  const still = await page.locator('[data-tab="albums"] [data-testid^="library-row-"]').nth(2).boundingBox()
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: still.y + still.height / 2 }] })
+  expect(await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('[data-testid^="library-row-"]'), [x, y])).toBe(true)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
   await expect.poll(() => page.evaluate(() => window.__pressed)).toBeGreaterThan(0)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await cdp.detach()
