@@ -125,7 +125,8 @@ export function tourSteps({ isMobile }) {
     title: 'That’s it',
     body: 'Take this tour again any time:',
     points: ['**Settings**, under Help: **Take the tour**'],
-    target: '[data-tour="nav-settings"]',
+    target: '[data-tour="help"]',
+    view: 'settings',
   })
   return steps
 }

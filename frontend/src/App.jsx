@@ -1182,7 +1182,12 @@ export default function App() {
     switchTab(step.view)
     if (step.view === 'library') setLibrarySubView('albums')
   }, [switchTab])
-  const closeTour = useCallback(() => { clearTourPending(); setTourOpen(false) }, [])
+  const closeTour = useCallback(() => {
+    clearTourPending()
+    setTourOpen(false)
+    setTagPicker(null)
+    switchTab('home')
+  }, [switchTab])
   const onStartTour = useCallback(() => setTourOpen(true), [])
   const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
   useEffect(() => {

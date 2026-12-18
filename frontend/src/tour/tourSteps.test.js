@@ -27,6 +27,8 @@ describe('tourSteps (#355)', () => {
     expect(byId.home.view).toBe('home')
     expect(byId.filter.view).toBe('library')
     expect(byId.digest.view).toBe('digest')
+    expect(byId.settings.view).toBe('settings')
+    expect(byId.settings.target).toBe('[data-tour="help"]')
   })
 
   it('skips what the app already makes plain, like the Library tabs', () => {

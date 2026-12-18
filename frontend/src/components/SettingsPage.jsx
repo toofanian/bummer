@@ -146,7 +146,7 @@ function SettingsPage({ onLogout, session, onStartTour }) {
           </SettingsSection>
 
           {onStartTour && (
-            <SettingsSection title="Help">
+            <SettingsSection title="Help" data-tour="help">
               <SettingsRow
                 icon={<CompassIcon />}
                 title="Take the tour"

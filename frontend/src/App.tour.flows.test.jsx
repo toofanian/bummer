@@ -36,6 +36,7 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
+const currentTab = () => document.querySelector('[aria-current="page"]')?.getAttribute('aria-label') ?? document.querySelector('[aria-current="page"]')?.textContent.trim()
 const tourCard = name => screen.findByRole('dialog', { name }, { timeout: 5000 })
 
 describe('first-time walkthrough (#355)', () => {
@@ -76,6 +77,36 @@ describe('first-time walkthrough (#355)', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Settings' }, { timeout: 5000 }))[0])
     await user.click(await screen.findByRole('button', { name: /Take the tour/ }))
     await tourCard('Welcome to Bummer')
+  })
+
+  it('ends on the Settings page, then goes back to Home when done', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click((await screen.findAllByRole('button', { name: 'Settings' }, { timeout: 5000 }))[0])
+    await user.click(await screen.findByRole('button', { name: /Take the tour/ }))
+    await tourCard('Welcome to Bummer')
+    while (!screen.queryByRole('dialog', { name: 'That’s it' })) {
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+    }
+    await waitFor(() => expect(currentTab()).toBe('Settings'))
+    expect(screen.getByRole('button', { name: /Take the tour/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(currentTab()).toBe('Home'))
+  })
+
+  it('goes back to Home when skipped', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click((await screen.findAllByRole('button', { name: 'Settings' }, { timeout: 5000 }))[0])
+    await user.click(await screen.findByRole('button', { name: /Take the tour/ }))
+    await tourCard('Welcome to Bummer')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await tourCard('Filter')
+    await user.click(screen.getByRole('button', { name: 'Skip tour' }))
+    await waitFor(() => expect(currentTab()).toBe('Home'))
   })
 
   it('opens from ?tour=1', async () => {
