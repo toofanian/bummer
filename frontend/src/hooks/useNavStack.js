@@ -58,6 +58,8 @@ const historyDepth = () => {
 
 /**
  * snapshot(): the current screen, as restore(entry) takes it back.
+ * capture(): optional, a picture of the screen being left, kept on its entry
+ *   as ghost (the phone's back swipe shows it underneath, #342).
  * Returns:
  *  - push(): remember the current screen before leaving it
  *  - back(): go to the last remembered screen; false when there is none
@@ -67,11 +69,12 @@ const historyDepth = () => {
  *  - top: the screen Back returns to, or null
  *  - bottom: the first screen of the trail, or null
  */
-export function useNavStack({ snapshot, restore }) {
+export function useNavStack({ snapshot, restore, capture }) {
   const [stack, setStack] = useState([])
   const stackRef = useRef(stack)
   const takeSnapshot = useStableCallback(snapshot)
   const restoreEntry = useStableCallback(restore)
+  const takePicture = useStableCallback(() => capture?.() ?? null)
   const [scrollTarget, setScrollTarget] = useState(null)
 
   const commit = useCallback(next => {
@@ -80,12 +83,12 @@ export function useNavStack({ snapshot, restore }) {
   }, [])
 
   const push = useCallback(() => {
-    const next = [...stackRef.current, { ...takeSnapshot(), scroll: captureScroll() }]
+    const next = [...stackRef.current, { ...takeSnapshot(), scroll: captureScroll(), ghost: takePicture() }]
     commit(next)
     try {
       window.history.pushState({ ...(window.history.state || {}), [KEY]: next.length }, '')
     } catch { /* history unavailable: the in-app Back still works */ }
-  }, [commit, takeSnapshot])
+  }, [commit, takeSnapshot, takePicture])
 
   // Back to the screen at this depth (0 = the first one left).
   const popTo = useCallback(depth => {

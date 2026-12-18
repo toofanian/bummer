@@ -1,4 +1,5 @@
 import { albumArtProps } from '../lib/albumArt'
+import MarqueeText from './ui/MarqueeText'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon, SpeakerIcon } from './icons'
@@ -220,7 +221,7 @@ export default function PlaybackBar({
           <div className="flex flex-col min-w-0 overflow-hidden">
             {track ? (
               <>
-                <span className="text-sm font-semibold text-text truncate">{track.name}</span>
+                <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
                 <span className="text-xs text-text-dim truncate">{artistLine}</span>
               </>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (
