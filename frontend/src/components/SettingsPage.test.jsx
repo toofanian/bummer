@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn().mockResolvedValue({ error: null }) }))
@@ -9,8 +9,23 @@ vi.mock('../supabaseClient', () => ({
 vi.stubGlobal('fetch', vi.fn())
 
 import SettingsPage from './SettingsPage'
+import { listenForInstallPrompt, resetInstallPromptForTests } from '../lib/installPrompt'
 
 const fakeSession = { access_token: 'supabase-jwt' }
+
+// Phone layout: useIsMobile's (max-width) query matches.
+function asPhone() {
+  const orig = window.matchMedia
+  window.matchMedia = vi.fn(q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }))
+  return () => { window.matchMedia = orig }
+}
+
+function offerInstall() {
+  const e = new Event('beforeinstallprompt', { cancelable: true })
+  e.prompt = vi.fn().mockResolvedValue(undefined)
+  window.dispatchEvent(e)
+  return e
+}
 
 describe('SettingsPage', () => {
   beforeEach(() => {
@@ -20,27 +35,6 @@ describe('SettingsPage', () => {
   it('has no Demo data section outside demo builds (#281)', () => {
     render(<SettingsPage onLogout={vi.fn()} session={null} />)
     expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
-  })
-
-  it('shows install app section', () => {
-    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-    expect(screen.getByText(/install app/i)).toBeInTheDocument()
-  })
-
-  it('shows iOS instructions when user agent contains iPhone', () => {
-    const original = navigator.userAgent
-    Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })
-    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-    expect(screen.getByText(/add to home screen/i)).toBeInTheDocument()
-    Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
-  })
-
-  it('shows Chrome instructions when user agent contains Chrome', () => {
-    const original = navigator.userAgent
-    Object.defineProperty(navigator, 'userAgent', { value: 'Chrome/100', configurable: true })
-    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-    expect(screen.getByText(/install.*address bar/i)).toBeInTheDocument()
-    Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
   })
 
   it('has a GitHub Discussions link for feedback', () => {
@@ -175,27 +169,7 @@ describe('SettingsPage', () => {
     })
   })
 
-  // #314: a grouped settings list, like iOS Settings, not underlined caps
-  // headers over full-width grey boxes.
-  describe('grouped list (#314)', () => {
-    it('section headings are plain sentence-case labels with no rule under them', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      const h = screen.getByRole('heading', { name: 'Account' })
-      expect(h.className).not.toMatch(/\buppercase\b|border-b|tracking-\[/)
-    })
-
-    it('puts each section\'s rows in one rounded group', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      const group = screen.getByRole('button', { name: /log out/i }).closest('[data-settings-group]')
-      expect(group).not.toBeNull()
-      expect(group).toContainElement(screen.getByRole('button', { name: /delete account/i }))
-    })
-
-    it('shows who is signed in', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
-      expect(screen.getByText('alex@example.com')).toBeInTheDocument()
-    })
-
+  describe('footer, install and dialog', () => {
     it('hides the install section when already running as an installed app', () => {
       const orig = window.matchMedia
       window.matchMedia = vi.fn(q => ({ matches: q.includes('standalone'), media: q, addEventListener() {}, removeEventListener() {} }))
@@ -217,4 +191,98 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('dialog', { name: 'Delete account?' })).toBeInTheDocument()
     })
   })
+
+  // #314: a grouped settings list, like iOS Settings, not underlined caps
+  // headers over full-width grey boxes.
+  describe('phone: grouped list (#314)', () => {
+    let restore
+    beforeEach(() => { restore = asPhone(); resetInstallPromptForTests() })
+    afterEach(() => restore())
+
+    it('shows install instructions when the browser has no install prompt', () => {
+      const original = navigator.userAgent
+      Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByRole('heading', { name: 'Install app' })).toBeInTheDocument()
+      expect(screen.getByText(/add to home screen/i)).toBeInTheDocument()
+      Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
+    })
+
+    it('offers the browser install prompt instead of instructions when there is one', () => {
+      listenForInstallPrompt()
+      const e = offerInstall()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.queryByText(/address bar|add to home screen\./i)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Install app' }))
+      expect(e.prompt).toHaveBeenCalled()
+    })
+
+    it('section headings are plain sentence-case labels with no rule under them', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      const h = screen.getByRole('heading', { name: 'Account' })
+      expect(h.className).not.toMatch(/\buppercase\b|border-b|tracking-\[/)
+    })
+
+    it('puts each section\'s rows in one rounded group', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      const group = screen.getByRole('button', { name: /log out/i }).closest('[data-settings-group]')
+      expect(group).not.toBeNull()
+      expect(group).toContainElement(screen.getByRole('button', { name: /delete account/i }))
+    })
+
+    it('shows who is signed in', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
+      expect(screen.getByText('alex@example.com')).toBeInTheDocument()
+    })
+
+  })
+  // #373: on desktop Settings is a desktop page, not a phone list floating
+  // in the middle of the window.
+  describe('desktop (#373)', () => {
+    beforeEach(() => resetInstallPromptForTests())
+
+    it('names sections in the display font beside their rows, with no rounded groups', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      const h = screen.getByRole('heading', { name: 'Account' })
+      expect(h.className).toMatch(/font-display/)
+      expect(document.querySelector('[data-settings-group]')).toBeNull()
+      expect(screen.getByRole('button', { name: /log out/i }).closest('[data-settings-section]'))
+        .toContainElement(screen.getByRole('button', { name: /delete account/i }))
+    })
+
+    it('is left-aligned, not a centered column', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByTestId('settings-page').className).not.toMatch(/mx-auto/)
+    })
+
+    it('gives each action a real button with a short label', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByRole('button', { name: 'Export library' })).toHaveTextContent(/^Export$/)
+      expect(screen.getByRole('button', { name: 'Delete account' })).toHaveTextContent(/^Delete$/)
+      expect(screen.getByRole('link', { name: 'Send feedback' })).toHaveTextContent(/Open/)
+    })
+
+    it('puts Log out beside the signed-in email', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
+      const row = screen.getByText('alex@example.com').closest('[data-settings-row]')
+      expect(row).toContainElement(screen.getByRole('button', { name: 'Log out' }))
+    })
+
+    it('has no install section when the browser offers no install prompt', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.queryByRole('heading', { name: 'Install app' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/address bar|home screen/i)).not.toBeInTheDocument()
+    })
+
+    it('offers an Install button that opens the browser prompt', () => {
+      listenForInstallPrompt()
+      const e = offerInstall()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByRole('heading', { name: 'Install app' })).toBeInTheDocument()
+      expect(screen.queryByText(/address bar|home screen/i)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Install app' }))
+      expect(e.prompt).toHaveBeenCalled()
+    })
+  })
+
 })

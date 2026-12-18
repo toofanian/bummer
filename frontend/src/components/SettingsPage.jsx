@@ -3,8 +3,11 @@ import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
 import { demoActive } from '../demo/install'
 import DemoSettings from '../demo/DemoSettings'
-import { SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
+import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
+import { desktopButton } from './settingsLayout'
 import Spinner from './ui/Spinner'
+import { useIsMobile } from '../hooks/useIsMobile'
+import { useInstallPrompt } from '../lib/installPrompt'
 import { AddToHomeIcon, ChatIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
@@ -87,108 +90,144 @@ function SettingsPage({ onLogout, session }) {
   }
 
   const email = session?.user?.email
+  const desktop = !useIsMobile()
+  const installPrompt = useInstallPrompt()
+
+  // Install: the browser's own prompt when it offers one. Without it, phones
+  // get the Home Screen steps (iOS has no prompt); desktop shows nothing.
+  let install = null
+  if (!isInstalled()) {
+    if (installPrompt.available) {
+      install = (
+        <SettingsRow
+          aria-label="Install app"
+          icon={<AddToHomeIcon />}
+          title="Install Bummer"
+          action="Install"
+          trailing={<Chevron />}
+          onClick={installPrompt.install}
+        />
+      )
+    } else if (!desktop) {
+      install = (
+        <SettingsInfo
+          icon={<AddToHomeIcon />}
+          title="Add Bummer to your Home Screen"
+          subtitle={`It works best as an installed app. ${getInstallInstructions()}`}
+        />
+      )
+    }
+  }
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-      <div className="max-w-lg mx-auto px-4 pt-5 pb-10 flex flex-col gap-7">
-        {__DEMO_MODE__ && demoActive() && <DemoSettings />}
+    <SettingsLayout desktop={desktop}>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
+        <div
+          data-testid="settings-page"
+          className={desktop
+            ? 'max-w-[860px] px-4 pt-1 pb-10 flex flex-col'
+            : 'max-w-lg mx-auto px-4 pt-5 pb-10 flex flex-col gap-7'}
+        >
+          {__DEMO_MODE__ && demoActive() && <DemoSettings />}
 
-        {!isInstalled() && (
-          <SettingsSection title="Install app">
-            <SettingsInfo
-              icon={<AddToHomeIcon />}
-              title="Add Bummer to your Home Screen"
-              subtitle={`It works best as an installed app. ${getInstallInstructions()}`}
+          {install && <SettingsSection title="Install app">{install}</SettingsSection>}
+
+          <SettingsSection title="Library">
+            <SettingsRow
+              icon={<DownloadIcon />}
+              title="Export library"
+              action="Export"
+              subtitle={exportError ? <span className="text-red-400">{exportError}</span> : 'Albums and tags as CSV and JSON'}
+              trailing={exportLoading ? <Spinner size={16} label="Exporting" /> : <Chevron />}
+              onClick={handleExport}
+              disabled={exportLoading}
+              busy={exportLoading}
             />
           </SettingsSection>
-        )}
 
-        <SettingsSection title="Library">
-          <SettingsRow
-            icon={<DownloadIcon />}
-            title="Export library"
-            subtitle={exportError ? <span className="text-red-400">{exportError}</span> : 'Albums and tags as CSV and JSON'}
-            trailing={exportLoading ? <Spinner size={16} label="Exporting" /> : <Chevron />}
-            onClick={handleExport}
-            disabled={exportLoading}
-            busy={exportLoading}
-          />
-        </SettingsSection>
+          <SettingsSection title="Feedback">
+            <SettingsRow
+              icon={<ChatIcon />}
+              title="Send feedback"
+              subtitle="Ideas and bugs, on GitHub"
+              trailing={<ExternalIcon />}
+              href="https://github.com/toofanian/bummer/discussions"
+            />
+          </SettingsSection>
 
-        <SettingsSection title="Feedback">
-          <SettingsRow
-            icon={<ChatIcon />}
-            title="Send feedback"
-            subtitle="Ideas and bugs, on GitHub"
-            trailing={<ExternalIcon />}
-            href="https://github.com/toofanian/bummer/discussions"
-          />
-        </SettingsSection>
+          <SettingsSection title="Account">
+            {desktop ? (
+              <SettingsInfo title={email ?? 'Signed in'} subtitle={email ? 'Signed in' : undefined}>
+                <button type="button" className={`${desktopButton} text-text`} onClick={onLogout}>Log out</button>
+              </SettingsInfo>
+            ) : (
+              <>
+                {email && <SettingsInfo icon={<PersonIcon />} title={email} subtitle="Signed in" trailing={null} />}
+                <SettingsRow icon={<SignOutIcon />} title="Log out" trailing={null} onClick={onLogout} />
+              </>
+            )}
+            <SettingsRow icon={<TrashIcon />} title="Delete account" action="Delete" danger trailing={null} onClick={() => setDeleteModalOpen(true)} />
+          </SettingsSection>
 
-        <SettingsSection title="Account">
-          {email && <SettingsInfo icon={<PersonIcon />} title={email} subtitle="Signed in" trailing={null} />}
-          <SettingsRow icon={<SignOutIcon />} title="Log out" trailing={null} onClick={onLogout} />
-          <SettingsRow icon={<TrashIcon />} title="Delete account" danger trailing={null} onClick={() => setDeleteModalOpen(true)} />
-        </SettingsSection>
+          <p data-testid="settings-version" className={`text-[12px] text-text-dim ${desktop ? 'pt-6' : 'text-center'}`}>
+            Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
+          </p>
+        </div>
 
-        <p data-testid="settings-version" className="text-center text-[12px] text-text-dim">
-          Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
-        </p>
-      </div>
-
-      {deleteModalOpen && (
-        <div
-          className="fixed inset-0 z-[700] flex items-center justify-center bg-scrim p-5"
-          onClick={(e) => { if (e.target === e.currentTarget && !deleting) closeDeleteModal() }}
-        >
+        {deleteModalOpen && (
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-account-title"
-            className="bg-surface border border-border rounded-2xl p-5 max-w-sm w-full flex flex-col gap-3 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
+            className="fixed inset-0 z-[700] flex items-center justify-center bg-scrim p-5"
+            onClick={(e) => { if (e.target === e.currentTarget && !deleting) closeDeleteModal() }}
           >
-            <h2 id="delete-account-title" className="font-sans text-[17px] font-semibold normal-case tracking-normal text-text">Delete account?</h2>
-            <p className="text-sm leading-relaxed text-text-dim">
-              This permanently deletes your Bummer account and everything in it:
-              your Spotify connection, tags, folders, ratings, play history and
-              library snapshots. It can&apos;t be undone.
-            </p>
-            <label className="flex flex-col gap-1.5 text-sm text-text-dim">
-              <span>Type <span className="font-semibold text-text">DELETE</span> to confirm</span>
-              <input
-                type="text"
-                value={confirmText}
-                onChange={(e) => setConfirmText(e.target.value)}
-                placeholder="DELETE"
-                autoCapitalize="characters"
-                autoComplete="off"
-                className="!h-11 !px-3 !rounded-lg !text-[15px]"
-                autoFocus
-              />
-            </label>
-            {deleteError && <p className="text-red-400 text-sm">{deleteError}</p>}
-            <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleDeleteConfirm}
-                disabled={confirmText !== 'DELETE' || deleting}
-                className="w-full h-11 text-[15px] font-semibold text-white bg-delete-red border-none rounded-lg hover:bg-delete-red hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {deleting ? 'Deleting\u2026' : 'Permanently delete'}
-              </button>
-              <button
-                type="button"
-                onClick={closeDeleteModal}
-                disabled={deleting}
-                className="w-full h-11 text-[15px] font-semibold text-text bg-surface-2 border-none rounded-lg hover:bg-selected disabled:opacity-50"
-              >
-                Cancel
-              </button>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-account-title"
+              className="bg-surface border border-border rounded-2xl p-5 max-w-sm w-full flex flex-col gap-3 shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
+            >
+              <h2 id="delete-account-title" className="font-sans text-[17px] font-semibold normal-case tracking-normal text-text">Delete account?</h2>
+              <p className="text-sm leading-relaxed text-text-dim">
+                This permanently deletes your Bummer account and everything in it:
+                your Spotify connection, tags, folders, ratings, play history and
+                library snapshots. It can&apos;t be undone.
+              </p>
+              <label className="flex flex-col gap-1.5 text-sm text-text-dim">
+                <span>Type <span className="font-semibold text-text">DELETE</span> to confirm</span>
+                <input
+                  type="text"
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  className="!h-11 !px-3 !rounded-lg !text-[15px]"
+                  autoFocus
+                />
+              </label>
+              {deleteError && <p className="text-red-400 text-sm">{deleteError}</p>}
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDeleteConfirm}
+                  disabled={confirmText !== 'DELETE' || deleting}
+                  className="w-full h-11 text-[15px] font-semibold text-white bg-delete-red border-none rounded-lg hover:bg-delete-red hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {deleting ? 'Deleting\u2026' : 'Permanently delete'}
+                </button>
+                <button
+                  type="button"
+                  onClick={closeDeleteModal}
+                  disabled={deleting}
+                  className="w-full h-11 text-[15px] font-semibold text-text bg-surface-2 border-none rounded-lg hover:bg-selected disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </SettingsLayout>
   )
 }
 
