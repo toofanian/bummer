@@ -22,15 +22,15 @@ const NAV = [
 const PRINCIPLES = [
   {
     title: 'The album is the unit',
-    body: 'Library, tags and listening history are organized by album, not by song. An album page shows the full tracklist in order.',
+    body: 'Everything is organized by album, not by song.',
   },
   {
     title: 'Curated, not spoonfed',
-    body: "Bummer sorts and filters your albums and shows you ones you haven't played in a while. It never picks what plays next.",
+    body: 'Bummer helps you find albums. You pick what plays.',
   },
   {
     title: 'Only albums you saved',
-    body: 'Every list in Bummer comes from albums you saved. No ads, no sponsored albums, no recommendations from outside your library.',
+    body: 'Every list comes from your own library.',
   },
 ]
 
@@ -45,27 +45,27 @@ const TOUR = [
 const COMMITMENTS = [
   {
     title: 'No algorithmic feed',
-    body: 'Home, Library and Digest show only your own albums, sorted by date, plays or name, or picked by the Home rules above.',
+    body: 'Only your albums, in an order you can see.',
   },
   {
     title: 'No ads, no tracking',
     body: 'No ad networks and no analytics scripts.',
   },
   {
-    title: 'Your streaming service holds your library',
-    body: 'Your albums come from your streaming service. Bummer stores only what you add on top: tags, folders, rotation and play history.',
+    title: 'Your library stays put',
+    body: 'Bummer stores only what you add: tags, rotation and plays.',
   },
   {
     title: 'Your password stays yours',
-    body: 'You sign in on your streaming service’s own page. Bummer never sees your password.',
+    body: 'Bummer never sees it.',
   },
   {
     title: 'Take your data with you',
-    body: 'Export your albums, tags and rotation from Settings at any time, as plain CSV files.',
+    body: 'Export everything as CSV, any time.',
   },
   {
     title: 'Public code',
-    body: 'The code and the backlog are public on GitHub. Bug reports and ideas are filed there.',
+    body: 'The code and backlog are on GitHub.',
   },
 ]
 
@@ -76,34 +76,33 @@ const STEPS = [
   },
   {
     title: 'Connect your streaming service',
-    body: 'Link Spotify today, Apple Music soon. Bummer walks you through it in a few minutes.',
+    body: 'Spotify today, Apple Music soon.',
   },
   {
     title: 'Start listening',
-    body: 'Your saved albums appear. On iPhone, open Bummer in Safari and choose Add to Home Screen to run it full screen like an app.',
+    body: 'Your albums load. On iPhone, add it to your home screen.',
   },
 ]
 
 const FAQ = [
   {
     q: 'Does Bummer replace my streaming service?',
-    a: 'No. Bummer reads your library from your streaming service and controls its playback. Your service, on your phone, Mac or a speaker, does the playing.',
+    a: 'No. It works on top of it and controls its playback.',
   },
   {
     q: 'Which services and plans work?',
-    a: 'Spotify Premium today, because Spotify only allows developer apps and remote playback for Premium accounts. Apple Music support is coming.',
+    a: 'Spotify Premium today. Apple Music soon.',
   },
   {
     q: 'Which devices does it work on?',
-    a: 'Any modern browser. It is designed for iPhone and Mac, and on iPhone it can be added to the home screen.',
+    a: 'Any modern browser, made for iPhone and Mac.',
   },
   {
     q: 'Where do I send feedback?',
     a: (
       <>
         <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a> or{' '}
-        <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">suggest an idea</a> on GitHub. Ideas with the most
-        votes move up the <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">backlog</a>.
+        <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">suggest an idea</a> on GitHub.
       </>
     ),
   },
@@ -195,14 +194,13 @@ export default function LandingPage({ screens = SCREENS }) {
             <p className="lp-label">An album-first app for your music library</p>
             <h1 className="lp-h1">The death of shuffle.</h1>
             <p className="lp-hero-lead">
-              Bummer turns your streaming library into an album collection you can sort, tag and play with intention.
-              No feed, and no suggestions from outside your saved albums.
+              Your streaming library as an album collection. Sort it, tag it, play it with intention.
             </p>
             <div className="lp-actions">
               <OpenButton />
               <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
             </div>
-            <p className="lp-fineprint">Runs in the browser on iPhone and Mac. Works with Spotify Premium; Apple Music is coming.</p>
+            <p className="lp-fineprint">For iPhone and Mac. Spotify today, Apple Music soon.</p>
             </div>
             <div className="lp-hero-media">
               <Screen screen={screen('hero-desktop')} />
@@ -216,12 +214,10 @@ export default function LandingPage({ screens = SCREENS }) {
             <SectionHead label="Ethos" title="Albums, with intention." />
             <div className="lp-manifesto">
               <p>
-                Streaming apps are built around songs and playlists. Shuffle, autoplay and recommendations pick what
-                plays next, so albums rarely get played start to finish, and the ones you saved are easy to forget.
+                Streaming apps are built for shuffle, autoplay and recommendations. Albums get skipped and forgotten.
               </p>
               <p>
-                Bummer works the other way. It organizes everything by album, shows only albums you saved, and plays
-                only what you pick. It is a more intentional way to listen.
+                Bummer puts your albums first, and you choose what plays.
               </p>
             </div>
             <ol className="lp-principles">
@@ -277,8 +273,8 @@ export default function LandingPage({ screens = SCREENS }) {
 
         <section id="start" className="lp-section lp-section--alt">
           <div className="lp-wrap">
-            <SectionHead label="Get started" title="Set up in about five minutes.">
-              You need a Google account and Spotify Premium. Apple Music is coming.
+            <SectionHead label="Get started" title="Set up in a few minutes.">
+              You need a Google account and a streaming account.
             </SectionHead>
             <ol className="lp-steps">
               {STEPS.map((s, i) => (
