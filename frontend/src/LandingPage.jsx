@@ -76,18 +76,18 @@ const STEPS = [
   },
   {
     title: 'Connect your streaming service',
-    body: 'Spotify today, Apple Music soon.',
+    body: ['Spotify today', 'Apple Music soon'],
   },
   {
     title: 'Start listening',
-    body: 'Your albums load. On iPhone, add it to your home screen.',
+    body: ['Your albums load', 'On iPhone, add it to your home screen'],
   },
 ]
 
 const FAQ = [
   {
     q: 'Does Bummer replace my streaming service?',
-    a: 'No. It works on top of it and controls its playback.',
+    a: 'No. Bummer uses it to play your music.',
   },
   {
     q: 'Which services and plans work?',
@@ -281,7 +281,7 @@ export default function LandingPage({ screens = SCREENS }) {
                 <li key={s.title}>
                   <span className="lp-step-num">{i + 1}</span>
                   <h3>{s.title}</h3>
-                  <p>{s.body}</p>
+                  {Array.isArray(s.body) ? <ul className="lp-bullets">{s.body.map(b => <li key={b}>{b}</li>)}</ul> : <p>{s.body}</p>}
                 </li>
               ))}
             </ol>
