@@ -1,8 +1,11 @@
 // Real album covers for the demo library (#378): 1000 covers from the
-// owner's own Spotify library, hot-linked from Spotify's image CDN (nothing
-// is bundled). Only the 24-hex image id is kept; the full 640px URL is
-// https://i.scdn.co/image/ab67616d0000b273<id>. Titles and artists in the
-// demo stay made up; these are just the pictures.
+// owner's own Spotify library, shrunk to 240px JPEGs in ./covers/ and bundled
+// with the demo build (only the demo imports them), so previews show them
+// anywhere, Claude previews included. Titles and artists in the demo stay
+// made up; these are just the pictures. Each file is named by its Spotify
+// image id (https://i.scdn.co/image/ab67616d0000b273<id>).
+const files = import.meta.glob('./covers/*.jpg', { eager: true, query: '?url', import: 'default' })
+
 export const COVER_IDS = [
   '00388d66c87c2c0033849bfd 0046a208f9a9655e3f461851 005ee342f4eef2cc6e8436ab 00702474f8e0e2b6155d48e3',
   '008191e1d3d9702506d00e9c 00b1ad0727b1682a892d923f 00b39b4a73d28536690b355c 00b9e955d2b2a0be08152a8c',
@@ -256,6 +259,4 @@ export const COVER_IDS = [
   '95f754318336a07e85ec59bc 95fb91e247a5a62a71f4e5c1 95ff2780a1b21ced4a9a1543 962ce52e166e5e1dd7c2f4a3',
 ].join(' ').split(' ')
 
-export function coverUrl(id) {
-  return `https://i.scdn.co/image/ab67616d0000b273${id}`
-}
+export const COVER_URLS = COVER_IDS.map(id => files[`./covers/${id}.jpg`]).filter(Boolean)

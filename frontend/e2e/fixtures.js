@@ -1,19 +1,8 @@
 import { test as base, expect } from '@playwright/test'
 
-const ONE_PIXEL_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-)
-
 // Every test opens the app in demo mode and fails if the page throws or logs
 // a console error: a blank screen or a crash should never pass quietly.
 export const test = base.extend({
-  // Demo album covers are real Spotify covers (#378). Tests answer them with a
-  // 1px image so they never depend on, or wait for, Spotify's CDN.
-  covers: [async ({ page }, use) => {
-    await page.route('https://i.scdn.co/**', route => route.fulfill({ contentType: 'image/png', body: ONE_PIXEL_PNG }))
-    await use()
-  }, { auto: true }],
   errors: [async ({ page }, use) => {
     const errors = []
     page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))

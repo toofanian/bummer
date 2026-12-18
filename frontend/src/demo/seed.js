@@ -10,7 +10,7 @@
 // folders, very long names, unicode, albums with no label or no cover,
 // many-artist collaborations, singles and 40-track box sets.
 
-import { COVER_IDS, coverUrl } from './coverPool'
+import { COVER_URLS } from './coverPool'
 
 const DAY = 86400000
 
@@ -52,10 +52,11 @@ function escapeXml(s) {
 // so it stays the same across reloads. `taken` holds covers already used, so
 // no two albums share one.
 export function coverArt(title, artist, taken = new Set()) {
-  let i = hashString(`${title}|${artist}`) % COVER_IDS.length
-  while (taken.has(i)) i = (i + 1) % COVER_IDS.length
+  if (!COVER_URLS.length) return null
+  let i = hashString(`${title}|${artist}`) % COVER_URLS.length
+  while (taken.has(i)) i = (i + 1) % COVER_URLS.length
   taken.add(i)
-  return coverUrl(COVER_IDS[i])
+  return COVER_URLS[i]
 }
 
 // A made-up record-label logo (#277): a mark and the name, black on clear,

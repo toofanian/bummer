@@ -457,19 +457,18 @@ test('tapping the open top tab scrolls its list to the top (#343)', async ({ pag
   await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBe(0)
 })
 
-// Lists load the 300px cover (#338); big views must still get the 640px
-// art, or they show a blurry upscale (#360). Demo covers are real Spotify
-// covers (#378).
-test('Now Playing and the album page show full-size art, lists the small cover (#360)', async ({ page }) => {
+// Demo covers are bundled 240px JPEGs (#378); lists, Now Playing and the
+// album page all show them.
+test('Now Playing, the album page and lists show the bundled demo covers (#378)', async ({ page }) => {
   await openApp(page)
   const tile = page.locator('[data-testid^="album-item-"]:visible img').first()
-  await expect.poll(() => tile.getAttribute('src')).toMatch(/^https:\/\/i\.scdn\.co\/image\/ab67616d00001e02/)
+  await expect.poll(() => tile.getAttribute('src')).toMatch(/\.jpg$|^data:image\/jpeg/)
 
   await miniBar(page).getByText('Atlas (Interlude)').tap()
   const full = page.getByRole('dialog', { name: 'Now playing' })
   const art = full.getByRole('img', { name: 'Album art' })
   await expect(art).toBeVisible()
-  await expect(art).toHaveAttribute('src', /^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273/)
+  await expect(art).toHaveAttribute('src', /\.jpg$|^data:image\/jpeg/)
   await full.getByRole('button', { name: 'Close now playing' }).tap()
 
   await tab(page, 'Library')
@@ -478,7 +477,7 @@ test('Now Playing and the album page show full-size art, lists the small cover (
   await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
   const cover = page.getByTestId('album-page').getByRole('img', { name: 'Brass Republic' })
   await expect(cover).toBeVisible()
-  await expect(cover).toHaveAttribute('src', /^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273/)
+  await expect(cover).toHaveAttribute('src', /\.jpg$|^data:image\/jpeg/)
 })
 
 // Hold a one-finger swipe halfway across Home's tabs and read the labels.

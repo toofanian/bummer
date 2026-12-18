@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createSeed } from './seed'
+import { COVER_URLS } from './coverPool'
 import { buildFolderTree } from '../lib/folderTree'
 import { normalizeLabel, splitLabels, isSelfReleased } from '../lib/labels'
 
@@ -45,9 +46,13 @@ describe('createSeed', () => {
     expect(albumIds.size).toBe(seed.albums.length)
   })
 
+  it('bundles all 1000 demo covers (#378)', () => {
+    expect(COVER_URLS).toHaveLength(1000)
+  })
+
   it('uses real album covers, each album its own (#378)', () => {
     const urls = [...seed.albums, ...seed.removedAlbums].map(a => a.image_url).filter(Boolean)
-    for (const u of urls) expect(u).toMatch(/^https:\/\/i\.scdn\.co\/image\/ab67616d0000b273[0-9a-f]{24}$/)
+    for (const u of urls) expect(u).toMatch(/covers\/[0-9a-f]{24}\.jpg$/)
     expect(new Set(urls).size).toBe(urls.length)
   })
 
