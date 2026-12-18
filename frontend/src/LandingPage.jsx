@@ -1,124 +1,295 @@
-import { useEffect, useState } from 'react'
-import { Splide, SplideSlide } from '@splidejs/react-splide'
-import '@splidejs/splide/css/core'
+import { useState } from 'react'
+import { SCREENS, screenById } from './landing/screens.js'
 
-const screenshots = [
-  { src: '/screenshots/home.png', alt: 'Home' },
-  { src: '/screenshots/library.png', alt: 'Library' },
-  { src: '/screenshots/collections.png', alt: 'Collections' },
-  { src: '/screenshots/digest.png', alt: 'Digest' },
+// The public one-pager at thedeathofshuffle.com (#368). Plain sections, no
+// scroll-driven effects: nothing listens to scroll and nothing animates in.
+
+const APP_URL = 'https://app.thedeathofshuffle.com'
+const REPO_URL = 'https://github.com/toofanian/bummer'
+const LINKS = {
+  bug: `${REPO_URL}/issues/new?template=bug.yml`,
+  idea: `${REPO_URL}/discussions/categories/ideas`,
+  backlog: 'https://github.com/users/toofanian/projects/3',
+}
+
+const NAV = [
+  { href: '#tour', label: 'Tour' },
+  { href: '#start', label: 'Get started' },
 ]
 
-export default function LandingPage() {
-  const [lightbox, setLightbox] = useState(null)
+const TOUR = [
+  { screen: 'home', label: 'Home', title: 'Four lists of your albums', body: 'Added, Played, Related and Lost.' },
+  { screen: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
+  { screen: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
+  { screen: 'album', label: 'Album', title: 'Play the whole record', body: 'Plays on your phone, your Mac or a speaker.' },
+  { screen: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
+]
 
-  function closeLightbox() { setLightbox(null) }
+const STEPS = [
+  {
+    title: 'Sign in',
+    body: 'Open Bummer and sign in with Google.',
+  },
+  {
+    title: 'Connect your streaming service',
+    body: ['Spotify today', 'Apple Music soon'],
+  },
+  {
+    title: 'Start listening',
+    body: ['Your albums load', 'On iPhone, add it to your home screen'],
+  },
+]
 
-  useEffect(() => {
-    function onKeyDown(e) {
-      if (e.key === 'Escape') setLightbox(null)
-      if (e.key === 'ArrowRight') setLightbox(i => i === null ? null : (i + 1) % screenshots.length)
-      if (e.key === 'ArrowLeft') setLightbox(i => i === null ? null : (i - 1 + screenshots.length) % screenshots.length)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+const FAQ = [
+  {
+    q: 'Does Bummer replace my streaming service?',
+    a: 'No. Bummer uses it to play your music.',
+  },
+  {
+    q: 'What does Bummer keep about me?',
+    a: 'Only what you add: tags, rotation and plays. No ads, no tracking. Export it all as CSV any time.',
+  },
+  {
+    q: 'Which services and plans work?',
+    a: 'Spotify Premium today. Apple Music soon.',
+  },
+  {
+    q: 'Which devices does it work on?',
+    a: 'Any modern browser, made for iPhone and Mac.',
+  },
+  {
+    q: 'Where do I send feedback?',
+    a: (
+      <>
+        <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a> or{' '}
+        <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">suggest an idea</a> on GitHub.
+      </>
+    ),
+  },
+]
+
+const VIDEO = /\.(mp4|webm)$/i
+
+// One screenshot (or clip). Falls back to a labelled placeholder that says
+// which file to add and at what size, until that file exists.
+export function Screen({ screen, className = '' }) {
+  const [missing, setMissing] = useState(false)
+  const src = `/screenshots/landing/${screen.file}`
+  const frame = `lp-frame lp-frame--${screen.device} ${className}`
+  const ratio = { aspectRatio: `${screen.width} / ${screen.height}` }
+
+  let media
+  if (missing) {
+    media = (
+      <div className="lp-slot" role="img" aria-label={screen.alt}>
+        <span className="lp-slot-kicker">Screenshot</span>
+        <span className="lp-slot-file">{screen.file}</span>
+        <span className="lp-slot-size">{screen.width}×{screen.height}</span>
+        <span className="lp-slot-shoot">{screen.shoot}</span>
+      </div>
+    )
+  } else if (VIDEO.test(screen.file)) {
+    media = (
+      <video
+        src={src}
+        aria-label={screen.alt}
+        muted
+        loop
+        autoPlay
+        playsInline
+        preload="metadata"
+        onError={() => setMissing(true)}
+      />
+    )
+  } else {
+    media = <img src={src} alt={screen.alt} loading="lazy" decoding="async" onError={() => setMissing(true)} />
+  }
 
   return (
-    <>
-    {lightbox !== null && (
-      <div
-        className="landing-lightbox"
-        onClick={closeLightbox}
-      >
-        <img
-          src={screenshots[lightbox].src}
-          alt={screenshots[lightbox].alt}
-          className="landing-lightbox-img"
-          onClick={closeLightbox}
-        />
-      </div>
-    )}
-    <main className="landing-page h-screen flex flex-col px-6 py-8 md:py-10 overflow-hidden relative">
-      {/* Noise overlay */}
-      <div className="landing-noise" aria-hidden="true" />
+    <figure className={frame} data-screen={screen.id} style={ratio}>
+      {media}
+    </figure>
+  )
+}
 
-      {/* Top section — heading + subheading, positioned above center */}
-      <div className="flex-1 flex flex-col justify-end pb-4 md:pb-6 relative z-10">
-        <h1 className="landing-heading text-center">
-          THE DEATH OF SHUFFLE
-        </h1>
-        <p className="landing-subheading text-center mt-2 md:mt-3">
-          An album-first music interface, for a more intentional experience.
-        </p>
-      </div>
+function Logo() {
+  return <span className="lp-logo">Bummer</span>
+}
 
-      {/* Divider */}
-      <div className="landing-divider relative z-10" />
+function OpenButton({ className = '' }) {
+  return <a href={APP_URL} className={`lp-button lp-button--primary ${className}`}>Open Bummer</a>
+}
 
-      {/* Carousel — the hero */}
-      <div className="flex-[2] flex items-start justify-center pt-4 md:pt-6 relative z-10">
-        <div className="w-full max-w-md md:max-w-lg">
-          <Splide
-            options={{
-              type: 'loop',
-              autoplay: true,
-              interval: 5000,
-              pauseOnHover: true,
-              pagination: true,
-              arrows: false,
-              drag: true,
-            }}
-            aria-label="Feature screenshots"
-          >
-            {screenshots.map((s, i) => (
-              <SplideSlide key={s.alt}>
-                <div className="landing-screenshot-wrapper">
-                  <img
-                    src={s.src}
-                    alt={s.alt}
-                    className="landing-screenshot cursor-pointer"
-                    onClick={() => setLightbox(i)}
-                  />
-                </div>
-              </SplideSlide>
-            ))}
-          </Splide>
+function SectionHead({ label, title, children }) {
+  return (
+    <header className="lp-section-head">
+      <p className="lp-label">{label}</p>
+      <h2 className="lp-h2">{title}</h2>
+      {children && <p className="lp-lead">{children}</p>}
+    </header>
+  )
+}
+
+// The tour as a slideshow: one screen at a time, picked with tabs or arrows.
+// It never advances on its own.
+function Tour({ screen }) {
+  const [index, setIndex] = useState(0)
+  const go = i => setIndex((i + TOUR.length) % TOUR.length)
+  const onKey = e => {
+    if (e.key === 'ArrowRight') go(index + 1)
+    else if (e.key === 'ArrowLeft') go(index - 1)
+  }
+
+  return (
+    <div className="lp-show">
+      <div className="lp-show-bar">
+        <div role="tablist" aria-label="Screens" className="lp-show-tabs" onKeyDown={onKey}>
+          {TOUR.map((t, i) => (
+            <button
+              key={t.screen}
+              type="button"
+              role="tab"
+              id={`lp-tab-${t.screen}`}
+              aria-selected={i === index}
+              aria-controls={`lp-slide-${t.screen}`}
+              tabIndex={i === index ? 0 : -1}
+              onClick={() => go(i)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="lp-show-arrows">
+          <button type="button" aria-label="Previous screen" onClick={() => go(index - 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <button type="button" aria-label="Next screen" onClick={() => go(index + 1)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
         </div>
       </div>
-
-      {/* CTA — own flex zone to keep distance from footer */}
-      <div className="flex-1 flex items-center justify-center relative z-10">
-        <a
-          href="https://app.thedeathofshuffle.com"
-          className="landing-cta"
-        >
-          Bummer
-        </a>
-      </div>
-
-      {/* Footer — pinned to bottom */}
-      <div className="pb-3 relative z-10">
-        <footer className="text-center">
-          <p className="text-text-dim text-xs tracking-wide mb-1.5">
-            Feedback welcome.
-          </p>
-          <a
-            href="https://github.com/toofanian/bummer"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="GitHub repository"
-            className="inline-block text-text-dim hover:text-text transition-colors duration-200"
+      {TOUR.map((t, i) => {
+        const s = screen(t.screen)
+        return (
+          <div
+            key={t.screen}
+            role="tabpanel"
+            id={`lp-slide-${t.screen}`}
+            aria-labelledby={`lp-tab-${t.screen}`}
+            hidden={i !== index}
+            className={`lp-slide lp-slide--${s.device}`}
           >
-            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" />
-            </svg>
-          </a>
-        </footer>
-      </div>
+            <div className="lp-slide-text">
+              <h3 className="lp-h3">{t.title}</h3>
+              <p>{t.body}</p>
+              <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
+            </div>
+            <div className="lp-slide-media">
+              <Screen screen={s} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
+export default function LandingPage({ screens = SCREENS }) {
+  const screen = id => screenById(screens, id)
 
-    </main>
-    </>
+  return (
+    <div className="lp">
+      <a href="#tour" className="lp-skip">Skip to content</a>
+
+      <header className="lp-topbar">
+        <div className="lp-wrap lp-topbar-inner">
+          <a href="#top" aria-label="Bummer, back to top"><Logo /></a>
+          <nav aria-label="Sections" className="lp-nav">
+            {NAV.map(n => <a key={n.href} href={n.href}>{n.label}</a>)}
+          </nav>
+          <OpenButton className="lp-button--small" />
+        </div>
+      </header>
+
+      <main id="top">
+        <div className="lp-hero">
+          <div className="lp-wrap lp-hero-grid">
+            <div className="lp-hero-text">
+            <p className="lp-label">An album-first app for your music library</p>
+            <h1 className="lp-h1">The death of shuffle.</h1>
+            <p className="lp-hero-lead">
+              Your streaming library as an album collection. Sort it, tag it, play it with intention.
+            </p>
+            <div className="lp-actions">
+              <OpenButton />
+              <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
+            </div>
+            <p className="lp-fineprint">For iPhone and Mac. Spotify today, Apple Music soon.</p>
+            </div>
+            <div className="lp-hero-media">
+              <Screen screen={screen('hero-desktop')} />
+              <Screen screen={screen('hero-phone')} className="lp-hero-phone" />
+            </div>
+          </div>
+        </div>
+
+        <section id="tour" className="lp-section lp-section--alt">
+          <div className="lp-wrap">
+            <SectionHead label="Tour" title="The main screens." />
+            <Tour screen={screen} />
+          </div>
+        </section>
+
+        <section id="start" className="lp-section">
+          <div className="lp-wrap">
+            <SectionHead label="Get started" title="Set up in a few minutes.">
+              You need a Google account and a streaming account.
+            </SectionHead>
+            <ol className="lp-steps">
+              {STEPS.map((s, i) => (
+                <li key={s.title}>
+                  <span className="lp-step-num">{i + 1}</span>
+                  <h3>{s.title}</h3>
+                  {Array.isArray(s.body) ? <ul className="lp-bullets">{s.body.map(b => <li key={b}>{b}</li>)}</ul> : <p>{s.body}</p>}
+                </li>
+              ))}
+            </ol>
+            <div className="lp-actions lp-actions--after">
+              <OpenButton />
+            </div>
+          </div>
+        </section>
+
+        <section id="faq" className="lp-section lp-section--alt">
+          <div className="lp-wrap lp-split">
+            <SectionHead label="Questions" title="Good to know." />
+            <div className="lp-faq">
+              {FAQ.map(f => (
+                <details key={f.q}>
+                  <summary>{f.q}</summary>
+                  <p>{f.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="lp-footer">
+        <div className="lp-wrap lp-footer-inner">
+          <div>
+            <Logo />
+            <p className="lp-footer-tag">The death of shuffle.</p>
+          </div>
+          <nav aria-label="Links" className="lp-footer-links">
+            <a href={APP_URL}>Open Bummer</a>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a>
+            <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
+            <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">Backlog</a>
+          </nav>
+        </div>
+      </footer>
+    </div>
   )
 }
