@@ -1,4 +1,5 @@
-// Demo covers, artist photos and label logos are SVG data URIs (seed.js). An
+// Demo artist photos and label logos are SVG data URIs (seed.js; album covers
+// were too until #378). An
 // iPhone redraws an SVG <img> each time that part of the page is painted, and
 // while scrolling it paints new parts of the page constantly, so in previews
 // covers popped in as they came on screen (#338). Real Spotify covers are
