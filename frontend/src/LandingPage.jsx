@@ -38,7 +38,7 @@ const TOUR = [
   { screen: 'home', label: 'Home', title: 'Four lists of your albums', body: 'Added, Played, Related and Lost.' },
   { screen: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
   { screen: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
-  { screen: 'album', label: 'Album and playback', title: 'Play the whole record', body: 'Plays on your phone, Mac or any Spotify Connect speaker.' },
+  { screen: 'album', label: 'Album and playback', title: 'Play the whole record', body: 'Plays on your phone, your Mac or a speaker.' },
   { screen: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
 ]
 
@@ -52,12 +52,12 @@ const COMMITMENTS = [
     body: 'No ad networks and no analytics scripts.',
   },
   {
-    title: 'Spotify holds your library',
-    body: 'Your library comes from Spotify. Bummer stores only what you add on top: tags, folders, rotation and play history.',
+    title: 'Your streaming service holds your library',
+    body: 'Your albums come from your streaming service. Bummer stores only what you add on top: tags, folders, rotation and play history.',
   },
   {
-    title: 'Your password stays with Spotify',
-    body: "Bummer never sees your Spotify password or your app's Client secret, only its Client ID, which is public.",
+    title: 'Your password stays with your service',
+    body: 'Bummer never sees your streaming password. You connect through your service’s own sign-in page, and can disconnect from your account there at any time.',
   },
   {
     title: 'Take your data with you',
@@ -75,8 +75,8 @@ const STEPS = [
     body: 'Open Bummer and sign in with Google.',
   },
   {
-    title: 'Connect Spotify',
-    body: 'Spotify lets each developer app serve its owner and up to five other people, so every listener makes their own small app on Spotify’s developer site. Bummer walks you through every click. It takes about three minutes and is easiest on a computer.',
+    title: 'Connect your streaming service',
+    body: 'Bummer works with Spotify today; Apple Music is coming. Spotify only lets a developer app serve six people, so you make your own small app on Spotify’s developer site. Bummer walks you through it in about three minutes, easiest on a computer.',
   },
   {
     title: 'Start listening',
@@ -86,12 +86,12 @@ const STEPS = [
 
 const FAQ = [
   {
-    q: 'Does Bummer replace Spotify?',
-    a: 'No. Bummer reads your Spotify library and controls Spotify’s playback through Spotify Connect. Spotify, on your phone, Mac or a speaker, does the playing.',
+    q: 'Does Bummer replace my streaming service?',
+    a: 'No. Bummer reads your library from your streaming service and controls its playback. Your service, on your phone, Mac or a speaker, does the playing.',
   },
   {
-    q: 'Why do I need Spotify Premium?',
-    a: 'Spotify only allows developer apps and remote playback control for Premium accounts.',
+    q: 'Which services and plans work?',
+    a: 'Spotify Premium today, because Spotify only allows developer apps and remote playback for Premium accounts. Apple Music support is coming.',
   },
   {
     q: 'Which devices does it work on?',
@@ -192,17 +192,17 @@ export default function LandingPage({ screens = SCREENS }) {
         <div className="lp-hero">
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-text">
-            <p className="lp-label">An album-first app for your Spotify library</p>
+            <p className="lp-label">An album-first app for your music library</p>
             <h1 className="lp-h1">The death of shuffle.</h1>
             <p className="lp-hero-lead">
-              Bummer turns your Spotify library into an album collection you can sort, tag and play with intention.
+              Bummer turns your streaming library into an album collection you can sort, tag and play with intention.
               No feed, and no suggestions from outside your saved albums.
             </p>
             <div className="lp-actions">
               <OpenButton />
               <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
             </div>
-            <p className="lp-fineprint">Runs in the browser on iPhone and Mac. Needs Spotify Premium.</p>
+            <p className="lp-fineprint">Runs in the browser on iPhone and Mac. Works with Spotify Premium; Apple Music is coming.</p>
             </div>
             <div className="lp-hero-media">
               <Screen screen={screen('hero-desktop')} />
@@ -278,7 +278,7 @@ export default function LandingPage({ screens = SCREENS }) {
         <section id="start" className="lp-section lp-section--alt">
           <div className="lp-wrap">
             <SectionHead label="Get started" title="Set up in about five minutes.">
-              You need a Spotify Premium account and a Google account.
+              You need a Google account and Spotify Premium. Apple Music is coming.
             </SectionHead>
             <ol className="lp-steps">
               {STEPS.map((s, i) => (
