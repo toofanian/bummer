@@ -53,14 +53,6 @@ export function tourSteps({ isMobile }) {
       view: 'home',
     },
     {
-      id: 'library',
-      title: 'Library',
-      body: 'Every album you’ve saved in Spotify, three ways:',
-      points: ['**Albums**', '**Artists**', '**Labels**'],
-      target: '[role="tablist"][aria-label="Library view"]',
-      view: 'library',
-    },
-    {
       id: 'filter',
       title: 'Filter',
       body: 'Show one at a time:',

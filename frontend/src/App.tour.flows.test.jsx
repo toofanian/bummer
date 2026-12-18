@@ -53,15 +53,15 @@ describe('first-time walkthrough (#355)', () => {
     await tourCard('Welcome to Bummer')
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await tourCard('Playback')
-    // Playback, Home, Albums, then the Library steps open the Library tab.
+    // Playback, Home, Albums, then the Filter step opens the Library tab.
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await tourCard('Home')
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
-    await tourCard('Library')
+    await tourCard('Filter')
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Library view' })).toBeVisible())
     await user.click(screen.getByRole('button', { name: 'Skip tour' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Library' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filter' })).not.toBeInTheDocument())
     expect(localStorage.getItem('bummer_tour_pending')).toBeNull()
     unmount()
     render(<App />)

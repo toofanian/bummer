@@ -6,7 +6,7 @@ const ids = steps => steps.map(s => s.id)
 describe('tourSteps (#355)', () => {
   it('walks the app in order on the phone, with the gestures step', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'player', 'home', 'album', 'library', 'filter', 'rotation', 'tags', 'tags-tab',
+      'welcome', 'player', 'home', 'album', 'filter', 'rotation', 'tags', 'tags-tab',
       'digest', 'gestures', 'settings',
     ])
   })
@@ -27,6 +27,11 @@ describe('tourSteps (#355)', () => {
     expect(byId.home.view).toBe('home')
     expect(byId.filter.view).toBe('library')
     expect(byId.digest.view).toBe('digest')
+  })
+
+  it('skips what the app already makes plain, like the Library tabs', () => {
+    expect(ids(tourSteps({ isMobile: true }))).not.toContain('library')
+    expect(ids(tourSteps({ isMobile: false }))).not.toContain('library')
   })
 
   it('only shows the Tags tab step when the app has that tab', () => {
