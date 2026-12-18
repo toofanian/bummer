@@ -299,7 +299,7 @@ describe('AlbumPage — label link (#279)', () => {
     renderPage({ rotation: null, onSetRotation })
     const group = screen.getByRole('radiogroup', { name: 'Rotation' })
     const options = within(group).getAllByRole('radio')
-    expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Situational'])
+    expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Niche'])
     expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
     expect(options.map(o => o.querySelector('[data-rotation-symbol]')?.dataset.rotationSymbol))
       .toEqual(['core', 'high', 'low', 'situational'])
