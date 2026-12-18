@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
+import { albumArtProps } from '../../lib/albumArt'
 
 // How far the sheet must be dragged down before it closes.
 const DISMISS_PX = 100
@@ -22,6 +23,22 @@ const PICK_HOLD_MS = 140
 const IN_MS = 300
 const IN_EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 const EASE_START_SPEED = 3
+// A sheet with a subject (#348): how far up the drag bar is pulled to fold
+// the floating album into the header row, the row's height, the largest
+// floating cover, the space kept clear above it (status bar and a margin)
+// and the space its title and artist take under the cover.
+const FOLD_PX = 120
+const ROW_H = 57
+const COVER_MAX = 200
+const COVER_MIN = 72
+const TOP_CLEAR = 72
+const CAPTION_H = 72
+const MORPH_MS = 260
+// Swiping the sheet down to close, the floating subject follows it this far,
+// then holds its place and shrinks and fades as the sheet goes on down.
+const HOLD_PX = 24
+const SHRINK_PX = 200
+const FADE_PX = 160
 
 /**
  * Phone bottom sheet (#263): a drag bar, a centered title and a divider, no
@@ -36,7 +53,21 @@ const EASE_START_SPEED = 3
  *
  * A sheet sized to its contents slides up in one motion, and if its contents
  * then change height it glides to the new height rather than jumping (#332).
+ *
+ * `subject` ({ image, title, subtitle }, #348) is what the sheet acts on, such
+ * as an album. It floats above the sheet, cover and caption, in the room left
+ * there. Only when the contents don't fit, pulling the drag bar up folds it
+ * into a compact row under the title, and with `grow` the sheet takes the room
+ * it left; pulling down floats it again. With no room above, it starts folded.
  */
+// Whether `el`, or a list inside it that scrolls on its own, has more than it shows.
+function overflows(el) {
+  if (!el) return false
+  const more = n => n.scrollHeight > n.clientHeight + 1
+  if (more(el)) return true
+  return [...el.querySelectorAll('*')].some(n => /auto|scroll/.test(getComputedStyle(n).overflowY) && more(n))
+}
+
 // The sheet's vertical offset as drawn right now, in px.
 function currentY(el) {
   const t = getComputedStyle(el).transform || ''
@@ -46,7 +77,7 @@ function currentY(el) {
   return y ? parseFloat(y[1]) : 0
 }
 
-export default function BottomSheet({ title, onClose, open = true, top = null, children, className = '' }) {
+export default function BottomSheet({ title, onClose, open = true, top = null, subject = null, grow = false, children, className = '' }) {
   const [drag, setDrag] = useState(0)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -60,6 +91,19 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   useLayoutEffect(() => { onCloseRef.current = onClose })
   const leavingRef = useRef(false)
   const timers = useRef([])
+  // Subject: folded into the header row, the floating cover's size, the
+  // sheet's height before any fold, and until when a fold is animating.
+  const [expanded, setExpanded] = useState(false)
+  const [cover, setCover] = useState(COVER_MAX)
+  const [baseH, setBaseH] = useState(0)
+  const morphUntil = useRef(0)
+  // Folding only helps when the sheet's contents don't fit: a drag up folds
+  // the album away only then (set as each drag starts).
+  const canFold = useRef(false)
+  function setFold(next) {
+    morphUntil.current = performance.now() + MORPH_MS + 60
+    setExpanded(next)
+  }
 
   // `speed` (px/ms) is the finger's speed on a flick: the slide-out starts at
   // that speed and eases to a stop off screen, in one motion (#332).
@@ -111,6 +155,19 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   }, [])
 
   const anchored = top != null
+
+  // The floating subject takes the room above the sheet, up to COVER_MAX.
+  useLayoutEffect(() => {
+    if (!subject) return
+    const h = sheetRef.current?.offsetHeight || 0
+    const room = window.innerHeight - h - TOP_CLEAR - CAPTION_H
+    const size = Math.min(COVER_MAX, room)
+    setBaseH(h)
+    if (size < COVER_MIN) setExpanded(true)
+    else setCover(size)
+    // Measured once, as it opens: later height changes are the fold itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const glideRef = useRef({ shown, leaving, dragging })
   useLayoutEffect(() => { glideRef.current = { shown, leaving, dragging } })
   useEffect(() => {
@@ -123,7 +180,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
       const diff = prev == null ? 0 : h - prev
       prev = h
       const { shown: ok, leaving: out, dragging: held } = glideRef.current
-      if (!diff || !ok || out || held) return
+      if (!diff || !ok || out || held || performance.now() < morphUntil.current) return
       // Put the top edge back where it was (the sheet may still be sliding
       // in), then ease from there to rest. The styles set here are the same
       // ones React renders at rest, so the next render leaves them alone.
@@ -152,6 +209,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
   }, [])
 
   function onPointerDown(e) {
+    canFold.current = !!subject && (expanded || overflows(bodyRef.current))
     startRef.current = e.clientY
     samplesRef.current = [{ y: e.clientY, t: performance.now() }]
     setDragging(true)
@@ -161,7 +219,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     if (startRef.current == null) return
     const t = performance.now()
     samplesRef.current = [...samplesRef.current.filter(p => t - p.t <= FLICK_WINDOW_MS), { y: e.clientY, t }]
-    setDrag(Math.max(0, e.clientY - startRef.current))
+    const dy = e.clientY - startRef.current
+    setDrag(canFold.current ? dy : Math.max(0, dy))
   }
   function onPointerUp(e) {
     if (startRef.current == null) return
@@ -176,16 +235,41 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
     const recent = [...samplesRef.current, { y: e.clientY, t: now }].filter(p => now - p.t <= FLICK_WINDOW_MS)
     const first = recent[0]
     const speed = recent.length > 1 ? (e.clientY - first.y) / Math.max(1, now - first.t) : 0
+    if (canFold.current && !expanded && (dy < -FOLD_PX * 0.3 || (dy < -FLICK_PX && speed < -FLICK_SPEED))) {
+      setDrag(0)
+      setFold(true)
+      return
+    }
+    if (subject && expanded) {
+      // Down past the fold and on by DISMISS_PX closes; less only unfolds.
+      if (dy > FOLD_PX + DISMISS_PX) { dismiss(0, Math.max(0, speed), dy - FOLD_PX); return }
+      setDrag(0)
+      if (dy > FOLD_PX * 0.3 || (dy > FLICK_PX && speed > FLICK_SPEED)) setFold(false)
+      return
+    }
     if (dy > DISMISS_PX || (dy > FLICK_PX && speed > FLICK_SPEED)) dismiss(0, Math.max(0, speed), Math.max(0, dy))
     else setDrag(0)
   }
 
   const visible = shown && !leaving
+  // Subject fold progress, 0 floating to 1 folded, following the finger.
+  const fold = !subject
+    ? 0
+    : expanded
+      ? Math.min(1, Math.max(0, 1 - drag / FOLD_PX))
+      : Math.min(1, Math.max(0, -drag / FOLD_PX))
+  const offset = !subject ? drag : expanded ? Math.max(0, drag - FOLD_PX) : Math.max(0, drag)
+  const morph = dragging ? 'none' : `${MORPH_MS}ms ${IN_EASE}`
+  // How far the subject holds back against the sheet moving down to close.
+  const hold = leaving ? baseH + fold * ROW_H : Math.max(0, offset - HOLD_PX)
+  const shrink = leaving ? 0.5 : Number((1 - Math.min(1, hold / SHRINK_PX) * 0.6).toFixed(3))
+  const growBy = grow && baseH ? Math.max(0, Math.min(cover + CAPTION_H, window.innerHeight - baseH - TOP_CLEAR)) : 0
   const sheetStyle = {
-    ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: '80dvh' }),
+    ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
+    ...(growBy ? { height: baseH + fold * growBy } : {}),
     // In: an anchored sheet rises from just below with a fade; one sized to its
     // contents slides up from off screen, no fade. Out: slide all the way down.
-    transform: leaving ? 'translateY(100%)' : `translateY(${shown ? `${drag}px` : (anchored ? '40px' : '100%')})`,
+    transform: leaving ? 'translateY(100%)' : `translateY(${shown ? `${offset}px` : (anchored ? '40px' : '100%')})`,
     opacity: anchored && !shown ? 0 : 1,
     transition: dragging
       ? 'none'
@@ -193,7 +277,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
         ? `transform ${outMs}ms ${IN_EASE}`
         : anchored
           ? 'transform 0.22s ease-out, opacity 0.18s ease-out'
-          : `transform ${IN_MS}ms ${IN_EASE}`,
+          : `transform ${IN_MS}ms ${IN_EASE}${growBy ? `, height ${MORPH_MS}ms ${IN_EASE}` : ''}`,
     pointerEvents: leaving ? 'none' : undefined,
   }
 
@@ -211,9 +295,35 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-expanded={subject ? String(expanded) : undefined}
         className={`fixed left-0 right-0 z-[601] flex flex-col bg-surface rounded-t-2xl shadow-[0_-8px_30px_rgb(0_0_0/0.35)] ${className}`}
         style={sheetStyle}
       >
+        {subject && (
+          <div
+            data-testid="sheet-subject"
+            aria-hidden={fold === 1}
+            className="absolute left-0 right-0 bottom-full mb-5 flex flex-col items-center pointer-events-none"
+            style={{
+              opacity: leaving ? 0 : Math.max(0, Math.min(1 - fold * 1.4, 1 - hold / FADE_PX)),
+              transform: `translateY(${Math.round(fold * 48 - hold)}px) scale(${Number(((1 - 0.5 * fold) * shrink).toFixed(3))})`,
+              transformOrigin: 'bottom center',
+              transition: dragging
+                ? 'none'
+                : leaving
+                  ? `opacity ${outMs}ms ${IN_EASE}, transform ${outMs}ms ${IN_EASE}`
+                  : `opacity ${morph}, transform ${morph}`,
+            }}
+          >
+            {subject.image
+              ? <img {...albumArtProps(subject.image, 640)} alt="" className="object-cover rounded-md shadow-[0_12px_40px_rgb(0_0_0/0.5)]" style={{ width: cover, height: cover }} />
+              : <div className="bg-surface-2 rounded-md" style={{ width: cover, height: cover }} />}
+            <div className="mt-3 max-w-[85%] text-center leading-tight">
+              <div className="truncate text-[17px] font-semibold text-white">{subject.title}</div>
+              {subject.subtitle && <div className="truncate mt-0.5 text-sm text-white/70">{subject.subtitle}</div>}
+            </div>
+          </div>
+        )}
         <div
           data-testid="sheet-drag-area"
           className="flex-shrink-0 touch-none cursor-grab"
@@ -222,12 +332,30 @@ export default function BottomSheet({ title, onClose, open = true, top = null, c
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <div className="flex justify-center pt-2 pb-1">
+          <div className="flex justify-center pt-2 pb-2.5">
             <span data-testid="sheet-grabber" className="block w-9 h-[5px] rounded-full bg-text-dim/50" />
           </div>
           <div className="text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">{title}</div>
         </div>
-        <div ref={bodyRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
+        {subject && (
+          <div
+            data-testid="sheet-subject-row"
+            aria-hidden={fold === 0}
+            className="flex-shrink-0 overflow-hidden"
+            style={{ height: fold * ROW_H, opacity: fold, transition: dragging ? 'none' : `height ${morph}, opacity ${morph}` }}
+          >
+            <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border">
+              {subject.image
+                ? <img {...albumArtProps(subject.image, 40)} alt="" className="w-9 h-9 object-cover flex-shrink-0" />
+                : <div className="w-9 h-9 bg-surface-2 flex-shrink-0" />}
+              <div className="min-w-0 leading-tight">
+                <div className="truncate font-semibold text-text text-[15px]">{subject.title}</div>
+                {subject.subtitle && <div className="truncate text-xs text-text-dim">{subject.subtitle}</div>}
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={bodyRef} data-testid="sheet-body" className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
           {children}
         </div>
       </div>
