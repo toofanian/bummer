@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MiniPlaybackBar from './MiniPlaybackBar'
 
@@ -201,5 +201,111 @@ describe('MiniPlaybackBar', () => {
     )
     await user.click(screen.getByTestId('mini-device-indicator'))
     expect(onExpand).not.toHaveBeenCalled()
+  })
+})
+
+describe('MiniPlaybackBar swipes (#344)', () => {
+  const track = { name: 'Test Track', artists: ['Artist 1'], album: 'Test Album' }
+  const t = (x, y) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] })
+  let now
+  beforeEach(() => { now = 0; vi.spyOn(performance, 'now').mockImplementation(() => now) })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  function drag(el, points) {
+    const [[x0, y0, t0], ...rest] = points
+    now = t0
+    fireEvent.touchStart(el, t(x0, y0))
+    let last = [x0, y0]
+    for (const [x, y, tt] of rest) { now = tt; fireEvent.touchMove(el, t(x, y)); last = [x, y] }
+    fireEvent.touchEnd(el, t(...last))
+  }
+
+  function renderBar(props = {}) {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: true, track, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+        {...props}
+      />
+    )
+    return screen.getByTestId('mini-playback-bar')
+  }
+
+  it('swiping left skips to the next track and does not open Now Playing', () => {
+    const onNext = vi.fn(); const onExpand = vi.fn()
+    const bar = renderBar({ onNext, onPrevious: vi.fn(), onExpand })
+    drag(bar, [[300, 20, 0], [200, 20, 50]])
+    fireEvent.click(bar)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(onExpand).not.toHaveBeenCalled()
+  })
+
+  it('swiping right goes to the previous track', () => {
+    const onPrevious = vi.fn()
+    const bar = renderBar({ onNext: vi.fn(), onPrevious })
+    drag(bar, [[100, 20, 0], [200, 20, 50]])
+    expect(onPrevious).toHaveBeenCalledTimes(1)
+  })
+
+  it('the cover turns with the finger like a record', () => {
+    const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn() })
+    now = 0; fireEvent.touchStart(bar, t(200, 20))
+    now = 50; fireEvent.touchMove(bar, t(160, 20))
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(40deg) scale(0.71)')
+  })
+
+  it('swiping up drags the Now Playing sheet and opens it', () => {
+    const onExpandDrag = vi.fn(); const onExpandEnd = vi.fn()
+    const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn(), onExpandDrag, onExpandEnd })
+    drag(bar, [[200, 20, 0], [200, -200, 50]])
+    expect(onExpandDrag).toHaveBeenCalled()
+    expect(onExpandEnd).toHaveBeenCalledWith(true)
+  })
+
+  it('a tap still opens Now Playing', async () => {
+    const onExpand = vi.fn()
+    const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn(), onExpand })
+    fireEvent.click(bar)
+    expect(onExpand).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('MiniPlaybackBar long names (#344)', () => {
+  it('the track name sits in a marquee so long names can scroll', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: true, track: { name: 'Little Red Corvette - 2019 Remaster', artists: ['Prince'] }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    expect(screen.getByText('Little Red Corvette - 2019 Remaster').closest('[data-marquee-box]')).not.toBeNull()
+  })
+})
+
+describe('MiniPlaybackBar progress line', () => {
+  it('shows a thin progress line along the bottom edge, as wide as the track has played', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'], progress_ms: 45000, duration_ms: 180000 }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    const line = screen.getByTestId('mini-progress-line')
+    expect(line).toHaveClass('bottom-0', 'h-0.5', 'bg-accent')
+    expect(line.style.width).toBe('25%')
+  })
+
+  it('has no line when the track length is unknown', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'] }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    expect(screen.queryByTestId('mini-progress-line')).toBeNull()
   })
 })
