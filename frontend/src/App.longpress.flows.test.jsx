@@ -93,7 +93,7 @@ describe('album tile menu', () => {
     await openMenu(user, tile)
     await user.click(within(await screen.findByRole('menu', { name })).getByRole('menuitem', { name: 'Set rotation' }))
     const rotation = await screen.findByRole('menu', { name: 'Rotation' })
-    await user.click(within(rotation).getByRole('menuitemradio', { name: 'Situational' }))
+    await user.click(within(rotation).getByRole('menuitemradio', { name: 'Niche' }))
     await waitFor(() => expect(harness.callsTo('PUT', `/metadata/${id}/rotation`).at(-1).body).toEqual({ rotation: 'situational' }))
     await waitFor(() => expect(screen.queryByRole('menu', { name: 'Rotation' })).toBeNull())
   })
