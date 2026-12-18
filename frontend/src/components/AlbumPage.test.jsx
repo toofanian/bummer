@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import AlbumPage from './AlbumPage'
+import { registerFullSize } from '../lib/albumArt'
 
 const ALBUM = {
   service_id: 'alb1',
@@ -300,6 +301,8 @@ describe('AlbumPage — label link (#279)', () => {
     const options = within(group).getAllByRole('radio')
     expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Situational'])
     expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
+    expect(options.map(o => o.querySelector('[data-rotation-symbol]')?.dataset.rotationSymbol))
+      .toEqual(['core', 'high', 'low', 'situational'])
     await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
     expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
   })
@@ -316,5 +319,19 @@ describe('AlbumPage — label link (#279)', () => {
   it('hides the rotation switch when it cannot be set', () => {
     renderPage()
     expect(screen.queryByRole('radiogroup', { name: 'Rotation' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AlbumPage header cover', () => {
+  it('uses the full-size cover, not a list-sized one (fuzzy art)', () => {
+    const HASH = '6c0b5c8b0d6f1b3f4e1b5a1a2a3a4a5a6a7a8a9a'
+    render(<AlbumPage album={{ ...ALBUM, image_url: `https://i.scdn.co/image/ab67616d00001e02${HASH}` }} tracks={[]} onPlayTrack={vi.fn()} />)
+    expect(screen.getByAltText(ALBUM.name)).toHaveAttribute('src', `https://i.scdn.co/image/ab67616d0000b273${HASH}`)
+  })
+
+  it('uses the full-size art for a downscaled demo cover', () => {
+    registerFullSize('blob:demo/header', 'data:image/svg+xml;charset=utf-8,full')
+    render(<AlbumPage album={{ ...ALBUM, image_url: 'blob:demo/header' }} tracks={[]} onPlayTrack={vi.fn()} />)
+    expect(screen.getByAltText(ALBUM.name)).toHaveAttribute('src', 'data:image/svg+xml;charset=utf-8,full')
   })
 })

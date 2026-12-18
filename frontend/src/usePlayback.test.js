@@ -971,3 +971,32 @@ describe('polling while the page is hidden (#232)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('optimistic skip (#344)', () => {
+  it('nextTrack(guess) shows the guessed track at once, before Spotify answers', async () => {
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(result.current.state.track.name).toBe('Track One')
+    let resolveNext
+    fetchMock.mockImplementation((url) => {
+      if (url.includes('/playback/next')) return new Promise(r => { resolveNext = r })
+      return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+    })
+    act(() => { result.current.nextTrack({ name: 'Track Two', duration_ms: 1000, progress_ms: 0 }) })
+    expect(result.current.state.track.name).toBe('Track Two')
+    expect(result.current.state.track.progress_ms).toBe(0)
+    expect(result.current.state.track.album).toBe('Some Album')
+    await act(async () => { resolveNext({ ok: true, status: 204 }) })
+  })
+
+  it('a failed skip puts the track back', async () => {
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    fetchMock.mockImplementation((url) => {
+      if (url.includes('/playback/next')) return Promise.resolve({ ok: false, status: 500 })
+      return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+    })
+    await act(async () => { await result.current.nextTrack({ name: 'Track Two', progress_ms: 0 }) })
+    expect(result.current.state.track.name).toBe('Track One')
+  })
+})
