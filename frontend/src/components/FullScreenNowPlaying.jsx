@@ -1,11 +1,14 @@
 // FullScreenNowPlaying.jsx
 import { albumArt as fullSizeArt } from '../lib/albumArt'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useImperativeHandle } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
 import { formatTime, useDebouncedCallback } from '../utils/playback'
 import useSwipeDown from '../hooks/useSwipeDown'
+import useTrackSwipe from '../hooks/useTrackSwipe'
+import MarqueeText from './ui/MarqueeText'
+import ProgressLine from './ui/ProgressLine'
 import { useLiveProgress } from '../hooks/useLiveProgress'
 
 function ChevronDown() {
@@ -79,7 +82,7 @@ function Slider({ label, value, max, step, onChange, className = '' }) {
       <div className="relative w-full h-1 rounded-full bg-[color-mix(in_srgb,var(--color-text)_16%,transparent)]">
         <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
         <div
-          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bg)]"
+          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bar)]"
           style={{ left: `${pct}%` }}
         />
       </div>
@@ -102,17 +105,6 @@ function TrackProgress({ progressMs: snapshotMs, durationMs, playing, at, onSeek
   )
 }
 
-function CompactProgressLine({ visible, progressMs: snapshotMs, durationMs, playing, at }) {
-  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
-  return (
-    <div
-      aria-hidden="true"
-      className={`absolute left-0 bottom-0 h-px bg-accent transition-opacity duration-200 ${visible ? 'opacity-100' : 'opacity-0'}`}
-      style={{ width: `${Math.min(100, ((progressMs || 0) / durationMs) * 100)}%` }}
-    />
-  )
-}
-
 export default function FullScreenNowPlaying({
   state,
   open,
@@ -130,6 +122,7 @@ export default function FullScreenNowPlaying({
   onSeek,
   detailsAlbum,
   onOpenAlbum,
+  sheetRef,
 }) {
   const { is_playing, track, device } = state
   const [tracks, setTracks] = useState([])
@@ -139,7 +132,29 @@ export default function FullScreenNowPlaying({
   const scrollRef = useRef(null)
   const controlsRef = useRef(null)
   const [compact, setCompact] = useState(false)
+  const coverRef = useRef(null)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
+  // Swipe the cover sideways to spin it like a record and skip (#344).
+  // The Next and Previous buttons spin it the same way.
+  const { spin } = useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
+
+  // Swipe up on the mini player (#344): it moves the sheet's top with the
+  // finger through peek(top), then peek(null) hands back to the open/closed
+  // classes, which animate from wherever the finger let go. Imperative so a
+  // drag does not re-render the app.
+  useImperativeHandle(sheetRef, () => ({
+    peek(top) {
+      const pane = paneRef.current
+      if (!pane) return
+      if (top == null) {
+        pane.style.transition = ''
+        pane.style.translate = ''
+        return
+      }
+      pane.style.transition = 'none'
+      pane.style.translate = `0 ${top}px`
+    },
+  }), [])
 
   const debouncedSetVolume = useDebouncedCallback(
     (v) => { if (onSetVolume) onSetVolume(v) },
@@ -200,7 +215,7 @@ export default function FullScreenNowPlaying({
       role="dialog"
       aria-label="Now playing"
       aria-hidden={!open ? 'true' : undefined}
-      className={`fixed inset-0 z-[300] bg-bg flex flex-col ease-out ${dragging ? '' : 'transition-transform duration-300'} ${
+      className={`fixed inset-0 z-[300] bg-bar flex flex-col ease-out ${dragging ? '' : 'transition-transform duration-300'} ${
         open ? 'translate-y-0' : 'translate-y-full'
       }`}
       style={{ paddingTop: 'env(safe-area-inset-top, 0px)', transform }}
@@ -219,8 +234,8 @@ export default function FullScreenNowPlaying({
           className={`absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
         />
         {track?.duration_ms > 0 && (
-          <CompactProgressLine
-            visible={compact}
+          <ProgressLine
+            className={`bottom-0 transition-opacity duration-200 ${compact ? 'opacity-100' : 'opacity-0'}`}
             progressMs={track.progress_ms}
             durationMs={track.duration_ms}
             playing={!!is_playing}
@@ -248,7 +263,7 @@ export default function FullScreenNowPlaying({
               <div className="w-10 h-10 rounded bg-surface-2 flex-shrink-0" />
             )}
             <span className="min-w-0 flex flex-col">
-              <span className="text-sm font-semibold text-text truncate">{track?.name ?? ''}</span>
+              <MarqueeText className="text-sm font-semibold text-text">{track?.name ?? ''}</MarqueeText>
               <span className="text-xs text-text-dim truncate">{track?.artists?.join(', ') ?? ''}</span>
             </span>
           </button>
@@ -288,7 +303,8 @@ export default function FullScreenNowPlaying({
         className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-7 pb-[env(safe-area-inset-bottom,0px)]"
       >
         <div className="max-w-[360px] mx-auto flex flex-col items-center">
-          {/* Album art */}
+          {/* Album art (swipe sideways to skip) */}
+          <div ref={coverRef} data-testid="now-playing-cover" className="w-full">
           {track && detailsAlbum && onOpenAlbum ? (
             <button
               type="button"
@@ -301,6 +317,7 @@ export default function FullScreenNowPlaying({
           ) : (
             <div className="w-full mt-2">{albumArt}</div>
           )}
+          </div>
 
           {/* Track info */}
           <div className="w-full mt-7 text-center">
@@ -323,7 +340,7 @@ export default function FullScreenNowPlaying({
           <div ref={controlsRef} data-testid="now-playing-controls" className="flex items-center justify-center gap-10 mt-4">
             <button
               aria-label="Previous track"
-              onClick={onPrevious}
+              onClick={() => spin(-1)}
               className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
             >
               <PrevGlyph size={34} />
@@ -337,7 +354,7 @@ export default function FullScreenNowPlaying({
             </button>
             <button
               aria-label="Next track"
-              onClick={onNext}
+              onClick={() => spin(1)}
               className="w-12 h-12 flex items-center justify-center bg-transparent border-none text-text rounded-full transition-transform duration-100 active:scale-90"
             >
               <NextGlyph size={34} />
