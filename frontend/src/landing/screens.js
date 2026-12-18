@@ -9,37 +9,37 @@ export const PHONE = { width: 1179, height: 2556, device: 'phone' }
 
 export const SCREENS = [
   {
-    id: 'hero-desktop', file: 'home-desktop.png', ...DESKTOP,
+    id: 'hero-desktop', file: 'home-desktop.jpg', ...DESKTOP,
     alt: 'Bummer Home on a Mac: Added, Played, Related and Lost side by side',
     shoot: 'Home, desktop, dark mode',
   },
   {
-    id: 'hero-phone', file: 'now-playing-phone.png', ...PHONE,
+    id: 'hero-phone', file: 'now-playing-phone.jpg', ...PHONE,
     alt: 'Bummer on iPhone: the now playing screen',
     shoot: 'Now playing, full screen, iPhone',
   },
   {
-    id: 'home', file: 'home-phone.png', ...PHONE,
-    alt: 'Bummer Home on iPhone, on the Added tab',
-    shoot: 'Home on iPhone, Added tab',
+    id: 'home', file: 'home-phone.jpg', ...PHONE,
+    alt: 'Bummer Home on iPhone, on the Played tab',
+    shoot: 'Home on iPhone, Played tab',
   },
   {
-    id: 'library', file: 'library.png', ...DESKTOP,
+    id: 'library', file: 'library.jpg', ...DESKTOP,
     alt: 'The Library: every saved album, sorted by date added',
-    shoot: 'Library, Albums, sorted by Added',
+    shoot: 'Library list, sorted by Added',
   },
   {
-    id: 'tags', file: 'tags.png', ...DESKTOP,
+    id: 'tags', file: 'tags.jpg', ...DESKTOP,
     alt: 'The Library filtered to one tag',
     shoot: 'Library filtered to a tag, filter panel open',
   },
   {
-    id: 'album', file: 'album.png', ...DESKTOP,
+    id: 'album', file: 'album.jpg', ...DESKTOP,
     alt: 'An album page with its tracklist, label and credits',
-    shoot: 'An album page while it plays',
+    shoot: 'An album page',
   },
   {
-    id: 'digest', file: 'digest.png', ...DESKTOP,
+    id: 'digest', file: 'digest.jpg', ...DESKTOP,
     alt: 'The Digest: albums added and removed, week by week',
     shoot: 'Digest, Changes',
   },
