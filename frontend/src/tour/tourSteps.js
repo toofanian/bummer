@@ -19,6 +19,16 @@ export function tourSteps({ isMobile }) {
       view: 'home',
     },
     {
+      id: 'player',
+      title: 'Playback',
+      body: 'Albums play in Spotify on your phone or computer.',
+      points: isMobile
+        ? ['**Tap** the bar for the full player', '**Swipe** it sideways to skip', 'The **speaker** button picks where it plays', '**On iPhone**: start any track in the Spotify app first, so Bummer can find it']
+        : ['The **speaker** button picks where it plays', '**On iPhone**: start any track in the Spotify app first, so Bummer can find it'],
+      target: '[data-tour="player"]',
+      view: 'home',
+    },
+    {
       id: 'home',
       title: 'Home',
       body: 'Four rows of your albums:',
@@ -97,16 +107,6 @@ export function tourSteps({ isMobile }) {
       ],
       target: '[data-tour="nav-digest"]',
       view: 'digest',
-    },
-    {
-      id: 'player',
-      title: 'Playback',
-      body: 'Albums play in Spotify on your phone or computer.',
-      points: isMobile
-        ? ['**Tap** the bar for the full player', '**Swipe** it sideways to skip', 'The **speaker** button picks where it plays']
-        : ['The **speaker** button picks where it plays'],
-      target: '[data-tour="player"]',
-      view: 'home',
     },
   ]
   if (isMobile) {

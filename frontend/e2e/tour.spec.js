@@ -19,13 +19,13 @@ test('the tour walks the app from Settings and ends with Done', async ({ page })
     else await dialog.getByRole('button', { name: 'Next' }).click()
     await expect(page.getByRole('dialog').locator('#tour-title')).not.toHaveText(titles.at(-1))
   }
-  expect(titles).toEqual(['Welcome to Bummer', 'Home', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Digest', 'Playback', 'That’s it'])
+  expect(titles).toEqual(['Welcome to Bummer', 'Playback', 'Home', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Digest', 'That’s it'])
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('the Library step lights up the Albums / Artists / Labels tabs', async ({ page }) => {
   await openApp(page, '/?tour=1')
-  for (let i = 0; i < 3; i++) await page.getByRole('dialog').getByRole('button', { name: 'Next' }).click()
+  for (let i = 0; i < 4; i++) await page.getByRole('dialog').getByRole('button', { name: 'Next' }).click()
   await expect(page.getByRole('dialog', { name: 'Library' })).toBeVisible()
   // The spotlight settles around the tabs.
   await expect.poll(async () => {

@@ -52,8 +52,10 @@ describe('first-time walkthrough (#355)', () => {
     const { unmount } = render(<App />)
     await tourCard('Welcome to Bummer')
     await user.click(screen.getByRole('button', { name: 'Next' }))
+    await tourCard('Playback')
+    // Playback, Home, Albums, then the Library steps open the Library tab.
+    await user.click(screen.getByRole('button', { name: 'Next' }))
     await tourCard('Home')
-    // Home, Albums, then the Library steps open the Library tab.
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await tourCard('Library')

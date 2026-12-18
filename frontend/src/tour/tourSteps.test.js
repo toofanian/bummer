@@ -6,8 +6,8 @@ const ids = steps => steps.map(s => s.id)
 describe('tourSteps (#355)', () => {
   it('walks the app in order on the phone, with the gestures step', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'home', 'album', 'library', 'filter', 'rotation', 'tags', 'tags-tab',
-      'digest', 'player', 'gestures', 'settings',
+      'welcome', 'player', 'home', 'album', 'library', 'filter', 'rotation', 'tags', 'tags-tab',
+      'digest', 'gestures', 'settings',
     ])
   })
 
@@ -48,5 +48,14 @@ describe('tourSteps lists (#355)', () => {
   it('lists the Home rows one per bullet', () => {
     const home = tourSteps({ isMobile: true }).find(s => s.id === 'home')
     expect(home.points.map(p => p.match(/\*\*(.+?)\*\*/)[1])).toEqual(['Added', 'Played', 'Related', 'Lost'])
+  })
+})
+
+describe('tourSteps playback (#355)', () => {
+  it('tells iPhone listeners to start a track in the Spotify app first', () => {
+    for (const isMobile of [true, false]) {
+      const player = tourSteps({ isMobile }).find(s => s.id === 'player')
+      expect(player.points.join()).toMatch(/iPhone.*Spotify app/)
+    }
   })
 })
