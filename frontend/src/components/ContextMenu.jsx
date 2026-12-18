@@ -14,6 +14,11 @@ function toward(from, to) {
   return `translate(${Math.round(from.left - to.left)}px, ${Math.round(from.top - to.top)}px) scale(${sx}, ${sy})`
 }
 
+function openedByKeyboard(el) {
+  const from = el ?? (typeof document !== 'undefined' ? document.activeElement : null)
+  try { return !!from?.matches?.(':focus-visible') } catch { return false }
+}
+
 // The rect of `el` with any transform on it left out.
 function restRect(el) {
   const t = el.style.transform
@@ -48,6 +53,10 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
   // While it closes, taps go through to the page.
   const [gone, setGone] = useState(false)
   const [picking, setPicking] = useState(null)
+  // The focus ring is a keyboard cue: shown when the menu was opened from the
+  // keyboard (the pressed tile had a visible focus) or once a key moves focus.
+  // Opened by touch or a right click, Play is focused but not ringed.
+  const [keyed, setKeyed] = useState(() => openedByKeyboard(returnFocus))
   const leaving = useRef(false)
   const timer = useRef(null)
   const previewRef = useRef(null)
@@ -136,7 +145,11 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
         setShown(true)
       })
     })
-    const onKey = e => { if (e.key === 'Escape') dismiss(); else moveFocus(e) }
+    const onKey = e => {
+      if (e.key === 'Escape') return dismiss()
+      if (['Tab', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) setKeyed(true)
+      moveFocus(e)
+    }
     document.addEventListener('keydown', onKey)
     return () => {
       cancelAnimationFrame(id)
@@ -153,6 +166,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
   }, [picking])
 
 
+  const ring = keyed ? 'focus-visible:ring-2 focus-visible:ring-white/80' : ''
   const fade = `transition-opacity ease-out ${shown ? 'opacity-100 duration-300' : 'opacity-0 duration-200'}`
   const choosing = items.find(i => i.key === picking)?.choices
   return createPortal(
@@ -189,7 +203,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
           role="menu"
           aria-label={title}
           aria-orientation="horizontal"
-          className={`mt-5 max-w-[100vw] flex flex-row flex-nowrap items-center gap-2 overflow-x-auto ${choosing ? 'justify-start px-4' : 'justify-center'} ${fade}`}
+          className={`mt-4 max-w-[100vw] p-1 flex flex-row flex-nowrap items-center gap-2 overflow-x-auto ${choosing ? 'justify-start px-4' : 'justify-center'} ${fade}`}
         >
           {choosing
             ? choosing.map(c => (
@@ -197,7 +211,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
                 key={c.key}
                 type="button"
                 role="menuitem"
-                className="flex-none h-11 px-4 text-[15px] font-semibold text-white bg-white/15 border-0 rounded-full whitespace-nowrap hover:bg-white/25 active:bg-white/30 outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                className={`flex-none h-11 px-4 text-[15px] font-semibold text-white bg-white/15 border-0 rounded-full whitespace-nowrap hover:bg-white/25 active:bg-white/30 outline-none ${ring}`}
                 onClick={e => {
                   if (e.detail > 0 && !pressedCard.current) return
                   c.run()
@@ -214,7 +228,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
                 role="menuitem"
                 aria-label={item.label}
                 title={item.label}
-                className="flex-none w-12 h-12 flex items-center justify-center p-0 text-white bg-transparent border-0 rounded-full hover:bg-white/10 active:bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                className={`flex-none w-12 h-12 flex items-center justify-center p-0 text-white bg-transparent border-0 rounded-full hover:bg-white/10 active:bg-white/20 outline-none ${ring}`}
                 onClick={e => {
                   if (e.detail > 0 && !pressedCard.current) return
                   if (item.choices) setPicking(item.key)
