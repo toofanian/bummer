@@ -56,8 +56,8 @@ const COMMITMENTS = [
     body: 'Your albums come from your streaming service. Bummer stores only what you add on top: tags, folders, rotation and play history.',
   },
   {
-    title: 'Your password stays with your service',
-    body: 'Bummer never sees your streaming password. You connect through your service’s own sign-in page, and can disconnect from your account there at any time.',
+    title: 'Your password stays yours',
+    body: 'You sign in on your streaming service’s own page. Bummer never sees your password.',
   },
   {
     title: 'Take your data with you',
@@ -76,7 +76,7 @@ const STEPS = [
   },
   {
     title: 'Connect your streaming service',
-    body: 'Bummer works with Spotify today; Apple Music is coming. Spotify only lets a developer app serve six people, so you make your own small app on Spotify’s developer site. Bummer walks you through it in about three minutes, easiest on a computer.',
+    body: 'Link Spotify today, Apple Music soon. Bummer walks you through it in a few minutes.',
   },
   {
     title: 'Start listening',
