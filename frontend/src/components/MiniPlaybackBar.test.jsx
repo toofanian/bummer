@@ -129,6 +129,39 @@ describe('MiniPlaybackBar', () => {
     expect(screen.getByTestId('mini-device-indicator')).toBeInTheDocument()
   })
 
+  it('draws the device icon at 22px so it reads at a glance (#371)', () => {
+    for (const type of ['Computer', 'Smartphone', 'Speaker']) {
+      const { unmount } = render(
+        <MiniPlaybackBar
+          state={{ is_playing: true, track, device: { name: 'Device', type } }}
+          onPlayPause={vi.fn()}
+          onExpand={vi.fn()}
+          onOpenDevicePicker={vi.fn()}
+        />
+      )
+      const svg = screen.getByTestId('mini-device-indicator').querySelector('svg')
+      expect(svg.getAttribute('width')).toBe('22')
+      expect(svg.getAttribute('height')).toBe('22')
+      unmount()
+    }
+  })
+
+  it('draws a smaller 30px play bubble so it does not dwarf the device icon (#371)', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: true, track, device: { name: 'My Mac', type: 'Computer' } }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+        onOpenDevicePicker={vi.fn()}
+      />
+    )
+    const button = screen.getByRole('button', { name: 'Pause' })
+    expect(button.className).toContain('w-[30px]')
+    expect(button.className).toContain('h-[30px]')
+    expect(button.className).toContain('tap-target')
+    expect(button.querySelector('svg').getAttribute('width')).toBe('15')
+  })
+
   it('does not show device indicator when onOpenDevicePicker is not provided', () => {
     render(
       <MiniPlaybackBar
