@@ -18,7 +18,7 @@ GITHUB = [
         "published_at": "2026-12-20T18:00:00Z",
         "draft": False,
         "prerelease": False,
-        "body": "### New\n- Tags tab\n- Release notes\n\n### Fixed\n- Mini player stutter\n",
+        "body": "### New\n- Rotation levels\n\n### Improved\n- Tags tab\n\n### Fixed\n- Mini player stutter\n",
     },
     {
         "tag_name": "v1.2.9-rc",
@@ -60,13 +60,15 @@ def test_lists_published_releases_newest_first():
             {
                 "version": "v1.3.0",
                 "date": "2026-12-20T18:00:00Z",
-                "new": ["Tags tab", "Release notes"],
+                "new": ["Rotation levels"],
+                "improved": ["Tags tab"],
                 "fixed": ["Mini player stutter"],
             },
             {
                 "version": "v1.2.1",
                 "date": "2026-12-18T23:15:00Z",
                 "new": ["New landing page"],
+                "improved": [],
                 "fixed": [],
             },
         ]
@@ -112,17 +114,20 @@ def test_503_when_github_fails_and_nothing_is_cached():
 @pytest.mark.parametrize(
     "body, expected",
     [
-        ("### New\n- A\n- B\n\n### Fixed\n- C\n", (["A", "B"], ["C"])),
-        ("### Fixed\r\n* C\r\n", ([], ["C"])),
-        ("Tab swipes, smarter Back", (["Tab swipes, smarter Back"], [])),
-        ("## What's new\n- **Bold** item\n", (["Bold item"], [])),
-        ("- Link [here](https://x.y) (#12)\n", (["Link here"], [])),
+        (
+            "### New\n- A\n- B\n\n### Improved\n- D\n\n### Fixed\n- C\n",
+            (["A", "B"], ["D"], ["C"]),
+        ),
+        ("### Fixed\r\n* C\r\n", ([], [], ["C"])),
+        ("Tab swipes, smarter Back", (["Tab swipes, smarter Back"], [], [])),
+        ("## What's new\n- **Bold** item\n", (["Bold item"], [], [])),
+        ("- Link [here](https://x.y) (#12)\n", (["Link here"], [], [])),
         (
             "Behind-the-scenes changes only.\n",
-            (["Behind-the-scenes changes only."], []),
+            (["Behind-the-scenes changes only."], [], []),
         ),
-        ("", ([], [])),
-        (None, ([], [])),
+        ("", ([], [], [])),
+        (None, ([], [], [])),
     ],
 )
 def test_parse_body(body, expected):

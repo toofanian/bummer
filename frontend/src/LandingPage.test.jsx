@@ -121,7 +121,7 @@ describe('LandingPage (#368)', () => {
 
 describe('Release notes page (#382)', () => {
   const RELEASES = [
-    { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Tags tab', 'Release notes'], fixed: ['Mini player stutter'] },
+    { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
     { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
   ]
   const fetchOk = () => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: RELEASES }) })
@@ -137,6 +137,8 @@ describe('Release notes page (#382)', () => {
     await screen.findByRole('heading', { name: 'v1.3.0' })
     expect(screen.getByRole('heading', { name: 'v1.2.1' })).toBeInTheDocument()
     expect(screen.getByText('Tags tab')).toBeInTheDocument()
+    expect(screen.getByText('Rotation levels')).toBeInTheDocument()
+    expect(screen.getByText('Improved')).toBeInTheDocument()
     expect(screen.getByText('Mini player stutter')).toBeInTheDocument()
     expect(screen.getByText('Dec 20, 2026')).toBeInTheDocument()
     expect(String(fetchFn.mock.calls[0][0])).toMatch(/\/release-notes$/)

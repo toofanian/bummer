@@ -15,9 +15,10 @@ Notes come from the commits shipped since the last `vX.Y.Z` tag. Squash
 commits are titled `#<issue>: <summary> (#<pr>)`; the summary becomes one
 line. Left out: commits that only touch files that never reach the
 deployment (the NOT_DEPLOYED list in scripts/vercel-ignore-build.sh), and
-issues or PRs labelled `internal`. Issues or PRs labelled `bug` are listed
-under Fixed, the rest under New. Version: minor bump when anything is new,
-patch bump otherwise.
+issues or PRs labelled `internal`. Three groups: New (label `feature`: a new
+app feature, like rotation levels), Fixed (label `bug`, or a title starting
+"Fix") and Improved (everything else: UX and UI changes). Version: minor
+bump when a new feature ships, patch bump otherwise.
 """
 
 import json
@@ -36,6 +37,9 @@ SUBJECT = re.compile(r"^(?:#(\d+):\s*)?(.*?)((?:\s*\(#\d+\))*)$")
 VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 SKIP_LABEL = "internal"
 FIX_LABEL = "bug"
+FEATURE_LABEL = "feature"
+# Release note groups, in the order they are shown.
+GROUPS = (("new", "New"), ("improved", "Improved"), ("fixed", "Fixed"))
 NOTHING = "Behind-the-scenes changes only."
 
 
@@ -77,6 +81,7 @@ def latest_version(tags):
 
 
 def next_version(prev, has_new):
+    """Minor bump when a new feature ships, patch bump otherwise."""
     if prev is None:
         return "v1.0.0"
     major, minor, patch = prev
@@ -85,19 +90,25 @@ def next_version(prev, has_new):
     return f"v{major}.{minor}.{patch + 1}"
 
 
-def is_fix(title, labels):
-    return FIX_LABEL in labels or re.match(r"fix(es|ed)?\b", title, re.I) is not None
+def group_of(title, labels):
+    """`feature` label -> new; `bug` label or a "Fix..." title -> fixed;
+    anything else -> improved (UX and UI changes)."""
+    if FEATURE_LABEL in labels:
+        return "new"
+    if FIX_LABEL in labels or re.match(r"fix(es|ed)?\b", title, re.I):
+        return "fixed"
+    return "improved"
 
 
 def collect(commits, labels_for, released=()):
-    """Commits newest first (git log order) -> (new, fixed), oldest first.
+    """Commits newest first (git log order) -> {group: [titles]}, oldest first.
 
     labels_for(number) gives the label names of an issue or PR by number.
     released: subjects already shipped in an earlier release (a cherry-pick
     to production ships a change before the rest of its batch).
     """
     pattern = not_deployed_pattern()
-    new, fixed = [], []
+    groups = {key: [] for key, _ in GROUPS}
     seen = {parse_subject(s)[1].lower() for s in released}
     seen_issues = set()
     for c in reversed(commits):
@@ -119,16 +130,16 @@ def collect(commits, labels_for, released=()):
                 print(f"labels for #{number}: {exc!r}", file=sys.stderr)
         if SKIP_LABEL in labels:
             continue
-        (fixed if is_fix(title, labels) else new).append(title)
-    return new, fixed
+        groups[group_of(title, labels)].append(title)
+    return groups
 
 
-def render_body(new, fixed):
-    sections = []
-    if new:
-        sections.append("### New\n" + "".join(f"- {t}\n" for t in new))
-    if fixed:
-        sections.append("### Fixed\n" + "".join(f"- {t}\n" for t in fixed))
+def render_body(groups):
+    sections = [
+        f"### {heading}\n" + "".join(f"- {t}\n" for t in groups.get(key, []))
+        for key, heading in GROUPS
+        if groups.get(key)
+    ]
     return "\n".join(sections) if sections else NOTHING + "\n"
 
 
@@ -172,13 +183,14 @@ def main(sha, out_dir):
     prev = latest_version(tags)
     prev_tag = "v{}.{}.{}".format(*prev) if prev else None
     released = git("log", "--format=%s", prev_tag).splitlines() if prev_tag else []
-    new, fixed = collect(shipped_commits(prev_tag, sha), github_labels, released)
-    tag = next_version(prev, bool(new))
+    groups = collect(shipped_commits(prev_tag, sha), github_labels, released)
+    tag = next_version(prev, bool(groups["new"]))
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "tag").write_text(tag + "\n")
-    (out / "notes.md").write_text(render_body(new, fixed))
-    print(f"{prev_tag or '(none)'} -> {tag}: {len(new)} new, {len(fixed)} fixed")
+    (out / "notes.md").write_text(render_body(groups))
+    counts = ", ".join(f"{len(v)} {k}" for k, v in groups.items())
+    print(f"{prev_tag or '(none)'} -> {tag}: {counts}")
 
 
 if __name__ == "__main__":

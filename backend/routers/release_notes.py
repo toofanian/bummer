@@ -41,9 +41,10 @@ def _plain(text):
 
 
 def parse_body(body):
-    """Release body -> (new, fixed). Bullets under a heading with "fix" in it
-    are fixes; every other bullet or plain line is new."""
-    new, fixed = [], []
+    """Release body -> (new, improved, fixed). Bullets go to the group their
+    heading names ("Fixed", "Improved"); anything else, or with no heading,
+    is new."""
+    new, improved, fixed = [], [], []
     target = new
     for raw in (body or "").splitlines():
         line = raw.strip()
@@ -51,13 +52,14 @@ def parse_body(body):
             continue
         heading = _HEADING.match(line)
         if heading:
-            target = fixed if "fix" in heading.group(1).lower() else new
+            name = heading.group(1).lower()
+            target = fixed if "fix" in name else improved if "improv" in name else new
             continue
         bullet = _BULLET.match(line)
         text = _plain(bullet.group(1) if bullet else line)
         if text:
             target.append(text)
-    return new, fixed
+    return new, improved, fixed
 
 
 def _fetch():
@@ -75,12 +77,13 @@ def _fetch():
     for r in res.json():
         if r.get("draft") or r.get("prerelease"):
             continue
-        new, fixed = parse_body(r.get("body"))
+        new, improved, fixed = parse_body(r.get("body"))
         releases.append(
             {
                 "version": r["tag_name"],
                 "date": r.get("published_at"),
                 "new": new,
+                "improved": improved,
                 "fixed": fixed,
             }
         )

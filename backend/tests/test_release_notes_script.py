@@ -79,30 +79,39 @@ def commit(subject, files=("frontend/src/App.jsx",)):
     return {"subject": subject, "files": list(files)}
 
 
-def test_collect_splits_new_and_fixed_by_bug_label():
-    labels = {378: set(), 375: {"bug"}}
-    new, fixed = rn.collect(
+def groups(new=(), improved=(), fixed=()):
+    return {"new": list(new), "improved": list(improved), "fixed": list(fixed)}
+
+
+def test_collect_groups_by_feature_and_bug_labels():
+    labels = {378: {"feature"}, 375: {"bug"}}
+    out = rn.collect(
         [
-            commit("#378: Real album covers in the demo (#379)"),
+            commit("#378: Rotation levels (#379)"),
             commit("#375: No clipped focus ring around Play (#376)"),
+            commit("#371: Balance the mini player icons (#372)"),
         ],
         lambda number: labels.get(number, set()),
     )
-    assert new == ["Real album covers in the demo"]
-    assert fixed == ["No clipped focus ring around Play"]
+    assert out == groups(
+        new=["Rotation levels"],
+        improved=["Balance the mini player icons"],
+        fixed=["No clipped focus ring around Play"],
+    )
 
 
 def test_collect_reads_labels_from_the_pr_too():
-    labels = {379: {"bug"}}
-    new, fixed = rn.collect(
-        [commit("#378: Album covers (#379)")], lambda n: labels.get(n, set())
+    labels = {379: {"bug"}, 9: {"feature"}}
+    out = rn.collect(
+        [commit("#378: Album covers (#379)"), commit("Tags tab (#9)")],
+        lambda n: labels.get(n, set()),
     )
-    assert (new, fixed) == ([], ["Album covers"])
+    assert out == groups(new=["Tags tab"], fixed=["Album covers"])
 
 
 def test_collect_skips_internal_and_non_deployed_changes():
     labels = {2: {"internal"}}
-    new, fixed = rn.collect(
+    out = rn.collect(
         [
             commit("#1: Faster CI (#5)", files=[".github/workflows/ci.yml"]),
             commit("#2: Refactor startup (#6)"),
@@ -111,11 +120,11 @@ def test_collect_skips_internal_and_non_deployed_changes():
         ],
         lambda n: labels.get(n, set()),
     )
-    assert (new, fixed) == (["Tags tab"], [])
+    assert out == groups(improved=["Tags tab"])
 
 
 def test_collect_lists_cherry_picks_once_in_commit_order():
-    new, _ = rn.collect(
+    out = rn.collect(
         [
             commit("#368: Landing page (#370)"),
             commit("#368: Landing page (#380)"),
@@ -123,38 +132,41 @@ def test_collect_lists_cherry_picks_once_in_commit_order():
         ],
         lambda n: set(),
     )
-    assert new == ["Older thing", "Landing page"]
+    assert out["improved"] == ["Older thing", "Landing page"]
 
 
 def test_collect_survives_a_label_lookup_failure():
     def boom(_):
         raise OSError("GitHub down")
 
-    new, fixed = rn.collect([commit("#4: Thing (#8)")], boom)
-    assert (new, fixed) == (["Thing"], [])
+    assert rn.collect([commit("#4: Thing (#8)")], boom) == groups(improved=["Thing"])
 
 
-def test_render_body_sections():
-    body = rn.render_body(["Tags tab", "Release notes"], ["Mini player stutter"])
+def test_render_body_sections_in_order():
+    body = rn.render_body(
+        groups(new=["Rotation levels"], improved=["Tags tab"], fixed=["Stutter"])
+    )
     assert body == (
-        "### New\n- Tags tab\n- Release notes\n\n### Fixed\n- Mini player stutter\n"
+        "### New\n- Rotation levels\n\n"
+        "### Improved\n- Tags tab\n\n"
+        "### Fixed\n- Stutter\n"
     )
 
 
 def test_render_body_only_fixes():
-    assert rn.render_body([], ["A fix"]) == "### Fixed\n- A fix\n"
+    assert rn.render_body(groups(fixed=["A fix"])) == "### Fixed\n- A fix\n"
 
 
 def test_render_body_nothing_user_facing():
-    assert rn.render_body([], []) == "Behind-the-scenes changes only.\n"
+    assert rn.render_body(groups()) == "Behind-the-scenes changes only.\n"
 
 
 def test_collect_treats_fix_titles_as_fixes():
-    new, fixed = rn.collect(
+    out = rn.collect(
         [commit("#5: Fix the mini player stutter (#6)"), commit("#7: Fixes list (#8)")],
         lambda n: set(),
     )
-    assert (new, fixed) == ([], ["Fixes list", "Fix the mini player stutter"])
+    assert out == groups(fixed=["Fixes list", "Fix the mini player stutter"])
 
 
 def test_collect_reads_labels_of_every_ref():
@@ -164,13 +176,13 @@ def test_collect_reads_labels_of_every_ref():
         asked.append(n)
         return {"internal"} if n == 358 else set()
 
-    new, _ = rn.collect([commit("Stop deploying main (#358) (#359)")], labels_for)
-    assert new == []
+    out = rn.collect([commit("Stop deploying main (#358) (#359)")], labels_for)
+    assert out == groups()
     assert asked == [358, 359]
 
 
 def test_collect_skips_changes_an_earlier_release_already_shipped():
-    new, _ = rn.collect(
+    out = rn.collect(
         [
             commit("#368: Landing page (#370) (#380)"),
             commit("#9: Tags tab (#10)"),
@@ -178,4 +190,4 @@ def test_collect_skips_changes_an_earlier_release_already_shipped():
         lambda n: set(),
         released=["#368: Landing page (#370)", "#1: First (#2)"],
     )
-    assert new == ["Tags tab"]
+    assert out == groups(improved=["Tags tab"])

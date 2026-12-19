@@ -45,13 +45,15 @@ const DEMO_RELEASES = [
   {
     version: 'v1.2.1',
     date: '2026-12-18T23:15:00Z',
-    new: ['New landing page'],
+    new: [],
+    improved: ['New landing page'],
     fixed: [],
   },
   {
     version: 'v1.2.0',
     date: '2026-12-17T18:41:00Z',
-    new: ['Swipe between tabs', 'Smarter Back', 'Rotation levels', 'Now Playing polish'],
+    new: ['Rotation levels'],
+    improved: ['Swipe between tabs', 'Smarter Back', 'Now Playing polish'],
     fixed: ['No tile flicker while the library loads'],
   },
 ]

@@ -18,6 +18,7 @@ export async function fetchReleaseNotes({ apiBase = API, fetchFn = (...a) => fet
       version: r.version,
       date: typeof r.date === 'string' ? r.date : null,
       new: strings(r.new),
+      improved: strings(r.improved),
       fixed: strings(r.fixed),
     }))
 }

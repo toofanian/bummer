@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { fetchReleaseNotes, formatReleaseDate } from './releaseNotes'
 
 const RELEASES = [
-  { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Tags tab'], fixed: ['Stutter'] },
+  { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Tags tab'], improved: ['Faster'], fixed: ['Stutter'] },
 ]
 
 describe('fetchReleaseNotes', () => {
@@ -24,7 +24,7 @@ describe('fetchReleaseNotes', () => {
     })
     const out = await fetchReleaseNotes({ apiBase: '', fetchFn })
     expect(out.map(r => r.version)).toEqual(['v1.3.0', 'v1'])
-    expect(out[1]).toEqual({ version: 'v1', date: null, new: [], fixed: [] })
+    expect(out[1]).toEqual({ version: 'v1', date: null, new: [], improved: [], fixed: [] })
   })
 })
 

@@ -220,7 +220,7 @@ function ReleaseNotes() {
             {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
           </div>
           <div className="lp-release-body">
-            {[['New', r.new], ['Fixed', r.fixed]].filter(([, items]) => items.length).map(([label, items]) => (
+            {[['New', r.new], ['Improved', r.improved], ['Fixed', r.fixed]].filter(([, items]) => items.length).map(([label, items]) => (
               <div key={label}>
                 <p className="lp-label">{label}</p>
                 <ul className="lp-bullets">{items.map(item => <li key={item}>{item}</li>)}</ul>
