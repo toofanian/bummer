@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
 import { demoBuildEnabled } from './src/demo/gate.js'
+import { demoCoversPlugin } from './demoCoversPlugin.js'
 
 function rewriteRootToApp() {
   return {
@@ -20,39 +21,40 @@ function rewriteRootToApp() {
   }
 }
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), rewriteRootToApp(), appIdentityPlugin()],
-  resolve: {
-    alias: {
-      '@': resolve(__dirname, './src'),
-    },
-  },
-  define: {
-    // Demo mode: preview builds with VITE_DEMO_MODE=true only (src/demo/gate.js).
-    __DEMO_MODE__: JSON.stringify(
-      demoBuildEnabled({ ...loadEnv(mode, process.cwd(), ''), ...process.env })
-    ),
-    __APP_VERSION__: JSON.stringify(
-      process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'
-    ),
-  },
-  build: {
-    rollupOptions: {
-      input: {
-        app: resolve(__dirname, 'app.html'),
-        landing: resolve(__dirname, 'landing.html'),
+export default defineConfig(({ mode }) => {
+  const demoMode = demoBuildEnabled({ ...loadEnv(mode, process.cwd(), ''), ...process.env })
+  return {
+    plugins: [react(), tailwindcss(), rewriteRootToApp(), appIdentityPlugin(), demoCoversPlugin(demoMode)],
+    resolve: {
+      alias: {
+        '@': resolve(__dirname, './src'),
       },
     },
-  },
-  test: {
-    environment: 'jsdom',
-    environmentOptions: {
-      jsdom: {
-        url: 'http://localhost',
+    define: {
+      // Demo mode: preview builds with VITE_DEMO_MODE=true only (src/demo/gate.js).
+      __DEMO_MODE__: JSON.stringify(demoMode),
+      __APP_VERSION__: JSON.stringify(
+        process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'dev'
+      ),
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          app: resolve(__dirname, 'app.html'),
+          landing: resolve(__dirname, 'landing.html'),
+        },
       },
     },
-    setupFiles: ['./src/test/setup.js'],
-    globals: true,
-    exclude: ['**/node_modules/**', '**/e2e/**'],
-  },
-}))
+    test: {
+      environment: 'jsdom',
+      environmentOptions: {
+        jsdom: {
+          url: 'http://localhost',
+        },
+      },
+      setupFiles: ['./src/test/setup.js'],
+      globals: true,
+      exclude: ['**/node_modules/**', '**/e2e/**'],
+    },
+  }
+})

@@ -1,13 +1,16 @@
 // Seed data for demo mode: a fictional listener with a realistic library.
 //
-// Everything here is made up (artists, albums, labels, covers) and generated
+// Everything here is made up (artists, albums, labels) and generated
 // deterministically from a fixed random seed. Dates are relative to `now`, so
-// "recently played" and the 30-day digest always have content.
+// "recently played" and the 30-day digest always have content. Album covers
+// are real ones from coverPool.js (#378).
 //
 // The seed deliberately includes edge cases for UI review: folders nested
 // seven levels deep, empty folders and collections, a collection in two
-// folders, very long names, unicode, albums with no label or no cover,
+// folders, very long names, unicode, albums with no label,
 // many-artist collaborations, singles and 40-track box sets.
+
+import { COVER_URLS } from './coverPool'
 
 const DAY = 86400000
 
@@ -45,27 +48,15 @@ function escapeXml(s) {
   return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]))
 }
 
-// Generated cover art: a gradient plus a simple shape, picked from the title.
-export function coverArt(title, artist) {
-  const h = hashString(`${title}|${artist}`)
-  const hue1 = h % 360
-  const hue2 = (hue1 + 40 + ((h >>> 9) % 140)) % 360
-  const shape = (h >>> 17) % 4
-  const shapes = [
-    '<circle cx="150" cy="150" r="82" fill="rgba(255,255,255,0.18)"/>',
-    '<rect x="70" y="70" width="160" height="160" transform="rotate(45 150 150)" fill="rgba(0,0,0,0.16)"/>',
-    '<path d="M0 220 Q150 120 300 220 V300 H0Z" fill="rgba(255,255,255,0.14)"/>',
-    '<g fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6"><circle cx="150" cy="150" r="40"/><circle cx="150" cy="150" r="80"/><circle cx="150" cy="150" r="120"/></g>',
-  ]
-  const label = escapeXml(title.length > 22 ? `${title.slice(0, 21)}…` : title)
-  return svgUri(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="hsl(${hue1},55%,42%)"/><stop offset="1" stop-color="hsl(${hue2},60%,22%)"/>` +
-    `</linearGradient></defs><rect width="300" height="300" fill="url(#g)"/>${shapes[shape]}` +
-    `<text x="20" y="276" font-family="Helvetica,Arial,sans-serif" font-size="20" font-weight="700" fill="rgba(255,255,255,0.85)">${label}</text>` +
-    `</svg>`
-  )
+// A real album cover from the pool (#378), picked from the title and artist
+// so it stays the same across reloads. `taken` holds covers already used, so
+// no two albums share one.
+export function coverArt(title, artist, taken = new Set()) {
+  if (!COVER_URLS.length) return null
+  let i = hashString(`${title}|${artist}`) % COVER_URLS.length
+  while (taken.has(i)) i = (i + 1) % COVER_URLS.length
+  taken.add(i)
+  return COVER_URLS[i]
 }
 
 // A made-up record-label logo (#277): a mark and the name, black on clear,
@@ -348,14 +339,15 @@ export function createSeed(now = new Date()) {
   }
 
   const albums = []
-  function addAlbum({ name, artists, label, year, tracks, addedAt, cover = true }) {
+  const usedCovers = new Set()
+  function addAlbum({ name, artists, label, year, tracks, addedAt }) {
     const album = {
       service_id: spotifyId(),
       name,
       artists: artists.map(artistRef),
       release_date: releaseDate(year),
       total_tracks: tracks ?? 6 + Math.floor(rng() * 9),
-      image_url: cover ? coverArt(name, artists[0]) : null,
+      image_url: coverArt(name, artists[0], usedCovers),
       added_at: iso(addedAt ?? nowMs - Math.floor(20 + rng() * 2400) * DAY - Math.floor(rng() * DAY)),
       label,
     }
@@ -388,8 +380,8 @@ export function createSeed(now = new Date()) {
     label: 'Copperleaf',
     year: 2023,
   })
-  addAlbum({ name: 'Basement Tapes (No Cover)', artists: ['Wilder Kin'], label: null, year: 2019, cover: false })
-  addAlbum({ name: 'Bootleg', artists: ['Ghost Orchard'], label: null, year: 2011, cover: false })
+  addAlbum({ name: 'Basement Tapes', artists: ['Wilder Kin'], label: null, year: 2019 })
+  addAlbum({ name: 'Bootleg', artists: ['Ghost Orchard'], label: null, year: 2011 })
   addAlbum({ name: 'Split 7"', artists: ['Juniper Wren', 'Oak & Ember'], label: 'Driftwood Records', year: 2018, tracks: 2 })
 
   // Messy label data for Labels v2 grouping (#210): spelling variants of one
@@ -428,7 +420,10 @@ export function createSeed(now = new Date()) {
   const collections = []
   const collectionAlbums = {}
   const collectionTags = []
-  const withCover = albums.filter(a => a.image_url)
+  // These two stay out of tags, so tests and reviews always have untagged
+  // albums to tag (they were the cover-less albums until #378).
+  const untagged = new Set(['Basement Tapes', 'Bootleg'])
+  const taggable = albums.filter(a => !untagged.has(a.name))
   COLLECTIONS.forEach(([name, folders, count, description], position) => {
     const id = uuid()
     const created = nowMs - Math.floor(30 + rng() * 500) * DAY
@@ -441,7 +436,7 @@ export function createSeed(now = new Date()) {
       created_at: iso(created),
       updated_at: iso(created),
     })
-    const pool = [...(name === 'Unlistened' ? albums : withCover)]
+    const pool = [...(name === 'Unlistened' ? albums : taggable)]
     const ids = []
     while (ids.length < count && pool.length) {
       ids.push(pool.splice(Math.floor(rng() * pool.length), 1)[0].service_id)
@@ -478,7 +473,7 @@ export function createSeed(now = new Date()) {
     artists: [artistRef(artist)],
     release_date: String(year),
     total_tracks: 10,
-    image_url: coverArt(name, artist),
+    image_url: coverArt(name, artist, usedCovers),
     added_at: iso(nowMs - 400 * DAY),
     label,
   }))
@@ -492,10 +487,7 @@ export function createSeed(now = new Date()) {
   ]
 
   const artistImages = {}
-  for (const name of Object.keys(artistIds)) {
-    // A few artists have no image, to exercise the fallback.
-    if (hashString(name) % 9 !== 0) artistImages[name] = artistArt(name)
-  }
+  for (const name of Object.keys(artistIds)) artistImages[name] = artistArt(name)
 
   const devices = [
     { id: 'demo-macbook', name: 'Demo MacBook Pro', type: 'Computer' },

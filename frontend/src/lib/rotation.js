@@ -5,7 +5,7 @@ export const ROTATION_LEVELS = [
   { value: 'core', label: 'Core' },
   { value: 'high', label: 'High' },
   { value: 'low', label: 'Low' },
-  { value: 'situational', label: 'Situational' },
+  { value: 'situational', label: 'Niche' }, // shown as Niche (#362); stored as situational
 ]
 
 // The filter id for albums with no level.
