@@ -41,6 +41,21 @@ function shuffled(arr) {
   return out
 }
 
+const DEMO_RELEASES = [
+  {
+    version: 'v1.2.1',
+    date: '2026-12-18T23:15:00Z',
+    new: ['New landing page'],
+    fixed: [],
+  },
+  {
+    version: 'v1.2.0',
+    date: '2026-12-17T18:41:00Z',
+    new: ['Swipe between tabs', 'Smarter Back', 'Rotation levels', 'Now Playing polish'],
+    fixed: ['No tile flicker while the library loads'],
+  },
+]
+
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {
   let state = load()
 
@@ -284,6 +299,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
 
   const routes = [
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
+
+    // release notes (#382): fixed sample entries; the real ones come from GitHub.
+    ['GET', '/release-notes', () => ok({ releases: DEMO_RELEASES })],
 
     // auth
     ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false

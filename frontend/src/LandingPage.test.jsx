@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import LandingPage from './LandingPage.jsx'
@@ -22,12 +22,18 @@ describe('LandingPage (#368)', () => {
     for (const a of links) expect(a).toHaveAttribute('href', APP_URL)
   })
 
-  it('nav links jump to sections on the page', () => {
+  it('nav links jump to sections on the page, then to the release notes page', () => {
     render(<LandingPage />)
     const nav = screen.getByRole('navigation', { name: /sections/i })
     const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
-    expect(hrefs).toEqual(['#tour', '#start'])
-    for (const h of hrefs) expect(document.querySelector(h)).not.toBeNull()
+    expect(hrefs).toEqual(['#tour', '#start', '/releases'])
+    for (const h of hrefs.filter(h => h.startsWith('#'))) expect(document.querySelector(h)).not.toBeNull()
+  })
+
+  it('links the release notes page from the footer', () => {
+    render(<LandingPage />)
+    const footer = screen.getByRole('navigation', { name: /links/i })
+    expect(within(footer).getByRole('link', { name: /release notes/i })).toHaveAttribute('href', '/releases')
   })
 
   it('renders one slot per screenshot, each pointing at its file', () => {
@@ -110,5 +116,53 @@ describe('LandingPage (#368)', () => {
   it('no longer uses the screenshot carousel', () => {
     const src = readFileSync(resolve(__dirname, 'LandingPage.jsx'), 'utf8')
     expect(src).not.toMatch(/splide/i)
+  })
+})
+
+describe('Release notes page (#382)', () => {
+  const RELEASES = [
+    { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Tags tab', 'Release notes'], fixed: ['Mini player stutter'] },
+    { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
+  ]
+  const fetchOk = () => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: RELEASES }) })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists every release with its new and fixed items', async () => {
+    const fetchFn = fetchOk()
+    vi.stubGlobal('fetch', fetchFn)
+    render(<LandingPage page="releases" />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/release notes/i)
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    expect(screen.getByRole('heading', { name: 'v1.2.1' })).toBeInTheDocument()
+    expect(screen.getByText('Tags tab')).toBeInTheDocument()
+    expect(screen.getByText('Mini player stutter')).toBeInTheDocument()
+    expect(screen.getByText('Dec 20, 2026')).toBeInTheDocument()
+    expect(String(fetchFn.mock.calls[0][0])).toMatch(/\/release-notes$/)
+  })
+
+  it('has no tour or FAQ, and its nav links back to the home page sections', () => {
+    vi.stubGlobal('fetch', fetchOk())
+    render(<LandingPage page="releases" />)
+    expect(document.querySelector('#tour')).toBeNull()
+    const nav = screen.getByRole('navigation', { name: /sections/i })
+    const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
+    expect(hrefs).toEqual(['/#tour', '/#start', '/releases'])
+    expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('says so when the notes cannot load', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    render(<LandingPage page="releases" />)
+    await waitFor(() => expect(screen.getByText(/couldn.t load/i)).toBeInTheDocument())
+  })
+
+  it('picks the page from the path', async () => {
+    const { pageForPath } = await import('./landing/pages.js')
+    expect(pageForPath('/releases')).toBe('releases')
+    expect(pageForPath('/releases/')).toBe('releases')
+    expect(pageForPath('/')).toBe('home')
+    expect(pageForPath('/anything')).toBe('home')
   })
 })

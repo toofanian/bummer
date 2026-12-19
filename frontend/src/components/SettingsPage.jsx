@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
 import { demoActive } from '../demo/install'
@@ -8,7 +8,9 @@ import { desktopButton } from './settingsLayout'
 import Spinner from './ui/Spinner'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
-import { AddToHomeIcon, ChatIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
+import { useReleaseNotes } from '../lib/releaseNotes'
+import ReleaseNotesDialog from './ReleaseNotesDialog'
+import { AddToHomeIcon, ChatIcon, NotesIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -44,6 +46,9 @@ function SettingsPage({ onLogout, session }) {
   const [deleteError, setDeleteError] = useState('')
   const [exportLoading, setExportLoading] = useState(false)
   const [exportError, setExportError] = useState('')
+  const [notesOpen, setNotesOpen] = useState(false)
+  const notes = useReleaseNotes(notesOpen)
+  const closeNotes = useCallback(() => setNotesOpen(false), [])
 
   async function handleExport() {
     setExportLoading(true)
@@ -145,6 +150,16 @@ function SettingsPage({ onLogout, session }) {
             />
           </SettingsSection>
 
+          <SettingsSection title="What's new">
+            <SettingsRow
+              icon={<NotesIcon />}
+              title="Release notes"
+              action="View"
+              trailing={<Chevron />}
+              onClick={() => setNotesOpen(true)}
+            />
+          </SettingsSection>
+
           <SettingsSection title="Feedback">
             <SettingsRow
               icon={<ChatIcon />}
@@ -173,6 +188,10 @@ function SettingsPage({ onLogout, session }) {
             Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
           </p>
         </div>
+
+        {notesOpen && (
+          <ReleaseNotesDialog releases={notes.releases} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
+        )}
 
         {deleteModalOpen && (
           <div
