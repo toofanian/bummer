@@ -17,6 +17,9 @@ vi.mock('./supabaseClient', async () => {
 
 import App from './App'
 
+// The test setup marks the tour as seen everywhere else; these tests use the real state.
+vi.unmock('./tour/tourState')
+
 vi.setConfig({ testTimeout: 20_000 })
 configure({ asyncUtilTimeout: 3000 })
 
@@ -26,6 +29,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   localStorage.clear()
   localStorage.setItem('spotify_client_id', 'demo-client-id')
+  localStorage.setItem('bummer_tour_seen', '1')
   harness = installDemoFetch(demo.backend)
 })
 
@@ -43,7 +47,22 @@ const tourTitle = () => document.getElementById('tour-title')?.textContent
 const tourCard = name => screen.findByRole('dialog', { name }, { timeout: 5000 })
 
 describe('first-time walkthrough (#355)', () => {
-  it('does not show for someone who has used the app before', async () => {
+  it('does not show again once it has been seen', async () => {
+    render(<App />)
+    await screen.findAllByRole('button', { name: 'Library' }, { timeout: 5000 })
+    await new Promise(r => setTimeout(r, 300))
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Bummer' })).not.toBeInTheDocument()
+  })
+
+  it('shows once to someone already using the app who has not seen it (#391)', async () => {
+    localStorage.removeItem('bummer_tour_seen')
+    const user = userEvent.setup()
+    const { unmount } = render(<App />)
+    await tourCard('Welcome to Bummer')
+    await user.click(tourButton('Skip tour'))
+    await waitFor(() => expect(tourTitle()).toBeUndefined())
+    expect(localStorage.getItem('bummer_tour_seen')).toBe('1')
+    unmount()
     render(<App />)
     await screen.findAllByRole('button', { name: 'Library' }, { timeout: 5000 })
     await new Promise(r => setTimeout(r, 300))
