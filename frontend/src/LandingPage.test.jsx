@@ -124,7 +124,8 @@ describe('Release notes page (#382)', () => {
     { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
     { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
   ]
-  const fetchOk = () => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: RELEASES }) })
+  const ROADMAP = [{ label: 'Next', title: 'Tags and discovery', items: ['Tags section'] }]
+  const fetchOk = (releases = RELEASES, roadmap = ROADMAP) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap }) })
 
   afterEach(() => vi.unstubAllGlobals())
 
@@ -152,6 +153,27 @@ describe('Release notes page (#382)', () => {
     const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
     expect(hrefs).toEqual(['/#tour', '/#start', '/releases'])
     expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows the roadmap above the releases', async () => {
+    vi.stubGlobal('fetch', fetchOk())
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'Tags and discovery' })
+    expect(screen.getByText('Up next')).toBeInTheDocument()
+    expect(screen.getByText('Tags section')).toBeInTheDocument()
+  })
+
+  it('folds releases after the latest three into rows that open', async () => {
+    const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0'].map((version, i) => ({
+      version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+    }))
+    vi.stubGlobal('fetch', fetchOk(many, []))
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    const older = document.querySelector('details.lp-release-older')
+    expect(older).not.toBeNull()
+    expect(older.open).toBe(false)
+    expect(within(older.querySelector('summary')).getByText('v1.2.0')).toBeInTheDocument()
   })
 
   it('says so when the notes cannot load', async () => {

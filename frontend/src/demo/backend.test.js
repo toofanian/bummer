@@ -388,7 +388,8 @@ describe('persistence and misc', () => {
   })
 
   it('answers release notes (#382)', () => {
-    const { releases } = call('GET', '/release-notes').body
+    const { releases, roadmap } = call('GET', '/release-notes').body
+    expect(roadmap[0]).toEqual(expect.objectContaining({ title: expect.any(String), items: expect.any(Array) }))
     expect(releases.length).toBeGreaterThan(0)
     expect(releases[0]).toEqual(expect.objectContaining({ version: expect.any(String), new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
   })

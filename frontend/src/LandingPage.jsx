@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
-import { formatReleaseDate, useReleaseNotes } from './lib/releaseNotes.js'
+import { FULL_RELEASES, formatReleaseDate, useReleaseNotes } from './lib/releaseNotes.js'
 import { pageFor } from './landing/pageFor.js'
 
 const RELEASES_PATH = '/releases'
@@ -201,8 +201,21 @@ function Tour({ screen }) {
 
 // Release notes (#382): one entry per ship, newest first. Written by the
 // Release workflow on every ship to production, served by GET /release-notes.
+function ReleaseGroups({ release }) {
+  return (
+    <div className="lp-release-body">
+      {[['New', release.new], ['Improved', release.improved], ['Fixed', release.fixed]].filter(([, items]) => items.length).map(([label, items]) => (
+        <div key={label}>
+          <p className="lp-label">{label}</p>
+          <ul className="lp-bullets">{items.map(item => <li key={item}>{item}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ReleaseNotes() {
-  const { releases, failed } = useReleaseNotes()
+  const { releases, roadmap, failed } = useReleaseNotes()
   if (releases === null) return <p className="lp-lead">Loading…</p>
   if (failed) {
     return (
@@ -212,26 +225,47 @@ function ReleaseNotes() {
       </p>
     )
   }
-  if (releases.length === 0) return <p className="lp-lead">No releases yet.</p>
   return (
-    <ol className="lp-releases">
-      {releases.map(r => (
-        <li key={r.version} className="lp-release">
-          <div className="lp-release-head">
-            <h2 className="lp-h3">{r.version}</h2>
-            {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
-          </div>
-          <div className="lp-release-body">
-            {[['New', r.new], ['Improved', r.improved], ['Fixed', r.fixed]].filter(([, items]) => items.length).map(([label, items]) => (
-              <div key={label}>
-                <p className="lp-label">{label}</p>
-                <ul className="lp-bullets">{items.map(item => <li key={item}>{item}</li>)}</ul>
+    <div className="lp-releases-wrap">
+      {roadmap.length > 0 && (
+        <div className="lp-roadmap">
+          <p className="lp-label">Up next</p>
+          {roadmap.map(m => (
+            <div key={m.title} className="lp-roadmap-item">
+              <div className="lp-roadmap-head">
+                {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
+                <h2 className="lp-roadmap-title">{m.title}</h2>
               </div>
-            ))}
-          </div>
-        </li>
-      ))}
-    </ol>
+              {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
+            </div>
+          ))}
+        </div>
+      )}
+      {releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (
+        <ol className="lp-releases">
+          {releases.slice(0, FULL_RELEASES).map(r => (
+            <li key={r.version} className="lp-release">
+              <div className="lp-release-head">
+                <h2 className="lp-h3">{r.version}</h2>
+                {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
+              </div>
+              <ReleaseGroups release={r} />
+            </li>
+          ))}
+          {releases.slice(FULL_RELEASES).map(r => (
+            <li key={r.version}>
+              <details className="lp-release-older">
+                <summary>
+                  <span className="lp-release-older-version">{r.version}</span>
+                  {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
+                </summary>
+                <ReleaseGroups release={r} />
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   )
 }
 

@@ -292,9 +292,14 @@ describe('SettingsPage', () => {
       { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: [], improved: ['New landing page'], fixed: [] },
     ]
 
-    function answerReleases(releases = RELEASES) {
+    const ROADMAP = [
+      { label: 'Next', title: 'Tags and discovery', items: ['Tags section', 'Search for albums'] },
+      { label: 'After', title: 'Apple Music', items: ['Apple Music compatibility'] },
+    ]
+
+    function answerReleases(releases = RELEASES, roadmap = ROADMAP) {
       fetch.mockImplementation(async url => (String(url).endsWith('/release-notes')
-        ? { ok: true, json: async () => ({ releases }) }
+        ? { ok: true, json: async () => ({ releases, roadmap }) }
         : { ok: false, status: 404, json: async () => ({}) }))
     }
 
@@ -325,6 +330,38 @@ describe('SettingsPage', () => {
       fireEvent.keyDown(document, { key: 'Escape' })
       await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
       restore()
+    })
+
+    it('shows what is coming above the releases', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Tags and discovery'))
+      expect(dialog).toHaveTextContent('Up next')
+      expect(dialog).toHaveTextContent('Search for albums')
+      expect(dialog).toHaveTextContent('Apple Music compatibility')
+      const text = dialog.textContent
+      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
+    })
+
+    it('shows the latest three releases in full and older ones as rows that open', async () => {
+      const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0', 'v1.1.0'].map((version, i) => ({
+        version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+      }))
+      answerReleases(many, [])
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Change in v1.3.0'))
+      expect(dialog).not.toHaveTextContent('Change in v1.2.0')
+      expect(dialog).not.toHaveTextContent('Up next')
+      const older = screen.getByRole('button', { name: /v1\.2\.0/ })
+      expect(older).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(older)
+      expect(older).toHaveAttribute('aria-expanded', 'true')
+      expect(dialog).toHaveTextContent('Change in v1.2.0')
+      expect(dialog).not.toHaveTextContent('Change in v1.1.0')
     })
 
     it('closes on Escape', async () => {

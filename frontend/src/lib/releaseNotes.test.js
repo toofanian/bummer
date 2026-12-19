@@ -8,7 +8,7 @@ const RELEASES = [
 describe('fetchReleaseNotes', () => {
   it('reads GET /release-notes from the API base', async () => {
     const fetchFn = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: RELEASES }) })
-    await expect(fetchReleaseNotes({ apiBase: '/api/', fetchFn })).resolves.toEqual(RELEASES)
+    await expect(fetchReleaseNotes({ apiBase: '/api/', fetchFn })).resolves.toEqual({ releases: RELEASES, roadmap: [] })
     expect(fetchFn).toHaveBeenCalledWith('/api/release-notes')
   })
 
@@ -22,9 +22,30 @@ describe('fetchReleaseNotes', () => {
       ok: true,
       json: async () => ({ releases: [RELEASES[0], { version: 7 }, null, { version: 'v1', date: null }] }),
     })
-    const out = await fetchReleaseNotes({ apiBase: '', fetchFn })
+    const { releases: out } = await fetchReleaseNotes({ apiBase: '', fetchFn })
     expect(out.map(r => r.version)).toEqual(['v1.3.0', 'v1'])
     expect(out[1]).toEqual({ version: 'v1', date: null, new: [], improved: [], fixed: [] })
+  })
+})
+
+describe('roadmap', () => {
+  it('reads milestones with their label, title and items', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        releases: [],
+        roadmap: [
+          { label: 'Next', title: 'Tags and discovery', items: ['Tags section', 7] },
+          { title: '' },
+          { label: null, title: 'Apple Music', items: null },
+        ],
+      }),
+    })
+    const { roadmap } = await fetchReleaseNotes({ apiBase: '', fetchFn })
+    expect(roadmap).toEqual([
+      { label: 'Next', title: 'Tags and discovery', items: ['Tags section'] },
+      { label: null, title: 'Apple Music', items: [] },
+    ])
   })
 })
 

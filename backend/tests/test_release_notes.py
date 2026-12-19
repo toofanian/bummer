@@ -44,54 +44,95 @@ def _fresh_cache():
     release_notes.clear_cache()
 
 
-def github_ok(data=GITHUB):
+MILESTONES = [
+    {"number": 2, "title": "After: Apple Music", "state": "open"},
+    {"number": 1, "title": "Next: Tags and discovery", "state": "open"},
+]
+
+ISSUES = {
+    "1": [
+        {"number": 365, "title": "Search for albums not in your library", "labels": []},
+        {
+            "number": 366,
+            "title": "#365: PR",
+            "labels": [],
+            "pull_request": {"url": "x"},
+        },
+        {"number": 354, "title": "Tags section", "labels": []},
+        {"number": 400, "title": "CI tweak", "labels": [{"name": "internal"}]},
+    ],
+    "2": [{"number": 389, "title": "Apple Music compatibility", "labels": []}],
+}
+
+
+def _res(data):
     res = MagicMock(status_code=200)
     res.json.return_value = data
     res.raise_for_status.return_value = None
     return res
 
 
+def fake_github(releases=GITHUB, milestones=MILESTONES, issues=ISSUES):
+    def get(url, **kwargs):
+        if "/releases" in url:
+            return _res(releases)
+        if "/milestones" in url:
+            if milestones is None:
+                raise requests.ConnectionError("down")
+            return _res(milestones)
+        if "/issues" in url:
+            return _res(issues.get(kwargs.get("params", {}).get("milestone"), []))
+        raise AssertionError(url)
+
+    return get
+
+
 def test_lists_published_releases_newest_first():
-    with patch.object(release_notes.requests, "get", return_value=github_ok()):
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()):
         res = client.get("/release-notes")
     assert res.status_code == 200
-    assert res.json() == {
-        "releases": [
-            {
-                "version": "v1.3.0",
-                "date": "2026-12-20T18:00:00Z",
-                "new": ["Rotation levels"],
-                "improved": ["Tags tab"],
-                "fixed": ["Mini player stutter"],
-            },
-            {
-                "version": "v1.2.1",
-                "date": "2026-12-18T23:15:00Z",
-                "new": ["New landing page"],
-                "improved": [],
-                "fixed": [],
-            },
-        ]
-    }
+    assert res.json()["releases"] == [
+        {
+            "version": "v1.3.0",
+            "date": "2026-12-20T18:00:00Z",
+            "new": ["Rotation levels"],
+            "improved": ["Tags tab"],
+            "fixed": ["Mini player stutter"],
+        },
+        {
+            "version": "v1.2.1",
+            "date": "2026-12-18T23:15:00Z",
+            "new": ["New landing page"],
+            "improved": [],
+            "fixed": [],
+        },
+    ]
 
 
 def test_needs_no_sign_in_and_is_cached_by_the_cdn():
-    with patch.object(release_notes.requests, "get", return_value=github_ok()):
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()):
         res = client.get("/release-notes")
     assert res.status_code == 200
     assert "s-maxage" in res.headers["cache-control"]
 
 
+def test_asks_for_up_to_100_releases():
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()) as get:
+        client.get("/release-notes")
+    url = next(c.args[0] for c in get.call_args_list if "/releases" in c.args[0])
+    assert "per_page=100" in url
+
+
 def test_asks_github_once_per_cache_window():
-    with patch.object(release_notes.requests, "get", return_value=github_ok()) as get:
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()) as get:
         client.get("/release-notes")
         client.get("/release-notes")
-    assert get.call_count == 1
-    assert "repos/toofanian/bummer/releases" in get.call_args.args[0]
+    urls = [c.args[0] for c in get.call_args_list]
+    assert sum("repos/toofanian/bummer/releases" in u for u in urls) == 1
 
 
 def test_serves_the_last_good_answer_when_github_fails():
-    with patch.object(release_notes.requests, "get", return_value=github_ok()):
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()):
         client.get("/release-notes")
     release_notes._cache["at"] = 0  # expired
     with patch.object(
@@ -109,6 +150,44 @@ def test_503_when_github_fails_and_nothing_is_cached():
         res = client.get("/release-notes")
     assert res.status_code == 503
     assert res.json()["code"] == "release_notes_unavailable"
+
+
+def test_roadmap_lists_open_milestones_in_order_with_their_issues():
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()):
+        res = client.get("/release-notes")
+    assert res.json()["roadmap"] == [
+        {
+            "label": "Next",
+            "title": "Tags and discovery",
+            "items": ["Search for albums not in your library", "Tags section"],
+        },
+        {
+            "label": "After",
+            "title": "Apple Music",
+            "items": ["Apple Music compatibility"],
+        },
+    ]
+
+
+def test_roadmap_failure_still_serves_release_notes():
+    with patch.object(
+        release_notes.requests, "get", side_effect=fake_github(milestones=None)
+    ):
+        res = client.get("/release-notes")
+    assert res.status_code == 200
+    assert res.json()["roadmap"] == []
+    assert res.json()["releases"][0]["version"] == "v1.3.0"
+
+
+@pytest.mark.parametrize(
+    "title, expected",
+    [
+        ("Next: Tags and discovery", ("Next", "Tags and discovery")),
+        ("Apple Music", (None, "Apple Music")),
+    ],
+)
+def test_split_milestone_title(title, expected):
+    assert release_notes.split_milestone_title(title) == expected
 
 
 @pytest.mark.parametrize(

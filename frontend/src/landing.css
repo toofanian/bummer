@@ -370,7 +370,7 @@
 .lp-release-body { display: grid; gap: 14px; }
 .lp-release-body .lp-label { margin-bottom: 6px; }
 .lp-releases + .lp-lead, .lp-split > .lp-lead { margin-top: 0; }
-@media (max-width: 899px) { .lp-split > .lp-releases, .lp-split > .lp-lead { margin-top: 28px; } }
+@media (max-width: 899px) { .lp-split > .lp-releases-wrap, .lp-split > .lp-lead { margin-top: 28px; } }
 /* Privacy policy and terms (#384) */
 .lp-legal-header { padding-top: 28px; padding-bottom: 28px; }
 .lp-legal { max-width: 44rem; padding-bottom: 48px; }
@@ -381,3 +381,26 @@
 .lp-legal a, .lp-legal-footer a { color: var(--color-text); text-decoration: underline; text-decoration-color: var(--color-accent); text-underline-offset: 3px; }
 .lp-legal-updated { font-size: 0.875rem; }
 .lp-legal-footer { max-width: 44rem; display: flex; gap: 20px; padding-top: 24px; padding-bottom: 48px; border-top: 1px solid var(--color-border); }
+
+/* Release notes: roadmap and older releases (#382) */
+.lp-releases-wrap { display: grid; gap: 36px; }
+.lp-roadmap { display: grid; gap: 12px; }
+.lp-roadmap-item { border: 1px dashed var(--color-border); border-radius: 10px; padding: 16px 18px; }
+.lp-roadmap-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lp-roadmap-tag {
+  font-family: var(--font-mono); font-weight: 700; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--color-text-dim); border: 1px solid var(--color-border); border-radius: 999px; padding: 2px 9px;
+}
+.lp-roadmap-title { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: 1.35rem; line-height: 1.05; margin: 0; }
+.lp-roadmap-list { list-style: none; display: grid; gap: 4px; margin-top: 10px; color: var(--color-text-dim); }
+.lp-roadmap-list li { position: relative; padding-left: 16px; }
+.lp-roadmap-list li::before { content: ''; position: absolute; left: 0; top: 0.65em; width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--color-text-dim); }
+.lp-release-older { border-top: 1px solid var(--color-border); }
+.lp-release-older summary { display: flex; align-items: baseline; gap: 16px; padding: 16px 0; cursor: pointer; list-style: none; }
+.lp-release-older summary::-webkit-details-marker { display: none; }
+.lp-release-older summary::after { content: '+'; color: var(--color-text-dim); }
+.lp-release-older[open] summary::after { content: '−'; }
+.lp-release-older-version { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: 1.2rem; }
+.lp-release-older time { margin-left: auto; color: var(--color-text-dim); font-size: 0.9rem; }
+.lp-release-older .lp-release-body { padding-bottom: 22px; }
+.lp-releases-wrap > .lp-releases, .lp-releases-wrap > .lp-lead { margin-top: 0; }

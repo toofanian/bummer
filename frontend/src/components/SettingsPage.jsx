@@ -203,7 +203,7 @@ function SettingsPage({ onLogout, session, onStartTour }) {
         </div>
 
         {notesOpen && (
-          <ReleaseNotesDialog releases={notes.releases} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
+          <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
         )}
 
         {deleteModalOpen && (
