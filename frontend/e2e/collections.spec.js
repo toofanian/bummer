@@ -65,13 +65,13 @@ test('an empty tag says so', async ({ page }) => {
 
 test('add an album to a tag from the library', async ({ page }) => {
   await openLibrary(page)
-  await addToCollectionFromLibrary(page, 'Basement Tapes (No Cover)', 'Empty for now')
-  await expect(albumRow(page, 'Basement Tapes (No Cover)').getByRole('button', { name: '1 tag' })).toBeVisible()
+  await addToCollectionFromLibrary(page, 'Basement Tapes', 'Empty for now')
+  await expect(albumRow(page, 'Basement Tapes').getByRole('button', { name: '1 tag' })).toBeVisible()
 
   await page.getByRole('textbox', { name: 'Search…' }).fill('')
   await tagRow(page, 'Empty for now').click()
   await expect(albumRows(page)).toHaveCount(1)
-  await expect(albumRows(page).first()).toContainText('Basement Tapes (No Cover)')
+  await expect(albumRows(page).first()).toContainText('Basement Tapes')
 })
 
 test('create a new tag from the tag picker', async ({ page }) => {
