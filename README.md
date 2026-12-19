@@ -76,7 +76,7 @@ Real sign-in needs `backend/.env` and `frontend/.env` (see `.env.example`). With
 VITE_DEMO_MODE=true npm --prefix frontend run dev
 ```
 
-More detail for contributors and agents is in [CLAUDE.md](CLAUDE.md). Work items are in [BACKLOG.md](BACKLOG.md), specs in `docs/specs/`.
+More detail for contributors and agents is in [CLAUDE.md](CLAUDE.md). What's next is in [ROADMAP.md](ROADMAP.md), work items in [BACKLOG.md](BACKLOG.md), specs in `docs/specs/`.
 
 ## Feedback
 
