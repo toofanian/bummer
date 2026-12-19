@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
 import { formatReleaseDate, useReleaseNotes } from './lib/releaseNotes.js'
-import { RELEASES_PATH, pageForPath } from './landing/pages.js'
+import { pageFor } from './landing/pageFor.js'
+
+const RELEASES_PATH = '/releases'
 
 // The public one-pager at thedeathofshuffle.com (#368). Plain sections, no
 // scroll-driven effects: nothing listens to scroll and nothing animates in.
@@ -233,7 +235,7 @@ function ReleaseNotes() {
   )
 }
 
-export default function LandingPage({ screens = SCREENS, page = pageForPath(window.location.pathname) }) {
+export default function LandingPage({ screens = SCREENS, page = pageFor(window.location.pathname) }) {
   const screen = id => screenById(screens, id)
   const home = page !== 'releases'
   // Section links only work on the home page; elsewhere they go back to it.
@@ -344,6 +346,8 @@ export default function LandingPage({ screens = SCREENS, page = pageForPath(wind
             <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
             <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">Backlog</a>
             <a href={RELEASES_PATH}>Release notes</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
           </nav>
         </div>
       </footer>

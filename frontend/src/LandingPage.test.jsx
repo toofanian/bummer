@@ -161,10 +161,10 @@ describe('Release notes page (#382)', () => {
   })
 
   it('picks the page from the path', async () => {
-    const { pageForPath } = await import('./landing/pages.js')
-    expect(pageForPath('/releases')).toBe('releases')
-    expect(pageForPath('/releases/')).toBe('releases')
-    expect(pageForPath('/')).toBe('home')
-    expect(pageForPath('/anything')).toBe('home')
+    const { pageFor } = await import('./landing/pageFor.js')
+    expect(pageFor('/releases')).toBe('releases')
+    expect(pageFor('/releases/')).toBe('releases')
+    expect(pageFor('/')).toBe('home')
+    expect(pageFor('/anything')).toBe('home')
   })
 })
