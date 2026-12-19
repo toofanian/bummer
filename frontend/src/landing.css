@@ -359,6 +359,18 @@
   .lp-hero-media { margin-top: 32px; }
 }
 
+/* ── Release notes page (#382) ── */
+.lp-section--first { border-top: 0; min-height: 60vh; }
+.lp-nav a[aria-current='page'] { color: var(--color-text); }
+.lp-releases { list-style: none; border-bottom: 1px solid var(--color-border); }
+.lp-release { display: grid; gap: 12px; padding: 26px 0 30px; border-top: 1px solid var(--color-border); }
+.lp-release-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.lp-release-head .lp-h3 { margin: 0; }
+.lp-release-head time { color: var(--color-text-dim); font-size: 0.9rem; white-space: nowrap; }
+.lp-release-body { display: grid; gap: 14px; }
+.lp-release-body .lp-label { margin-bottom: 6px; }
+.lp-releases + .lp-lead, .lp-split > .lp-lead { margin-top: 0; }
+@media (max-width: 899px) { .lp-split > .lp-releases, .lp-split > .lp-lead { margin-top: 28px; } }
 /* Privacy policy and terms (#384) */
 .lp-legal-header { padding-top: 28px; padding-bottom: 28px; }
 .lp-legal { max-width: 44rem; padding-bottom: 48px; }

@@ -285,4 +285,78 @@ describe('SettingsPage', () => {
     })
   })
 
+
+  describe('release notes (#382)', () => {
+    const RELEASES = [
+      { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
+      { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: [], improved: ['New landing page'], fixed: [] },
+    ]
+
+    function answerReleases(releases = RELEASES) {
+      fetch.mockImplementation(async url => (String(url).endsWith('/release-notes')
+        ? { ok: true, json: async () => ({ releases }) }
+        : { ok: false, status: 404, json: async () => ({}) }))
+    }
+
+    afterEach(() => fetch.mockReset())
+
+    it('loads nothing until Release notes is opened', () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(fetch).not.toHaveBeenCalled()
+    })
+
+    it('opens every release with its new and fixed items, and closes', async () => {
+      answerReleases()
+      const restore = asPhone()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      expect(dialog).toHaveTextContent('v1.2.1')
+      expect(dialog).toHaveTextContent('Rotation levels')
+      expect(dialog).toHaveTextContent('Improved')
+      expect(dialog).toHaveTextContent('Tags tab')
+      expect(dialog).toHaveTextContent('Mini player stutter')
+      expect(dialog).toHaveTextContent('New landing page')
+      expect(dialog).toHaveTextContent('Latest')
+      // Phone: the app's bottom sheet, which slides out before closing.
+      expect(screen.getByTestId('sheet-grabber')).toBeInTheDocument()
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+      restore()
+    })
+
+    it('closes on Escape', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      await screen.findByRole('dialog', { name: /release notes/i })
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+    })
+
+    it('closes with Done on desktop', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      await screen.findByRole('dialog', { name: /release notes/i })
+      fireEvent.click(screen.getByRole('button', { name: /done/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+    })
+
+    it('has a View button on desktop', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByRole('button', { name: /release notes/i })).toHaveTextContent('View')
+    })
+
+    it('stays quiet when the notes cannot load', async () => {
+      fetch.mockRejectedValue(new Error('offline'))
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent(/couldn.t load/i))
+    })
+  })
 })
