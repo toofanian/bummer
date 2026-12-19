@@ -10,7 +10,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
-import { AddToHomeIcon, ChatIcon, NotesIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, NotesIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -39,7 +39,7 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session }) {
+function SettingsPage({ onLogout, session, onStartTour }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -159,6 +159,19 @@ function SettingsPage({ onLogout, session }) {
               onClick={() => setNotesOpen(true)}
             />
           </SettingsSection>
+
+          {onStartTour && (
+            <SettingsSection title="Help" data-tour="help">
+              <SettingsRow
+                icon={<CompassIcon />}
+                title="Take the tour"
+                action="Start"
+                subtitle="A quick walk through the app"
+                trailing={<Chevron />}
+                onClick={onStartTour}
+              />
+            </SettingsSection>
+          )}
 
           <SettingsSection title="Feedback">
             <SettingsRow

@@ -25,6 +25,7 @@ export default function MiniPlaybackBar({
     return (
       <div
         data-testid="mini-playback-bar"
+        data-tour="player"
         className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
         style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
         onClick={onOpenDevicePicker}
@@ -44,6 +45,7 @@ export default function MiniPlaybackBar({
     <div
       ref={barRef}
       data-testid="mini-playback-bar"
+      data-tour="player"
       className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden"
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}

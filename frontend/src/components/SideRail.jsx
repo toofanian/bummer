@@ -22,6 +22,7 @@ function SideRail({ active, onChange, syncing = false }) {
         key={id}
         type="button"
         aria-label={label}
+        data-tour={`nav-${id}`}
         aria-current={on ? 'page' : undefined}
         title={label}
         onClick={() => onChange(id)}

@@ -395,6 +395,7 @@ function LibraryView({
             <button
               type="button"
               aria-label={`Filter: ${name}`}
+              data-tour="library-filter"
               className={`${smallCaps} flex items-center gap-1.5 min-w-0 h-9 px-1 bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text'}`}
               onClick={() => openSheet('filter')}
             >
@@ -465,7 +466,7 @@ function LibraryView({
     <div className="flex-1 flex min-h-0">
       {/* Header rows sit above their scroll panes, not sticky inside them, so a
           trackpad bounce can't drag them down (#291). */}
-      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
+      <aside aria-label="Filter" data-tour="library-filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
         <div className={`${smallCaps} flex-shrink-0 mx-3 flex items-center h-12 px-1.5 border-b border-border text-text-dim`}>Filter</div>
         <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
           <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />

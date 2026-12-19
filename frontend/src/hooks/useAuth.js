@@ -20,6 +20,8 @@ export const USER_DATA_KEYS = [
   'bsi_sync_fingerprint',
   // Onboarding wizard step and Client ID; not keyed by user (#318).
   'bummer_onboarding',
+  // First-time walkthrough still to show (#355).
+  'bummer_tour_pending',
 ]
 
 export function clearUserData(storage = globalThis.localStorage) {
