@@ -1,0 +1,44 @@
+# Starts a Vercel preview when a draft PR is marked ready for review (#305).
+#
+# scripts/vercel-ignore-build.sh skips previews of draft PRs to save Vercel
+# Hobby's 100 deploys/day. Vercel only deploys on a push, not when a PR's
+# status changes, so this asks the Vercel API to deploy the PR's head commit.
+# The ignore script then sees a ready PR and builds (unless only tests/docs
+# changed). The preview-link workflow writes the link into the PR as usual.
+#
+# Needs the repo secret VERCEL_TOKEN (a Vercel access token scoped to the
+# toofanians-projects team). Without it this job only logs a notice; push a
+# commit to the branch to get a preview instead.
+name: Preview on ready
+
+on:
+  pull_request:
+    types: [ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start Vercel preview deployment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          REPO_ID: ${{ github.event.repository.id }}
+          REF: ${{ github.event.pull_request.head.ref }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VERCEL_TOKEN}" ]; then
+            echo "::notice::VERCEL_TOKEN secret not set; no preview started. Push a commit to build one."
+            exit 0
+          fi
+          body=$(jq -n --arg ref "$REF" --arg sha "$SHA" --argjson repoId "$REPO_ID" \
+            '{name: "bummer", project: "bummer",
+              gitSource: {type: "github", repoId: $repoId, ref: $ref, sha: $sha}}')
+          curl -fsS -X POST "https://api.vercel.com/v13/deployments?slug=toofanians-projects" \
+            -H "Authorization: Bearer ${VERCEL_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$body" \
+            | jq '{id, url, readyState}'

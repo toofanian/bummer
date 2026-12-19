@@ -1,0 +1,148 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import Tour from './Tour'
+
+const STEPS = [
+  { id: 'one', title: 'First', body: 'First body' },
+  { id: 'two', title: 'Second', body: 'Second body', target: '[data-tour="thing"]', view: 'library' },
+  { id: 'gone', title: 'Missing', body: 'Never shown', target: '[data-tour="nope"]', optional: true },
+  { id: 'three', title: 'Last', body: 'Last body' },
+]
+
+afterEach(cleanup)
+
+function setup(props = {}) {
+  const onClose = vi.fn()
+  const onShowStep = vi.fn()
+  render(<Tour steps={STEPS} onClose={onClose} onShowStep={onShowStep} {...props} />)
+  return { onClose, onShowStep }
+}
+
+describe('Tour (#355)', () => {
+  it('shows the first step with a count', () => {
+    setup()
+    expect(screen.getByRole('dialog', { name: 'First' })).toBeInTheDocument()
+    expect(screen.getByText('First body')).toBeInTheDocument()
+    expect(screen.getByText('1 of 3')).toBeInTheDocument()
+  })
+
+  it('goes to the next step on Next, and tells the app which tab to show', () => {
+    const { onShowStep } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('dialog', { name: 'Second' })).toBeInTheDocument()
+    expect(onShowStep).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'two', view: 'library' }))
+  })
+
+  it('goes to the next step on a tap anywhere on the dimmed screen', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('tour-backdrop'))
+    expect(screen.getByRole('dialog', { name: 'Second' })).toBeInTheDocument()
+  })
+
+  it('skips an optional step whose part of the app is not there', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('dialog', { name: 'Last' })).toBeInTheDocument()
+    expect(screen.getByText('3 of 3')).toBeInTheDocument()
+  })
+
+  it('shows an optional step when its part of the app is there', () => {
+    const el = document.createElement('div')
+    el.setAttribute('data-tour', 'nope')
+    document.body.appendChild(el)
+    try {
+      setup()
+      expect(screen.getByText('1 of 4')).toBeInTheDocument()
+    } finally {
+      el.remove()
+    }
+  })
+
+  it('ends with Done on the last step', () => {
+    const { onClose } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back a step', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    expect(screen.getByRole('dialog', { name: 'First' })).toBeInTheDocument()
+  })
+
+  it('has no Back on the first step', () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
+  })
+
+  it('can be skipped at any step', () => {
+    const { onClose } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Skip tour' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes on Escape and moves with the arrow keys', () => {
+    const { onClose } = setup()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(screen.getByRole('dialog', { name: 'Second' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'ArrowLeft' })
+    expect(screen.getByRole('dialog', { name: 'First' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not advance when the card itself is tapped', () => {
+    setup()
+    fireEvent.click(screen.getByText('First body'))
+    expect(screen.getByRole('dialog', { name: 'First' })).toBeInTheDocument()
+  })
+})
+
+describe('spotlightBox (#355)', () => {
+  it('pads the target and keeps it inside the screen', async () => {
+    const { spotlightBox } = await import('./tourLayout')
+    const view = { width: 400, height: 800 }
+    expect(spotlightBox({ left: 0, top: 0, right: 400, bottom: 44 }, view)).toEqual({ left: 2, top: 2, width: 396, height: 48 })
+    expect(spotlightBox({ left: 100, top: 100, right: 120, bottom: 120 }, view)).toEqual({ left: 94, top: 94, width: 32, height: 32 })
+  })
+})
+
+describe('placeCard (#355)', () => {
+  it('puts the card below the target when it fits, else above, else beside it', async () => {
+    const { placeCard } = await import('./tourLayout')
+    const view = { width: 1440, height: 900 }
+    const card = { width: 340, height: 180 }
+    expect(placeCard({ left: 100, top: 100, width: 100, height: 40, right: 200, bottom: 140 }, card, view).top).toBe(158)
+    expect(placeCard({ left: 100, top: 800, width: 100, height: 40, right: 200, bottom: 840 }, card, view).top).toBe(602)
+    const side = placeCard({ left: 56, top: 0, width: 232, height: 900, right: 288, bottom: 900 }, card, view)
+    expect(side.left).toBe(306)
+  })
+
+  it('centres the card when there is no target', async () => {
+    const { placeCard } = await import('./tourLayout')
+    expect(placeCard(null, { width: 340, height: 200 }, { width: 400, height: 800 })).toEqual({ left: 30, top: 300, width: 340 })
+  })
+})
+
+describe('button names in the text (#355)', () => {
+  it('sets **names** in bold', () => {
+    render(<Tour steps={[{ id: 'a', title: 'A', body: 'Tap **Next** or **Skip tour**.' }]} onClose={() => {}} />)
+    const strong = document.querySelectorAll('#tour-body strong')
+    expect([...strong].map(s => s.textContent)).toEqual(['Next', 'Skip tour'])
+    expect(screen.getByText(/Tap/).textContent).toBe('Tap Next or Skip tour.')
+  })
+})
+
+describe('bullet points (#355)', () => {
+  it('shows a step’s points as a list under its text', () => {
+    render(<Tour steps={[{ id: 'a', title: 'A', body: 'Lead.', points: ['**Added**: newest', '**Played**: lately'] }]} onClose={() => {}} />)
+    const items = screen.getAllByRole('listitem')
+    expect(items.map(li => li.textContent)).toEqual(['Added: newest', 'Played: lately'])
+    expect(items[0].querySelector('strong').textContent).toBe('Added')
+  })
+})
