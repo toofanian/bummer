@@ -9,9 +9,13 @@ import '@fontsource/archivo-narrow/600.css'
 import '@fontsource/archivo-narrow/700.css'
 import './landing.css'
 import LandingPage from './LandingPage.jsx'
+import { LegalPage } from './landing/LegalPage.jsx'
+import { pageFor } from './landing/pageFor.js'
+
+const page = pageFor(window.location.pathname)
 
 createRoot(document.getElementById('landing-root')).render(
   <StrictMode>
-    <LandingPage />
+    {page === 'home' ? <LandingPage /> : <LegalPage page={page} />}
   </StrictMode>,
 )

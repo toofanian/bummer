@@ -94,11 +94,8 @@ describe('App — onboarding auth gate', () => {
   })
 
   it('auto-reconnects returning users — calls /auth/spotify-status and persists client_id', async () => {
-    // We assert the reconnect by observing: (a) spotify-status was hit,
-    // (b) client_id was hydrated into localStorage, (c) after hydration the
-    // OnboardingWizard is NOT shown. initiateLogin itself is window.location
-    // and can't be asserted directly without mocking the hook module, so we
-    // verify its observable side effects.
+    // (a) spotify-status was hit, (b) client_id was hydrated into
+    // localStorage, (c) the OnboardingWizard is NOT shown.
     let statusCalled = false
     global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
@@ -142,6 +139,46 @@ describe('App — onboarding auth gate', () => {
     await waitFor(() => expect(localStorage.getItem('spotify_client_id')).toBe('saved-cid'))
     expect(statusCalled).toBe(true)
     // OnboardingWizard must NOT be rendered
+    expect(screen.queryByRole('heading', { name: /connect spotify/i })).not.toBeInTheDocument()
+
+    window.location = origLocation
+  })
+
+  it('returning user with stored Spotify credentials goes straight to the app, no second Spotify sign-in (#384)', async () => {
+    let startupCalled = false
+    global.fetch = mockFetchImpl((url, options) => {
+      if (url.includes('/library/albums')) startupCalled = true
+      if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
+      }
+      if (url.includes('/auth/spotify-status')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ has_credentials: true, client_id: 'saved-cid' }),
+        })
+      }
+      if (url.includes('/library/albums')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(LIBRARY_OK) })
+      }
+      if (url.includes('/collections')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(COLLECTIONS_OK) })
+      }
+      if (url.includes('/home')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(HOME_OK) })
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+    })
+    const origLocation = window.location
+    const assign = vi.fn()
+    delete window.location
+    window.location = { ...origLocation, assign, pathname: '/' }
+
+    render(<App />)
+    await waitFor(() => expect(localStorage.getItem('spotify_client_id')).toBe('saved-cid'))
+    // The backend already holds this user's Spotify refresh token, so the
+    // app loads without sending them to accounts.spotify.com again.
+    await waitFor(() => expect(startupCalled).toBe(true))
+    expect(assign).not.toHaveBeenCalled()
     expect(screen.queryByRole('heading', { name: /connect spotify/i })).not.toBeInTheDocument()
 
     window.location = origLocation
