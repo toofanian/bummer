@@ -44,3 +44,17 @@ describe('Privacy and terms pages (#384)', () => {
     expect(footer.querySelector('a[href="/terms"]')).not.toBeNull()
   })
 })
+
+describe('vercel.json routes /privacy and /terms on every host (#384)', () => {
+  it('rewrites them to the landing page before the app catch-all', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const cfg = JSON.parse(readFileSync(resolve(__dirname, '../../../vercel.json'), 'utf8'))
+    const catchAll = cfg.rewrites.findIndex(r => r.destination === '/app.html')
+    for (const path of ['/privacy', '/terms']) {
+      const i = cfg.rewrites.findIndex(r => r.source === path && r.destination === '/landing.html' && !r.has)
+      expect(i, path).toBeGreaterThan(-1)
+      expect(i, path).toBeLessThan(catchAll)
+    }
+  })
+})
