@@ -45,6 +45,18 @@ function renderPage(props = {}) {
 }
 
 describe('AlbumPage', () => {
+  it('copies the album link from the top bar (#393)', async () => {
+    const onCopyLink = vi.fn()
+    renderPage({ onCopyLink })
+    await userEvent.click(within(screen.getByTestId('page-bar')).getByRole('button', { name: 'Copy link' }))
+    expect(onCopyLink).toHaveBeenCalledWith(ALBUM)
+  })
+
+  it('has no Copy link button without a handler (#393)', () => {
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
+  })
+
   it('renders header with name and artists', () => {
     renderPage()
     expect(screen.getByTestId('album-page')).toBeInTheDocument()

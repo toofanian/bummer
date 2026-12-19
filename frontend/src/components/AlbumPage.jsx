@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
+import { LinkIcon } from './icons'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
@@ -77,6 +78,7 @@ export default function AlbumPage({
   onOpenCollection,
   rotation = null,
   onSetRotation,
+  onCopyLink,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -130,7 +132,22 @@ export default function AlbumPage({
       className="album-page absolute inset-0 z-[50] bg-bg text-text flex flex-col overflow-hidden md:pb-20"
     >
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
-      <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
+      <PageBar
+        title="Album info"
+        backLabel={backLabel}
+        onBack={onBack}
+        right={onCopyLink && (
+          <button
+            type="button"
+            aria-label="Copy link"
+            title="Copy link"
+            onClick={() => onCopyLink(album)}
+            className="flex items-center justify-center w-9 h-9 p-0 bg-transparent border-none rounded-none text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
+          >
+            <LinkIcon size={20} />
+          </button>
+        )}
+      />
       <div data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         {/*
           Desktop (md+): a 340px sidebar with Back, art, title, Play and the

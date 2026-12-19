@@ -60,11 +60,21 @@ describe('album tile menu', () => {
     const { user, tile } = await libraryTile('Quarry')
     await openMenu(user, tile)
     const menu = await screen.findByRole('menu', { name: 'Quarry' })
-    expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
+    expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label', 'Copy link'])
     expect(screen.queryByTestId('album-page')).toBeNull()
     await user.click(within(menu).getByRole('menuitem', { name: 'Go to label' }))
     await screen.findByRole('heading', { name: album.label, level: 2 })
     await waitFor(() => expect(screen.queryByRole('menu', { name: 'Quarry' })).toBeNull())
+  })
+
+  it('copies the album link from the menu and says so (#393)', async () => {
+    render(<App />)
+    const album = albumNamed('Quarry')
+    const { user, tile } = await libraryTile('Quarry')
+    await openMenu(user, tile)
+    await user.click(within(await screen.findByRole('menu', { name: 'Quarry' })).getByRole('menuitem', { name: 'Copy link' }))
+    expect(await screen.findByText('Link copied')).toBeInTheDocument()
+    expect(await navigator.clipboard.readText()).toBe(`https://open.spotify.com/album/${album.service_id}`)
   })
 
   it('plays the album from the menu', async () => {

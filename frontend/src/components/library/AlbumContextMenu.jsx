@@ -1,16 +1,16 @@
 import { albumArtProps } from '../../lib/albumArt'
 import NoCover from '../ui/NoCover'
 import ContextMenu from '../ContextMenu'
-import { PauseIcon, PlayIcon, PersonIcon, RecordIcon, TagIcon } from '../icons'
+import { LinkIcon, PauseIcon, PlayIcon, PersonIcon, RecordIcon, TagIcon } from '../icons'
 import { RotationSymbol } from './RotationMenu'
 
 /**
  * The long-press menu for an album tile (#348): the cover floating in the
  * middle, the title and artist under it, then a row of symbols for Play, Set
- * rotation, Tags, Go to artist and Go to label. Actions it can't do (no label,
+ * rotation, Tags, Go to artist, Go to label and Copy link (#393). Actions it can't do (no label,
  * no handler) are left out.
  */
-export default function AlbumContextMenu({ album, origin = null, returnFocus = null, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onClose }) {
+export default function AlbumContextMenu({ album, origin = null, returnFocus = null, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onCopyLink, onClose }) {
   const artists = album.artists ?? []
   const items = [
     { key: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />, run: () => onPlay?.(album) },
@@ -26,6 +26,7 @@ export default function AlbumContextMenu({ album, origin = null, returnFocus = n
         : { run: () => onArtist?.(artists[0], album) }),
     },
     album.label && onLabel && { key: 'label', label: 'Go to label', icon: <RecordIcon size={24} />, run: () => onLabel(album.label, album) },
+    onCopyLink && { key: 'link', label: 'Copy link', icon: <LinkIcon size={24} />, run: () => onCopyLink(album) },
   ].filter(Boolean)
 
   return (
