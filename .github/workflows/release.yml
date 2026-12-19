@@ -1,0 +1,50 @@
+name: Release
+
+# Every ship to production gets a version tag and a GitHub release with notes
+# (#382). The app's Settings and the landing site's /releases page show them
+# (backend GET /release-notes). Edit a release's notes on GitHub to change
+# what users see.
+
+on:
+  push:
+    branches: [production]
+
+# Write access only to create the tag and the release.
+permissions:
+  contents: write
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag and publish release notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Write the notes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/release_notes.py "$GITHUB_SHA" "$RUNNER_TEMP/release"
+
+      - name: Create the tag and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/release/tag" ]; then
+            echo "Already tagged; nothing to do."
+            exit 0
+          fi
+          tag="$(cat "$RUNNER_TEMP/release/tag")"
+          cat "$RUNNER_TEMP/release/notes.md"
+          gh release create "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$tag" \
+            --notes-file "$RUNNER_TEMP/release/notes.md"

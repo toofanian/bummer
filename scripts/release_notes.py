@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Pick the next version and write the release notes for a production ship (#382).
+
+Run by .github/workflows/release.yml on every push to `production`:
+
+    python3 scripts/release_notes.py <sha> <output-dir>
+
+It writes `tag` and `notes.md` into <output-dir>, or nothing when <sha> is
+already tagged (a release someone made by hand wins). The workflow then
+creates the tag and the GitHub release. The app and the landing site read
+the releases back through the backend's GET /release-notes, so editing a
+release's notes on GitHub changes what users see.
+
+Notes come from the commits shipped since the last `vX.Y.Z` tag. Squash
+commits are titled `#<issue>: <summary> (#<pr>)`; the summary becomes one
+line. Left out: commits that only touch files that never reach the
+deployment (the NOT_DEPLOYED list in scripts/vercel-ignore-build.sh), and
+issues or PRs labelled `internal`. Issues or PRs labelled `bug` are listed
+under Fixed, the rest under New. Version: minor bump when anything is new,
+patch bump otherwise.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+IGNORE_SCRIPT = REPO_ROOT / "scripts" / "vercel-ignore-build.sh"
+REPO = os.environ.get("GITHUB_REPOSITORY", "toofanian/bummer")
+
+SUBJECT = re.compile(r"^(?:#(\d+):\s*)?(.*?)((?:\s*\(#\d+\))*)$")
+VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+SKIP_LABEL = "internal"
+FIX_LABEL = "bug"
+NOTHING = "Behind-the-scenes changes only."
+
+
+def parse_subject(subject):
+    """`#378: Summary (#379)` -> (378, "Summary", [379]).
+
+    The trailing `(#N)` refs are the PRs (squash merges add one each, so a
+    cherry-pick merged through a second PR has two). Without a leading
+    `#N:`, the first of two or more refs is taken as the issue.
+    """
+    m = SUBJECT.match(subject.strip())
+    issue, title, tail = m.groups()
+    refs = [int(n) for n in re.findall(r"#(\d+)", tail)]
+    if issue:
+        issue = int(issue)
+    elif len(refs) > 1:
+        issue = refs.pop(0)
+    else:
+        issue = None
+    return issue, re.sub(r"\s+", " ", title).strip(), refs
+
+
+def not_deployed_pattern():
+    """The vercel-ignore-build.sh NOT_DEPLOYED regex, so the two never disagree."""
+    text = IGNORE_SCRIPT.read_text()
+    parts = re.findall(r"^NOT_DEPLOYED\+?='([^']*)'", text, re.MULTILINE)
+    if not parts:
+        raise RuntimeError(f"NOT_DEPLOYED not found in {IGNORE_SCRIPT}")
+    return re.compile("".join(parts))
+
+
+def user_facing(files, pattern):
+    return any(not pattern.search(f) for f in files)
+
+
+def latest_version(tags):
+    versions = [tuple(int(x) for x in m.groups()) for t in tags if (m := VERSION.match(t))]
+    return max(versions) if versions else None
+
+
+def next_version(prev, has_new):
+    if prev is None:
+        return "v1.0.0"
+    major, minor, patch = prev
+    if has_new:
+        return f"v{major}.{minor + 1}.0"
+    return f"v{major}.{minor}.{patch + 1}"
+
+
+def is_fix(title, labels):
+    return FIX_LABEL in labels or re.match(r"fix(es|ed)?\b", title, re.I) is not None
+
+
+def collect(commits, labels_for, released=()):
+    """Commits newest first (git log order) -> (new, fixed), oldest first.
+
+    labels_for(number) gives the label names of an issue or PR by number.
+    released: subjects already shipped in an earlier release (a cherry-pick
+    to production ships a change before the rest of its batch).
+    """
+    pattern = not_deployed_pattern()
+    new, fixed = [], []
+    seen = {parse_subject(s)[1].lower() for s in released}
+    seen_issues = set()
+    for c in reversed(commits):
+        if not user_facing(c["files"], pattern):
+            continue
+        issue, title, refs = parse_subject(c["subject"])
+        if not title or title.lower() in seen or (issue and issue in seen_issues):
+            continue
+        seen.add(title.lower())
+        if issue:
+            seen_issues.add(issue)
+        labels = set()
+        for number in [issue, *refs]:
+            if number is None:
+                continue
+            try:
+                labels |= set(labels_for(number))
+            except Exception as exc:  # A failed lookup never blocks a release.
+                print(f"labels for #{number}: {exc!r}", file=sys.stderr)
+        if SKIP_LABEL in labels:
+            continue
+        (fixed if is_fix(title, labels) else new).append(title)
+    return new, fixed
+
+
+def render_body(new, fixed):
+    sections = []
+    if new:
+        sections.append("### New\n" + "".join(f"- {t}\n" for t in new))
+    if fixed:
+        sections.append("### Fixed\n" + "".join(f"- {t}\n" for t in fixed))
+    return "\n".join(sections) if sections else NOTHING + "\n"
+
+
+# --- git and GitHub -----------------------------------------------------------
+
+
+def git(*args):
+    return subprocess.run(
+        ["git", "-C", str(REPO_ROOT), *args], check=True, capture_output=True, text=True
+    ).stdout
+
+
+def github_labels(number):
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPO}/issues/{number}",
+        headers={"Accept": "application/vnd.github+json"},
+    )
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=15) as res:
+        return {label["name"] for label in json.load(res).get("labels", [])}
+
+
+def shipped_commits(prev_tag, sha):
+    span = f"{prev_tag}..{sha}" if prev_tag else sha
+    out = git("log", "--no-merges", "--format=%H%x1f%s", span)
+    commits = []
+    for line in out.splitlines():
+        commit_sha, subject = line.split("\x1f", 1)
+        files = git("diff-tree", "--no-commit-id", "--name-only", "-r", commit_sha)
+        commits.append({"subject": subject, "files": files.split()})
+    return commits
+
+
+def main(sha, out_dir):
+    if latest_version(git("tag", "--points-at", sha).split()):
+        print(f"{sha} is already tagged; nothing to release")
+        return
+    tags = git("tag", "--merged", sha, "--list", "v*").split()
+    prev = latest_version(tags)
+    prev_tag = "v{}.{}.{}".format(*prev) if prev else None
+    released = git("log", "--format=%s", prev_tag).splitlines() if prev_tag else []
+    new, fixed = collect(shipped_commits(prev_tag, sha), github_labels, released)
+    tag = next_version(prev, bool(new))
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "tag").write_text(tag + "\n")
+    (out / "notes.md").write_text(render_body(new, fixed))
+    print(f"{prev_tag or '(none)'} -> {tag}: {len(new)} new, {len(fixed)} fixed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("usage: release_notes.py <sha> <output-dir>")
+    main(sys.argv[1], sys.argv[2])
