@@ -89,3 +89,48 @@ export function filterExists(filter, folders = [], collections = []) {
   const list = filter.kind === 'folder' ? folders : collections
   return list.some(x => x.id === filter.id)
 }
+
+// Tags section (#354) ---------------------------------------------------------
+
+/** Map of tag id -> its albums, in the order of `albums`. */
+export function albumsByTag(albums = [], albumCollectionMap = {}) {
+  const out = new Map()
+  for (const album of albums) {
+    for (const id of albumCollectionMap[album.service_id] ?? []) {
+      if (!out.has(id)) out.set(id, [])
+      out.get(id).push(album)
+    }
+  }
+  return out
+}
+
+/** How many different tags sit anywhere inside a folder node. */
+export function tagsInFolder(folder) {
+  const ids = new Set()
+  const walk = node => node.children.forEach(c => (c.kind === 'tag' ? ids.add(c.id) : walk(c)))
+  walk(folder)
+  return ids.size
+}
+
+// The Tags section shows tags in no folder inside a folder of their own (#354).
+// It is not a real folder: it can't be dragged, and dropping into it, onto it
+// or among its tags means the top level.
+export const NO_FOLDER = 'no-folder'
+
+/** The tree with its loose tags moved into a "No folder" folder, last. */
+export function withNoFolder(tree) {
+  if (!tree.tags.length) return tree
+  return {
+    folders: [...tree.folders, { kind: 'folder', id: NO_FOLDER, name: 'No folder', fixed: true, children: tree.tags }],
+    tags: [],
+  }
+}
+
+/** A drag and target from a tree with "No folder", as the real tree sees them; null to ignore. */
+export function noFolderDrop(drag, target) {
+  if (drag.id === NO_FOLDER) return null
+  const real = id => (id === NO_FOLDER ? null : id)
+  const d = { ...drag, parentId: real(drag.parentId ?? null) }
+  if (target.id === NO_FOLDER) return [d, { position: 'into', id: null }]
+  return [d, { ...target, parentId: real(target.parentId ?? null) }]
+}
