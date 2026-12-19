@@ -22,6 +22,7 @@ function BottomTabBar({ activeTab, onTabChange, syncing }) {
         <button
           key={id}
           aria-label={label}
+          data-tour={`nav-${id}`}
           onClick={() => onTabChange(id)}
           className={`flex flex-col items-center justify-center gap-0.5 min-w-0 bg-transparent border-none p-0 rounded-none transition-colors duration-75 hover:bg-transparent active:opacity-70 ${
             activeTab === id ? 'text-accent' : 'text-text-dim'
