@@ -124,6 +124,36 @@ function Stuck({ children }) {
   )
 }
 
+// For people who never typed a Spotify email or password (#395): they signed
+// up with Google/Apple/Facebook or a phone number, or only use the phone app.
+function FindLogin() {
+  return (
+    <details className="group border border-border rounded-[3px] bg-surface px-4 py-3">
+      <summary className="cursor-pointer list-none text-sm font-semibold text-text">
+        <span className="group-open:hidden">+ </span><span className="hidden group-open:inline">− </span>Don't know your Spotify login?
+      </summary>
+      <ul className="mt-3 flex flex-col gap-2.5 text-sm text-text-dim list-disc pl-5">
+        <li>
+          <Strong>Look it up in the Spotify app.</Strong> On your phone, tap your profile picture, then{' '}
+          <Strong>Settings and privacy</Strong> › <Strong>Account</Strong>: your email is there. On a computer,
+          click your profile picture, then <Strong>Account</Strong>.
+        </li>
+        <li>
+          <Strong>No password needed.</Strong> Enter that email on Spotify's login page and it sends you a code.
+        </li>
+        <li>
+          <Strong>Signed up with Google, Apple, Facebook or a phone number?</Strong> Pick that same option on the
+          login page.
+        </li>
+        <li>
+          <Strong>Still not sure?</Strong> Search your inbox for an email from Spotify. The address it went to is
+          your login.
+        </li>
+      </ul>
+    </details>
+  )
+}
+
 function CopyField({ label, value, copyLabel }) {
   const [status, setStatus] = useState('idle') // idle | copied | failed
   const timer = useRef(null)
@@ -319,6 +349,7 @@ function LoginStep({ onNext, onBack }) {
         Log in with the <Strong>same Spotify account you listen on</Strong>. Your app only works for the account that
         owns it.
       </Text>
+      <FindLogin />
       <Text>
         First time there? Spotify asks you to accept the developer terms and may ask you to verify your email. Do
         that, then come back to this tab.
@@ -641,6 +672,7 @@ function TestStep({ session, ready, clientId, onFinish }) {
             </li>
             <li>Reconnect, and sign in with the account you used on the developer dashboard.</li>
           </ol>
+          <FindLogin />
           <button type="button" onClick={reconnect} className={PRIMARY}>Reconnect</button>
           <Text>
             Want to keep this account? Add it under <Strong>User Management</Strong> on your app's{' '}

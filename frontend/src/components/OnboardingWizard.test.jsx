@@ -159,6 +159,20 @@ describe('OnboardingWizard', () => {
       expect(screen.getByText(/same spotify account you listen/i)).toBeInTheDocument()
     })
 
+    it('coaches people who do not know their Spotify login', async () => {
+      await goToStep('login')
+      const help = screen.getByText(/don't know your spotify login\?/i).closest('details')
+      expect(help).not.toHaveAttribute('open')
+      fireEvent.click(screen.getByText(/don't know your spotify login\?/i))
+      expect(help).toHaveAttribute('open')
+      const text = help.textContent
+      expect(text).toMatch(/settings and privacy/i)
+      expect(text).toMatch(/code/i)
+      expect(text).toMatch(/google, apple, facebook/i)
+      expect(text).toMatch(/phone number/i)
+      expect(text).toMatch(/inbox/i)
+    })
+
     it('needs one paste for both required fields, name and description', async () => {
       const writeText = vi.fn().mockResolvedValue()
       Object.assign(navigator, { clipboard: { writeText } })
@@ -421,6 +435,7 @@ describe('OnboardingWizard', () => {
       await renderTest(() => [200, { ok: false, code: 'account_not_allowed' }])
       expect(await screen.findByText(/different spotify account/i)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: /sign out of spotify/i })).toBeInTheDocument()
+      expect(screen.getByText(/don't know your spotify login\?/i)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /reconnect/i }))
       await waitFor(() => expect(mockInitiateLogin).toHaveBeenCalledWith('supabase-jwt', { clientId: ID }))
     })
