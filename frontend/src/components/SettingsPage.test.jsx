@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn().mockResolvedValue({ error: null }) }))
 vi.mock('../supabaseClient', () => ({
@@ -345,23 +345,39 @@ describe('SettingsPage', () => {
       expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
     })
 
-    it('shows the latest three releases in full and older ones as rows that open', async () => {
-      const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0', 'v1.1.0'].map((version, i) => ({
+    it('opens every release of the current major version and folds older majors', async () => {
+      const many = ['v2.1.0', 'v2.0.0', 'v1.9.0', 'v1.8.0', 'v1.7.0', 'v1.6.0', 'v0.2.0'].map((version, i) => ({
         version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
       }))
       answerReleases(many, [])
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
       const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('Change in v1.3.0'))
-      expect(dialog).not.toHaveTextContent('Change in v1.2.0')
+      await waitFor(() => expect(dialog).toHaveTextContent('Change in v2.0.0'))
+      expect(dialog).not.toHaveTextContent('Change in v1.9.0')
       expect(dialog).not.toHaveTextContent('Up next')
-      const older = screen.getByRole('button', { name: /v1\.2\.0/ })
-      expect(older).toHaveAttribute('aria-expanded', 'false')
-      fireEvent.click(older)
-      expect(older).toHaveAttribute('aria-expanded', 'true')
-      expect(dialog).toHaveTextContent('Change in v1.2.0')
-      expect(dialog).not.toHaveTextContent('Change in v1.1.0')
+      const v1 = screen.getByRole('button', { name: /v1\.x/ })
+      expect(v1).toHaveTextContent('4 releases')
+      expect(v1).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(v1)
+      expect(v1).toHaveAttribute('aria-expanded', 'true')
+      expect(dialog).toHaveTextContent('Change in v1.9.0')
+      expect(dialog).toHaveTextContent('Change in v1.6.0')
+      expect(dialog).not.toHaveTextContent('Change in v0.2.0')
+      expect(screen.getByRole('button', { name: /v0\.x/ })).toHaveTextContent('1 release')
+    })
+
+    it('opens all eight releases when they share a major version', async () => {
+      const many = Array.from({ length: 8 }, (_, i) => ({
+        version: `v1.${7 - i}.0`, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in v1.${7 - i}.0`], fixed: [],
+      }))
+      answerReleases(many, [])
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Change in v1.7.0'))
+      expect(dialog).toHaveTextContent('Change in v1.0.0')
+      expect(within(dialog).queryByRole('button', { expanded: false })).toBeNull()
     })
 
     it('closes on Escape', async () => {

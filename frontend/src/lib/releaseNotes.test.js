@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fetchReleaseNotes, formatReleaseDate } from './releaseNotes'
+import { fetchReleaseNotes, formatReleaseDate, groupByMajor } from './releaseNotes'
 
 const RELEASES = [
   { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Tags tab'], improved: ['Faster'], fixed: ['Stutter'] },
@@ -56,5 +56,35 @@ describe('formatReleaseDate', () => {
   it('is empty for missing or bad dates', () => {
     expect(formatReleaseDate(null)).toBe('')
     expect(formatReleaseDate('nope')).toBe('')
+  })
+})
+
+describe('groupByMajor', () => {
+  const r = version => ({ version, date: null, new: [], improved: [], fixed: [] })
+
+  it('keeps the newest major version open and groups each older one', () => {
+    const { current, older } = groupByMajor([r('v2.1.0'), r('v2.0.0'), r('v1.3.0'), r('v1.0.0'), r('v0.2.0')])
+    expect(current.map(x => x.version)).toEqual(['v2.1.0', 'v2.0.0'])
+    expect(older.map(g => [g.major, g.releases.map(x => x.version)])).toEqual([
+      [1, ['v1.3.0', 'v1.0.0']],
+      [0, ['v0.2.0']],
+    ])
+  })
+
+  it('has no older groups while everything is one major version', () => {
+    expect(groupByMajor([r('v1.2.0'), r('1.1.0'), r('v1.0.0')])).toEqual({
+      current: [r('v1.2.0'), r('1.1.0'), r('v1.0.0')],
+      older: [],
+    })
+  })
+
+  it('keeps a version it cannot read with the release before it', () => {
+    const { current, older } = groupByMajor([r('v2.0.0'), r('nightly'), r('v1.0.0')])
+    expect(current.map(x => x.version)).toEqual(['v2.0.0', 'nightly'])
+    expect(older[0].releases.map(x => x.version)).toEqual(['v1.0.0'])
+  })
+
+  it('handles no releases', () => {
+    expect(groupByMajor([])).toEqual({ current: [], older: [] })
   })
 })

@@ -401,6 +401,6 @@
 .lp-release-older summary::after { content: '+'; color: var(--color-text-dim); }
 .lp-release-older[open] summary::after { content: '−'; }
 .lp-release-older-version { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: 1.2rem; }
-.lp-release-older time { margin-left: auto; color: var(--color-text-dim); font-size: 0.9rem; }
-.lp-release-older .lp-release-body { padding-bottom: 22px; }
+.lp-release-older-count { margin-left: auto; color: var(--color-text-dim); font-size: 0.9rem; }
+.lp-release-older > .lp-releases { padding-bottom: 8px; }
 .lp-releases-wrap > .lp-releases, .lp-releases-wrap > .lp-lead { margin-top: 0; }

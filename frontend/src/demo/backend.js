@@ -77,11 +77,26 @@ const DEMO_RELEASES = [
     improved: [],
     fixed: [],
   },
+  {
+    version: 'v0.2.0',
+    date: '2026-11-15T20:00:00Z',
+    new: ['Tags and ratings'],
+    improved: ['Bigger album grid'],
+    fixed: [],
+  },
+  {
+    version: 'v0.1.0',
+    date: '2026-11-01T20:00:00Z',
+    new: ['Library sync and playback'],
+    improved: [],
+    fixed: [],
+  },
 ]
 
 const DEMO_ROADMAP = [
   { label: 'Next', title: 'Tags and discovery', items: ['A Tags tab for browsing and organizing tags', 'Find albums that aren\'t in your library yet'] },
   { label: 'After', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
+  { label: 'Later', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue'] },
 ]
 
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {

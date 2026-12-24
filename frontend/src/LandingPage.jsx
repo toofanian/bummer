@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
-import { FULL_RELEASES, formatReleaseDate, useReleaseNotes } from './lib/releaseNotes.js'
+import { formatReleaseDate, groupByMajor, releaseCount, useReleaseNotes } from './lib/releaseNotes.js'
 import { pageFor } from './landing/pageFor.js'
 
 const RELEASES_PATH = '/releases'
@@ -225,6 +225,7 @@ function ReleaseNotes() {
       </p>
     )
   }
+  const groups = groupByMajor(releases)
   return (
     <div className="lp-releases-wrap">
       {roadmap.length > 0 && (
@@ -243,29 +244,35 @@ function ReleaseNotes() {
       )}
       {releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (
         <ol className="lp-releases">
-          {releases.slice(0, FULL_RELEASES).map(r => (
-            <li key={r.version} className="lp-release">
-              <div className="lp-release-head">
-                <h2 className="lp-h3">{r.version}</h2>
-                {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
-              </div>
-              <ReleaseGroups release={r} />
-            </li>
-          ))}
-          {releases.slice(FULL_RELEASES).map(r => (
-            <li key={r.version}>
+          {groups.current.map(r => <ReleaseEntry key={r.version} release={r} />)}
+          {groups.older.map(g => (
+            <li key={g.major}>
               <details className="lp-release-older">
                 <summary>
-                  <span className="lp-release-older-version">{r.version}</span>
-                  {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
+                  <span className="lp-release-older-version">v{g.major}.x</span>
+                  <span className="lp-release-older-count">{releaseCount(g.releases.length)}</span>
                 </summary>
-                <ReleaseGroups release={r} />
+                <ol className="lp-releases">
+                  {g.releases.map(r => <ReleaseEntry key={r.version} release={r} />)}
+                </ol>
               </details>
             </li>
           ))}
         </ol>
       )}
     </div>
+  )
+}
+
+function ReleaseEntry({ release: r }) {
+  return (
+    <li className="lp-release">
+      <div className="lp-release-head">
+        <h2 className="lp-h3">{r.version}</h2>
+        {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
+      </div>
+      <ReleaseGroups release={r} />
+    </li>
   )
 }
 

@@ -6,8 +6,33 @@ import { useEffect, useState } from 'react'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
-// Releases shown in full; older ones are a compact list that opens on tap.
-export const FULL_RELEASES = 3
+const majorOf = version => {
+  const m = /^v?(\d+)\./.exec(version)
+  return m ? Number(m[1]) : null
+}
+
+// Every release of the newest major version is shown open; each older major
+// version folds into one group (v1.x, v0.x) that opens on tap. A version it
+// can't read stays with the release before it.
+export function groupByMajor(releases) {
+  const current = []
+  const older = []
+  let top
+  let group = null
+  for (const r of releases) {
+    const major = majorOf(r.version)
+    if (top === undefined) top = major
+    if (major === null || major === top || (group && major === group.major)) {
+      ;(group ? group.releases : current).push(r)
+    } else {
+      group = { major, releases: [r] }
+      older.push(group)
+    }
+  }
+  return { current, older }
+}
+
+export const releaseCount = n => `${n} release${n === 1 ? '' : 's'}`
 
 const strings = list => (Array.isArray(list) ? list.filter(s => typeof s === 'string' && s) : [])
 

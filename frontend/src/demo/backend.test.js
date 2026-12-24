@@ -391,6 +391,9 @@ describe('persistence and misc', () => {
     const { releases, roadmap } = call('GET', '/release-notes').body
     expect(roadmap[0]).toEqual(expect.objectContaining({ title: expect.any(String), items: expect.any(Array) }))
     expect(releases.length).toBeGreaterThan(0)
+    // An older major version, so the demo shows the folded group too.
+    expect(releases.some(r => r.version.startsWith('v0.'))).toBe(true)
+    expect(roadmap.map(m => m.label)).toEqual(['Next', 'After', 'Later'])
     expect(releases[0]).toEqual(expect.objectContaining({ version: expect.any(String), new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
   })
 })

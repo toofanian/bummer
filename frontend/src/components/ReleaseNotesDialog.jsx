@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FULL_RELEASES, formatReleaseDate } from '../lib/releaseNotes'
+import { formatReleaseDate, groupByMajor, releaseCount } from '../lib/releaseNotes'
 import Spinner from './ui/Spinner'
 import BottomSheet from './library/BottomSheet'
 import { ChevronIcon } from './icons'
 
 // Release notes from Settings (#382): the app's bottom sheet on phones
 // (slides up, swipe down to close), a centered panel on desktop. `releases`
-// is null while loading. The roadmap (open milestones) comes first, then the
-// latest FULL_RELEASES releases in full, then older ones as rows that open.
+// is null while loading. The roadmap (open milestones) comes first, then every
+// release of the current major version, then one row per older major version
+// that opens to its releases.
 export default function ReleaseNotesDialog({ releases, roadmap = [], failed, desktop, onClose }) {
   let body
   if (releases === null) {
@@ -15,8 +16,7 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], failed, des
   } else if (failed) {
     body = <p className="py-10 text-center text-sm text-text-dim">Couldn&apos;t load release notes.</p>
   } else {
-    const full = releases.slice(0, FULL_RELEASES)
-    const older = releases.slice(FULL_RELEASES)
+    const { current, older } = groupByMajor(releases)
     body = (
       <div className="flex flex-col gap-5">
         {roadmap.length > 0 && (
@@ -50,22 +50,11 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], failed, des
           <section className="flex flex-col gap-2">
             {roadmap.length > 0 && <SectionLabel>Released</SectionLabel>}
             <ol className="m-0 p-0 list-none flex flex-col gap-3">
-              {full.map((r, i) => (
-                <li key={r.version} className="rounded-xl bg-surface-2 px-4 pt-3.5 pb-4">
-                  <div className="flex items-baseline gap-2.5">
-                    <h3 className="m-0 font-display text-[26px] leading-none font-bold normal-case tracking-[0.01em] text-text">{r.version}</h3>
-                    {i === 0 && (
-                      <span className="self-center rounded-full bg-accent px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-on-accent">Latest</span>
-                    )}
-                    <span className="ml-auto text-[13px] text-text-dim whitespace-nowrap">{formatReleaseDate(r.date)}</span>
-                  </div>
-                  <ReleaseGroups release={r} />
-                </li>
-              ))}
+              {current.map((r, i) => <ReleaseCard key={r.version} release={r} latest={i === 0} />)}
             </ol>
             {older.length > 0 && (
               <ol className="m-0 mt-1 p-0 list-none rounded-xl bg-surface-2 divide-y divide-border overflow-hidden">
-                {older.map(r => <OlderRelease key={r.version} release={r} />)}
+                {older.map(g => <OlderMajor key={g.major} group={g} />)}
               </ol>
             )}
           </section>
@@ -155,8 +144,23 @@ function ReleaseGroups({ release }) {
   )
 }
 
-// An older release: one row (version and date) that opens to its notes.
-function OlderRelease({ release }) {
+function ReleaseCard({ release, latest = false, small = false }) {
+  return (
+    <li className={small ? 'rounded-xl bg-surface px-4 pt-3 pb-3.5' : 'rounded-xl bg-surface-2 px-4 pt-3.5 pb-4'}>
+      <div className="flex items-baseline gap-2.5">
+        <h3 className={`m-0 font-display leading-none font-bold normal-case tracking-[0.01em] text-text ${small ? 'text-[20px]' : 'text-[26px]'}`}>{release.version}</h3>
+        {latest && (
+          <span className="self-center rounded-full bg-accent px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-on-accent">Latest</span>
+        )}
+        <span className="ml-auto text-[13px] text-text-dim whitespace-nowrap">{formatReleaseDate(release.date)}</span>
+      </div>
+      <ReleaseGroups release={release} />
+    </li>
+  )
+}
+
+// An older major version: one row (v1.x, release count) that opens to its releases.
+function OlderMajor({ group }) {
   const [open, setOpen] = useState(false)
   return (
     <li>
@@ -166,13 +170,17 @@ function OlderRelease({ release }) {
         onClick={() => setOpen(o => !o)}
         className="w-full flex items-center gap-3 min-h-12 px-4 py-2.5 text-left bg-transparent border-none rounded-none text-text hover:bg-hover active:bg-selected"
       >
-        <span className="font-display text-[18px] leading-none font-bold normal-case tracking-[0.01em]">{release.version}</span>
-        <span className="ml-auto text-[13px] text-text-dim whitespace-nowrap">{formatReleaseDate(release.date)}</span>
+        <span className="font-display text-[18px] leading-none font-bold normal-case tracking-[0.01em]">v{group.major}.x</span>
+        <span className="ml-auto text-[13px] text-text-dim whitespace-nowrap">{releaseCount(group.releases.length)}</span>
         <span className="flex text-text-dim transition-transform duration-200" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>
           <ChevronIcon size={12} />
         </span>
       </button>
-      {open && <div className="px-4 pb-4 -mt-2"><ReleaseGroups release={release} /></div>}
+      {open && (
+        <ol className="m-0 px-2 pb-2 list-none flex flex-col gap-2">
+          {group.releases.map(r => <ReleaseCard key={r.version} release={r} small />)}
+        </ol>
+      )}
     </li>
   )
 }

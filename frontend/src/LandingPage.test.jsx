@@ -163,17 +163,31 @@ describe('Release notes page (#382)', () => {
     expect(screen.getByText('Tags section')).toBeInTheDocument()
   })
 
-  it('folds releases after the latest three into rows that open', async () => {
-    const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0'].map((version, i) => ({
+  it('opens every release of the current major version and folds older majors', async () => {
+    const many = ['v2.1.0', 'v2.0.0', 'v1.9.0', 'v1.8.0', 'v1.7.0', 'v0.1.0'].map((version, i) => ({
       version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
     }))
     vi.stubGlobal('fetch', fetchOk(many, []))
     render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'v1.3.0' })
-    const older = document.querySelector('details.lp-release-older')
-    expect(older).not.toBeNull()
-    expect(older.open).toBe(false)
-    expect(within(older.querySelector('summary')).getByText('v1.2.0')).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'v2.0.0' })
+    const groups = [...document.querySelectorAll('details.lp-release-older')]
+    expect(groups).toHaveLength(2)
+    expect(groups.every(g => !g.open)).toBe(true)
+    const summary = within(groups[0].querySelector('summary'))
+    expect(summary.getByText('v1.x')).toBeInTheDocument()
+    expect(summary.getByText('3 releases')).toBeInTheDocument()
+    expect(within(groups[0]).getByRole('heading', { name: 'v1.7.0' })).toBeInTheDocument()
+    expect(within(groups[1].querySelector('summary')).getByText('1 release')).toBeInTheDocument()
+  })
+
+  it('opens every release while they share a major version', async () => {
+    const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0', 'v1.1.0'].map((version, i) => ({
+      version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+    }))
+    vi.stubGlobal('fetch', fetchOk(many, []))
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'v1.1.0' })
+    expect(document.querySelector('details.lp-release-older')).toBeNull()
   })
 
   it('says so when the notes cannot load', async () => {
