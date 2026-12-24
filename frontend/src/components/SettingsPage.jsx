@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
 import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
@@ -6,7 +6,9 @@ import SettingsHeader from './SettingsHeader'
 import Spinner from './ui/Spinner'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, SignOutIcon } from './icons'
+import { useReleaseNotes } from '../lib/releaseNotes'
+import ReleaseNotesDialog from './ReleaseNotesDialog'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, SignOutIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -42,6 +44,9 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
   const [deleteError, setDeleteError] = useState('')
   const [exportLoading, setExportLoading] = useState(false)
   const [exportError, setExportError] = useState('')
+  const [notesOpen, setNotesOpen] = useState(false)
+  const notes = useReleaseNotes(notesOpen)
+  const closeNotes = useCallback(() => setNotesOpen(false), [])
 
   async function handleExport() {
     setExportLoading(true)
@@ -165,6 +170,17 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
 
             <SettingsSection>
               <SettingsRow
+                icon={<NotesIcon />}
+                title="Release notes"
+                action="View"
+                subtitle="What's new and what's next"
+                trailing={<Chevron />}
+                onClick={() => setNotesOpen(true)}
+              />
+            </SettingsSection>
+
+            <SettingsSection>
+              <SettingsRow
                 icon={<ChatIcon />}
                 title="Send feedback"
                 subtitle="Ideas and bugs, on GitHub"
@@ -194,6 +210,10 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
             </button>
           </div>
         </div>
+
+        {notesOpen && (
+          <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
+        )}
 
         {deleteModalOpen && (
           <div

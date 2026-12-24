@@ -1,4 +1,10 @@
 import '@testing-library/jest-dom'
+import { vi } from 'vitest'
+
+// The first-time walkthrough (#355, #391) opens by itself for anyone who
+// hasn't seen it. Test users have, so it doesn't cover the app in every App
+// test; the tour's own tests vi.unmock this.
+vi.mock('../tour/tourState', async importOriginal => ({ ...(await importOriginal()), tourSeen: () => true }))
 
 // jsdom does not implement ResizeObserver — stub it.
 globalThis.ResizeObserver = class ResizeObserver {

@@ -127,7 +127,7 @@ Three long-lived branches: `main` (integration), `rc` (release candidate, deploy
 3. Soak the staging URL (`staging.thedeathofshuffle.com`) on phone + Mac with real Spotify auth.
 4. Bug found during soak → fix on `rc` directly (PR `fix/x` → `rc`), then backport to `main` (PR or cherry-pick). Soak continues — no reset. **Every rc-only fix MUST land on `main` before the next `rc` snapshot, or it gets clobbered.**
 5. Stable → open PR `rc` → `production`. CI runs (lint + tests). Merge with a merge commit (no squash, no rebase — the merge commit is the ship event and the revert target).
-6. Tag the release on the merge commit: `git fetch origin && git tag vX.Y.Z origin/production && git push origin vX.Y.Z` (manual semver bump).
+6. The `Release` workflow (`.github/workflows/release.yml`, #382) tags the merge commit and creates the GitHub release with notes: `scripts/release_notes.py` lists the issues shipped since the last `vX.Y.Z` tag, grouped New (label `feature`: a new app feature, like rotation levels), Improved (everything else: UX/UI changes) and Fixed (label `bug`, or a title starting "Fix"), skipping commits that only touch non-deployed files and anything labelled `internal`. Minor bump when a `feature` ships, patch otherwise; a commit someone already tagged is skipped. Users see the notes in Settings → Release notes and on the landing site's `/releases` page (backend `GET /release-notes`, cached 10 min); edit a release's notes on GitHub to change them. Before shipping, label new app features `feature` and user-invisible issues `internal`.
 7. Vercel auto-deploys `production`. The `Production Smoke Test` workflow polls `/health` until it reports the merge commit's SHA, and fails loudly if it never does.
 
 **Rollback:**

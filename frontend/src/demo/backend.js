@@ -41,6 +41,64 @@ function shuffled(arr) {
   return out
 }
 
+const DEMO_RELEASES = [
+  {
+    version: 'v1.3.0',
+    date: '2026-12-20T18:00:00Z',
+    new: ['Long-press menu on albums and tracks', 'Release notes'],
+    improved: ['Swipe from the left edge to go back', 'Sharper art in Now Playing'],
+    fixed: ['Focus ring clipped around Play'],
+  },
+  {
+    version: 'v1.2.1',
+    date: '2026-12-18T23:15:00Z',
+    new: [],
+    improved: ['New landing page'],
+    fixed: [],
+  },
+  {
+    version: 'v1.2.0',
+    date: '2026-12-17T18:41:00Z',
+    new: ['Rotation levels'],
+    improved: ['Swipe between tabs', 'Smarter Back', 'Now Playing polish'],
+    fixed: ['No tile flicker while the library loads'],
+  },
+  {
+    version: 'v1.1.0',
+    date: '2026-12-13T20:00:00Z',
+    new: ['Album pages', 'Artists and labels'],
+    improved: ['Faster startup'],
+    fixed: [],
+  },
+  {
+    version: 'v1.0.0',
+    date: '2026-12-01T20:00:00Z',
+    new: ['First release'],
+    improved: [],
+    fixed: [],
+  },
+  {
+    version: 'v0.2.0',
+    date: '2026-11-15T20:00:00Z',
+    new: ['Tags and ratings'],
+    improved: ['Bigger album grid'],
+    fixed: [],
+  },
+  {
+    version: 'v0.1.0',
+    date: '2026-11-01T20:00:00Z',
+    new: ['Library sync and playback'],
+    improved: [],
+    fixed: [],
+  },
+]
+
+const DEMO_ROADMAP = [
+  { label: 'Next', title: 'Tags and discovery', items: ['A Tags tab for browsing and organizing tags', 'Find albums that aren\'t in your library yet'] },
+  { label: 'After', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
+  { label: 'Later', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue'] },
+]
+
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {
   let state = load()
 
@@ -284,6 +342,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
 
   const routes = [
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
+
+    // release notes (#382): fixed sample entries and roadmap; the real ones come from GitHub.
+    ['GET', '/release-notes', () => ok({ releases: DEMO_RELEASES, roadmap: DEMO_ROADMAP })],
 
     // auth
     ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false

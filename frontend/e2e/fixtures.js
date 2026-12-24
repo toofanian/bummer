@@ -26,6 +26,10 @@ export async function openApp(page, path = '/') {
 // The demo controls are a secret menu: five quick taps on Settings.
 export async function openDemoSettings(page) {
   const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  // Open Settings first: on a cold dev server its first load can take longer
+  // than the gap allowed between secret-menu taps.
+  await settings.click()
+  await expect(page.getByTestId('settings-page')).toBeVisible()
   for (let i = 0; i < 5; i++) await settings.click()
   const section = page.locator('[data-demo-settings]')
   await expect(section.getByRole('button', { name: 'Reset' })).toBeVisible()
