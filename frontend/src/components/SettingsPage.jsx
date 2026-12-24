@@ -1,8 +1,6 @@
 import { memo, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { demoActive } from '../demo/install'
-import DemoSettings from '../demo/DemoSettings'
 import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
 import SettingsHeader from './SettingsHeader'
 import Spinner from './ui/Spinner'
@@ -135,7 +133,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
             data-testid="settings-rows"
             className={desktop ? 'grid grid-cols-2 gap-x-12 px-8 pt-2' : 'flex flex-col px-4 pt-1'}
           >
-            {__DEMO_MODE__ && demoActive() && <DemoSettings />}
 
             {install && <SettingsSection>{install}</SettingsSection>}
 
