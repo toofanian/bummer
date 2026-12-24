@@ -165,6 +165,14 @@ describe('card (#391)', () => {
   })
 
 
+  it('is a little see-through, with the spotlight drawn behind it', () => {
+    render(<Tour steps={STEPS} onClose={() => {}} />)
+    const card = screen.getByRole('dialog')
+    expect(card.className).toMatch(/bg-surface\/\d+/)
+    const overlay = document.querySelector('[data-tour-overlay]')
+    expect([...overlay.children].indexOf(card)).toBeGreaterThan(0)
+  })
+
   it('keeps its left edge and width from step to step', () => {
     render(<Tour steps={STEPS} onClose={() => {}} />)
     const card = () => screen.getByRole('dialog')

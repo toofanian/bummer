@@ -16,7 +16,8 @@ function withButtonNames(text) {
     i % 2 ? <strong key={i} className="font-semibold text-text">{part}</strong> : part)
 }
 
-const CARD_CLASS = 'bg-surface text-text border border-border rounded-2xl p-4 flex flex-col gap-2'
+// A little see-through, so the spotlight shows as it slides behind (#391).
+const CARD_CLASS = 'bg-surface/80 backdrop-blur-[2px] text-text border border-border rounded-2xl p-4 flex flex-col gap-2'
 
 export default function Tour({ steps: allSteps, onClose, onShowStep }) {
   // Optional steps whose part of the app isn't there are left out up front,
