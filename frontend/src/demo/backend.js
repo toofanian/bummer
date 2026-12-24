@@ -297,7 +297,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
 
     // onboarding wizard (#239). Client IDs starting 0000 / ffff show the
-    // "unknown Client ID" and "redirect URI missing" errors.
+    // "unknown Client ID" and "redirect URI missing" errors; eeee fails the
+    // connection test as a different Spotify account (#395).
     ['POST', '/onboarding/check-client-id', (_, body) => {
       const id = body?.client_id ?? ''
       if (!/^[0-9a-f]{32}$/.test(id)) return error(422, 'Client ID must be 32 lowercase hex characters')
@@ -305,7 +306,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       if (id.startsWith('ffff')) return ok({ status: 'redirect_mismatch' })
       return ok({ status: 'ok' })
     }],
-    ['GET', '/onboarding/test-connection', () => ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length })],
+    ['GET', '/onboarding/test-connection', () => (state.spotifyClientId?.startsWith('eeee')
+      ? ok({ ok: false, code: 'account_not_allowed' })
+      : ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length }))],
     ['GET', '/onboarding/progress', () => ok(state.onboardingProgress ?? { step: null, client_id: null, updated_at: null })],
     ['PUT', '/onboarding/progress', (_, body) => {
       state.onboardingProgress = { step: body?.step ?? null, client_id: body?.client_id ?? null, updated_at: iso(now()) }
