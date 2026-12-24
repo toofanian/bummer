@@ -285,3 +285,28 @@ export function RecordIcon({ size = 18 }) {
     </svg>
   )
 }
+
+// Two chain links: copy a link (#393). Drawn one link after the other, so a
+// trace along them runs a figure 8.
+const LINK_PATHS = [
+  'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7',
+  'M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7',
+]
+
+/**
+ * The chain. Each time `fill` goes up (a copy that worked), amber runs along
+ * one link then the other until the chain is filled, then fades back to the
+ * icon's own grey (.link-trace in tailwind.css; a plain fade with reduced motion).
+ */
+export function LinkIcon({ size = 18, fill = 0 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      {LINK_PATHS.map(d => <path key={d} d={d} />)}
+      {fill > 0 && (
+        <g key={fill} data-testid="link-trace" className="link-trace">
+          {LINK_PATHS.map(d => <path key={d} d={d} pathLength="1" />)}
+        </g>
+      )}
+    </svg>
+  )
+}
