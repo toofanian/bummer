@@ -7,7 +7,7 @@ import { demoActions } from './install'
 import { SettingsSection, SettingsRow, Chevron, DesktopRow } from '../components/SettingsList'
 import { useSettingsDesktop } from '../components/settingsLayout'
 
-export default function DemoSettings({ actions = demoActions() }) {
+export default function DemoSettings({ actions = demoActions(), title = 'Demo data' }) {
   const desktop = useSettingsDesktop()
   const select = (
     <select
@@ -25,7 +25,7 @@ export default function DemoSettings({ actions = demoActions() }) {
     </select>
   )
   return (
-    <SettingsSection title="Demo data" data-demo-settings>
+    <SettingsSection title={title} data-demo-settings>
       <SettingsRow aria-label="Reset" title="Reset" subtitle="Start over with fresh demo data" action="Reset" trailing={<Chevron />} onClick={actions.reset} />
       <SettingsRow aria-label="Onboarding" title="Onboarding" subtitle="The Spotify setup a new user sees" action="Show" trailing={<Chevron />} onClick={actions.onboarding} />
       <SettingsRow aria-label="Real login" title="Real login" subtitle="Google and Spotify sign-in on this preview" action="Sign in" trailing={<Chevron />} onClick={actions.realLogin} />

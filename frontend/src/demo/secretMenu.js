@@ -26,7 +26,7 @@ export function createTapCounter({ taps = SECRET_TAPS, gapMs = SECRET_TAP_GAP_MS
 export function useDemoMenu({ enabled, now = Date.now } = {}) {
   const [open, setOpen] = useState(false)
   const counter = useRef(null)
-  if (!counter.current) counter.current = createTapCounter({ now })
+  if (counter.current == null) counter.current = createTapCounter({ now })
   const onTab = useCallback(tab => {
     if (!enabled) return
     if (tab !== 'settings') {

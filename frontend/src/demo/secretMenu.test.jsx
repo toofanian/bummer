@@ -3,6 +3,9 @@ import { render, screen, fireEvent, act, renderHook } from '@testing-library/rea
 import { createTapCounter, useDemoMenu } from './secretMenu'
 import DemoMenu from './DemoMenu'
 
+const mobile = vi.hoisted(() => ({ value: true }))
+vi.mock('../hooks/useIsMobile', () => ({ useIsMobile: () => mobile.value }))
+
 describe('createTapCounter (secret demo menu)', () => {
   it('fires on the fifth quick tap', () => {
     let t = 0
@@ -69,9 +72,17 @@ describe('DemoMenu', () => {
     const onClose = vi.fn()
     render(<DemoMenu onClose={onClose} actions={actions} />)
     expect(screen.getByTestId('page-bar')).toHaveTextContent('Demo data')
+    expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Simulate a failure' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('keeps the section title on desktop, where the layout has a title column', () => {
+    mobile.value = false
+    render(<DemoMenu onClose={() => {}} actions={actions} />)
+    expect(screen.getByRole('heading', { name: 'Demo data' })).toBeInTheDocument()
+    mobile.value = true
   })
 })

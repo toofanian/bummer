@@ -28,7 +28,7 @@ export async function openDemoSettings(page) {
   const settings = page.getByRole('button', { name: 'Settings', exact: true })
   for (let i = 0; i < 5; i++) await settings.click()
   const section = page.locator('[data-demo-settings]')
-  await expect(section.getByRole('heading', { name: 'Demo data' })).toBeVisible()
+  await expect(section.getByRole('button', { name: 'Reset' })).toBeVisible()
   return section
 }
 
