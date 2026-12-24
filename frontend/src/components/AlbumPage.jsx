@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
+import { LinkIcon } from './icons'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
@@ -53,6 +54,23 @@ function RotationSwitch({ value, onChange }) {
   )
 }
 
+// Copy link (#393): a small grey chain beside the About heading. A copy that
+// worked fills it with amber, which then fades back; no pop-up.
+function CopyLinkButton({ onCopy }) {
+  const [copied, setCopied] = useState(0)
+  return (
+    <button
+      type="button"
+      aria-label="Copy link"
+      title="Copy link"
+      onClick={async () => { if (await onCopy()) setCopied(n => n + 1) }}
+      className="tap-target mt-7 mb-1.5 -mr-1 flex items-center justify-center w-7 h-7 p-0 bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
+    >
+      <LinkIcon size={17} fill={copied} />
+    </button>
+  )
+}
+
 function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
@@ -77,6 +95,7 @@ export default function AlbumPage({
   onOpenCollection,
   rotation = null,
   onSetRotation,
+  onCopyLink,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -162,7 +181,12 @@ export default function AlbumPage({
 
             <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
               <section>
-                <SectionTitle>About</SectionTitle>
+                {onCopyLink ? (
+                  <div className="flex items-center justify-between">
+                    <SectionTitle>About</SectionTitle>
+                    <CopyLinkButton onCopy={() => onCopyLink(album)} />
+                  </div>
+                ) : <SectionTitle>About</SectionTitle>}
                 <dl>
                   {released && <Row label="Released">{released}</Row>}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
