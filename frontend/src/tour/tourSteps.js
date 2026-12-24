@@ -1,4 +1,5 @@
-// The first-time walkthrough's steps (#355), in order. Each one points at a
+// The first-time walkthrough's steps (#355), in order. Each section (Home,
+// Library, Digest) starts with a step on its tab that says what it's for. Each one points at a
 // part of the real app (`target`, a CSS selector; the first one on screen is
 // used, or with `union` all of them together) and names the tab it lives on
 // (`view`), which the tour opens before showing the step. A step with no
@@ -30,9 +31,16 @@ export function tourSteps({ isMobile }) {
       view: 'home',
     },
     {
-      id: 'home',
+      id: 'home-section',
       title: 'Home',
       body: 'Start here when you don’t know what to play.',
+      target: '[data-tour="nav-home"]',
+      view: 'home',
+    },
+    {
+      id: 'home',
+      title: 'Rows',
+      body: 'Four ways in:',
       points: [
         '**Added**: get to know what you saved recently',
         '**Played**: go back to what you’ve been into',
@@ -52,6 +60,13 @@ export function tourSteps({ isMobile }) {
       points: ['Play it', 'Set its rotation or tags', 'Go to its artist or label'],
       target: '[data-tour="album-tile"]',
       view: 'home',
+    },
+    {
+      id: 'library-section',
+      title: 'Library',
+      body: 'Your whole collection, for when you know what you’re after or want to dig.',
+      target: '[data-tour="nav-library"]',
+      view: 'library',
     },
     {
       id: 'filter',

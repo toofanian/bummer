@@ -6,7 +6,7 @@ const ids = steps => steps.map(s => s.id)
 describe('tourSteps (#355)', () => {
   it('walks the app in order on the phone, with the gestures step', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'player', 'home', 'album', 'filter', 'rotation', 'tags', 'tags-tab',
+      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags', 'tags-tab',
       'digest', 'gestures', 'settings',
     ])
   })
@@ -29,6 +29,18 @@ describe('tourSteps (#355)', () => {
     expect(byId.digest.view).toBe('digest')
     expect(byId.settings.view).toBe('settings')
     expect(byId.settings.target).toBe('[data-tour="help"]')
+  })
+
+  it('introduces each section on its tab before the parts inside it', () => {
+    const steps = tourSteps({ isMobile: false })
+    const byId = Object.fromEntries(steps.map(s => [s.id, s]))
+    for (const [id, tab] of [['home-section', 'home'], ['library-section', 'library'], ['digest', 'digest']]) {
+      expect(byId[id].target).toBe(`[data-tour="nav-${tab}"]`)
+      expect(byId[id].view).toBe(tab)
+    }
+    const at = id => steps.findIndex(s => s.id === id)
+    expect(at('home-section')).toBeLessThan(at('home'))
+    expect(at('library-section')).toBeLessThan(at('filter'))
   })
 
   it('skips what the app already makes plain, like the Library tabs', () => {
