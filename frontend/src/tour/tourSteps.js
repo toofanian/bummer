@@ -1,5 +1,5 @@
 // The first-time walkthrough's steps (#355), in order. Each section (Home,
-// Library, Digest) starts with a step on its tab that says what it's for. Each one points at a
+// Library, Digest, Settings) starts with a step on its tab that says what it's for. Each one points at a
 // part of the real app (`target`, a CSS selector; the first one on screen is
 // used, or with `union` all of them together) and names the tab it lives on
 // (`view`), which the tour opens before showing the step. A step with no
@@ -110,36 +110,38 @@ export function tourSteps({ isMobile }) {
       optional: true,
     },
     {
-      id: 'digest',
+      id: 'digest-section',
       title: 'Digest',
       body: 'For looking back at your listening.',
-      points: [
-        '**Changes**: what came into and left your library',
-        '**History**: what you played and when',
-        '**Stats**: what you played most each month',
-      ],
       target: '[data-tour="nav-digest"]',
       view: 'digest',
     },
-  ]
-  if (isMobile) {
-    steps.push({
-      id: 'gestures',
-      title: 'Swipes',
-      body: 'Faster than reaching for the buttons:',
+    {
+      id: 'digest',
+      title: 'Changes, History, Stats',
       points: [
-        '**Swipe left or right** to switch the tabs at the top of a page',
-        '**Swipe in from the left edge** to go back',
+        '**Changes**: see what you added or dropped, and when',
+        '**History**: find that album you played last week',
+        '**Stats**: see what you kept coming back to each month',
       ],
-      view: 'home',
-    })
-  }
+      target: '[data-tour="digest-tabs"]',
+      view: 'digest',
+    },
+    {
+      id: 'settings-section',
+      title: 'Settings',
+      body: 'Where you export your library, send feedback and manage your account.',
+      target: '[data-tour="nav-settings"]',
+      view: 'settings',
+    },
+  ]
   steps.push({
     id: 'settings',
     title: 'That’s it',
     body: 'Take this tour again any time:',
     points: ['**Settings**, under Help: **Take the tour**'],
     target: '[data-tour="help"]',
+    scroll: true, // low on the page: under the phone's mini player otherwise
     view: 'settings',
   })
   return steps

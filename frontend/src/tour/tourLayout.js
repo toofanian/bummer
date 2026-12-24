@@ -1,7 +1,6 @@
 // Where the walkthrough's spotlight and card go on screen (#355).
 
 export const PAD = 6 // spotlight around the target
-const GAP = 12 // spotlight to card
 const MARGIN = 12 // card to the screen edge
 export const CARD_WIDTH = 340
 
@@ -37,23 +36,26 @@ export function spotlightBox(rect, view) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-// Where the card goes: below the spotlight, else above, else beside it, else
-// over the bottom of the screen. Without a target, in the middle.
-export function placeCard(rect, card, view) {
-  const width = Math.min(card.width, view.width - MARGIN * 2)
-  const clampX = x => Math.max(MARGIN, Math.min(x, view.width - width - MARGIN))
-  const clampY = y => Math.max(MARGIN, Math.min(y, view.height - card.height - MARGIN))
-  if (!rect) {
-    return { left: (view.width - width) / 2, top: Math.max(MARGIN, (view.height - card.height) / 2), width }
+// The card sits in one place at one size for the whole tour, so its buttons
+// never move; only the spotlight does (#391). Desktop: bottom right, above
+// the player bar, clear of the side rail, the filter column and the headers
+// the steps light up. Phone: full width, just above the mini player and tab
+// bar, below the top bars and first rows; a target under it is scrolled up
+// first (Tour.jsx).
+export const PHONE_MAX = 768
+const DESKTOP_RIGHT = 48
+const DESKTOP_BOTTOM = 120 // above the player bar
+const PHONE_BOTTOM = 124 // above the mini player and the tab bar
+
+export function fixedCardPlace(view, height) {
+  if (view.width > PHONE_MAX) {
+    return { left: view.width - CARD_WIDTH - DESKTOP_RIGHT, top: view.height - height - DESKTOP_BOTTOM, width: CARD_WIDTH, height }
   }
-  const centerX = clampX(rect.left + rect.width / 2 - width / 2)
-  const below = rect.bottom + PAD + GAP
-  if (below + card.height <= view.height - MARGIN) return { left: centerX, top: below, width }
-  const above = rect.top - PAD - GAP - card.height
-  if (above >= MARGIN) return { left: centerX, top: above, width }
-  const right = rect.right + PAD + GAP
-  if (right + width <= view.width - MARGIN) return { left: right, top: clampY(rect.top), width }
-  const left = rect.left - PAD - GAP - width
-  if (left >= MARGIN) return { left, top: clampY(rect.top), width }
-  return { left: centerX, top: view.height - card.height - MARGIN * 2, width }
+  const width = view.width - MARGIN * 2
+  return { left: MARGIN, top: Math.max(MARGIN, view.height - height - PHONE_BOTTOM), width, height }
+}
+
+export function overlaps(a, b) {
+  return a.left < b.left + b.width && b.left < a.left + a.width &&
+    a.top < b.top + b.height && b.top < a.top + a.height
 }

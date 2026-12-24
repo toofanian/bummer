@@ -4,14 +4,15 @@ import { tourSteps } from './tourSteps'
 const ids = steps => steps.map(s => s.id)
 
 describe('tourSteps (#355)', () => {
-  it('walks the app in order on the phone, with the gestures step', () => {
+  it('walks the app in order on the phone', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
       'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags', 'tags-tab',
-      'digest', 'gestures', 'settings',
+      'digest-section', 'digest', 'settings-section', 'settings',
     ])
   })
 
-  it('leaves the phone gestures out on desktop', () => {
+  it('has no step just for swipes', () => {
+    expect(ids(tourSteps({ isMobile: true }))).not.toContain('gestures')
     expect(ids(tourSteps({ isMobile: false }))).not.toContain('gestures')
   })
 
@@ -34,13 +35,25 @@ describe('tourSteps (#355)', () => {
   it('introduces each section on its tab before the parts inside it', () => {
     const steps = tourSteps({ isMobile: false })
     const byId = Object.fromEntries(steps.map(s => [s.id, s]))
-    for (const [id, tab] of [['home-section', 'home'], ['library-section', 'library'], ['digest', 'digest']]) {
+    for (const [id, tab] of [['home-section', 'home'], ['library-section', 'library'], ['digest-section', 'digest'], ['settings-section', 'settings']]) {
       expect(byId[id].target).toBe(`[data-tour="nav-${tab}"]`)
       expect(byId[id].view).toBe(tab)
     }
     const at = id => steps.findIndex(s => s.id === id)
     expect(at('home-section')).toBeLessThan(at('home'))
     expect(at('library-section')).toBeLessThan(at('filter'))
+    expect(at('digest-section')).toBeLessThan(at('digest'))
+    expect(at('settings-section')).toBeLessThan(at('settings'))
+  })
+
+  it('goes into Digest and says what each of its views is for', () => {
+    for (const isMobile of [true, false]) {
+      const digest = tourSteps({ isMobile }).find(s => s.id === 'digest')
+      expect(digest.target).toBe('[data-tour="digest-tabs"]')
+      expect(digest.view).toBe('digest')
+      expect(digest.points).toHaveLength(3)
+      for (const p of digest.points) expect(p).toMatch(/\*\*.+?\*\*.*:\s\S/)
+    }
   })
 
   it('skips what the app already makes plain, like the Library tabs', () => {

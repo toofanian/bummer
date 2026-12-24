@@ -19,7 +19,7 @@ test('the tour walks the app from Settings and ends with Done', async ({ page })
     else await dialog.getByRole('button', { name: 'Next' }).click()
     await expect(page.getByRole('dialog').locator('#tour-title')).not.toHaveText(titles.at(-1))
   }
-  expect(titles).toEqual(['Welcome to Bummer', 'Playback', 'Home', 'Rows', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Digest', 'That’s it'])
+  expect(titles).toEqual(['Welcome to Bummer', 'Playback', 'Home', 'Rows', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Digest', 'Changes, History, Stats', 'Settings', 'That’s it'])
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
@@ -37,4 +37,37 @@ test('the Filter step opens the Library and lights up the filter', async ({ page
   }).toBe(true)
   await page.getByRole('button', { name: 'Skip tour' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+// The card keeps one place and size; only the spotlight moves, and it never
+// falls under the card (#391). On desktop and on a phone-sized screen.
+async function cardStaysPut(page) {
+  await openApp(page, '/?tour=1')
+  const dialog = page.getByRole('dialog')
+  const first = await dialog.boundingBox()
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(700) // the spotlight settles
+    const card = await dialog.boundingBox()
+    expect(card).toEqual(first)
+    const spot = await page.locator('[data-tour-overlay] > div').first().boundingBox()
+    if (spot && spot.width > 0) {
+      const apart = spot.x + spot.width <= card.x || card.x + card.width <= spot.x ||
+        spot.y + spot.height <= card.y || card.y + card.height <= spot.y
+      expect(apart, await dialog.locator('#tour-title').textContent()).toBe(true)
+    }
+    const done = dialog.getByRole('button', { name: 'Done' })
+    if (await done.count()) break
+    await dialog.getByRole('button', { name: 'Next' }).click()
+  }
+}
+
+test('the card stays put and no step lights up anything under it', async ({ page }) => {
+  await cardStaysPut(page)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 852 }, hasTouch: true })
+  test('the card stays put and no step lights up anything under it', async ({ page }) => {
+    await cardStaysPut(page)
+  })
 })

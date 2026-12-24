@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import Tour from './Tour'
 
 const STEPS = [
@@ -118,20 +118,38 @@ describe('spotlightBox (#355)', () => {
   })
 })
 
-describe('placeCard (#355)', () => {
-  it('puts the card below the target when it fits, else above, else beside it', async () => {
-    const { placeCard } = await import('./tourLayout')
-    const view = { width: 1440, height: 900 }
-    const card = { width: 340, height: 180 }
-    expect(placeCard({ left: 100, top: 100, width: 100, height: 40, right: 200, bottom: 140 }, card, view).top).toBe(158)
-    expect(placeCard({ left: 100, top: 800, width: 100, height: 40, right: 200, bottom: 840 }, card, view).top).toBe(602)
-    const side = placeCard({ left: 56, top: 0, width: 232, height: 900, right: 288, bottom: 900 }, card, view)
-    expect(side.left).toBe(306)
+describe('fixedCardPlace (#391)', () => {
+  it('puts the card in one spot for every step: above the player at the right on desktop', async () => {
+    const { fixedCardPlace } = await import('./tourLayout')
+    expect(fixedCardPlace({ width: 1440, height: 900 }, 240)).toEqual({ left: 1052, top: 540, width: 340, height: 240 })
   })
 
-  it('centres the card when there is no target', async () => {
-    const { placeCard } = await import('./tourLayout')
-    expect(placeCard(null, { width: 340, height: 200 }, { width: 400, height: 800 })).toEqual({ left: 30, top: 300, width: 340 })
+  it('just above the mini player on the phone', async () => {
+    const { fixedCardPlace } = await import('./tourLayout')
+    expect(fixedCardPlace({ width: 393, height: 852 }, 260)).toEqual({ left: 12, top: 468, width: 369, height: 260 })
+  })
+})
+
+describe('fixed card (#391)', () => {
+  it('scrolls a step’s target to the top of its page when the step asks', async () => {
+    const el = document.createElement('div')
+    el.dataset.tour = 'low'
+    el.getBoundingClientRect = () => ({ left: 0, top: 10, right: 50, bottom: 30, width: 50, height: 20 })
+    el.scrollIntoView = vi.fn()
+    document.body.appendChild(el)
+    render(<Tour steps={[{ id: 'low', title: 'Low', target: '[data-tour="low"]', scroll: true }]} onClose={() => {}} />)
+    await waitFor(() => expect(el.scrollIntoView).toHaveBeenCalled())
+    el.remove()
+  })
+
+
+  it('stays the same size and place from step to step', () => {
+    render(<Tour steps={STEPS} onClose={() => {}} />)
+    const card = () => screen.getByRole('dialog')
+    const first = { left: card().style.left, top: card().style.top, width: card().style.width, height: card().style.height }
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(card()).toHaveAccessibleName('Second')
+    expect({ left: card().style.left, top: card().style.top, width: card().style.width, height: card().style.height }).toEqual(first)
   })
 })
 
