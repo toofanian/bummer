@@ -1,5 +1,5 @@
-// The demo controls (Reset, Onboarding, Real login, Simulate) as a section at
-// the top of Settings (#281), in the same list as the rest (#314, #373).
+// The demo controls (Reset, Onboarding, Real login, Simulate), styled like the
+// Settings list (#281, #314, #373). Shown in the secret menu (DemoMenu.jsx).
 // Only rendered when __DEMO_MODE__ is on, so other builds drop it.
 
 import { SIMULATIONS } from './simulate'

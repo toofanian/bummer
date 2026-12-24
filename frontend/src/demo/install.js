@@ -1,6 +1,7 @@
 // Wires demo mode into the app: a fake signed-in Supabase client, a fetch
 // wrapper that answers backend calls from the in-browser fake backend, and a
-// "Demo data" section in Settings (DemoSettings.jsx; a floating badge only
+// secret "Demo data" menu, opened by tapping Settings five times
+// (secretMenu.js, DemoMenu.jsx; a floating badge only
 // during the onboarding demo, where Settings can't be reached). Only reached when __DEMO_MODE__ is true (see gate.js);
 // in every other build these imports are dead code and dropped.
 
@@ -160,7 +161,7 @@ function setSimulation(value) {
   window.location.replace(url.toString())
 }
 
-// What the Settings "Demo data" section runs (#281).
+// What the secret "Demo data" menu runs (#281).
 export function demoActions() {
   return {
     reset: () => resetAndReload(getBackend(), defaultReload),
@@ -276,6 +277,6 @@ export function activateDemo() {
   // Settings holds the demo controls (#281); the onboarding wizard has no way
   // to Settings, so it keeps the floating badge.
   if (onboarding) addBadge(backend)
-  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Pick "Simulate" in Settings > Demo data to turn it off.`)
+  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Tap Settings five times, then pick "Simulate" to turn it off.`)
   console.info('[demo] Demo mode is on: fake account, seeded data, no real login. Add ?demo=off to use the real login.')
 }

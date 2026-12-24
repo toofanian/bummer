@@ -23,9 +23,10 @@ export async function openApp(page, path = '/') {
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
 }
 
-// The demo controls live in Settings > Demo data (#281).
+// The demo controls are a secret menu: five quick taps on Settings.
 export async function openDemoSettings(page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  for (let i = 0; i < 5; i++) await settings.click()
   const section = page.locator('[data-demo-settings]')
   await expect(section.getByRole('heading', { name: 'Demo data' })).toBeVisible()
   return section
