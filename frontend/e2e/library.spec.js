@@ -134,7 +134,7 @@ test('right click on a list row opens the album menu, with keyboard focus in it 
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: 'Play' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(menu.getByRole('menuitem', { name: 'Go to label' })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: 'Copy link' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(menu.getByRole('menuitem', { name: 'Play' })).toBeFocused()
   await page.keyboard.press('Escape')

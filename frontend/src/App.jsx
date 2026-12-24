@@ -62,6 +62,7 @@ import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
+import { copyAlbumLink } from './lib/albumLink'
 import { RotationChooser } from './components/library/RotationMenu'
 import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
@@ -1313,6 +1314,7 @@ export default function App() {
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
+        onCopyLink={copyAlbumLink}
       />
     )
   }
@@ -1475,6 +1477,7 @@ export default function App() {
             onTags={album => onEditTags(album, albumMenu.el)}
             onArtist={name => onArtistClick(name)}
             onLabel={(label, album) => onLabelClick(label, album)}
+            onCopyLink={copyAlbumLink}
           />
         )}
         {menuRotation && (
@@ -1612,6 +1615,7 @@ export default function App() {
           onTags={album => onEditTags(album, albumMenu.el)}
           onArtist={name => onArtistClick(name)}
           onLabel={(label, album) => onLabelClick(label, album)}
+          onCopyLink={copyAlbumLink}
         />
       )}
       {menuRotation && (
