@@ -174,7 +174,7 @@ describe('SettingsPage', () => {
       const orig = window.matchMedia
       window.matchMedia = vi.fn(q => ({ matches: q.includes('standalone'), media: q, addEventListener() {}, removeEventListener() {} }))
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.queryByText(/install app/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/install bummer|home screen/i)).not.toBeInTheDocument()
       window.matchMedia = orig
     })
 
@@ -192,9 +192,76 @@ describe('SettingsPage', () => {
     })
   })
 
-  // #314: a grouped settings list, like iOS Settings, not underlined caps
-  // headers over full-width grey boxes.
-  describe('phone: grouped list (#314)', () => {
+  // #273: a cover header with library counts, then big display-type rows
+  // with amber icons (Alex picked mockup B with C's icons and colour).
+  describe('layout (#273)', () => {
+    const albums = [
+      { service_id: 'old', name: 'Old', image_url: 'old.jpg', added_at: '2020-01-01T00:00:00Z' },
+      { service_id: 'new', name: 'New', image_url: 'new.jpg', added_at: '2026-12-01T00:00:00Z' },
+      { service_id: 'mid', name: 'Mid', image_url: 'mid.jpg', added_at: '2024-06-01T00:00:00Z' },
+    ]
+    const collections = [{ id: 't1' }, { id: 't2' }]
+    const folders = [{ id: 'f1' }]
+    const page = (props = {}) => render(
+      <SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }}
+        albums={albums} collections={collections} folders={folders} {...props} />,
+    )
+
+    beforeEach(() => resetInstallPromptForTests())
+
+    it('shows album, tag and folder counts in the header', () => {
+      page()
+      const header = screen.getByTestId('settings-header')
+      expect(header).toHaveTextContent('3Albums')
+      expect(header).toHaveTextContent('2Tags')
+      expect(header).toHaveTextContent('1Folders')
+    })
+
+    it('shows who is signed in in the header', () => {
+      page()
+      expect(screen.getByTestId('settings-header')).toHaveTextContent('alex@example.com')
+    })
+
+    it('lays the newest added covers behind the header', () => {
+      page()
+      const imgs = [...screen.getByTestId('settings-header').querySelectorAll('img')]
+      expect(imgs.map(i => i.getAttribute('src'))).toEqual(['new.jpg', 'mid.jpg', 'old.jpg'])
+      imgs.forEach(i => expect(i).toHaveAttribute('alt', ''))
+    })
+
+    it('has no covers in the header before the library has loaded', () => {
+      page({ albums: [] })
+      expect(screen.getByTestId('settings-header').querySelector('img')).toBeNull()
+      expect(screen.getByTestId('settings-header')).toHaveTextContent('0Albums')
+    })
+
+    it('names rows in the display font with an amber icon', () => {
+      page()
+      const row = screen.getByRole('button', { name: 'Export library' }).closest('[data-settings-row]')
+      expect(row.querySelector('[data-settings-title]').className).toMatch(/font-display/)
+      expect(row.querySelector('[data-settings-icon]').className).toMatch(/text-accent/)
+    })
+
+    it('has no section headings or rounded groups', () => {
+      page()
+      expect(screen.queryByRole('heading', { name: 'Account' })).not.toBeInTheDocument()
+      expect(document.querySelector('[data-settings-group]')).toBeNull()
+    })
+
+    it('puts Delete account in the footer beside the build label', () => {
+      page()
+      const footer = screen.getByTestId('settings-footer')
+      expect(footer).toContainElement(screen.getByTestId('settings-version'))
+      expect(footer).toContainElement(screen.getByRole('button', { name: /delete account/i }))
+    })
+
+    it('marks the tour row for the walkthrough', () => {
+      page({ onStartTour: vi.fn() })
+      expect(screen.getByRole('button', { name: /take the tour/i }).closest('[data-tour="help"]')).not.toBeNull()
+    })
+  })
+
+  describe('phone', () => {
     let restore
     beforeEach(() => { restore = asPhone(); resetInstallPromptForTests() })
     afterEach(() => restore())
@@ -203,8 +270,8 @@ describe('SettingsPage', () => {
       const original = navigator.userAgent
       Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('heading', { name: 'Install app' })).toBeInTheDocument()
-      expect(screen.getByText(/add to home screen/i)).toBeInTheDocument()
+      expect(screen.getByText('Install Bummer')).toBeInTheDocument()
+      expect(screen.getByText(/add to home screen\./i)).toBeInTheDocument()
       Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
     })
 
@@ -217,37 +284,20 @@ describe('SettingsPage', () => {
       expect(e.prompt).toHaveBeenCalled()
     })
 
-    it('section headings are plain sentence-case labels with no rule under them', () => {
+    it('rows are one column, and the whole row is the tap', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      const h = screen.getByRole('heading', { name: 'Account' })
-      expect(h.className).not.toMatch(/\buppercase\b|border-b|tracking-\[/)
+      expect(screen.getByTestId('settings-rows').className).not.toMatch(/grid-cols-2/)
+      const btn = screen.getByRole('button', { name: /export library/i })
+      expect(btn).toHaveAttribute('data-settings-row')
     })
-
-    it('puts each section\'s rows in one rounded group', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      const group = screen.getByRole('button', { name: /log out/i }).closest('[data-settings-group]')
-      expect(group).not.toBeNull()
-      expect(group).toContainElement(screen.getByRole('button', { name: /delete account/i }))
-    })
-
-    it('shows who is signed in', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
-      expect(screen.getByText('alex@example.com')).toBeInTheDocument()
-    })
-
   })
-  // #373: on desktop Settings is a desktop page, not a phone list floating
-  // in the middle of the window.
-  describe('desktop (#373)', () => {
+
+  describe('desktop', () => {
     beforeEach(() => resetInstallPromptForTests())
 
-    it('names sections in the display font beside their rows, with no rounded groups', () => {
+    it('lays rows out in two columns', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      const h = screen.getByRole('heading', { name: 'Account' })
-      expect(h.className).toMatch(/font-display/)
-      expect(document.querySelector('[data-settings-group]')).toBeNull()
-      expect(screen.getByRole('button', { name: /log out/i }).closest('[data-settings-section]'))
-        .toContainElement(screen.getByRole('button', { name: /delete account/i }))
+      expect(screen.getByTestId('settings-rows').className).toMatch(/grid-cols-2/)
     })
 
     it('is left-aligned, not a centered column', () => {
@@ -258,28 +308,20 @@ describe('SettingsPage', () => {
     it('gives each action a real button with a short label', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       expect(screen.getByRole('button', { name: 'Export library' })).toHaveTextContent(/^Export$/)
-      expect(screen.getByRole('button', { name: 'Delete account' })).toHaveTextContent(/^Delete$/)
+      expect(screen.getByRole('button', { name: 'Log out' })).toHaveTextContent(/^Log out$/)
       expect(screen.getByRole('link', { name: 'Send feedback' })).toHaveTextContent(/Open/)
     })
 
-    it('puts Log out beside the signed-in email', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }} />)
-      const row = screen.getByText('alex@example.com').closest('[data-settings-row]')
-      expect(row).toContainElement(screen.getByRole('button', { name: 'Log out' }))
-    })
-
-    it('has no install section when the browser offers no install prompt', () => {
+    it('has no install row when the browser offers no install prompt', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.queryByRole('heading', { name: 'Install app' })).not.toBeInTheDocument()
-      expect(screen.queryByText(/address bar|home screen/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/install bummer|address bar|home screen/i)).not.toBeInTheDocument()
     })
 
     it('offers an Install button that opens the browser prompt', () => {
       listenForInstallPrompt()
       const e = offerInstall()
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('heading', { name: 'Install app' })).toBeInTheDocument()
-      expect(screen.queryByText(/address bar|home screen/i)).not.toBeInTheDocument()
+      expect(screen.getByText('Install Bummer')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Install app' }))
       expect(e.prompt).toHaveBeenCalled()
     })

@@ -1,16 +1,14 @@
 import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { demoActive } from '../demo/install'
-import DemoSettings from '../demo/DemoSettings'
 import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
-import { desktopButton } from './settingsLayout'
+import SettingsHeader from './SettingsHeader'
 import Spinner from './ui/Spinner'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
-import { AddToHomeIcon, ChatIcon, CompassIcon, NotesIcon, DownloadIcon, ExternalIcon, PersonIcon, SignOutIcon, TrashIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, SignOutIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -39,7 +37,7 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session, onStartTour }) {
+function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -117,8 +115,8 @@ function SettingsPage({ onLogout, session, onStartTour }) {
       install = (
         <SettingsInfo
           icon={<AddToHomeIcon />}
-          title="Add Bummer to your Home Screen"
-          subtitle={`It works best as an installed app. ${getInstallInstructions()}`}
+          title="Install Bummer"
+          subtitle={getInstallInstructions()}
         />
       )
     }
@@ -127,79 +125,90 @@ function SettingsPage({ onLogout, session, onStartTour }) {
   return (
     <SettingsLayout desktop={desktop}>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div
-          data-testid="settings-page"
-          className={desktop
-            ? 'max-w-[860px] px-4 pt-1 pb-10 flex flex-col'
-            : 'max-w-lg mx-auto px-4 pt-5 pb-10 flex flex-col gap-7'}
-        >
-          {__DEMO_MODE__ && demoActive() && <DemoSettings />}
+        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
+          <SettingsHeader
+            albums={albums}
+            tagCount={collections?.length ?? 0}
+            folderCount={folders?.length ?? 0}
+            email={email}
+            desktop={desktop}
+          />
 
-          {install && <SettingsSection title="Install app">{install}</SettingsSection>}
+          <div
+            data-testid="settings-rows"
+            className={desktop ? 'grid grid-cols-2 gap-x-12 px-8 pt-2' : 'flex flex-col px-4 pt-1'}
+          >
 
-          <SettingsSection title="Library">
-            <SettingsRow
-              icon={<DownloadIcon />}
-              title="Export library"
-              action="Export"
-              subtitle={exportError ? <span className="text-red-400">{exportError}</span> : 'Albums and tags as CSV and JSON'}
-              trailing={exportLoading ? <Spinner size={16} label="Exporting" /> : <Chevron />}
-              onClick={handleExport}
-              disabled={exportLoading}
-              busy={exportLoading}
-            />
-          </SettingsSection>
+            {install && <SettingsSection>{install}</SettingsSection>}
 
-          <SettingsSection title="What's new">
-            <SettingsRow
-              icon={<NotesIcon />}
-              title="Release notes"
-              action="View"
-              trailing={<Chevron />}
-              onClick={() => setNotesOpen(true)}
-            />
-          </SettingsSection>
-
-          {onStartTour && (
-            <SettingsSection title="Help" data-tour="help">
+            <SettingsSection>
               <SettingsRow
-                icon={<CompassIcon />}
-                title="Take the tour"
-                action="Start"
-                subtitle="A quick walk through the app"
-                trailing={<Chevron />}
-                onClick={onStartTour}
+                icon={<DownloadIcon />}
+                title="Export library"
+                action="Export"
+                subtitle={exportError ? <span className="text-red-400">{exportError}</span> : 'Albums and tags as CSV and JSON'}
+                trailing={exportLoading ? <Spinner size={16} label="Exporting" /> : <Chevron />}
+                onClick={handleExport}
+                disabled={exportLoading}
+                busy={exportLoading}
               />
             </SettingsSection>
-          )}
 
-          <SettingsSection title="Feedback">
-            <SettingsRow
-              icon={<ChatIcon />}
-              title="Send feedback"
-              subtitle="Ideas and bugs, on GitHub"
-              trailing={<ExternalIcon />}
-              href="https://github.com/toofanian/bummer/discussions"
-            />
-          </SettingsSection>
-
-          <SettingsSection title="Account">
-            {desktop ? (
-              <SettingsInfo title={email ?? 'Signed in'} subtitle={email ? 'Signed in' : undefined}>
-                <button type="button" className={`${desktopButton} text-text`} onClick={onLogout}>Log out</button>
-              </SettingsInfo>
-            ) : (
-              <>
-                {email && <SettingsInfo icon={<PersonIcon />} title={email} subtitle="Signed in" trailing={null} />}
-                <SettingsRow icon={<SignOutIcon />} title="Log out" trailing={null} onClick={onLogout} />
-              </>
+            {onStartTour && (
+              <SettingsSection>
+                <SettingsRow
+                  data-tour="help"
+                  icon={<CompassIcon />}
+                  title="Take the tour"
+                  action="Start"
+                  subtitle="A quick walk through the app"
+                  trailing={<Chevron />}
+                  onClick={onStartTour}
+                />
+              </SettingsSection>
             )}
-            <SettingsRow icon={<TrashIcon />} title="Delete account" action="Delete" danger trailing={null} onClick={() => setDeleteModalOpen(true)} />
-          </SettingsSection>
 
-          <p data-testid="settings-version" className={`text-[12px] text-text-dim ${desktop ? 'pt-6' : 'text-center'}`}>
-            Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
-          </p>
+            <SettingsSection>
+              <SettingsRow
+                icon={<NotesIcon />}
+                title="Release notes"
+                action="View"
+                subtitle="What's new and what's next"
+                trailing={<Chevron />}
+                onClick={() => setNotesOpen(true)}
+              />
+            </SettingsSection>
+
+            <SettingsSection>
+              <SettingsRow
+                icon={<ChatIcon />}
+                title="Send feedback"
+                subtitle="Ideas and bugs, on GitHub"
+                trailing={<ExternalIcon />}
+                href="https://github.com/toofanian/bummer/discussions"
+              />
+            </SettingsSection>
+
+            <SettingsSection>
+              <SettingsRow icon={<SignOutIcon />} title="Log out" action="Log out" trailing={<Chevron />} onClick={onLogout} />
+            </SettingsSection>
+          </div>
+
+          <div
+            data-testid="settings-footer"
+            className={`flex items-center justify-between gap-4 pt-5 text-[13px] ${desktop ? 'px-8' : 'px-4'}`}
+          >
+            <p data-testid="settings-version" className="m-0 text-text-dim">
+              Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(true)}
+              className="h-8 px-0 text-[13px] bg-transparent border-none text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 hover:underline cursor-pointer"
+            >
+              Delete account
+            </button>
+          </div>
         </div>
 
         {notesOpen && (
