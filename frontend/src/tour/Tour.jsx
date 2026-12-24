@@ -111,7 +111,7 @@ export default function Tour({ steps: allSteps, onClose, onShowStep }) {
           <span className="text-[12px] text-text-dim whitespace-nowrap">{index + 1} of {steps.length}</span>
         </div>
         <div id="tour-body" className="text-[15px] leading-snug text-text-dim flex flex-col gap-1.5">
-          <p>{withButtonNames(step.body)}</p>
+          {step.body && <p>{withButtonNames(step.body)}</p>}
           {step.points?.length > 0 && (
             <ul className="list-disc pl-5 flex flex-col gap-1 marker:text-accent">
               {step.points.map(point => <li key={point}>{withButtonNames(point)}</li>)}

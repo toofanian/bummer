@@ -43,6 +43,11 @@ describe('tourSteps (#355)', () => {
 })
 
 describe('tourSteps wording (#355)', () => {
+  it('opens with no lead paragraph, just the title and how to move on', () => {
+    const welcome = tourSteps({ isMobile: true })[0]
+    expect(welcome.body).toBeUndefined()
+  })
+
   it('names the buttons as they read, in bold', () => {
     const steps = tourSteps({ isMobile: true })
     expect(steps[0].points.join()).toContain('**Next**')

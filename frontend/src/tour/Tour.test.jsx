@@ -19,6 +19,12 @@ function setup(props = {}) {
 }
 
 describe('Tour (#355)', () => {
+  it('leaves out the lead paragraph when a step has none', () => {
+    render(<Tour steps={[{ id: 'x', title: 'Only points', points: ['A point'] }]} onClose={() => {}} />)
+    expect(document.querySelector('#tour-body p')).toBeNull()
+    expect(screen.getByText('A point')).toBeInTheDocument()
+  })
+
   it('shows the first step with a count', () => {
     setup()
     expect(screen.getByRole('dialog', { name: 'First' })).toBeInTheDocument()

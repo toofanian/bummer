@@ -2,7 +2,7 @@
 // part of the real app (`target`, a CSS selector; the first one on screen is
 // used, or with `union` all of them together) and names the tab it lives on
 // (`view`), which the tour opens before showing the step. A step with no
-// target is a card in the middle of the screen. `body` is a short lead line
+// target is a card in the middle of the screen. `body` is an optional short lead line
 // and `points` an optional bulleted list; **Name** sets a name in bold. An `optional` step is left out
 // when its part of the app isn't there.
 
@@ -11,7 +11,6 @@ export function tourSteps({ isMobile }) {
     {
       id: 'welcome',
       title: 'Welcome to Bummer',
-      body: 'Bummer is for choosing albums on purpose, not on shuffle. Here’s what each part is for.',
       points: [
         'Tap anywhere or **Next** to go on',
         '**Skip tour** to start using the app',
