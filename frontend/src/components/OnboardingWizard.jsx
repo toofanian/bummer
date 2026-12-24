@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSpotifyAuth } from '../hooks/useSpotifyAuth'
-import { demoActive } from '../demo/install'
+import { demoActive, DEMO_CLIENT_ID } from '../demo/install'
 import {
   STEPS,
   DASHBOARD_URL,
@@ -432,7 +432,9 @@ function SaveStep({ onNext, onBack }) {
 }
 
 function ClientIdStep({ session, initialClientId, onDone, onBack }) {
-  const [raw, setRaw] = useState(initialClientId ?? '')
+  const [raw, setRaw] = useState(
+    () => initialClientId ?? (__DEMO_MODE__ && demoActive() ? DEMO_CLIENT_ID : ''),
+  )
   const [touched, setTouched] = useState(false)
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState(null) // null | invalid_client | redirect_mismatch | unverified

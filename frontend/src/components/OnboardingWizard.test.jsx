@@ -26,6 +26,10 @@ vi.mock('../hooks/useSpotifyAuth', () => ({
 
 vi.stubGlobal('fetch', vi.fn())
 
+// Demo mode (#399): off unless a test turns it on.
+const demo = vi.hoisted(() => ({ active: false }))
+vi.mock('../demo/install', async (orig) => ({ ...(await orig()), demoActive: () => demo.active }))
+
 import OnboardingWizard from './OnboardingWizard'
 
 const fakeSession = { access_token: 'supabase-jwt' }
@@ -260,6 +264,25 @@ describe('OnboardingWizard', () => {
       fireEvent.change(input, { target: { value } })
       fireEvent.blur(input)
     }
+
+    describe('in the demo (#399)', () => {
+      const built = globalThis.__DEMO_MODE__
+      beforeEach(() => { globalThis.__DEMO_MODE__ = true; demo.active = true })
+      afterEach(() => { globalThis.__DEMO_MODE__ = built; demo.active = false })
+
+      it('comes filled in, so a visitor without a Spotify app can go on', async () => {
+        routes['POST /onboarding/check-client-id'] = (body) => [200, { status: /^[0-9a-f]{32}$/.test(body.client_id) ? 'ok' : 'invalid_client' }]
+        await goToStep('client_id')
+        expect(screen.getByLabelText(/client id/i).value).toMatch(/^[0-9a-f]{32}$/)
+        next(/check with spotify/i)
+        expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+      })
+    })
+
+    it('starts empty outside the demo', async () => {
+      await goToStep('client_id')
+      expect(screen.getByLabelText(/client id/i).value).toBe('')
+    })
 
     it('warns not to paste the Client secret', async () => {
       await goToStep('client_id')
