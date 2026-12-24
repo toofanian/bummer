@@ -5,17 +5,13 @@
 import { SIMULATIONS } from './simulate'
 import { demoActions } from './install'
 import { SettingsSection, SettingsRow, Chevron, DesktopRow } from '../components/SettingsList'
-import { useSettingsDesktop } from '../components/settingsLayout'
 
 export default function DemoSettings({ actions = demoActions() }) {
-  const desktop = useSettingsDesktop()
   const select = (
     <select
       aria-label="Simulate a failure"
       title="Preview an error, offline or slow state"
-      className={desktop
-        ? 'h-8 px-2.5 text-[13px] font-semibold text-text bg-surface-2 border border-border rounded cursor-pointer outline-none hover:border-hover-border'
-        : 'max-w-[60%] text-[15px] text-text-dim bg-transparent border-none text-right cursor-pointer outline-none'}
+      className="h-8 px-2.5 text-[13px] font-semibold text-text bg-surface-2 border border-border rounded cursor-pointer outline-none hover:border-hover-border"
       value={actions.simulation}
       onChange={e => actions.setSimulation(e.target.value)}
     >
@@ -29,14 +25,7 @@ export default function DemoSettings({ actions = demoActions() }) {
       <SettingsRow aria-label="Reset" title="Reset" subtitle="Start over with fresh demo data" action="Reset" trailing={<Chevron />} onClick={actions.reset} />
       <SettingsRow aria-label="Onboarding" title="Onboarding" subtitle="The Spotify setup a new user sees" action="Show" trailing={<Chevron />} onClick={actions.onboarding} />
       <SettingsRow aria-label="Real login" title="Real login" subtitle="Google and Spotify sign-in on this preview" action="Sign in" trailing={<Chevron />} onClick={actions.realLogin} />
-      {desktop ? (
-        <DesktopRow title="Simulate">{select}</DesktopRow>
-      ) : (
-        <label className="flex items-center gap-3 min-h-12 px-4 py-2.5">
-          <span className="flex-1 text-[15px] text-text">Simulate</span>
-          {select}
-        </label>
-      )}
+      <DesktopRow title="Simulate">{select}</DesktopRow>
     </SettingsSection>
   )
 }

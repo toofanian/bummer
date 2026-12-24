@@ -1432,7 +1432,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1567,7 +1567,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
           </TabPane>
           {view === 'folder-manager' && (
             <div className="[grid-area:1/1] min-h-0 overflow-hidden">
