@@ -65,6 +65,7 @@ import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import { buildTagTree } from './lib/tagTree'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
+import { copyAlbumLink } from './lib/albumLink'
 import { RotationChooser } from './components/library/RotationMenu'
 import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
@@ -87,7 +88,7 @@ import { demoActive } from './demo/install'
 import { useDemoMenu } from './demo/secretMenu'
 import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
-import { clearTourPending, markTourPending, tourPending, tourRequestedInUrl } from './tour/tourState'
+import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -1201,6 +1202,7 @@ export default function App() {
   }, [switchTab])
   const closeTour = useCallback(() => {
     clearTourPending()
+    markTourSeen()
     setTourOpen(false)
     setTagPicker(null)
     switchTab('home')
@@ -1208,8 +1210,11 @@ export default function App() {
   const onStartTour = useCallback(() => setTourOpen(true), [])
   const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up after the setup wizard
-    if (appReady && tourPending()) setTourOpen(true)
+    // Once for anyone who hasn't seen it (#391), and after the setup wizard.
+    // Demo previews only show it after the demo setup wizard, not on every Reset.
+    const unseen = !tourSeen() && !(__DEMO_MODE__ && demoActive())
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up
+    if (appReady && (tourPending() || unseen)) setTourOpen(true)
   }, [appReady])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
@@ -1327,6 +1332,7 @@ export default function App() {
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
+        onCopyLink={copyAlbumLink}
       />
     )
   }
@@ -1522,6 +1528,7 @@ export default function App() {
             onTags={album => onEditTags(album, albumMenu.el)}
             onArtist={name => onArtistClick(name)}
             onLabel={(label, album) => onLabelClick(label, album)}
+            onCopyLink={copyAlbumLink}
           />
         )}
         {menuRotation && (
@@ -1662,6 +1669,7 @@ export default function App() {
           onTags={album => onEditTags(album, albumMenu.el)}
           onArtist={name => onArtistClick(name)}
           onLabel={(label, album) => onLabelClick(label, album)}
+          onCopyLink={copyAlbumLink}
         />
       )}
       {menuRotation && (
