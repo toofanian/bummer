@@ -79,10 +79,13 @@ describe('DemoMenu', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('keeps the section title on desktop, where the layout has a title column', () => {
+  it('uses the Settings rows on desktop: two columns, no section title (#273)', () => {
     mobile.value = false
     render(<DemoMenu onClose={() => {}} actions={actions} />)
-    expect(screen.getByRole('heading', { name: 'Demo data' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
+    const reset = screen.getByRole('button', { name: 'Reset' })
+    expect(reset).toHaveTextContent(/^Reset$/)
+    expect(reset.closest('.grid-cols-2')).not.toBeNull()
     mobile.value = true
   })
 })
