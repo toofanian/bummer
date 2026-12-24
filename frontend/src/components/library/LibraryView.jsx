@@ -8,7 +8,9 @@ import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganiz
 import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
+import { albumSubject } from '../../lib/sheetSubject'
 import TabBar from '../TabBar'
+import { scrollTabToTop } from '../../lib/scrollToTop'
 import { useScrollPager } from '../../hooks/useScrollPager'
 import { TabStack, TabPane } from '../TabPanes'
 import LibraryFilter from './LibraryFilter'
@@ -71,7 +73,11 @@ function LibraryTabs({ value, onChange, isMobile }) {
             className={`relative bg-transparent border-none rounded-none p-0 font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${
               isMobile ? 'flex-1 h-11 text-[15px]' : 'text-[18px]'
             } ${active ? 'text-text' : 'text-text-dim hover:text-text'}`}
-            onClick={() => onChange(t.id)}
+            onClick={e => {
+              // Clicked again while open: back to the top of the list (#343).
+              if (active) scrollTabToTop(e.currentTarget, t.id)
+              onChange(t.id)
+            }}
           >
             {t.label}
             {active && <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />}
@@ -165,6 +171,8 @@ function LibraryView({
   onOpenArtist,
   onOpenLabel,
   onEditTags,
+  // Long press (or right click) on a grid tile (#348): onAlbumMenu(album, tileEl).
+  onAlbumMenu,
   onCreateTag,
   onCreateFolder,
   onManageFolders,
@@ -310,6 +318,7 @@ function LibraryView({
           onEditTags={onEditTags}
           rotationMap={rotationMap}
           onRotationClick={onSetRotation ? openRotationMenu : undefined}
+          onTileMenu={onAlbumMenu}
           resetKey={resetKey}
           scrollKey={scrollKey}
         />
@@ -386,6 +395,7 @@ function LibraryView({
             <button
               type="button"
               aria-label={`Filter: ${name}`}
+              data-tour="library-filter"
               className={`${smallCaps} flex items-center gap-1.5 min-w-0 h-9 px-1 bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text'}`}
               onClick={() => openSheet('filter')}
             >
@@ -437,7 +447,7 @@ function LibraryView({
           </BottomSheet>
         )}
         {rotationMenu && (
-          <BottomSheet title="Rotation" open={rotationSheetOpen} onClose={closeRotationMenu}>
+          <BottomSheet title="Rotation" subject={albumSubject(rotationMenu.album)} open={rotationSheetOpen} onClose={closeRotationMenu}>
             <div role="menu" aria-label="Rotation" className="py-2">
               <RotationOptions sheet value={currentRotation} onPick={pickRotation} />
             </div>
@@ -456,7 +466,7 @@ function LibraryView({
     <div className="flex-1 flex min-h-0">
       {/* Header rows sit above their scroll panes, not sticky inside them, so a
           trackpad bounce can't drag them down (#291). */}
-      <aside aria-label="Filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
+      <aside aria-label="Filter" data-tour="library-filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
         <div className={`${smallCaps} flex-shrink-0 mx-3 flex items-center h-12 px-1.5 border-b border-border text-text-dim`}>Filter</div>
         <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
           <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
@@ -484,7 +494,7 @@ function LibraryView({
         {rotationMenu && (
           <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
         )}
-        <div data-testid="library-list-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
+        <div data-testid="library-list-scroll" data-tab={tab} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
           {renderList(tab)}
         </div>
       </div>

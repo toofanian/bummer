@@ -1,3 +1,4 @@
+import { albumArt } from '../lib/albumArt'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
@@ -7,6 +8,7 @@ import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
 import { ROTATION_LEVELS } from '../lib/rotation'
+import { RotationSymbol } from './library/RotationMenu'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -25,7 +27,7 @@ function Row({ label, children, testId }) {
   )
 }
 
-// Core / High / Low / Situational (#312). Tapping the chosen level clears it.
+// Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
     <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
@@ -37,11 +39,12 @@ function RotationSwitch({ value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            className={`min-h-7 px-2 py-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+            className={`min-h-7 px-2 py-1 inline-flex items-center gap-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
               on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
             }`}
             onClick={() => onChange(on ? null : l.value)}
           >
+            <RotationSymbol level={l.value} size={12} />
             {l.label}
           </button>
         )
@@ -139,7 +142,7 @@ export default function AlbumPage({
           <aside data-testid="album-page-side" data-nav-scroll="album-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
             <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               {album.image_url
-                ? <img src={album.image_url} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
+                ? <img src={albumArt(album.image_url, 640)} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
                 : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
               <div className="text-center md:text-left">
                 <h2 className="font-display font-normal text-[22px] uppercase tracking-[0.02em] leading-[1.1] mt-4 text-text break-words">{album.name}</h2>

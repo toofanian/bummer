@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import BottomSheet from './BottomSheet'
 import { ROTATION_LEVELS } from '../../lib/rotation'
+import { albumSubject } from '../../lib/sheetSubject'
 import { CheckIcon } from '../icons'
 
 const MENU_W = 184
@@ -12,7 +14,7 @@ const CHEVRON_Y = [14.5, 10.25, 6]
 /**
  * A level's symbol (#312), like rank insignia: a solid star for Core (#333),
  * three chevron slots lit from the bottom for High (two) and Low (one) with
- * the rest faint, and a solid diamond for Situational. Nothing for no level.
+ * the rest faint, and a solid diamond for Niche (stored as situational, #362). Nothing for no level.
  */
 export function RotationSymbol({ level, size = 16 }) {
   if (level === 'core') {
@@ -49,7 +51,7 @@ export function RotationSymbol({ level, size = 16 }) {
   )
 }
 
-/** Core / High / Low / Situational / No rotation (#312), the current one checked. */
+/** Core / High / Low / Niche / No rotation (#312), the current one checked. */
 export function RotationOptions({ value, onPick, sheet = false }) {
   const items = [...ROTATION_LEVELS, { value: null, label: 'No rotation' }]
   return items.map(item => {
@@ -121,4 +123,23 @@ export function RotationPopover({ anchor, value, onPick, onClose }) {
       <RotationOptions value={value} onPick={onPick} />
     </div>
   )
+}
+
+/**
+ * Pick an album's rotation from anywhere (#348, the long-press menu): a
+ * sheet on the phone, a small menu at `anchor` on desktop. `onPick(level)`
+ * saves; `onClose` runs once it is gone.
+ */
+export function RotationChooser({ isMobile, album, anchor, value, onPick, onClose }) {
+  const [open, setOpen] = useState(true)
+  if (isMobile) {
+    return (
+      <BottomSheet title="Rotation" subject={albumSubject(album)} open={open} onClose={onClose}>
+        <div role="menu" aria-label="Rotation" className="py-2">
+          <RotationOptions sheet value={value} onPick={level => { onPick(level); setOpen(false) }} />
+        </div>
+      </BottomSheet>
+    )
+  }
+  return <RotationPopover anchor={anchor} value={value} onPick={level => { onPick(level); onClose() }} onClose={onClose} />
 }

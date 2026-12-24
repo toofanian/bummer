@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 
 // Normalize artist entries to plain strings. Backend may send either
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
@@ -27,7 +28,8 @@ function flattenArtists(albums) {
 
 import PlaybackBar from './components/PlaybackBar'
 import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
-import { cachedTracks } from './trackCache'
+import { cachedTracks, peekTracks } from './trackCache'
+import { skipGuess } from './lib/skipGuess'
 import {
   ArtistPage,
   LabelPage,
@@ -59,6 +61,9 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import TagPicker from './components/library/TagPicker'
+import AlbumContextMenu from './components/library/AlbumContextMenu'
+import { RotationChooser } from './components/library/RotationMenu'
+import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
@@ -70,7 +75,13 @@ import { useStableCallback } from './hooks/useStableCallback'
 import { useLabelLogos } from './hooks/useLabelLogos'
 import { useRotation } from './hooks/useRotation'
 import { useNavStack } from './hooks/useNavStack'
+import useEdgeSwipeBack from './hooks/useEdgeSwipeBack'
+import { captureGhost, mountGhost } from './lib/screenGhost'
+import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
+import Tour from './tour/Tour'
+import { tourSteps } from './tour/tourSteps'
+import { clearTourPending, markTourPending, tourPending, tourRequestedInUrl } from './tour/tourState'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -133,6 +144,15 @@ export default function App() {
 
   const [playbackMessage, setPlaybackMessage] = useState(null)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  // Swipe up on the mini player raises the Now Playing sheet with the finger
+  // (#344). Open in the same frame as the hand-back, so the sheet carries on
+  // up from where it was let go instead of dropping first.
+  const nowPlayingSheetRef = useRef(null)
+  const expandDrag = useCallback(top => nowPlayingSheetRef.current?.peek(top), [])
+  const expandEnd = useCallback(open => {
+    if (open) flushSync(() => setNowPlayingOpen(true))
+    nowPlayingSheetRef.current?.peek(null)
+  }, [])
   const { session, loading: authLoading, logout } = useAuth()
   const spotifyAuth = useSpotifyAuth()
 
@@ -169,6 +189,19 @@ export default function App() {
   showPlaybackErrorRef.current = showPlaybackError
   // Per-album tag picker (#263): { album, anchorEl } | null
   const [tagPicker, setTagPicker] = useState(null)
+  // First-time walkthrough (#355): after the setup wizard, from Settings, or
+  // from ?tour=1 (dropped from the address once read).
+  const [tourOpen, setTourOpen] = useState(() => {
+    if (!tourRequestedInUrl()) return false
+    const url = new URL(window.location.href)
+    url.searchParams.delete('tour')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+    return true
+  })
+  // Long-press menu on an album tile (#348): { album, el }, and the
+  // rotation picker it can open: { album, anchor }.
+  const [albumMenu, setAlbumMenu] = useState(null)
+  const [menuRotation, setMenuRotation] = useState(null)
   const [artistImages, setArtistImages] = useState({})
   const nowPlayingAlbum = useMemo(
     () => findNowPlayingAlbum(albums, playback),
@@ -502,8 +535,13 @@ export default function App() {
 
   // The trail of screens Back returns through (#336): album -> artist ->
   // album -> label, then Back, Back, Back. Switching tabs drops it.
+  // The phone's content area (album page over the tab screens), for the back
+  // swipe from the left edge (#342).
+  const contentRef = useRef(null)
   const nav = useNavStack({
     snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search }),
+    // A picture of the screen being left, shown under the swipe.
+    capture: () => (isMobile ? captureGhost(contentRef.current) : null),
     restore: s => {
       // The screen comes back whole, so the view-change reset below must not
       // run on it.
@@ -521,6 +559,27 @@ export default function App() {
   })
   const navPush = nav.push
   const navBack = nav.back
+  const navTop = nav.top
+  const edgeSwipe = useEdgeSwipeBack({
+    enabled: isMobile && !!navTop,
+    onBack: navBack,
+    underlay: () => (navTop?.ghost && contentRef.current ? mountGhost(navTop.ghost, contentRef.current) : null),
+  })
+  const edgeSwipeRef = edgeSwipe.ref
+  const animateIn = edgeSwipe.animateIn
+  const animateBack = edgeSwipe.animateBack
+  const setContentEl = useCallback(el => { contentRef.current = el; edgeSwipeRef(el) }, [edgeSwipeRef])
+  // On the phone a page that has a Back slides in from the right as it opens,
+  // over the screen it came from (#342).
+  const navDepth = nav.depth
+  const prevNavDepth = useRef(navDepth)
+  useLayoutEffect(() => {
+    const opened = navDepth > prevNavDepth.current
+    prevNavDepth.current = navDepth
+    if (opened && isMobile) animateIn()
+  }, [navDepth, isMobile, animateIn])
+  // Back: on the phone the page slides out to the right first.
+  const goBack = useCallback(() => (isMobile && animateBack()) || navBack(), [isMobile, animateBack, navBack])
   const navClear = nav.clear
   const detailsAlbumIdRef = useRef(detailsAlbumId)
   detailsAlbumIdRef.current = detailsAlbumId
@@ -531,7 +590,7 @@ export default function App() {
     setDetailsFallback(album)
     setDetailsAlbumId(albumId)
   }, [navPush])
-  const albumBack = useCallback(() => { if (!navBack()) setDetailsAlbumId(null) }, [navBack])
+  const albumBack = useCallback(() => { if (!goBack()) setDetailsAlbumId(null) }, [goBack])
   if (view !== resetForView) {
     setResetForView(view)
     // The tag picker belongs to the screen it was opened on.
@@ -555,7 +614,7 @@ export default function App() {
     if (!res.ok) throw await errorFromResponse(res)
   }, [])
   const { rotationMap, setRotation } = useRotation({
-    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId),
+    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId || !!albumMenu),
     fetchAll: fetchRotation,
     save: saveRotation,
   })
@@ -647,8 +706,14 @@ export default function App() {
     if (err === 'control_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
     return err
   }, [])
-  const guardedPrevious = useMemo(() => guardControl(previousTrack), [guardControl, previousTrack])
-  const guardedNext = useMemo(() => guardControl(nextTrack), [guardControl, nextTrack])
+  // Skips show the guessed new track at once, from the album's track list
+  // (#344). Arguments from the caller (a click event) are ignored.
+  const skipGuessRef = useRef(null)
+  skipGuessRef.current = delta => skipGuess(peekTracks(nowPlayingServiceId), playback.track, delta)
+  const guardedPrevious = useMemo(
+    () => guardControl(() => previousTrack(skipGuessRef.current(-1))), [guardControl, previousTrack])
+  const guardedNext = useMemo(
+    () => guardControl(() => nextTrack(skipGuessRef.current(1))), [guardControl, nextTrack])
   const guardedSeek = useMemo(() => guardControl(seek), [guardControl, seek])
   const guardedSetVolume = useMemo(() => guardControl(setVolume), [guardControl, setVolume])
   handlePlayRef.current = handlePlay
@@ -1088,6 +1153,14 @@ export default function App() {
   const onArtistClick = useStableCallback(handleArtistClick)
   const onLabelClick = useStableCallback(handleLabelClick)
   const onEditTags = useStableCallback(handleEditTags)
+  // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
+  // copy of the album (label, artists as names) when there is one.
+  const onAlbumMenu = useStableCallback((album, el) => {
+    const full = albums.find(a => a.service_id === album.service_id) ?? album
+    setAlbumMenu({ album: full, el })
+  })
+  const closeAlbumMenu = useCallback(() => setAlbumMenu(null), [])
+  const closeMenuRotation = useCallback(() => setMenuRotation(null), [])
   const onCreateTag = useStableCallback(handleCreateCollectionInFolder)
   const onCreateFolder = useStableCallback(handleCreateFolder)
   const onRenameTag = useStableCallback(handleRenameCollection)
@@ -1101,9 +1174,46 @@ export default function App() {
     if (tab === 'library') setLibraryPage(null)
     setSearch('')
   }, [closeAlbum, navClear])
+  const tourStepList = useMemo(() => tourSteps({ isMobile }), [isMobile])
+  const showTourStep = useCallback(step => {
+    if (!step.view) return
+    setTagPicker(null)
+    setNowPlayingOpen(false)
+    switchTab(step.view)
+    if (step.view === 'library') setLibrarySubView('albums')
+  }, [switchTab])
+  const closeTour = useCallback(() => {
+    clearTourPending()
+    setTourOpen(false)
+    setTagPicker(null)
+    switchTab('home')
+  }, [switchTab])
+  const onStartTour = useCallback(() => setTourOpen(true), [])
+  const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up after the setup wizard
+    if (appReady && tourPending()) setTourOpen(true)
+  }, [appReady])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
-  const closeLibraryPage = useCallback(() => { if (!navBack()) setLibraryPage(null) }, [navBack])
+  const closeLibraryPage = useCallback(() => { if (!goBack()) setLibraryPage(null) }, [goBack])
+  // Tapping the tab you are already on (#343), as on iOS. Deeper in the tab
+  // (an album, artist or label page, a tag's albums, the folder manager) it
+  // goes back to the tab's main screen: the one the trail started from when
+  // that is in this tab, so its search, filter and place come back too.
+  // On the main screen it scrolls it to the top.
+  const tabStackRef = useRef(null)
+  const pressTab = useStableCallback(tab => {
+    const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
+    if (tab !== current) return switchTab(tab)
+    const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
+    if (atRoot) {
+      scrollToTop(tabStackRef.current?.querySelector(`:scope > [data-tab="${tab}"]`))
+      return
+    }
+    if (nav.bottom?.view === tab && nav.root()) return
+    switchTab(tab)
+  })
   const manageFolders = useCallback(() => setView('folder-manager'), [])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
@@ -1149,7 +1259,11 @@ export default function App() {
       <OnboardingWizard
         session={session}
         reauth={spotifyReauth}
-        onComplete={() => window.location.reload()}
+        onComplete={() => {
+          // A new user gets the walkthrough once the app opens (#355).
+          if (!spotifyReauth) markTourPending()
+          window.location.reload()
+        }}
       />
     )
   }
@@ -1215,6 +1329,7 @@ export default function App() {
       playbackPaused: !playback.is_playing,
       albumCollectionMap,
       onEditTags,
+      onAlbumMenu,
     }
     // The artist and label pages scroll inside themselves, below their bar (#291).
     const pageWrap = mobile ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0 flex flex-col pb-20'
@@ -1268,6 +1383,7 @@ export default function App() {
         emptyMessage={LIBRARY_EMPTY}
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
+        onAlbumMenu={onAlbumMenu}
         onOpenAlbum={openAlbum}
         onArtistClick={onArtistClick}
         onLabelClick={onLabelClick}
@@ -1301,22 +1417,22 @@ export default function App() {
     return (
       <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
-        <div data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
+        <div ref={setContentEl} data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
           {albumPage}
           {/* The tab screens stay built once opened; switching tabs only
               hides and shows them, so nothing reloads or flashes (#295). */}
-          <TabStack className="flex-1">
-            <TabPane active={view === 'home'} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
-              <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+          <TabStack ref={tabStackRef} className="flex-1">
+            <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
+              <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
             </TabPane>
-            <TabPane active={view === 'library'} className="flex flex-col overflow-hidden">
+            <TabPane active={view === 'library'} tabId="library" className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
             </TabPane>
-            <TabPane active={view === 'digest'} className="overflow-hidden">
+            <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
-            <TabPane active={view === 'settings'} className="flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} />
+            <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1334,6 +1450,31 @@ export default function App() {
           </TabStack>
         </div>
 
+        {albumMenu && (
+          <AlbumContextMenu
+            album={albumMenu.album}
+            origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+            returnFocus={albumMenu.el}
+            playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
+            rotation={rotationMap[albumMenu.album.service_id] ?? null}
+            onClose={closeAlbumMenu}
+            onPlay={album => onPlay(album.service_id)}
+            onRotation={album => setMenuRotation({ album, anchor: rectOf(albumMenu.el) })}
+            onTags={album => onEditTags(album, albumMenu.el)}
+            onArtist={name => onArtistClick(name)}
+            onLabel={(label, album) => onLabelClick(label, album)}
+          />
+        )}
+        {menuRotation && (
+          <RotationChooser
+            isMobile={isMobile}
+            album={menuRotation.album}
+            anchor={menuRotation.anchor}
+            value={rotationMap[menuRotation.album.service_id] ?? null}
+            onPick={level => setRotation(menuRotation.album.service_id, level)}
+            onClose={closeMenuRotation}
+          />
+        )}
         {tagPicker && (
           <TagPicker
             album={tagPicker.album}
@@ -1363,6 +1504,7 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
           onSeek={guardedSeek}
+          sheetRef={nowPlayingSheetRef}
         />
 
         <MiniPlaybackBar
@@ -1370,12 +1512,16 @@ export default function App() {
           albumImageUrl={nowPlayingImageUrl}
           onPlayPause={() => playback.is_playing ? pause() : play()}
           onExpand={() => setNowPlayingOpen(true)}
+          onNext={guardedNext}
+          onPrevious={guardedPrevious}
+          onExpandDrag={expandDrag}
+          onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
         />
 
         <BottomTabBar
           activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
-          onTabChange={switchTab}
+          onTabChange={pressTab}
           syncing={albumsLoading || syncing}
         />
 
@@ -1391,6 +1537,7 @@ export default function App() {
           />
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
+        {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
       </div>
     )
   }
@@ -1404,23 +1551,23 @@ export default function App() {
       <SideRail
         active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
         syncing={albumsLoading || syncing}
-        onChange={switchTab}
+        onChange={pressTab}
       />
       <div className="relative flex-1 min-w-0 overflow-hidden flex flex-col">
         {albumPage}
         {/* Tab screens stay built once opened, only hidden (#295). */}
-        <TabStack className="flex-1">
-          <TabPane active={view === 'home'} className="overflow-y-auto pb-20">
-            <HomePage onPlay={onPlay} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
+        <TabStack ref={tabStackRef} className="flex-1">
+          <TabPane active={view === 'home'} tabId="home" className="overflow-y-auto pb-20">
+            <HomePage onPlay={onPlay} onAlbumMenu={onAlbumMenu} session={session} playingId={indicatorAlbumId} playbackPaused={!playback.is_playing} onOpenAlbum={openAlbum} active={view === 'home'} />
           </TabPane>
-          <TabPane active={view === 'library'} className="flex flex-col">
+          <TabPane active={view === 'library'} tabId="library" className="flex flex-col">
             {renderLibrary(false)}
           </TabPane>
-          <TabPane active={view === 'digest'} className="overflow-y-auto pb-20">
+          <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
-          <TabPane active={view === 'settings'} className="flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} />
+          <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
           </TabPane>
           {view === 'folder-manager' && (
             <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1439,6 +1586,31 @@ export default function App() {
 
       </div>
       </div>
+      {albumMenu && (
+        <AlbumContextMenu
+          album={albumMenu.album}
+          origin={albumMenu.el?.querySelector?.('[data-tile-cover]') ?? null}
+          returnFocus={albumMenu.el}
+          playing={indicatorAlbumId === albumMenu.album.service_id && !!playback.is_playing}
+          rotation={rotationMap[albumMenu.album.service_id] ?? null}
+          onClose={closeAlbumMenu}
+          onPlay={album => onPlay(album.service_id)}
+          onRotation={album => setMenuRotation({ album, anchor: rectOf(albumMenu.el) })}
+          onTags={album => onEditTags(album, albumMenu.el)}
+          onArtist={name => onArtistClick(name)}
+          onLabel={(label, album) => onLabelClick(label, album)}
+        />
+      )}
+      {menuRotation && (
+        <RotationChooser
+          isMobile={isMobile}
+          album={menuRotation.album}
+          anchor={menuRotation.anchor}
+          value={rotationMap[menuRotation.album.service_id] ?? null}
+          onPick={level => setRotation(menuRotation.album.service_id, level)}
+          onClose={closeMenuRotation}
+        />
+      )}
       {tagPicker && (
         <TagPicker
           album={tagPicker.album}
@@ -1487,6 +1659,7 @@ export default function App() {
         />
       )}
       <Notices bottom="88px" />
+      {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { albumArtProps } from '../lib/albumArt'
+import MarqueeText from './ui/MarqueeText'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, PreviousIcon, NextIcon, VolumeIcon, SpeakerIcon } from './icons'
@@ -195,6 +196,7 @@ export default function PlaybackBar({
     <div
       role="region"
       aria-label="Playback bar"
+      data-tour="player"
       className="fixed bottom-0 left-0 right-0 min-h-20 bg-bar border-t border-border grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-[env(safe-area-inset-bottom,0px)] z-[200] gap-2 overflow-hidden"
     >
       {/* LEFT ZONE: album art + track info */}
@@ -220,7 +222,7 @@ export default function PlaybackBar({
           <div className="flex flex-col min-w-0 overflow-hidden">
             {track ? (
               <>
-                <span className="text-sm font-semibold text-text truncate">{track.name}</span>
+                <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
                 <span className="text-xs text-text-dim truncate">{artistLine}</span>
               </>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (

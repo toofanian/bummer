@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
 import { swipeToPage } from '../../test/swipe'
@@ -62,6 +62,16 @@ beforeEach(() => {
 })
 
 describe('LibraryView (desktop)', () => {
+  it('clicking the open Albums tab again scrolls the list to the top (#343)', () => {
+    renderView({ tab: 'albums' })
+    const list = screen.getByTestId('library-list-scroll')
+    let top = 500
+    Object.defineProperty(list, 'scrollTop', { get: () => top, set: v => { top = v }, configurable: true })
+    list.scrollTo = ({ top: t }) => { top = t }
+    fireEvent.click(screen.getByRole('tab', { name: 'Albums' }))
+    expect(top).toBe(0)
+  })
+
   it('opens on All albums, organized by None: one flat list, A–Z by title', () => {
     renderView()
     expect(screen.getByRole('button', { name: 'All albums' })).toHaveAttribute('aria-pressed', 'true')
@@ -186,7 +196,7 @@ describe('LibraryView (desktop)', () => {
   it('filters by rotation from chips with counts, Unassigned included (#312)', () => {
     renderView({ rotationMap: { a1: 'core', a2: 'low' } })
     const group = screen.getByRole('group', { name: 'Rotation' })
-    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Situational0', 'Unassigned1'])
+    expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Niche0', 'Unassigned1'])
     fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toEqual(['a1'])
@@ -211,11 +221,11 @@ describe('LibraryView (desktop)', () => {
     // Opening the menu doesn't open the album.
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
     const menu = screen.getByRole('menu', { name: 'Rotation' })
-    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Situational', 'No rotation'])
+    expect(within(menu).getAllByRole('menuitemradio').map(i => i.textContent)).toEqual(['Core', 'High', 'Low', 'Niche', 'No rotation'])
     // The picker shows each level's symbol next to its word.
-    expect(within(menu).getByRole('menuitemradio', { name: 'Situational' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
+    expect(within(menu).getByRole('menuitemradio', { name: 'Niche' }).querySelector('[data-rotation-symbol="situational"]')).not.toBeNull()
     expect(within(menu).getByRole('menuitemradio', { name: 'Core' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Situational' }))
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Niche' }))
     expect(onSetRotation).toHaveBeenCalledWith('a1', 'situational')
     expect(screen.queryByRole('menu', { name: 'Rotation' })).not.toBeInTheDocument()
     fireEvent.click(cell)
@@ -346,6 +356,54 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(badge)
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
     expect(screen.getByRole('menu', { name: 'Rotation' })).toBeInTheDocument()
+  })
+
+  describe('long press on a tile (#348)', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    it('asks for the album menu instead of opening the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      vi.useFakeTimers()
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0, clientX: 20, clientY: 20 })
+      act(() => { vi.advanceTimersByTime(600) })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[0], tile)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+    })
+
+    it('a normal tap still opens the album', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      const tile = screen.getByTestId('library-tile-a1')
+      fireEvent.pointerDown(tile, { pointerType: 'touch', button: 0 })
+      fireEvent.pointerUp(tile)
+      fireEvent.click(tile)
+      expect(h.onOpenAlbum).toHaveBeenCalledWith('a1', albums[0])
+      expect(onAlbumMenu).not.toHaveBeenCalled()
+    })
+
+    it('right click opens it on desktop', () => {
+      const onAlbumMenu = vi.fn()
+      renderView({ onAlbumMenu })
+      fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+      fireEvent.contextMenu(screen.getByTestId('library-tile-a2'))
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], screen.getByTestId('library-tile-a2'))
+    })
+
+    it('right click on a list row opens it too, growing from the row cover', () => {
+      const onAlbumMenu = vi.fn()
+      const h = renderView({ onAlbumMenu })
+      const row = screen.getByTestId('library-row-a2')
+      fireEvent.contextMenu(row)
+      expect(onAlbumMenu).toHaveBeenCalledWith(albums[1], row)
+      expect(h.onOpenAlbum).not.toHaveBeenCalled()
+      expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+    })
   })
 
   it('has no multi-select', () => {
@@ -484,6 +542,7 @@ describe('LibraryView (phone)', () => {
     expect(cell.querySelector('[data-rotation-symbol="high"]')).not.toBeNull()
     fireEvent.click(cell)
     const sheet = screen.getByRole('dialog', { name: 'Rotation' })
+    expect(within(sheet).getByTestId('sheet-subject')).toHaveTextContent(albums[1].name)
     expect(within(sheet).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(within(sheet).getByRole('menuitemradio', { name: 'Low' }))
     expect(onSetRotation).toHaveBeenCalledWith('a2', 'low')

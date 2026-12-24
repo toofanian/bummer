@@ -225,14 +225,31 @@ export function usePlayback(session = null) {
     return null
   }, [refreshSoon])
 
+  // Skips take a guess at the new track (lib/skipGuess.js) and show it at
+  // once, so the title changes with the cover's spin (#344); a failed skip
+  // puts the old track back, the next poll settles the rest.
+  const skip = useCallback(async (path, guess) => {
+    const before = stateRef.current
+    if (guess && before.track) {
+      setState(prev => (prev.track
+        ? { ...prev, track: { ...prev.track, ...guess }, progress_at: Date.now() }
+        : prev))
+    }
+    const err = await control(path, { method: 'POST' })
+    if (err && guess && before.track) {
+      setState(prev => ({ ...prev, track: before.track, progress_at: before.progress_at }))
+    }
+    return err
+  }, [control])
+
   const previousTrack = useCallback(
-    () => control('/playback/previous', { method: 'POST' }),
-    [control],
+    (guess) => skip('/playback/previous', guess),
+    [skip],
   )
 
   const nextTrack = useCallback(
-    () => control('/playback/next', { method: 'POST' }),
-    [control],
+    (guess) => skip('/playback/next', guess),
+    [skip],
   )
 
   const setVolume = useCallback((volumePercent) => control('/playback/volume', {

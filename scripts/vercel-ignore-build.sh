@@ -11,11 +11,19 @@
 #
 # Rules:
 #   - `production` and `rc` (beta) always build, as does VERCEL_ENV=production.
+#   - `main` never builds: merged work is checked on beta (rc), so a main
+#     deploy would only spend one of the day's 100 deployments.
+#   - Other branches only build once their PR is ready for
+#     review (#305): no open PR, or a draft PR, skips. Marking a PR ready
+#     starts its preview through .github/workflows/preview-on-ready.yml.
+#     The lookup uses the public GitHub API; set GITHUB_TOKEN in Vercel to
+#     lift the anonymous rate limit (optional).
 #   - Fail open: anything unexpected (no git, unknown base commit, a fetch
 #     that fails, an empty diff, a bug in this script) builds.
 #
 # To force a build of a skipped commit: redeploy it from the Vercel dashboard
-# (the diff is then empty, which builds), or push a change to a deployed file.
+# (the diff is then empty, which builds; a draft PR still skips), or push a
+# change to a deployed file.
 
 build() {
   echo "vercel-ignore-build: building ($1)"
@@ -45,8 +53,30 @@ if [ "${VERCEL_ENV:-}" = "production" ]; then
 fi
 case "$branch" in
   production | rc) build "$branch branch always builds" ;;
+  main) skip "main is not deployed; ship to beta (rc) to see it" ;;
   "") build "unknown branch" ;;
 esac
+
+# Feature branches: only preview a PR that is ready for review (#305).
+owner="${VERCEL_GIT_REPO_OWNER:-toofanian}"
+repo="${VERCEL_GIT_REPO_SLUG:-bummer}"
+url="https://api.github.com/repos/${owner}/${repo}/pulls?head=${owner}:${branch}&state=open"
+auth=()
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  auth=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+prs="$(curl -fsS --max-time 10 -H "Accept: application/vnd.github+json" "${auth[@]}" "$url")" \
+  || build "PR lookup for $branch failed"
+compact="$(printf '%s' "$prs" | tr -d ' \n\r\t')"
+if [ "$compact" = "[]" ]; then
+  skip "no open PR for $branch yet"
+elif printf '%s' "$compact" | grep -q '"draft":false'; then
+  echo "vercel-ignore-build: PR for $branch is ready for review"
+elif printf '%s' "$compact" | grep -q '"draft":true'; then
+  skip "PR for $branch is a draft; mark it ready for review to build"
+else
+  build "unexpected PR lookup response for $branch"
+fi
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || build "not a git checkout"
 

@@ -36,3 +36,15 @@ describe('cachedTracks', () => {
     expect(fetcher).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('peekTracks (#344)', () => {
+  it('gives a loaded track list at once, and null before it has loaded', async () => {
+    const { cachedTracks, peekTracks, resetTrackCache } = await import('./trackCache')
+    resetTrackCache()
+    expect(peekTracks('a1')).toBeNull()
+    const p = cachedTracks('a1', async () => [{ name: 'One' }])
+    expect(peekTracks('a1')).toBeNull()
+    await p
+    expect(peekTracks('a1')).toEqual([{ name: 'One' }])
+  })
+})

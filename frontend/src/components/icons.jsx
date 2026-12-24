@@ -260,3 +260,20 @@ export function SpeakerIcon({ size = 18 }) {
     </svg>
   )
 }
+
+export function CompassIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" />
+    </svg>
+  )
+}
+
+// A record: for a label (#348).
+export function RecordIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" />
+    </svg>
+  )
+}

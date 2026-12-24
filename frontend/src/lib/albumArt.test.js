@@ -88,3 +88,13 @@ describe('albumArtProps with a size cap (#338)', () => {
     expect(albumArtProps('data:image/png;base64,xx', '33vw', 300)).toEqual({ src: 'data:image/png;base64,xx' })
   })
 })
+
+describe('full-size art for downscaled covers', () => {
+  it('large views get the registered full-size art; small ones keep the bitmap', async () => {
+    const { registerFullSize } = await import('./albumArt')
+    registerFullSize('blob:demo/9', 'data:image/svg+xml;charset=utf-8,big')
+    expect(albumArt('blob:demo/9', 640)).toBe('data:image/svg+xml;charset=utf-8,big')
+    expect(albumArt('blob:demo/9', 300)).toBe('blob:demo/9')
+    expect(albumArt('blob:other', 640)).toBe('blob:other')
+  })
+})

@@ -1,9 +1,23 @@
+import { useRef } from 'react'
 import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
+import useTrackSwipe from '../hooks/useTrackSwipe'
+import MarqueeText from './ui/MarqueeText'
+import ProgressLine from './ui/ProgressLine'
 
-export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker }) {
+// Swipes (#344): left/right turns the cover like a record and skips (onNext/onPrevious), up raises the Now
+// Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
+export default function MiniPlaybackBar({
+  state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker,
+  onNext, onPrevious, onExpandDrag, onExpandEnd,
+}) {
   const { is_playing, track, device } = state
+  const barRef = useRef(null)
+  const contentRef = useRef(null)
+  useTrackSwipe(barRef, {
+    contentRef, onNext, onPrevious, onUpDrag: onExpandDrag, onUpEnd: onExpandEnd, enabled: !!track,
+  })
 
   // Nothing playing and no device: a quiet player that opens the device picker.
   if (!track && !device && !is_playing) {
@@ -11,6 +25,7 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
     return (
       <div
         data-testid="mini-playback-bar"
+        data-tour="player"
         className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
         style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
         onClick={onOpenDevicePicker}
@@ -28,20 +43,36 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
 
   return (
     <div
+      ref={barRef}
       data-testid="mini-playback-bar"
-      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
+      data-tour="player"
+      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden"
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
-      {albumImageUrl ? (
-        <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
-      ) : (
-        <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>
+      {track.duration_ms > 0 && (
+        <ProgressLine
+          data-testid="mini-progress-line"
+          className="bottom-0 z-10"
+          progressMs={track.progress_ms}
+          durationMs={track.duration_ms}
+          playing={!!is_playing}
+          at={state.progress_at}
+        />
       )}
+      <div className="flex-1 min-w-0 flex items-center gap-3">
+        <div ref={contentRef} data-testid="mini-playback-art" className="w-10 h-10 flex-shrink-0">
+          {albumImageUrl ? (
+            <img {...albumArtProps(albumImageUrl, 40)} alt="" className="w-10 h-10 rounded object-cover" />
+          ) : (
+            <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center text-text-dim"><SpeakerIcon size={20} /></div>
+          )}
+        </div>
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <span className="text-sm font-semibold text-text truncate">{track.name}</span>
-        <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
+          <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+        </div>
       </div>
 
       {device && onOpenDevicePicker && (
@@ -55,16 +86,16 @@ export default function MiniPlaybackBar({ state, albumImageUrl, onPlayPause, onE
             onOpenDevicePicker()
           }}
         >
-          <DeviceTypeIcon type={device.type} />
+          <DeviceTypeIcon type={device.type} size={22} />
         </button>
       )}
 
       <button
         aria-label={is_playing ? 'Pause' : 'Play'}
-        className="tap-target w-9 h-9 flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
+        className="tap-target w-[30px] h-[30px] flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
         onClick={e => { e.stopPropagation(); onPlayPause() }}
       >
-        {is_playing ? <PauseIcon size={18} /> : <PlayIcon size={18} />}
+        {is_playing ? <PauseIcon size={15} /> : <PlayIcon size={15} />}
       </button>
     </div>
   )

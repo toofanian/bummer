@@ -354,3 +354,197 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
   await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
   await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(scrolled)
 })
+
+// Long press (#348): hold a finger still on the element's middle.
+// A Home tile on screen: the tab panes sit side by side (#326).
+async function homeTile(page) {
+  const tiles = page.locator('[data-testid^="album-item-"]')
+  const width = page.viewportSize().width
+  await tiles.first().waitFor()
+  for (let i = 0; i < await tiles.count(); i++) {
+    const box = await tiles.nth(i).boundingBox()
+    if (box && box.x >= 0 && box.x + box.width <= width) return tiles.nth(i)
+  }
+  throw new Error('no Home tile on screen')
+}
+
+async function longPress(page, locator, ms = 700) {
+  const box = await locator.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const point = { x: box.x + box.width / 2, y: box.y + Math.min(box.height / 2, 40) }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await page.waitForTimeout(ms)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+test('long press on a Home tile opens the album menu; it sets rotation from a sheet', async ({ page }) => {
+  await openApp(page)
+  const tile = await homeTile(page)
+  await longPress(page, tile)
+  const menu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Set rotation' }) })
+  await expect(menu).toBeVisible()
+  await expect(page.getByTestId('album-page')).toHaveCount(0)
+  await menu.getByRole('menuitem', { name: 'Set rotation' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Rotation' })
+  await sheet.getByRole('menuitemradio', { name: 'High' }).tap()
+  await expect(sheet).toHaveCount(0)
+  // A short tap still opens the album.
+  await tile.tap()
+  await expect(page.getByTestId('album-page')).toBeVisible()
+})
+
+test('long press on a Library grid tile goes to the artist', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('radio', { name: 'Grid view' }).tap()
+  const tile = page.locator('[data-testid^="library-tile-"]').first()
+  await longPress(page, tile.locator('[data-tile-cover]'))
+  const menu = page.getByRole('menu').filter({ has: page.getByRole('menuitem', { name: 'Go to artist' }) })
+  await menu.getByRole('menuitem', { name: 'Go to artist' }).tap()
+  await expect(page.getByRole('heading', { level: 2 })).toBeVisible()
+})
+
+test('tapping the tab you are on goes back to its list, then scrolls it to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  const pane = page.locator('[data-tab="albums"]')
+  await pane.evaluate(el => { el.scrollTop = 600 })
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+
+  // An album page: the tab takes you back to the list, still scrolled.
+  await pane.locator('[data-testid^="album-card-"], [data-testid^="library-row-"]').nth(8).tap({ position: { x: 20, y: 20 } })
+  await expect(page.getByTestId('album-page')).toBeVisible()
+  await tab(page, 'Library')
+  await expect(page.getByTestId('album-page')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  expect(await pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+
+  // On the list: to the top.
+  await tab(page, 'Library')
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+})
+
+test('tapping Home on Home scrolls the open section to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+  const pane = page.locator('[data-tab="rediscover"]')
+  await pane.evaluate(el => { el.scrollTop = 300 })
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await tab(page, 'Home')
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(0)
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+})
+
+test('tapping the open top tab scrolls its list to the top (#343)', async ({ page }) => {
+  await openApp(page)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect(page.getByRole('tab', { name: 'Lost', selected: true })).toBeVisible()
+  const lost = page.locator('[data-tab="rediscover"]')
+  await lost.evaluate(el => { el.scrollTop = 300 })
+  await expect.poll(() => lost.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Lost' }).tap()
+  await expect.poll(() => lost.evaluate(el => el.scrollTop)).toBe(0)
+
+  await tab(page, 'Library')
+  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+  const albums = page.locator('[data-tab="albums"]')
+  await albums.evaluate(el => { el.scrollTop = 600 })
+  await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Albums' }).tap()
+  await expect.poll(() => albums.evaluate(el => el.scrollTop)).toBe(0)
+})
+
+// Demo covers are bundled 240px JPEGs (#378); lists, Now Playing and the
+// album page all show them.
+test('Now Playing, the album page and lists show the bundled demo covers (#378)', async ({ page }) => {
+  await openApp(page)
+  const tile = page.locator('[data-testid^="album-item-"]:visible img').first()
+  await expect.poll(() => tile.getAttribute('src')).toMatch(/\.jpg$|^data:image\/jpeg/)
+
+  await miniBar(page).getByText('Atlas (Interlude)').tap()
+  const full = page.getByRole('dialog', { name: 'Now playing' })
+  const art = full.getByRole('img', { name: 'Album art' })
+  await expect(art).toBeVisible()
+  await expect(art).toHaveAttribute('src', /\.jpg$|^data:image\/jpeg/)
+  await full.getByRole('button', { name: 'Close now playing' }).tap()
+
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Search' }).tap()
+  await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
+  await card(page, 'Brass Republic').getByText('Brass Republic', { exact: true }).tap()
+  const cover = page.getByTestId('album-page').getByRole('img', { name: 'Brass Republic' })
+  await expect(cover).toBeVisible()
+  await expect(cover).toHaveAttribute('src', /\.jpg$|^data:image\/jpeg/)
+})
+
+// Hold a one-finger swipe halfway across Home's tabs and read the labels.
+test('the tab label highlight fades across while a swipe is held (#350)', async ({ page }) => {
+  await openApp(page)
+  const tabs = page.getByRole('tablist').first()
+  const color = name => tabs.getByRole('tab', { name }).evaluate(el => getComputedStyle(el).color)
+  await expect(page.getByRole('tab', { name: 'Added', selected: true })).toBeVisible()
+  const bright = await color('Added')
+  const dim = await color('Played')
+  expect(bright).not.toBe(dim)
+
+  const box = await page.locator('[data-testid^="album-item-"]:visible').first().boundingBox()
+  const width = page.viewportSize().width
+  const y = box.y + Math.min(box.height / 2, 200)
+  const cdp = await page.context().newCDPSession(page)
+  const at = x => ({ touchPoints: [{ x, y }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', ...at(width * 0.85) })
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', ...at(width * 0.85 - (width * 0.6 * i) / 10) })
+  }
+  // Mid-swipe, both labels sit between bright and dim.
+  await expect.poll(async () => [await color('Added'), await color('Played')].every(c => c !== bright && c !== dim)).toBe(true)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+  await expect(page.getByRole('tab', { name: 'Played', selected: true })).toBeVisible()
+  await expect.poll(() => color('Played')).toBe(bright)
+  await expect.poll(() => color('Added')).toBe(dim)
+})
+
+// A finger that scrolls the list must not flash the tile it started on;
+// one that rests on a tile shows it pressed (#338).
+test('scrolling does not flash tiles as pressed; a resting finger does (#338)', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  const row = page.locator('[data-tab="albums"] [data-testid^="library-row-"]').nth(2)
+  await expect(row).toBeVisible()
+  const box = await row.boundingBox()
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.evaluate(() => {
+    window.__pressed = 0
+    new MutationObserver(list => {
+      for (const m of list) if (m.target.hasAttribute('data-pressed')) window.__pressed++
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-pressed'] })
+  })
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 25 }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.waitForTimeout(300)
+  expect(await page.evaluate(() => window.__pressed)).toBe(0)
+
+  // Wait for the fling to stop (a touch on a moving list only stops it),
+  // then rest a finger where the row was: another row is there now (the
+  // list is virtual, so the row itself may have scrolled out of the DOM).
+  const pane = page.locator('[data-tab="albums"]')
+  await expect.poll(async () => {
+    const before = await pane.evaluate(el => el.scrollTop)
+    await page.waitForTimeout(250)
+    return before === await pane.evaluate(el => el.scrollTop)
+  }).toBe(true)
+  expect(await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('[data-testid^="library-row-"]'), [x, y])).toBe(true)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await expect.poll(() => page.evaluate(() => window.__pressed)).toBeGreaterThan(0)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+})

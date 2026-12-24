@@ -26,8 +26,18 @@ function build({ prefix, hash, kind, sizes }, size) {
   return `https://i.scdn.co/image/${prefix}${kind.codes[pick]}${hash}`
 }
 
+// Covers that were downscaled for lists, mapped to their full-size art. Only
+// the preview demo fills this (demo/rasterCovers.js draws its SVG covers as
+// 300px bitmaps); large views use the original so they stay sharp.
+const fullSizes = new Map()
+
+export function registerFullSize(url, full) {
+  fullSizes.set(url, full)
+}
+
 /** The same Spotify image at the smallest size >= `size` px. Other URLs unchanged. */
 export function albumArt(url, size) {
+  if (size > 300 && fullSizes.has(url)) return fullSizes.get(url)
   const p = parse(url)
   return p ? build(p, size) : url
 }
