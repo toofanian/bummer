@@ -415,6 +415,11 @@ describe('onboarding (#239)', () => {
     expect(call('POST', '/onboarding/check-client-id', { client_id: 'nope' }).status).toBe(422)
   })
 
+  it('shows the wrong-account test result for a Client ID starting eeee', () => {
+    call('POST', '/auth/spotify-token', { client_id: 'eeee' + ID.slice(4), access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    expect(call('GET', '/onboarding/test-connection').body).toEqual({ ok: false, code: 'account_not_allowed' })
+  })
+
   it('passes the connection test with the seeded library size', () => {
     const res = call('GET', '/onboarding/test-connection').body
     expect(res.ok).toBe(true)
