@@ -39,8 +39,8 @@ test('the Filter step opens the Library and lights up the filter', async ({ page
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-// The card keeps one place and size; only the spotlight moves, and it never
-// falls under the card (#391). On desktop and on a phone-sized screen.
+// The card keeps one left edge and width while it moves up and down, and the
+// spotlight never falls under it (#391). On desktop and a phone-sized screen.
 async function cardStaysPut(page) {
   await openApp(page, '/?tour=1')
   const dialog = page.getByRole('dialog')
@@ -48,7 +48,7 @@ async function cardStaysPut(page) {
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(700) // the spotlight settles
     const card = await dialog.boundingBox()
-    expect(card).toEqual(first)
+    expect([card.x, card.width]).toEqual([first.x, first.width])
     const spot = await page.locator('[data-tour-overlay] > div').first().boundingBox()
     if (spot && spot.width > 0) {
       const apart = spot.x + spot.width <= card.x || card.x + card.width <= spot.x ||
@@ -61,13 +61,13 @@ async function cardStaysPut(page) {
   }
 }
 
-test('the card stays put and no step lights up anything under it', async ({ page }) => {
+test('the card keeps its width and no step lights up anything under it', async ({ page }) => {
   await cardStaysPut(page)
 })
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 852 }, hasTouch: true })
-  test('the card stays put and no step lights up anything under it', async ({ page }) => {
+  test('the card keeps its width and no step lights up anything under it', async ({ page }) => {
     await cardStaysPut(page)
   })
 })

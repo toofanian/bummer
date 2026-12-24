@@ -118,19 +118,41 @@ describe('spotlightBox (#355)', () => {
   })
 })
 
-describe('fixedCardPlace (#391)', () => {
-  it('puts the card in one spot for every step: above the player at the right on desktop', async () => {
-    const { fixedCardPlace } = await import('./tourLayout')
-    expect(fixedCardPlace({ width: 1440, height: 900 }, 240)).toEqual({ left: 1052, top: 540, width: 340, height: 240 })
+describe('placeCard (#391)', () => {
+  const desk = { width: 1440, height: 900 }
+  const phone = { width: 393, height: 852 }
+
+  it('keeps one left edge and width: right side on desktop, full width on the phone', async () => {
+    const { placeCard } = await import('./tourLayout')
+    for (const rect of [null, { left: 1283, top: 95, right: 1317, bottom: 127, width: 34, height: 32 }, { left: 0, top: 814, right: 1440, bottom: 900, width: 1440, height: 86 }]) {
+      const p = placeCard(rect, 240, desk)
+      expect([p.left, p.width]).toEqual([1052, 340])
+    }
+    for (const rect of [null, { left: 0, top: 0, right: 393, bottom: 45, width: 393, height: 45 }, { left: 0, top: 553, right: 393, bottom: 609, width: 393, height: 56 }]) {
+      const p = placeCard(rect, 240, phone)
+      expect([p.left, p.width]).toEqual([12, 369])
+    }
   })
 
-  it('just above the mini player on the phone', async () => {
-    const { fixedCardPlace } = await import('./tourLayout')
-    expect(fixedCardPlace({ width: 393, height: 852 }, 260)).toEqual({ left: 12, top: 468, width: 369, height: 260 })
+  it('goes below the highlight when it fits there, else above it', async () => {
+    const { placeCard } = await import('./tourLayout')
+    expect(placeCard({ left: 0, top: 0, right: 393, bottom: 45, width: 393, height: 45 }, 240, phone).top).toBe(63)
+    expect(placeCard({ left: 0, top: 553, right: 393, bottom: 609, width: 393, height: 56 }, 240, phone).top).toBe(295)
+  })
+
+  it('beside a highlight it does not cover, it lines up with it', async () => {
+    const { placeCard } = await import('./tourLayout')
+    // the desktop filter column, full height on the left
+    expect(placeCard({ left: 50, top: 0, right: 294, bottom: 826, width: 244, height: 826 }, 240, desk).top).toBe(12)
+  })
+
+  it('sits in the middle without a highlight', async () => {
+    const { placeCard } = await import('./tourLayout')
+    expect(placeCard(null, 240, phone).top).toBe(306)
   })
 })
 
-describe('fixed card (#391)', () => {
+describe('card (#391)', () => {
   it('scrolls a step’s target to the top of its page when the step asks', async () => {
     const el = document.createElement('div')
     el.dataset.tour = 'low'
@@ -143,13 +165,14 @@ describe('fixed card (#391)', () => {
   })
 
 
-  it('stays the same size and place from step to step', () => {
+  it('keeps its left edge and width from step to step', () => {
     render(<Tour steps={STEPS} onClose={() => {}} />)
     const card = () => screen.getByRole('dialog')
-    const first = { left: card().style.left, top: card().style.top, width: card().style.width, height: card().style.height }
+    const first = { left: card().style.left, width: card().style.width }
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(card()).toHaveAccessibleName('Second')
-    expect({ left: card().style.left, top: card().style.top, width: card().style.width, height: card().style.height }).toEqual(first)
+    expect({ left: card().style.left, width: card().style.width }).toEqual(first)
+    expect(card().style.height).toBe('')
   })
 })
 

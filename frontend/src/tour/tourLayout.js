@@ -36,23 +36,34 @@ export function spotlightBox(rect, view) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-// The card sits in one place at one size for the whole tour, so its buttons
-// never move; only the spotlight does (#391). Desktop: bottom right, above
-// the player bar, clear of the side rail, the filter column and the headers
-// the steps light up. Phone: full width, just above the mini player and tab
-// bar, below the top bars and first rows; a target under it is scrolled up
-// first (Tour.jsx).
+// The card keeps one left edge and width for the whole tour, so its buttons
+// never jump sideways; it moves up and down with the spotlight and its
+// height fits each step's text (#391). Desktop: the right-hand column.
+// Phone: full width.
 export const PHONE_MAX = 768
+const GAP = 12 // spotlight to card
 const DESKTOP_RIGHT = 48
-const DESKTOP_BOTTOM = 120 // above the player bar
-const PHONE_BOTTOM = 124 // above the mini player and the tab bar
 
-export function fixedCardPlace(view, height) {
-  if (view.width > PHONE_MAX) {
-    return { left: view.width - CARD_WIDTH - DESKTOP_RIGHT, top: view.height - height - DESKTOP_BOTTOM, width: CARD_WIDTH, height }
-  }
-  const width = view.width - MARGIN * 2
-  return { left: MARGIN, top: Math.max(MARGIN, view.height - height - PHONE_BOTTOM), width, height }
+export function cardColumn(view) {
+  if (view.width > PHONE_MAX) return { left: view.width - CARD_WIDTH - DESKTOP_RIGHT, width: CARD_WIDTH }
+  return { left: MARGIN, width: view.width - MARGIN * 2 }
+}
+
+// Below the spotlight when the card fits there, else above it. A spotlight
+// beside the column (no sideways overlap) gets the card lined up with its
+// top. Without one, the middle of the screen.
+export function placeCard(rect, height, view) {
+  const { left, width } = cardColumn(view)
+  const clampY = y => Math.max(MARGIN, Math.min(y, view.height - height - MARGIN))
+  if (!rect) return { left, width, top: clampY(Math.round((view.height - height) / 2)) }
+  const beside = rect.right + PAD <= left || rect.left - PAD >= left + width
+  if (beside) return { left, width, top: clampY(rect.top) }
+  const below = rect.bottom + PAD + GAP
+  if (below + height <= view.height - MARGIN) return { left, width, top: below }
+  const above = rect.top - PAD - GAP - height
+  if (above >= MARGIN) return { left, width, top: above }
+  // Fits neither way: the roomier side.
+  return { left, width, top: clampY(rect.top > view.height - rect.bottom ? MARGIN : view.height - height - MARGIN) }
 }
 
 export function overlaps(a, b) {
