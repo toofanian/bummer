@@ -120,7 +120,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
   return (
     <SettingsLayout desktop={desktop}>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div data-testid="settings-page" className="flex flex-col pb-10">
+        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
           <SettingsHeader
             albums={albums}
             tagCount={collections?.length ?? 0}

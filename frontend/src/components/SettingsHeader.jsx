@@ -5,7 +5,7 @@ import { memo, useMemo } from 'react'
 // Before the library loads there are no covers, only the text.
 
 const COLS = { desktop: 12, phone: 6 }
-const ROWS = { desktop: 3, phone: 4 }
+const ROWS = { desktop: 3, phone: 3 }
 
 function newestCovers(albums, n) {
   return (albums ?? [])
@@ -18,10 +18,10 @@ function newestCovers(albums, n) {
 function Stat({ n, label, desktop }) {
   return (
     <span className="flex flex-col">
-      <span className={`font-display font-semibold uppercase leading-none text-text ${desktop ? 'text-[44px]' : 'text-[30px]'}`}>
+      <span className={`font-display font-semibold uppercase leading-none text-text ${desktop ? 'text-[44px]' : 'text-[24px]'}`}>
         {n.toLocaleString()}
       </span>
-      <span className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-text-dim mt-1">{label}</span>
+      <span className={`font-mono font-bold uppercase tracking-[0.08em] text-text-dim ${desktop ? 'text-[11px] mt-1' : 'text-[10px] mt-0.5'}`}>{label}</span>
     </span>
   )
 }
@@ -36,7 +36,7 @@ function SettingsHeader({ albums, tagCount, folderCount, email, desktop }) {
     <div
       data-testid="settings-header"
       className="relative overflow-hidden flex-shrink-0"
-      style={{ height: desktop ? 300 : 280 }}
+      style={{ height: desktop ? 300 : 150 }}
     >
       {covers.length > 0 && (
         <div
@@ -52,14 +52,14 @@ function SettingsHeader({ albums, tagCount, folderCount, email, desktop }) {
         className="absolute inset-0"
         style={{ background: 'linear-gradient(to bottom, color-mix(in srgb, var(--color-bg) 10%, transparent), var(--color-bg) 96%)' }}
       />
-      <div className={`absolute inset-x-0 bottom-0 flex ${desktop ? 'items-end justify-between gap-6 px-8 pb-6' : 'flex-col gap-3 px-4 pb-4'}`}>
+      <div className={`absolute inset-x-0 bottom-0 flex items-end justify-between ${desktop ? 'gap-6 px-8 pb-6' : 'gap-4 px-4 pb-3'}`}>
         <div className="flex flex-col min-w-0">
           <span className={`font-display font-semibold uppercase tracking-[0.03em] leading-none text-text ${desktop ? 'text-[44px]' : 'text-[30px]'}`}>
             Your library
           </span>
-          {email && <span className="text-[13px] text-text-dim mt-1.5 truncate">{email}</span>}
+          {email && <span className={`text-text-dim truncate ${desktop ? 'text-[13px] mt-1.5' : 'text-[12px] mt-1'}`}>{email}</span>}
         </div>
-        <div className={`flex flex-shrink-0 ${desktop ? 'gap-10' : 'gap-7'}`}>
+        <div className={`flex flex-shrink-0 ${desktop ? 'gap-10' : 'gap-4'}`}>
           <Stat n={albums?.length ?? 0} label="Albums" desktop={desktop} />
           <Stat n={tagCount} label="Tags" desktop={desktop} />
           <Stat n={folderCount} label="Folders" desktop={desktop} />
