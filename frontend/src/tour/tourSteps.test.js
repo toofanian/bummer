@@ -4,14 +4,15 @@ import { tourSteps } from './tourSteps'
 const ids = steps => steps.map(s => s.id)
 
 describe('tourSteps (#355)', () => {
-  it('walks the app in order on the phone, with the gestures step', () => {
+  it('walks the app in order on the phone', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'player', 'home', 'album', 'filter', 'rotation', 'tags', 'tags-tab',
-      'digest', 'gestures', 'settings',
+      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags', 'tags-tab',
+      'digest-section', 'digest', 'settings-section', 'settings',
     ])
   })
 
-  it('leaves the phone gestures out on desktop', () => {
+  it('has no step just for swipes', () => {
+    expect(ids(tourSteps({ isMobile: true }))).not.toContain('gestures')
     expect(ids(tourSteps({ isMobile: false }))).not.toContain('gestures')
   })
 
@@ -31,6 +32,30 @@ describe('tourSteps (#355)', () => {
     expect(byId.settings.target).toBe('[data-tour="help"]')
   })
 
+  it('introduces each section on its tab before the parts inside it', () => {
+    const steps = tourSteps({ isMobile: false })
+    const byId = Object.fromEntries(steps.map(s => [s.id, s]))
+    for (const [id, tab] of [['home-section', 'home'], ['library-section', 'library'], ['digest-section', 'digest'], ['settings-section', 'settings']]) {
+      expect(byId[id].target).toBe(`[data-tour="nav-${tab}"]`)
+      expect(byId[id].view).toBe(tab)
+    }
+    const at = id => steps.findIndex(s => s.id === id)
+    expect(at('home-section')).toBeLessThan(at('home'))
+    expect(at('library-section')).toBeLessThan(at('filter'))
+    expect(at('digest-section')).toBeLessThan(at('digest'))
+    expect(at('settings-section')).toBeLessThan(at('settings'))
+  })
+
+  it('goes into Digest and says what each of its views is for', () => {
+    for (const isMobile of [true, false]) {
+      const digest = tourSteps({ isMobile }).find(s => s.id === 'digest')
+      expect(digest.target).toBe('[data-tour="digest-tabs"]')
+      expect(digest.view).toBe('digest')
+      expect(digest.points).toHaveLength(3)
+      for (const p of digest.points) expect(p).toMatch(/\*\*.+?\*\*.*:\s\S/)
+    }
+  })
+
   it('skips what the app already makes plain, like the Library tabs', () => {
     expect(ids(tourSteps({ isMobile: true }))).not.toContain('library')
     expect(ids(tourSteps({ isMobile: false }))).not.toContain('library')
@@ -43,6 +68,11 @@ describe('tourSteps (#355)', () => {
 })
 
 describe('tourSteps wording (#355)', () => {
+  it('opens with no lead paragraph, just the title and how to move on', () => {
+    const welcome = tourSteps({ isMobile: true })[0]
+    expect(welcome.body).toBeUndefined()
+  })
+
   it('names the buttons as they read, in bold', () => {
     const steps = tourSteps({ isMobile: true })
     expect(steps[0].points.join()).toContain('**Next**')
@@ -68,6 +98,12 @@ describe('tourSteps playback (#355)', () => {
 })
 
 describe('tourSteps rotation levels (#355)', () => {
+  it('calls rotation a tag, not something Bummer acts on', () => {
+    const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
+    expect(rotation.body).toMatch(/^A tag/)
+    expect(rotation.body).not.toMatch(/Bummer|guess/)
+  })
+
   it('names the levels as the app does (Niche, #362)', () => {
     const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
     const named = rotation.points.join(' ').match(/\*\*(.+?)\*\*/g).map(n => n.slice(2, -2))

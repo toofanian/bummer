@@ -247,7 +247,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   if (!isMobile) {
     return (
       <div className="flex flex-col h-full">
-        <div className="flex flex-shrink-0">
+        <div className="flex flex-shrink-0" data-tour="digest-tabs">
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Library Changes</div>
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Listening History</div>
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Monthly Stats</div>
@@ -277,6 +277,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
         ]}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        tour="digest-tabs"
       />
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
       <TabStack ref={swipeRef} paged className="flex-1">

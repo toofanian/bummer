@@ -26,6 +26,10 @@ vi.mock('../hooks/useSpotifyAuth', () => ({
 
 vi.stubGlobal('fetch', vi.fn())
 
+// Demo mode (#399): off unless a test turns it on.
+const demo = vi.hoisted(() => ({ active: false }))
+vi.mock('../demo/install', async (orig) => ({ ...(await orig()), demoActive: () => demo.active }))
+
 import OnboardingWizard from './OnboardingWizard'
 
 const fakeSession = { access_token: 'supabase-jwt' }
@@ -159,6 +163,20 @@ describe('OnboardingWizard', () => {
       expect(screen.getByText(/same spotify account you listen/i)).toBeInTheDocument()
     })
 
+    it('coaches people who do not know their Spotify login', async () => {
+      await goToStep('login')
+      const help = screen.getByText(/don't know your spotify login\?/i).closest('details')
+      expect(help).not.toHaveAttribute('open')
+      fireEvent.click(screen.getByText(/don't know your spotify login\?/i))
+      expect(help).toHaveAttribute('open')
+      const text = help.textContent
+      expect(text).toMatch(/settings and privacy/i)
+      expect(text).toMatch(/code/i)
+      expect(text).toMatch(/google, apple, facebook/i)
+      expect(text).toMatch(/phone number/i)
+      expect(text).toMatch(/inbox/i)
+    })
+
     it('needs one paste for both required fields, name and description', async () => {
       const writeText = vi.fn().mockResolvedValue()
       Object.assign(navigator, { clipboard: { writeText } })
@@ -199,6 +217,29 @@ describe('OnboardingWizard', () => {
       await screen.findByTestId('step-details')
       next(/^back$/i)
       await screen.findByTestId('step-login')
+    })
+  })
+
+  describe('layout (#395)', () => {
+    it('keeps the step buttons in a fixed footer outside the scrolling middle', async () => {
+      await goToStep('login')
+      const footer = screen.getByTestId('wizard-footer')
+      const middle = screen.getByTestId('wizard-scroll')
+      expect(footer).toContainElement(screen.getByRole('button', { name: /i'm signed in/i }))
+      expect(footer).toContainElement(screen.getByRole('button', { name: /^back$/i }))
+      expect(middle).not.toContainElement(screen.getByRole('button', { name: /i'm signed in/i }))
+      expect(middle).toContainElement(screen.getByText(/sign in to spotify for developers/i))
+      expect(screen.getByTestId('wizard-header')).toHaveTextContent(/step 1 of 7/i)
+    })
+
+    it('submits the Client ID from the footer button', async () => {
+      routes['POST /onboarding/check-client-id'] = () => [200, { status: 'ok' }]
+      await goToStep('client_id')
+      fireEvent.change(screen.getByLabelText(/client id/i), { target: { value: ID } })
+      const submit = screen.getByRole('button', { name: /check with spotify/i })
+      expect(screen.getByTestId('wizard-footer')).toContainElement(submit)
+      fireEvent.click(submit)
+      expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
     })
   })
 
@@ -246,6 +287,25 @@ describe('OnboardingWizard', () => {
       fireEvent.change(input, { target: { value } })
       fireEvent.blur(input)
     }
+
+    describe('in the demo (#399)', () => {
+      const built = globalThis.__DEMO_MODE__
+      beforeEach(() => { globalThis.__DEMO_MODE__ = true; demo.active = true })
+      afterEach(() => { globalThis.__DEMO_MODE__ = built; demo.active = false })
+
+      it('comes filled in, so a visitor without a Spotify app can go on', async () => {
+        routes['POST /onboarding/check-client-id'] = (body) => [200, { status: /^[0-9a-f]{32}$/.test(body.client_id) ? 'ok' : 'invalid_client' }]
+        await goToStep('client_id')
+        expect(screen.getByLabelText(/client id/i).value).toMatch(/^[0-9a-f]{32}$/)
+        next(/check with spotify/i)
+        expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
+      })
+    })
+
+    it('starts empty outside the demo', async () => {
+      await goToStep('client_id')
+      expect(screen.getByLabelText(/client id/i).value).toBe('')
+    })
 
     it('warns not to paste the Client secret', async () => {
       await goToStep('client_id')
@@ -421,6 +481,8 @@ describe('OnboardingWizard', () => {
       await renderTest(() => [200, { ok: false, code: 'account_not_allowed' }])
       expect(await screen.findByText(/different spotify account/i)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: /sign out of spotify/i })).toBeInTheDocument()
+      expect(screen.getByText(/don't know your spotify login\?/i)).toBeInTheDocument()
+      expect(screen.getByTestId('wizard-footer')).toContainElement(screen.getByRole('button', { name: /reconnect/i }))
       fireEvent.click(screen.getByRole('button', { name: /reconnect/i }))
       await waitFor(() => expect(mockInitiateLogin).toHaveBeenCalledWith('supabase-jwt', { clientId: ID }))
     })

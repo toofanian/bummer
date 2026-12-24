@@ -85,6 +85,16 @@ describe('DigestView', () => {
     delete global.fetch
   })
 
+  it('marks its three views for the tour, as columns or tabs (#391)', () => {
+    useIsMobile.mockReturnValue(false)
+    const { unmount } = render(<DigestView onPlay={() => {}} />)
+    expect(document.querySelector('[data-tour="digest-tabs"]')).toHaveTextContent('Library Changes')
+    unmount()
+    useIsMobile.mockReturnValue(true)
+    render(<DigestView onPlay={() => {}} />)
+    expect(document.querySelector('[data-tour="digest-tabs"]')).toHaveAttribute('role', 'tablist')
+  })
+
   it('renders all three columns on wide viewport', async () => {
     useIsMobile.mockReturnValue(false)
     render(<DigestView onPlay={() => {}} />)

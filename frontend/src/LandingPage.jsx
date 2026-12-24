@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
+import { formatReleaseDate, groupByMajor, releaseCount, useReleaseNotes } from './lib/releaseNotes.js'
+import { pageFor } from './landing/pageFor.js'
+
+const RELEASES_PATH = '/releases'
 
 // The public one-pager at thedeathofshuffle.com (#368). Plain sections, no
 // scroll-driven effects: nothing listens to scroll and nothing animates in.
@@ -15,6 +19,7 @@ const LINKS = {
 const NAV = [
   { href: '#tour', label: 'Tour' },
   { href: '#start', label: 'Get started' },
+  { href: RELEASES_PATH, label: 'Release notes', page: 'releases' },
 ]
 
 const TOUR = [
@@ -194,86 +199,180 @@ function Tour({ screen }) {
   )
 }
 
-export default function LandingPage({ screens = SCREENS }) {
+// Release notes (#382): one entry per ship, newest first. Written by the
+// Release workflow on every ship to production, served by GET /release-notes.
+function ReleaseGroups({ release }) {
+  return (
+    <div className="lp-release-body">
+      {[['New', release.new], ['Improved', release.improved], ['Fixed', release.fixed]].filter(([, items]) => items.length).map(([label, items]) => (
+        <div key={label}>
+          <p className="lp-label">{label}</p>
+          <ul className="lp-bullets">{items.map(item => <li key={item}>{item}</li>)}</ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ReleaseNotes() {
+  const { releases, roadmap, failed } = useReleaseNotes()
+  if (releases === null) return <p className="lp-lead">Loading…</p>
+  if (failed) {
+    return (
+      <p className="lp-lead">
+        Couldn&apos;t load release notes.{' '}
+        <a href={`${REPO_URL}/releases`} target="_blank" rel="noopener noreferrer">See them on GitHub</a>.
+      </p>
+    )
+  }
+  const groups = groupByMajor(releases)
+  return (
+    <div className="lp-releases-wrap">
+      {roadmap.length > 0 && (
+        <div className="lp-roadmap">
+          <p className="lp-label">Up next</p>
+          {roadmap.map(m => (
+            <div key={m.title} className="lp-roadmap-item">
+              <div className="lp-roadmap-head">
+                {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
+                <h2 className="lp-roadmap-title">{m.title}</h2>
+              </div>
+              {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
+            </div>
+          ))}
+        </div>
+      )}
+      {releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (
+        <ol className="lp-releases">
+          {groups.current.map(r => <ReleaseEntry key={r.version} release={r} />)}
+          {groups.older.map(g => (
+            <li key={g.major}>
+              <details className="lp-release-older">
+                <summary>
+                  <span className="lp-release-older-version">v{g.major}.x</span>
+                  <span className="lp-release-older-count">{releaseCount(g.releases.length)}</span>
+                </summary>
+                <ol className="lp-releases">
+                  {g.releases.map(r => <ReleaseEntry key={r.version} release={r} />)}
+                </ol>
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+function ReleaseEntry({ release: r }) {
+  return (
+    <li className="lp-release">
+      <div className="lp-release-head">
+        <h2 className="lp-h3">{r.version}</h2>
+        {r.date && <time dateTime={r.date}>{formatReleaseDate(r.date)}</time>}
+      </div>
+      <ReleaseGroups release={r} />
+    </li>
+  )
+}
+
+export default function LandingPage({ screens = SCREENS, page = pageFor(window.location.pathname) }) {
   const screen = id => screenById(screens, id)
+  const home = page !== 'releases'
+  // Section links only work on the home page; elsewhere they go back to it.
+  const navHref = n => (n.href.startsWith('#') && !home ? `/${n.href}` : n.href)
 
   return (
     <div className="lp">
-      <a href="#tour" className="lp-skip">Skip to content</a>
+      <a href={home ? '#tour' : '#releases'} className="lp-skip">Skip to content</a>
 
       <header className="lp-topbar">
         <div className="lp-wrap lp-topbar-inner">
-          <a href="#top" aria-label="Bummer, back to top"><Logo /></a>
+          <a href={home ? '#top' : '/'} aria-label={home ? 'Bummer, back to top' : 'Bummer home'}><Logo /></a>
           <nav aria-label="Sections" className="lp-nav">
-            {NAV.map(n => <a key={n.href} href={n.href}>{n.label}</a>)}
+            {NAV.map(n => (
+              <a key={n.href} href={navHref(n)} aria-current={n.page && n.page === page ? 'page' : undefined}>{n.label}</a>
+            ))}
           </nav>
           <OpenButton className="lp-button--small" />
         </div>
       </header>
 
-      <main id="top">
-        <div className="lp-hero">
-          <div className="lp-wrap lp-hero-grid">
-            <div className="lp-hero-text">
-            <p className="lp-label">An album-first app for your music library</p>
-            <h1 className="lp-h1">The death of shuffle.</h1>
-            <p className="lp-hero-lead">
-              Your streaming library as an album collection. Sort it, tag it, play it with intention.
-            </p>
-            <div className="lp-actions">
-              <OpenButton />
-              <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
-            </div>
-            <p className="lp-fineprint">For iPhone and Mac. Spotify today, Apple Music soon.</p>
-            </div>
-            <div className="lp-hero-media">
-              <Screen screen={screen('hero-desktop')} />
-              <Screen screen={screen('hero-phone')} className="lp-hero-phone" />
-            </div>
-          </div>
-        </div>
-
-        <section id="tour" className="lp-section lp-section--alt">
-          <div className="lp-wrap">
-            <SectionHead label="Tour" title="The main screens." />
-            <Tour screen={screen} />
-          </div>
-        </section>
-
-        <section id="start" className="lp-section">
-          <div className="lp-wrap">
-            <SectionHead label="Get started" title="Set up in a few minutes.">
-              You need a Google account and a streaming account.
-            </SectionHead>
-            <ol className="lp-steps">
-              {STEPS.map((s, i) => (
-                <li key={s.title}>
-                  <span className="lp-step-num">{i + 1}</span>
-                  <h3>{s.title}</h3>
-                  {Array.isArray(s.body) ? <ul className="lp-bullets">{s.body.map(b => <li key={b}>{b}</li>)}</ul> : <p>{s.body}</p>}
-                </li>
-              ))}
-            </ol>
-            <div className="lp-actions lp-actions--after">
-              <OpenButton />
+      {home ? (
+        <main id="top">
+          <div className="lp-hero">
+            <div className="lp-wrap lp-hero-grid">
+              <div className="lp-hero-text">
+              <p className="lp-label">An album-first app for your music library</p>
+              <h1 className="lp-h1">The death of shuffle.</h1>
+              <p className="lp-hero-lead">
+                Your streaming library as an album collection. Sort it, tag it, play it with intention.
+              </p>
+              <div className="lp-actions">
+                <OpenButton />
+                <a href="#tour" className="lp-button lp-button--ghost">See how it works</a>
+              </div>
+              <p className="lp-fineprint">For iPhone and Mac. Spotify today, Apple Music soon.</p>
+              </div>
+              <div className="lp-hero-media">
+                <Screen screen={screen('hero-desktop')} />
+                <Screen screen={screen('hero-phone')} className="lp-hero-phone" />
+              </div>
             </div>
           </div>
-        </section>
 
-        <section id="faq" className="lp-section lp-section--alt">
+          <section id="tour" className="lp-section lp-section--alt">
+            <div className="lp-wrap">
+              <SectionHead label="Tour" title="The main screens." />
+              <Tour screen={screen} />
+            </div>
+          </section>
+
+          <section id="start" className="lp-section">
+            <div className="lp-wrap">
+              <SectionHead label="Get started" title="Set up in a few minutes.">
+                You need a Google account and a streaming account.
+              </SectionHead>
+              <ol className="lp-steps">
+                {STEPS.map((s, i) => (
+                  <li key={s.title}>
+                    <span className="lp-step-num">{i + 1}</span>
+                    <h3>{s.title}</h3>
+                    {Array.isArray(s.body) ? <ul className="lp-bullets">{s.body.map(b => <li key={b}>{b}</li>)}</ul> : <p>{s.body}</p>}
+                  </li>
+                ))}
+              </ol>
+              <div className="lp-actions lp-actions--after">
+                <OpenButton />
+              </div>
+            </div>
+          </section>
+
+          <section id="faq" className="lp-section lp-section--alt">
+            <div className="lp-wrap lp-split">
+              <SectionHead label="Questions" title="Good to know." />
+              <div className="lp-faq">
+                {FAQ.map(f => (
+                  <details key={f.q}>
+                    <summary>{f.q}</summary>
+                    <p>{f.a}</p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </section>
+        </main>
+      ) : (
+        <main id="releases" className="lp-section lp-section--first">
           <div className="lp-wrap lp-split">
-            <SectionHead label="Questions" title="Good to know." />
-            <div className="lp-faq">
-              {FAQ.map(f => (
-                <details key={f.q}>
-                  <summary>{f.q}</summary>
-                  <p>{f.a}</p>
-                </details>
-              ))}
-            </div>
+            <header className="lp-section-head">
+              <p className="lp-label">What&apos;s new</p>
+              <h1 className="lp-h2">Release notes</h1>
+            </header>
+            <ReleaseNotes />
           </div>
-        </section>
-      </main>
+        </main>
+      )}
 
       <footer className="lp-footer">
         <div className="lp-wrap lp-footer-inner">
@@ -287,6 +386,7 @@ export default function LandingPage({ screens = SCREENS }) {
             <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a>
             <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
             <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">Backlog</a>
+            <a href={RELEASES_PATH}>Release notes</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>
           </nav>
