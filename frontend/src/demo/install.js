@@ -35,6 +35,10 @@ const SPOTIFY_KEYS = [
   'bummer_onboarding', 'music_service_type',
 ]
 
+// The demo's Client ID step comes filled in with this (#399): a visitor has no
+// Spotify app to copy one from. Any 32-hex ID passes the demo backend's check.
+export const DEMO_CLIENT_ID = '5ea7c0ffee5ea7c0ffee5ea7c0ffee5e'
+
 export function demoActive() {
   if (typeof window === 'undefined') return false
   let storage = null
