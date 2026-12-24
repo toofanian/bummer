@@ -83,10 +83,10 @@ export function tourSteps({ isMobile }) {
     {
       id: 'rotation',
       title: 'Rotation',
-      body: 'How often you want an album in your listening. You set it; Bummer never guesses.',
+      body: 'A tag for how often you reach for an album. **Filter** by it to pull up your regulars.',
       points: [
         '**Core**: your staples',
-        '**High** or **Low**: how often you reach for it',
+        '**High** or **Low**: often, or now and then',
         '**Niche**: only for the right moment',
         'No level yet: an album you haven’t sorted',
       ],

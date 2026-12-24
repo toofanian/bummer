@@ -85,6 +85,12 @@ describe('tourSteps playback (#355)', () => {
 })
 
 describe('tourSteps rotation levels (#355)', () => {
+  it('calls rotation a tag, not something Bummer acts on', () => {
+    const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
+    expect(rotation.body).toMatch(/^A tag/)
+    expect(rotation.body).not.toMatch(/Bummer|guess/)
+  })
+
   it('names the levels as the app does (Niche, #362)', () => {
     const rotation = tourSteps({ isMobile: true }).find(s => s.id === 'rotation')
     const named = rotation.points.join(' ').match(/\*\*(.+?)\*\*/g).map(n => n.slice(2, -2))
