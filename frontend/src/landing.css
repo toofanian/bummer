@@ -358,3 +358,14 @@
   .lp-hero .lp-h1 { margin: 10px 0 16px; }
   .lp-hero-media { margin-top: 32px; }
 }
+
+/* Privacy policy and terms (#384) */
+.lp-legal-header { padding-top: 28px; padding-bottom: 28px; }
+.lp-legal { max-width: 44rem; padding-bottom: 48px; }
+.lp-legal h1 { font-size: 2rem; line-height: 1.1; margin: 8px 0 6px; }
+.lp-legal h2 { font-size: 1.1rem; margin: 32px 0 10px; }
+.lp-legal p, .lp-legal li { color: var(--color-text-dim); line-height: 1.6; }
+.lp-legal ul { padding-left: 1.2em; list-style: disc; display: grid; gap: 6px; }
+.lp-legal a, .lp-legal-footer a { color: var(--color-text); text-decoration: underline; text-decoration-color: var(--color-accent); text-underline-offset: 3px; }
+.lp-legal-updated { font-size: 0.875rem; }
+.lp-legal-footer { max-width: 44rem; display: flex; gap: 20px; padding-top: 24px; padding-bottom: 48px; border-top: 1px solid var(--color-border); }

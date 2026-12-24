@@ -287,6 +287,8 @@ export default function LandingPage({ screens = SCREENS }) {
             <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a>
             <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
             <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">Backlog</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
           </nav>
         </div>
       </footer>

@@ -1006,7 +1006,7 @@ export default function App() {
   const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback' ||
     new URLSearchParams(window.location.search).has('spotify_error')
   const hasLocalClientId = !!localStorage.getItem('spotify_client_id')
-  // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'reconnecting' | 'ready'
+  // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'ready'
   const [connectionCheckError, setConnectionCheckError] = useState(null)
   const [onboardingCheckState, setOnboardingCheckState] = useState(() => {
     if (!session) return 'idle'
@@ -1045,13 +1045,13 @@ export default function App() {
         }
         const data = await res.json()
         if (data.has_credentials && data.client_id) {
+          // The backend already holds this user's Spotify refresh token and
+          // makes every Spotify call with it, so a new browser needs no
+          // second Spotify sign-in (#384). If that token turns out to be
+          // dead, the backend answers spotify_reauth_required and the
+          // reconnect flow below takes over.
           localStorage.setItem('spotify_client_id', data.client_id)
-          setOnboardingCheckState('reconnecting')
-          try {
-            await spotifyAuth.initiateLogin(session?.access_token)
-          } catch {
-            if (!cancelled) setOnboardingCheckState('needs_onboarding')
-          }
+          setOnboardingCheckState('ready')
         } else {
           setOnboardingCheckState('needs_onboarding')
         }
@@ -1064,7 +1064,7 @@ export default function App() {
       }
     })()
     return () => { cancelled = true }
-  }, [onboardingCheckState, session, spotifyAuth])
+  }, [onboardingCheckState, session])
 
   // Backend says the stored Spotify token is missing or dead: drop the stale
   // local access token and send the user back through the connect flow.
@@ -1251,7 +1251,7 @@ export default function App() {
     )
   }
 
-  if (onboardingCheckState === 'checking' || onboardingCheckState === 'reconnecting') {
+  if (onboardingCheckState === 'checking') {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Spinner size={28} />
