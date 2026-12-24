@@ -54,6 +54,23 @@ function RotationSwitch({ value, onChange }) {
   )
 }
 
+// Copy link (#393): a small grey chain beside the About heading. A copy that
+// worked fills it with amber, which then fades back; no pop-up.
+function CopyLinkButton({ onCopy }) {
+  const [copied, setCopied] = useState(0)
+  return (
+    <button
+      type="button"
+      aria-label="Copy link"
+      title="Copy link"
+      onClick={async () => { if (await onCopy()) setCopied(n => n + 1) }}
+      className="tap-target mt-7 mb-1.5 -mr-1 flex items-center justify-center w-7 h-7 p-0 bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
+    >
+      <LinkIcon size={17} fill={copied} />
+    </button>
+  )
+}
+
 function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
@@ -132,22 +149,7 @@ export default function AlbumPage({
       className="album-page absolute inset-0 z-[50] bg-bg text-text flex flex-col overflow-hidden md:pb-20"
     >
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
-      <PageBar
-        title="Album info"
-        backLabel={backLabel}
-        onBack={onBack}
-        right={onCopyLink && (
-          <button
-            type="button"
-            aria-label="Copy link"
-            title="Copy link"
-            onClick={() => onCopyLink(album)}
-            className="flex items-center justify-center w-9 h-9 p-0 bg-transparent border-none rounded-none text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
-          >
-            <LinkIcon size={20} />
-          </button>
-        )}
-      />
+      <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
       <div data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         {/*
           Desktop (md+): a 340px sidebar with Back, art, title, Play and the
@@ -179,7 +181,12 @@ export default function AlbumPage({
 
             <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
               <section>
-                <SectionTitle>About</SectionTitle>
+                {onCopyLink ? (
+                  <div className="flex items-center justify-between">
+                    <SectionTitle>About</SectionTitle>
+                    <CopyLinkButton onCopy={() => onCopyLink(album)} />
+                  </div>
+                ) : <SectionTitle>About</SectionTitle>}
                 <dl>
                   {released && <Row label="Released">{released}</Row>}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}

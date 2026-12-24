@@ -32,12 +32,12 @@ describe('copyAlbumLink', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   }
 
-  it('copies the link and says so', async () => {
+  it('copies the link quietly: the button itself shows it worked (#393)', async () => {
     const writeText = vi.fn().mockResolvedValue()
     stubClipboard(writeText)
     expect(await copyAlbumLink({ service_id: 'a1' })).toBe(true)
     expect(writeText).toHaveBeenCalledWith('https://open.spotify.com/album/a1')
-    expect(notices).toEqual(['Link copied'])
+    expect(notices).toEqual([])
   })
 
   it('says when the clipboard refuses', async () => {

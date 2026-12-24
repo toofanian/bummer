@@ -45,11 +45,25 @@ function renderPage(props = {}) {
 }
 
 describe('AlbumPage', () => {
-  it('copies the album link from the top bar (#393)', async () => {
-    const onCopyLink = vi.fn()
+  it('copies the album link from a small button in the About section, not the top bar (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(true)
     renderPage({ onCopyLink })
-    await userEvent.click(within(screen.getByTestId('page-bar')).getByRole('button', { name: 'Copy link' }))
+    expect(within(screen.getByTestId('page-bar')).queryByRole('button', { name: 'Copy link' })).toBeNull()
+    const about = screen.getByRole('heading', { name: 'About' }).parentElement
+    const button = within(about).getByRole('button', { name: 'Copy link' })
+    await userEvent.click(button)
     expect(onCopyLink).toHaveBeenCalledWith(ALBUM)
+    // The chain fills with amber once the copy worked.
+    expect(await within(button).findByTestId('link-trace')).toBeInTheDocument()
+  })
+
+  it('shows no fill when the copy failed (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(false)
+    renderPage({ onCopyLink })
+    const button = screen.getByRole('button', { name: 'Copy link' })
+    await userEvent.click(button)
+    expect(onCopyLink).toHaveBeenCalled()
+    expect(within(button).queryByTestId('link-trace')).toBeNull()
   })
 
   it('has no Copy link button without a handler (#393)', () => {

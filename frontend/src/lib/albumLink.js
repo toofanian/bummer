@@ -10,15 +10,16 @@ export function albumLink(album) {
 }
 
 /**
- * Copies the album's link to the clipboard and says how it went. Call it from
- * the click itself: Safari only lets a page write the clipboard during one.
+ * Copies the album's link to the clipboard. It works quietly (the button shows
+ * it); only a failure gets a notice, or it would look like nothing happened.
+ * Resolves true when copied. Call it from the click itself: Safari only lets a
+ * page write the clipboard during one.
  */
 export async function copyAlbumLink(album) {
   const link = albumLink(album)
   try {
     if (!link || !navigator.clipboard?.writeText) throw new Error('no clipboard')
     await navigator.clipboard.writeText(link)
-    notify('Link copied', { key: 'copy-link', durationMs: 2500 })
     return true
   } catch {
     notify("Couldn't copy link", { key: 'copy-link' })

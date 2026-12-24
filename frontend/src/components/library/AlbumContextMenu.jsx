@@ -1,8 +1,12 @@
+import { useEffect, useState } from 'react'
 import { albumArtProps } from '../../lib/albumArt'
 import NoCover from '../ui/NoCover'
 import ContextMenu from '../ContextMenu'
 import { LinkIcon, PauseIcon, PlayIcon, PersonIcon, RecordIcon, TagIcon } from '../icons'
 import { RotationSymbol } from './RotationMenu'
+
+// How long the menu stays after a copy: the chain's fill, mostly (.link-trace).
+const COPIED_CLOSE_MS = 1000
 
 /**
  * The long-press menu for an album tile (#348): the cover floating in the
@@ -12,6 +16,20 @@ import { RotationSymbol } from './RotationMenu'
  */
 export default function AlbumContextMenu({ album, origin = null, returnFocus = null, playing = false, rotation = null, onPlay, onRotation, onTags, onArtist, onLabel, onCopyLink, onClose }) {
   const artists = album.artists ?? []
+  // Copy link (#393): once copied, the chain fills with amber, then the menu
+  // closes; a failed copy closes straight away (its notice says why).
+  const [copied, setCopied] = useState(0)
+  const [closeAfterFill, setCloseAfterFill] = useState(null)
+  useEffect(() => {
+    if (!closeAfterFill) return
+    const t = setTimeout(closeAfterFill, COPIED_CLOSE_MS)
+    return () => clearTimeout(t)
+  }, [closeAfterFill])
+  async function copyLink(close) {
+    if (!(await onCopyLink(album))) return close()
+    setCopied(n => n + 1)
+    setCloseAfterFill(() => close)
+  }
   const items = [
     { key: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? <PauseIcon size={22} /> : <PlayIcon size={22} />, run: () => onPlay?.(album) },
     onRotation && { key: 'rotation', label: 'Set rotation', icon: <RotationSymbol level={rotation ?? 'core'} size={24} />, run: () => onRotation(album) },
@@ -26,7 +44,7 @@ export default function AlbumContextMenu({ album, origin = null, returnFocus = n
         : { run: () => onArtist?.(artists[0], album) }),
     },
     album.label && onLabel && { key: 'label', label: 'Go to label', icon: <RecordIcon size={24} />, run: () => onLabel(album.label, album) },
-    onCopyLink && { key: 'link', label: 'Copy link', icon: <LinkIcon size={24} />, run: () => onCopyLink(album) },
+    onCopyLink && { key: 'link', label: 'Copy link', icon: <LinkIcon size={24} fill={copied} />, keepOpen: true, run: copyLink },
   ].filter(Boolean)
 
   return (

@@ -15,10 +15,23 @@ function setup(props = {}) {
 const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.getAttribute('aria-label'))
 
 describe('AlbumContextMenu', () => {
-  it('copies the album link, then closes (#393)', async () => {
-    const h = setup()
+  it('copies the album link, fills the chain with amber, then closes (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(true)
+    const h = setup({ onCopyLink })
+    const item = screen.getByRole('menuitem', { name: 'Copy link' })
+    fireEvent.click(item)
+    expect(onCopyLink).toHaveBeenCalledWith(album)
+    // It stays open while the chain fills, then closes on its own.
+    expect(await within(item).findByTestId('link-trace')).toBeInTheDocument()
+    expect(h.onClose).not.toHaveBeenCalled()
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), { timeout: 3000 })
+  })
+
+  it('closes straight away when the copy failed (#393)', async () => {
+    const h = setup({ onCopyLink: vi.fn().mockResolvedValue(false) })
     fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
-    expect(h.onCopyLink).toHaveBeenCalledWith(album)
+    await waitFor(() => expect(screen.getByRole('menu').className).toMatch(/opacity-0/))
+    expect(screen.queryByTestId('link-trace')).toBeNull()
     await waitFor(() => expect(h.onClose).toHaveBeenCalled())
   })
 
