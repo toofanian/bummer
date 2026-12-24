@@ -1,8 +1,6 @@
 import { memo, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { demoActive } from '../demo/install'
-import DemoSettings from '../demo/DemoSettings'
 import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
 import { desktopButton } from './settingsLayout'
 import Spinner from './ui/Spinner'
@@ -128,8 +126,6 @@ function SettingsPage({ onLogout, session, onStartTour }) {
             ? 'max-w-[860px] px-4 pt-1 pb-10 flex flex-col'
             : 'max-w-lg mx-auto px-4 pt-5 pb-10 flex flex-col gap-7'}
         >
-          {__DEMO_MODE__ && demoActive() && <DemoSettings />}
-
           {install && <SettingsSection title="Install app">{install}</SettingsSection>}
 
           <SettingsSection title="Library">
