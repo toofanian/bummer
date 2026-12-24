@@ -101,7 +101,7 @@ describe('App layout', () => {
     render(<App />)
     const settings = await waitFor(() => screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(settings)
-    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    expect(await screen.findByText('Your library')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Settings' }).className).toContain('text-accent')
   })
 

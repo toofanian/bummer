@@ -80,6 +80,9 @@ import { captureGhost, mountGhost } from './lib/screenGhost'
 import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 import Tour from './tour/Tour'
+import { demoActive } from './demo/install'
+import { useDemoMenu } from './demo/secretMenu'
+import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
 import { demoActive } from './demo/install'
 import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
@@ -1208,7 +1211,11 @@ export default function App() {
   // that is in this tab, so its search, filter and place come back too.
   // On the main screen it scrolls it to the top.
   const tabStackRef = useRef(null)
+  const [demoMenuEnabled] = useState(() => __DEMO_MODE__ && demoActive())
+  // Five quick taps on Settings open the secret demo menu (demo builds only).
+  const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
+    if (__DEMO_MODE__) demoMenu.onTab(tab)
     const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
     if (tab !== current) return switchTab(tab)
     const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
@@ -1436,8 +1443,9 @@ export default function App() {
             <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
-            <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+            <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1571,8 +1579,9 @@ export default function App() {
           <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
-          <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+          <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+            {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (
             <div className="[grid-area:1/1] min-h-0 overflow-hidden">
