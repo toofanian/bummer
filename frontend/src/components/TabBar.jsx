@@ -14,10 +14,10 @@ function labelColor(i, index) {
   return `color-mix(in srgb, var(--color-text) calc(${near} * 100%), var(--color-text-dim))`
 }
 
-export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel }) {
+export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel, tour }) {
   const index = Math.max(0, tabs.findIndex(tab => tab.id === activeTab))
   return (
-    <div className="relative flex border-b border-border flex-shrink-0" role="tablist" aria-label={ariaLabel}>
+    <div className="relative flex border-b border-border flex-shrink-0" role="tablist" aria-label={ariaLabel} data-tour={tour}>
       {tabs.map((tab, i) => (
         <button
           key={tab.id}
