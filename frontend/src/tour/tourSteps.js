@@ -1,8 +1,9 @@
-// The first-time walkthrough's steps (#355), in order. Each one points at a
+// The first-time walkthrough's steps (#355), in order. Each section (Home,
+// Library, Digest, Settings) starts with a step on its tab that says what it's for. Each one points at a
 // part of the real app (`target`, a CSS selector; the first one on screen is
 // used, or with `union` all of them together) and names the tab it lives on
 // (`view`), which the tour opens before showing the step. A step with no
-// target is a card in the middle of the screen. `body` is a short lead line
+// target is a card in the middle of the screen. `body` is an optional short lead line
 // and `points` an optional bulleted list; **Name** sets a name in bold. An `optional` step is left out
 // when its part of the app isn't there.
 
@@ -11,7 +12,6 @@ export function tourSteps({ isMobile }) {
     {
       id: 'welcome',
       title: 'Welcome to Bummer',
-      body: 'Bummer is for choosing albums on purpose, not on shuffle. Here’s what each part is for.',
       points: [
         'Tap anywhere or **Next** to go on',
         '**Skip tour** to start using the app',
@@ -31,9 +31,16 @@ export function tourSteps({ isMobile }) {
       view: 'home',
     },
     {
-      id: 'home',
+      id: 'home-section',
       title: 'Home',
       body: 'Start here when you don’t know what to play.',
+      target: '[data-tour="nav-home"]',
+      view: 'home',
+    },
+    {
+      id: 'home',
+      title: 'Rows',
+      body: 'Four ways in:',
       points: [
         '**Added**: get to know what you saved recently',
         '**Played**: go back to what you’ve been into',
@@ -55,6 +62,13 @@ export function tourSteps({ isMobile }) {
       view: 'home',
     },
     {
+      id: 'library-section',
+      title: 'Library',
+      body: 'Your whole collection, for when you know what you’re after or want to dig.',
+      target: '[data-tour="nav-library"]',
+      view: 'library',
+    },
+    {
       id: 'filter',
       title: 'Filter',
       body: 'Narrow your library to what you’re in the mood for.',
@@ -69,10 +83,10 @@ export function tourSteps({ isMobile }) {
     {
       id: 'rotation',
       title: 'Rotation',
-      body: 'How often you want an album in your listening. You set it; Bummer never guesses.',
+      body: 'A tag for how often you reach for an album. **Filter** by it to pull up your regulars.',
       points: [
         '**Core**: your staples',
-        '**High** or **Low**: how often you reach for it',
+        '**High** or **Low**: often, or now and then',
         '**Niche**: only for the right moment',
         'No level yet: an album you haven’t sorted',
       ],
@@ -96,36 +110,38 @@ export function tourSteps({ isMobile }) {
       optional: true,
     },
     {
-      id: 'digest',
+      id: 'digest-section',
       title: 'Digest',
       body: 'For looking back at your listening.',
-      points: [
-        '**Changes**: what came into and left your library',
-        '**History**: what you played and when',
-        '**Stats**: what you played most each month',
-      ],
       target: '[data-tour="nav-digest"]',
       view: 'digest',
     },
-  ]
-  if (isMobile) {
-    steps.push({
-      id: 'gestures',
-      title: 'Swipes',
-      body: 'Faster than reaching for the buttons:',
+    {
+      id: 'digest',
+      title: 'Changes, History, Stats',
       points: [
-        '**Swipe left or right** to switch the tabs at the top of a page',
-        '**Swipe in from the left edge** to go back',
+        '**Changes**: see what you added or dropped, and when',
+        '**History**: find that album you played last week',
+        '**Stats**: see what you kept coming back to each month',
       ],
-      view: 'home',
-    })
-  }
+      target: '[data-tour="digest-tabs"]',
+      view: 'digest',
+    },
+    {
+      id: 'settings-section',
+      title: 'Settings',
+      body: 'Where you export your library, send feedback and manage your account.',
+      target: '[data-tour="nav-settings"]',
+      view: 'settings',
+    },
+  ]
   steps.push({
     id: 'settings',
     title: 'That’s it',
     body: 'Take this tour again any time:',
     points: ['**Settings**, under Help: **Take the tour**'],
     target: '[data-tour="help"]',
+    scroll: true, // low on the page: under the phone's mini player otherwise
     view: 'settings',
   })
   return steps
