@@ -37,19 +37,22 @@ export default function TagPrompt({ session, active = true, albumCollectionMap =
 
   return (
     <div data-testid="tag-prompt" className="flex-shrink-0 flex items-center gap-1 border-t border-border bg-surface">
-      <div className="flex-shrink-0 flex flex-col pl-3 pr-1">
+      {/* One button: a tap anywhere on it switches between the two. */}
+      <button
+        type="button"
+        aria-label={source === 'added' ? 'Showing recently added, tap for recently played' : 'Showing recently played, tap for recently added'}
+        onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
+        className="flex-shrink-0 self-stretch flex flex-col justify-center pl-3 pr-2 bg-transparent border-none rounded-none hover:bg-transparent"
+      >
         {SOURCES.map(s => (
-          <button
+          <span
             key={s.id}
-            type="button"
-            aria-pressed={source === s.id}
-            onClick={() => setSource(s.id)}
-            className={`h-7 px-0 flex items-center bg-transparent border-none rounded-none text-[13px] font-display uppercase tracking-[0.03em] leading-none hover:bg-transparent ${source === s.id ? 'text-text' : 'text-text-dim'}`}
+            className={`h-7 flex items-center text-[13px] font-display uppercase tracking-[0.03em] leading-none ${source === s.id ? 'text-text' : 'text-text-dim'}`}
           >
             <span className={`border-b-2 pb-0.5 ${source === s.id ? 'border-accent' : 'border-transparent'}`}>{s.label}</span>
-          </button>
+          </span>
         ))}
-      </div>
+      </button>
       <ul
         aria-label="Albums to tag"
         className="flex-1 min-w-0 m-0 list-none flex gap-2 px-2 py-2 overflow-x-auto overflow-y-hidden overscroll-x-contain"

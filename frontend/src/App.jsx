@@ -1554,6 +1554,7 @@ export default function App() {
           <TagPicker
             album={tagPicker.album}
             anchorEl={tagPicker.anchorEl}
+            tree={tagTree}
             collections={collections}
             albumCollectionMap={albumCollectionMap}
             onToggle={(collectionId, add) => handlePickerToggle(tagPicker.album.service_id, collectionId, add)}
@@ -1695,6 +1696,7 @@ export default function App() {
         <TagPicker
           album={tagPicker.album}
           anchorEl={tagPicker.anchorEl}
+            tree={tagTree}
           collections={collections}
           albumCollectionMap={albumCollectionMap}
           onToggle={(collectionId, add) => handlePickerToggle(tagPicker.album.service_id, collectionId, add)}

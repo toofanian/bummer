@@ -26,8 +26,12 @@ describe('TagPrompt', () => {
     render(<TagPrompt session={null} albumCollectionMap={{}} onEditTags={vi.fn()} />)
     const row = await screen.findByRole('list', { name: 'Albums to tag' })
     expect(within(row).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Tag Brightwater', 'Tag Homegrown'])
-    fireEvent.click(screen.getByRole('button', { name: 'Played' }))
+    const toggle = screen.getByRole('button', { name: 'Showing recently added, tap for recently played' })
+    fireEvent.click(toggle)
     expect(within(row).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Tag Night Bus'])
+    expect(toggle).toHaveAccessibleName('Showing recently played, tap for recently added')
+    fireEvent.click(toggle)
+    expect(within(row).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Tag Brightwater', 'Tag Homegrown'])
   })
 
   it('marks albums that already have tags with their count', async () => {
