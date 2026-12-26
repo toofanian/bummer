@@ -141,9 +141,18 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
     const scrim = scrimRef.current
     const sheet = sheetRef.current
     const body = bodyRef.current
+    // Scrollable: the body, or a list inside it that scrolls on its own (the
+    // tag picker's list, #410), from the finger up.
+    function scrollsUnder(target) {
+      if (!body || !body.contains(target)) return false
+      for (let el = target; el; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && (el === body || /auto|scroll/.test(getComputedStyle(el).overflowY))) return true
+        if (el === body) return false
+      }
+      return false
+    }
     function block(e) {
-      const scrollable = body && body.contains(e.target) && body.scrollHeight > body.clientHeight
-      if (!scrollable && e.cancelable) e.preventDefault()
+      if (!scrollsUnder(e.target) && e.cancelable) e.preventDefault()
     }
     const opts = { passive: false }
     scrim?.addEventListener('touchmove', block, opts)

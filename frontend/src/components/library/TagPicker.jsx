@@ -85,7 +85,7 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
           }}
         />
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
+      <div data-testid="tag-picker-list" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
         {rows.map(row => {
           if (row.kind === 'folder') {
             return (
