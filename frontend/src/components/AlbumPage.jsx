@@ -71,6 +71,45 @@ function CopyLinkButton({ onCopy }) {
   )
 }
 
+// Phone (#406): once the big header (cover, title, artist, Play) scrolls off
+// the top, a slim strip with the same four things slides down under the bar
+// and stays there. It sits outside the scroll pane, like the bar (#291).
+// Its contents mount the first time it shows, then stay for the fade out.
+function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
+  const [mounted, setMounted] = useState(false)
+  if (shown && !mounted) setMounted(true)
+  return (
+    <div
+      data-testid="album-compact-header"
+      aria-hidden={shown ? undefined : 'true'}
+      inert={!shown}
+      className={`md:hidden absolute top-0 inset-x-0 z-[4] flex items-center gap-3 h-14 px-4 bg-bar border-b border-border transition-[opacity,transform] duration-200 ease-out ${
+        shown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
+      }`}
+    >
+      {mounted && (<>
+      {album.image_url
+        ? <img src={albumArt(album.image_url, 640)} alt="" className="w-10 h-10 rounded-[2px] object-cover flex-shrink-0" />
+        : <div className="w-10 h-10 rounded-[2px] flex-shrink-0 bg-surface-2" />}
+      <div className="flex-1 min-w-0">
+        <div className="font-display text-[15px] uppercase tracking-[0.02em] leading-tight text-text truncate">{album.name}</div>
+        <div className="text-xs text-text-dim truncate">
+          <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="Play"
+        onClick={() => onPlay(album.service_id)}
+        className="flex-shrink-0 flex items-center justify-center w-10 h-10 p-0 rounded-full border-none bg-accent text-on-accent cursor-pointer hover:brightness-110 active:scale-95 transition"
+      >
+        <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+      </button>
+      </>)}
+    </div>
+  )
+}
+
 function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
@@ -121,6 +160,23 @@ export default function AlbumPage({
     if (err) setPendingTrack(p => (p === t ? null : p))
   }
 
+  // The strip shows once the big header's bottom edge is above the top of
+  // the scroll pane.
+  const scrollRef = useRef(null)
+  const headerRef = useRef(null)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const pane = scrollRef.current
+    function check() {
+      const header = headerRef.current
+      if (!header) return
+      const past = pane.scrollTop > 0 && header.getBoundingClientRect().bottom <= pane.getBoundingClientRect().top
+      setCompact(past)
+    }
+    pane.addEventListener('scroll', check, { passive: true })
+    return () => pane.removeEventListener('scroll', check)
+  }, [])
+
   const trackList = tracks == null ? (
     <TrackRowsSkeleton />
   ) : (
@@ -150,7 +206,9 @@ export default function AlbumPage({
     >
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
-      <div data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <CompactHeader album={album} artistNames={artistNames} shown={compact} onPlay={onPlay} onArtistClick={onArtistClick} />
+      <div ref={scrollRef} data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         {/*
           Desktop (md+): a 340px sidebar with Back, art, title, Play and the
           details, scrolling on its own; the tracks fill the right column.
@@ -159,7 +217,7 @@ export default function AlbumPage({
         */}
         <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
           <aside data-testid="album-page-side" data-nav-scroll="album-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-            <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+            <div ref={headerRef} data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               {album.image_url
                 ? <img src={albumArt(album.image_url, 640)} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
                 : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
@@ -243,6 +301,7 @@ export default function AlbumPage({
             </div>
           </section>
         </div>
+      </div>
       </div>
     </div>
   )
