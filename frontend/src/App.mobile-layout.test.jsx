@@ -120,13 +120,13 @@ describe('App layout', () => {
     expect(screen.queryByRole('textbox', { name: 'Search…' })).not.toBeInTheDocument()
   })
 
-  it('has no top bar on desktop: a left rail with Home, Library, Digest and Settings (#281)', async () => {
+  it('has no top bar on desktop: a left rail with Home, Library, Tags, Digest and Settings (#281, #354)', async () => {
     mockMatchMedia(false)
     render(<App />)
     const rail = await waitFor(() => screen.getByRole('navigation', { name: 'Main' }))
     expect(document.querySelector('header')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Bummer' })).not.toBeInTheDocument()
-    expect(within(rail).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
+    expect(within(rail).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Tags', 'Digest', 'Settings'])
   })
 
   it('shows Albums/Artists tabs in library content area on mobile', async () => {

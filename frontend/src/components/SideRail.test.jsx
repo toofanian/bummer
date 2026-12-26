@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event'
 import SideRail from './SideRail'
 
 describe('SideRail (#281)', () => {
-  it('shows Home, Library and Digest, then Settings at the bottom', () => {
+  it('shows Home, Library, Tags and Digest, then Settings at the bottom (#354)', () => {
     render(<SideRail active="home" onChange={vi.fn()} />)
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav).toBeInTheDocument()
-    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Tags', 'Digest', 'Settings'])
   })
 
   it('shows a small plain label under each icon', () => {
     render(<SideRail active="home" onChange={vi.fn()} />)
-    for (const name of ['Home', 'Library', 'Digest', 'Settings']) {
+    for (const name of ['Home', 'Library', 'Tags', 'Digest', 'Settings']) {
       expect(screen.getByRole('button', { name })).toHaveTextContent(name)
     }
   })
