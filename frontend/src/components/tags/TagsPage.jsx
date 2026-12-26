@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from 'react'
 import PageBar from '../PageBar'
 import TagTree from '../library/TagTree'
 import { Menu, NameInput } from '../library/TagMenus'
+import BottomSheet from '../library/BottomSheet'
 import LibraryAlbumList from '../library/LibraryAlbumList'
 import { MoreIcon, PlusIcon, TagIcon } from '../icons'
 import { albumsByTag, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
@@ -19,6 +20,9 @@ const control = 'flex items-center gap-1.5 h-9 px-1 bg-transparent border-none r
 
 function TreeHeader({ isMobile, canEdit, editing, onToggleEdit, addItems }) {
   const [addMenu, setAddMenu] = useState(false)
+  // Phone: the choices slide up in a sheet. A pick slides it down (open turns
+  // false) and the sheet calls onClose once it is out of sight.
+  const [sheetOpen, setSheetOpen] = useState(false)
   const title = (
     <h1 className={`relative m-0 flex items-center justify-center font-display font-normal uppercase tracking-[0.03em] leading-none text-text ${isMobile ? 'h-11 text-[15px]' : 'h-full text-[18px]'}`}>
       Tags
@@ -35,12 +39,29 @@ function TreeHeader({ isMobile, canEdit, editing, onToggleEdit, addItems }) {
           aria-haspopup="menu"
           title="New tag or folder"
           className={`${control} text-text`}
-          onClick={() => setAddMenu(v => !v)}
+          onClick={() => { if (isMobile) setSheetOpen(true); setAddMenu(v => !v) }}
         >
           <span className="flex text-text-dim"><PlusIcon size={14} /></span>
           New
         </button>
-        {addMenu && <Menu label="Add" align={isMobile ? 'left' : 'right'} items={addItems} onClose={() => setAddMenu(false)} />}
+        {addMenu && !isMobile && <Menu label="Add" align="right" items={addItems} onClose={() => setAddMenu(false)} />}
+        {addMenu && isMobile && (
+          <BottomSheet title="New" open={sheetOpen} onClose={() => { setSheetOpen(false); setAddMenu(false) }}>
+            <div role="menu" aria-label="Add" className="py-2">
+              {addItems.map(item => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  className="w-full block text-left px-6 py-3 text-[15px] text-text bg-transparent border-none rounded-none active:bg-hover hover:bg-transparent"
+                  onClick={() => { setSheetOpen(false); item.onSelect() }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </BottomSheet>
+        )}
       </span>
       {canEdit && (
         <button
@@ -131,6 +152,7 @@ function TagsPage({
   onArtistClick,
   onEditTags,
   rotationMap = null,
+  footer = null,
 }) {
   const [editing, setEditing] = useState(false)
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
@@ -253,6 +275,9 @@ function TagsPage({
           )}
           </div>
         </div>
+        {/* Albums to tag (#354), under the tree, not while sorting it. On
+            desktop it sits above the fixed playback bar (80px). */}
+        {!shown && !isEditing && footer && <div className={`flex-shrink-0 ${isMobile ? '' : 'mb-20'}`}>{footer}</div>}
       </div>
     </>
   )

@@ -146,6 +146,28 @@ describe('TagsPage (#354)', () => {
       expect(onManageFolders).toHaveBeenCalled()
     })
 
+    it('shows the footer under the tree, but not on a tag page or while editing', () => {
+      const footer = <div data-testid="the-footer" />
+      const { view } = renderPage({ footer })
+      expect(screen.getByTestId('the-footer')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+      expect(screen.queryByTestId('the-footer')).toBeNull()
+      view.rerender(<TagsPage tree={tree} albums={albums} albumCollectionMap={albumCollectionMap} selectedId="t-love" footer={footer} />)
+      expect(screen.queryByTestId('the-footer')).toBeNull()
+    })
+
+    it('on the phone, + New slides up a sheet with the same choices', async () => {
+      const { onCreateTag } = renderPage({ isMobile: true })
+      fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+      const sheet = screen.getByRole('dialog', { name: 'New' })
+      expect(within(sheet).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['New tag', 'New folder', 'Manage folders'])
+      fireEvent.click(within(sheet).getByRole('menuitem', { name: 'New tag' }))
+      const input = await screen.findByPlaceholderText('New tag name')
+      fireEvent.change(input, { target: { value: 'Road trip' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(onCreateTag).toHaveBeenCalledWith('Road trip', null)
+    })
+
     it('Edit gives every row a drag handle and turns a tag tap into rename', () => {
       const { onRenameTag, onSelect } = renderPage()
       fireEvent.click(row('No folder'))

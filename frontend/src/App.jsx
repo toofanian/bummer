@@ -48,6 +48,7 @@ import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import Spinner from './components/ui/Spinner'
 import HomePage from './components/HomePage'
+import TagPrompt from './components/tags/TagPrompt'
 import BottomTabBar from './components/BottomTabBar'
 import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
@@ -1162,6 +1163,13 @@ export default function App() {
   const onArtistClick = useStableCallback(handleArtistClick)
   const onLabelClick = useStableCallback(handleLabelClick)
   const onEditTags = useStableCallback(handleEditTags)
+  // Recent albums to tag along the bottom of Tags (#354). Built here, once
+  // per change, so the memoized Tags screen isn't re-rendered for nothing.
+  const tagsActive = view === 'tags'
+  const tagPrompt = useMemo(
+    () => <TagPrompt session={session} active={tagsActive} albumCollectionMap={albumCollectionMap} onEditTags={onEditTags} />,
+    [session, tagsActive, albumCollectionMap, onEditTags],
+  )
   // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
   // copy of the album (label, artists as names) when there is one.
   const onAlbumMenu = useStableCallback((album, el) => {
@@ -1365,6 +1373,7 @@ export default function App() {
         onArtistClick={onArtistClick}
         onEditTags={onEditTags}
         rotationMap={rotationMap}
+        footer={tagPrompt}
       />
     )
   }
