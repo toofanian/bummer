@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import LandingPage from './LandingPage.jsx'
@@ -22,12 +22,18 @@ describe('LandingPage (#368)', () => {
     for (const a of links) expect(a).toHaveAttribute('href', APP_URL)
   })
 
-  it('nav links jump to sections on the page', () => {
+  it('nav links jump to sections on the page, then to the release notes page', () => {
     render(<LandingPage />)
     const nav = screen.getByRole('navigation', { name: /sections/i })
     const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
-    expect(hrefs).toEqual(['#tour', '#start'])
-    for (const h of hrefs) expect(document.querySelector(h)).not.toBeNull()
+    expect(hrefs).toEqual(['#tour', '#start', '/releases'])
+    for (const h of hrefs.filter(h => h.startsWith('#'))) expect(document.querySelector(h)).not.toBeNull()
+  })
+
+  it('links the release notes page from the footer', () => {
+    render(<LandingPage />)
+    const footer = screen.getByRole('navigation', { name: /links/i })
+    expect(within(footer).getByRole('link', { name: /release notes/i })).toHaveAttribute('href', '/releases')
   })
 
   it('renders one slot per screenshot, each pointing at its file', () => {
@@ -110,5 +116,91 @@ describe('LandingPage (#368)', () => {
   it('no longer uses the screenshot carousel', () => {
     const src = readFileSync(resolve(__dirname, 'LandingPage.jsx'), 'utf8')
     expect(src).not.toMatch(/splide/i)
+  })
+})
+
+describe('Release notes page (#382)', () => {
+  const RELEASES = [
+    { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
+    { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
+  ]
+  const ROADMAP = [{ label: 'Next', title: 'Tags and discovery', items: ['Tags section'] }]
+  const fetchOk = (releases = RELEASES, roadmap = ROADMAP) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap }) })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('lists every release with its new and fixed items', async () => {
+    const fetchFn = fetchOk()
+    vi.stubGlobal('fetch', fetchFn)
+    render(<LandingPage page="releases" />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/release notes/i)
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    expect(screen.getByRole('heading', { name: 'v1.2.1' })).toBeInTheDocument()
+    expect(screen.getByText('Tags tab')).toBeInTheDocument()
+    expect(screen.getByText('Rotation levels')).toBeInTheDocument()
+    expect(screen.getByText('Improved')).toBeInTheDocument()
+    expect(screen.getByText('Mini player stutter')).toBeInTheDocument()
+    expect(screen.getByText('Dec 20, 2026')).toBeInTheDocument()
+    expect(String(fetchFn.mock.calls[0][0])).toMatch(/\/release-notes$/)
+  })
+
+  it('has no tour or FAQ, and its nav links back to the home page sections', () => {
+    vi.stubGlobal('fetch', fetchOk())
+    render(<LandingPage page="releases" />)
+    expect(document.querySelector('#tour')).toBeNull()
+    const nav = screen.getByRole('navigation', { name: /sections/i })
+    const hrefs = within(nav).getAllByRole('link').map(a => a.getAttribute('href'))
+    expect(hrefs).toEqual(['/#tour', '/#start', '/releases'])
+    expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows the roadmap above the releases', async () => {
+    vi.stubGlobal('fetch', fetchOk())
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'Tags and discovery' })
+    expect(screen.getByText('Up next')).toBeInTheDocument()
+    expect(screen.getByText('Tags section')).toBeInTheDocument()
+  })
+
+  it('opens every release of the current major version and folds older majors', async () => {
+    const many = ['v2.1.0', 'v2.0.0', 'v1.9.0', 'v1.8.0', 'v1.7.0', 'v0.1.0'].map((version, i) => ({
+      version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+    }))
+    vi.stubGlobal('fetch', fetchOk(many, []))
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'v2.0.0' })
+    const groups = [...document.querySelectorAll('details.lp-release-older')]
+    expect(groups).toHaveLength(2)
+    expect(groups.every(g => !g.open)).toBe(true)
+    const summary = within(groups[0].querySelector('summary'))
+    expect(summary.getByText('v1.x')).toBeInTheDocument()
+    expect(summary.getByText('3 releases')).toBeInTheDocument()
+    expect(within(groups[0]).getByRole('heading', { name: 'v1.7.0' })).toBeInTheDocument()
+    expect(within(groups[1].querySelector('summary')).getByText('1 release')).toBeInTheDocument()
+  })
+
+  it('opens every release while they share a major version', async () => {
+    const many = ['v1.5.0', 'v1.4.0', 'v1.3.0', 'v1.2.0', 'v1.1.0'].map((version, i) => ({
+      version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+    }))
+    vi.stubGlobal('fetch', fetchOk(many, []))
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'v1.1.0' })
+    expect(document.querySelector('details.lp-release-older')).toBeNull()
+  })
+
+  it('says so when the notes cannot load', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    render(<LandingPage page="releases" />)
+    await waitFor(() => expect(screen.getByText(/couldn.t load/i)).toBeInTheDocument())
+  })
+
+  it('picks the page from the path', async () => {
+    const { pageFor } = await import('./landing/pageFor.js')
+    expect(pageFor('/releases')).toBe('releases')
+    expect(pageFor('/releases/')).toBe('releases')
+    expect(pageFor('/')).toBe('home')
+    expect(pageFor('/anything')).toBe('home')
   })
 })

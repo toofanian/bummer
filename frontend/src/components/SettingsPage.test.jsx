@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const { signOut } = vi.hoisted(() => ({ signOut: vi.fn().mockResolvedValue({ error: null }) }))
 vi.mock('../supabaseClient', () => ({
@@ -327,4 +327,131 @@ describe('SettingsPage', () => {
     })
   })
 
+
+  describe('release notes (#382)', () => {
+    const RELEASES = [
+      { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
+      { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: [], improved: ['New landing page'], fixed: [] },
+    ]
+
+    const ROADMAP = [
+      { label: 'Next', title: 'Tags and discovery', items: ['Tags section', 'Search for albums'] },
+      { label: 'After', title: 'Apple Music', items: ['Apple Music compatibility'] },
+    ]
+
+    function answerReleases(releases = RELEASES, roadmap = ROADMAP) {
+      fetch.mockImplementation(async url => (String(url).endsWith('/release-notes')
+        ? { ok: true, json: async () => ({ releases, roadmap }) }
+        : { ok: false, status: 404, json: async () => ({}) }))
+    }
+
+    afterEach(() => fetch.mockReset())
+
+    it('loads nothing until Release notes is opened', () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(fetch).not.toHaveBeenCalled()
+    })
+
+    it('opens every release with its new and fixed items, and closes', async () => {
+      answerReleases()
+      const restore = asPhone()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      expect(dialog).toHaveTextContent('v1.2.1')
+      expect(dialog).toHaveTextContent('Rotation levels')
+      expect(dialog).toHaveTextContent('Improved')
+      expect(dialog).toHaveTextContent('Tags tab')
+      expect(dialog).toHaveTextContent('Mini player stutter')
+      expect(dialog).toHaveTextContent('New landing page')
+      expect(dialog).toHaveTextContent('Latest')
+      // Phone: the app's bottom sheet, which slides out before closing.
+      expect(screen.getByTestId('sheet-grabber')).toBeInTheDocument()
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+      restore()
+    })
+
+    it('shows what is coming above the releases', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Tags and discovery'))
+      expect(dialog).toHaveTextContent('Up next')
+      expect(dialog).toHaveTextContent('Search for albums')
+      expect(dialog).toHaveTextContent('Apple Music compatibility')
+      const text = dialog.textContent
+      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
+    })
+
+    it('opens every release of the current major version and folds older majors', async () => {
+      const many = ['v2.1.0', 'v2.0.0', 'v1.9.0', 'v1.8.0', 'v1.7.0', 'v1.6.0', 'v0.2.0'].map((version, i) => ({
+        version, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in ${version}`], fixed: [],
+      }))
+      answerReleases(many, [])
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Change in v2.0.0'))
+      expect(dialog).not.toHaveTextContent('Change in v1.9.0')
+      expect(dialog).not.toHaveTextContent('Up next')
+      const v1 = screen.getByRole('button', { name: /v1\.x/ })
+      expect(v1).toHaveTextContent('4 releases')
+      expect(v1).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(v1)
+      expect(v1).toHaveAttribute('aria-expanded', 'true')
+      expect(dialog).toHaveTextContent('Change in v1.9.0')
+      expect(dialog).toHaveTextContent('Change in v1.6.0')
+      expect(dialog).not.toHaveTextContent('Change in v0.2.0')
+      expect(screen.getByRole('button', { name: /v0\.x/ })).toHaveTextContent('1 release')
+    })
+
+    it('opens all eight releases when they share a major version', async () => {
+      const many = Array.from({ length: 8 }, (_, i) => ({
+        version: `v1.${7 - i}.0`, date: `2026-12-${20 - i}T00:00:00Z`, new: [], improved: [`Change in v1.${7 - i}.0`], fixed: [],
+      }))
+      answerReleases(many, [])
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Change in v1.7.0'))
+      expect(dialog).toHaveTextContent('Change in v1.0.0')
+      expect(within(dialog).queryByRole('button', { expanded: false })).toBeNull()
+    })
+
+    it('closes on Escape', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      await screen.findByRole('dialog', { name: /release notes/i })
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+    })
+
+    it('closes with Done on desktop', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      await screen.findByRole('dialog', { name: /release notes/i })
+      fireEvent.click(screen.getByRole('button', { name: /done/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
+    })
+
+    it('has a View button on desktop', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      expect(screen.getByRole('button', { name: /release notes/i })).toHaveTextContent('View')
+    })
+
+    it('stays quiet when the notes cannot load', async () => {
+      fetch.mockRejectedValue(new Error('offline'))
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent(/couldn.t load/i))
+    })
+  })
 })
