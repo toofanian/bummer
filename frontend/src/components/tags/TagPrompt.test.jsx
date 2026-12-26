@@ -34,6 +34,15 @@ describe('TagPrompt', () => {
     expect(within(row).getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Tag Brightwater', 'Tag Homegrown'])
   })
 
+  it('the toggle skips the app-wide press dim, and its words fade between bright and dim', async () => {
+    respond({ recently_added: added, recently_played: played })
+    render(<TagPrompt session={null} albumCollectionMap={{}} onEditTags={vi.fn()} />)
+    const toggle = await screen.findByRole('button', { name: /^Showing recently/ })
+    // A class with "active:" opts out of the shared press dim (tailwind.css).
+    expect(toggle.className).toContain('active:opacity-100')
+    for (const word of toggle.children) expect(word.className).toContain('transition-colors')
+  })
+
   it('marks albums that already have tags with their count', async () => {
     respond({ recently_added: added, recently_played: [] })
     render(<TagPrompt session={null} albumCollectionMap={{ a1: ['t1', 't2'] }} onEditTags={vi.fn()} />)

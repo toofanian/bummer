@@ -37,19 +37,21 @@ export default function TagPrompt({ session, active = true, albumCollectionMap =
 
   return (
     <div data-testid="tag-prompt" className="flex-shrink-0 flex items-center gap-1 border-t border-border bg-surface">
-      {/* One button: a tap anywhere on it switches between the two. */}
+      {/* One button: a tap anywhere on it switches between the two. The new
+          word fades up as the other fades down; it skips the press dim, which
+          flashed both words at once. */}
       <button
         type="button"
         aria-label={source === 'added' ? 'Showing recently added, tap for recently played' : 'Showing recently played, tap for recently added'}
         onClick={() => setSource(s => (s === 'added' ? 'played' : 'added'))}
-        className="flex-shrink-0 self-stretch flex flex-col justify-center pl-3 pr-2 bg-transparent border-none rounded-none hover:bg-transparent"
+        className="flex-shrink-0 self-stretch flex flex-col justify-center pl-3 pr-2 bg-transparent border-none rounded-none hover:bg-transparent active:opacity-100"
       >
         {SOURCES.map(s => (
           <span
             key={s.id}
-            className={`h-7 flex items-center text-[13px] font-display uppercase tracking-[0.03em] leading-none ${source === s.id ? 'text-text' : 'text-text-dim'}`}
+            className={`h-7 flex items-center text-[13px] font-display uppercase tracking-[0.03em] leading-none transition-colors duration-200 ${source === s.id ? 'text-text' : 'text-text-dim'}`}
           >
-            <span className={`border-b-2 pb-0.5 ${source === s.id ? 'border-accent' : 'border-transparent'}`}>{s.label}</span>
+            <span className={`border-b-2 pb-0.5 transition-colors duration-200 ${source === s.id ? 'border-accent' : 'border-transparent'}`}>{s.label}</span>
           </span>
         ))}
       </button>
