@@ -148,9 +148,36 @@ describe('AlbumPage', () => {
     expect(onOpenCollection).toHaveBeenCalledWith('c1')
   })
 
-  it('hides the In row when the album is in no collection', () => {
+  it('hides the Tags row when the album has no tags and tags cannot be added', () => {
     renderPage({ collections: [] })
+    expect(screen.queryByText('Tags')).not.toBeInTheDocument()
+  })
+
+  it('labels the tag row Tags (#407)', () => {
+    renderPage()
+    expect(screen.getByText('Tags')).toBeInTheDocument()
     expect(screen.queryByText('In')).not.toBeInTheDocument()
+  })
+
+  it('an add button beside the tags opens the tag sheet for this album (#407)', async () => {
+    const onEditTags = vi.fn()
+    renderPage({ onEditTags })
+    const add = screen.getByRole('button', { name: 'Add tags' })
+    await userEvent.click(add)
+    expect(onEditTags).toHaveBeenCalledWith(ALBUM, add)
+  })
+
+  it('shows the Tags row with only the add button when the album has no tags (#407)', async () => {
+    const onEditTags = vi.fn()
+    renderPage({ collections: [], onEditTags })
+    expect(screen.getByText('Tags')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tags' }))
+    expect(onEditTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no add button without onEditTags', () => {
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Add tags' })).not.toBeInTheDocument()
   })
 
   it('tapping a track plays it', async () => {
