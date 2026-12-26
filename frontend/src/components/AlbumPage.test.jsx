@@ -361,3 +361,62 @@ describe('AlbumPage header cover', () => {
     expect(screen.getByAltText(ALBUM.name)).toHaveAttribute('src', 'data:image/svg+xml;charset=utf-8,full')
   })
 })
+
+describe('AlbumPage — pinned compact header (#406)', () => {
+  // jsdom has no layout: place the big header's bottom edge by hand, then
+  // scroll the pane, so the page sees the header go off the top.
+  function scrollTo(top, headerBottom) {
+    const pane = screen.getByTestId('album-page-scroll')
+    const header = screen.getByTestId('album-page-header')
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    header.getBoundingClientRect = () => ({ top: headerBottom - 400, bottom: headerBottom, left: 0, right: 393, width: 393, height: 400 })
+    pane.scrollTop = top
+    pane.dispatchEvent(new Event('scroll'))
+  }
+
+  it('is hidden while the big header is on screen', () => {
+    renderPage()
+    const compact = screen.getByTestId('album-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    expect(compact).toHaveAttribute('inert')
+  })
+
+  it('pins a small cover, title, artist and Play once the header scrolls away', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    const compact = screen.getByTestId('album-compact-header')
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(compact).not.toHaveAttribute('inert')
+    expect(within(compact).getByText('OK Computer')).toBeInTheDocument()
+    expect(within(compact).getByText('Radiohead')).toBeInTheDocument()
+    expect(compact.querySelector('img')).toHaveAttribute('src', expect.stringContaining('cover'))
+  })
+
+  it('its Play starts the whole album', async () => {
+    const h = renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    await userEvent.click(within(screen.getByTestId('album-compact-header')).getByRole('button', { name: 'Play' }))
+    expect(h.onPlay).toHaveBeenCalledWith('alb1')
+  })
+
+  it('hides again when scrolled back up', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    act(() => scrollTo(100, 350))
+    expect(screen.getByTestId('album-compact-header')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('sits outside the scroll pane, so a bounce cannot drag it (#291)', () => {
+    renderPage()
+    const compact = screen.getByTestId('album-compact-header')
+    expect(screen.getByTestId('album-page-scroll').contains(compact)).toBe(false)
+  })
+
+  it('is phone only: desktop keeps the cover and Play in the sidebar', () => {
+    renderPage()
+    expect(screen.getByTestId('album-compact-header').className).toMatch(/\bmd:hidden\b/)
+  })
+})
