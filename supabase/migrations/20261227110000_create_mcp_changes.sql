@@ -26,3 +26,8 @@ ALTER TABLE public.mcp_changes ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY user_isolation ON public.mcp_changes
     USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+-- Per-user limits (#450). A change is pruned to the newest 200 per user after
+-- each write; one lists at most 500 albums, well under 1 MB.
+CREATE TRIGGER enforce_user_limits BEFORE INSERT OR UPDATE ON public.mcp_changes
+    FOR EACH ROW EXECUTE FUNCTION public.enforce_user_limits('user_id', 1000, 1048576);

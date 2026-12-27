@@ -59,6 +59,22 @@ def rate_limit_key(request: Request) -> str:
     user_id = getattr(request.state, "user_id", None)
     if user_id:
         return f"user:{user_id}"
+    return client_ip(request)
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's IP address.
+
+    On Vercel the socket address can be Vercel's own proxy, so every visitor
+    would share one limit. Vercel overwrites X-Forwarded-For with the
+    visitor's IP (a client can't set it), so there it is trusted. Anywhere
+    else the header is whatever the client sent, and is ignored.
+    """
+    if os.getenv("VERCEL"):
+        forwarded = request.headers.get("x-forwarded-for", "")
+        first = forwarded.split(",", 1)[0].strip()
+        if first:
+            return first
     return get_remote_address(request)
 
 

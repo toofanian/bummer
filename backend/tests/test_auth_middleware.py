@@ -301,3 +301,69 @@ def test_get_current_user_refuses_connected_app_tokens():
         with pytest.raises(HTTPException) as exc_info:
             asyncio.run(get_current_user(authorization=f"Bearer {token}"))
     assert exc_info.value.status_code == 401
+
+
+# --- rate_limit_key: which client a limit counts against (#318 open question) ---
+
+
+def _request(headers=None, client=("10.0.0.1", 1234), user_id=None):
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/auth/preview-login",
+        "headers": [
+            (k.lower().encode(), v.encode()) for k, v in (headers or {}).items()
+        ],
+        "client": client,
+    }
+    req = Request(scope)
+    if user_id:
+        req.state.user_id = user_id
+    return req
+
+
+def test_rate_limit_key_prefers_the_signed_in_user(monkeypatch):
+    from auth_middleware import rate_limit_key
+
+    monkeypatch.setenv("VERCEL", "1")
+    req = _request({"x-forwarded-for": "203.0.113.9"}, user_id="u1")
+    assert rate_limit_key(req) == "user:u1"
+
+
+def test_rate_limit_key_on_vercel_uses_the_client_ip_vercel_forwards(monkeypatch):
+    # Vercel overwrites X-Forwarded-For with the visitor's IP (a client can't
+    # set it), so on Vercel it names the real client even when the socket
+    # address is Vercel's own proxy.
+    from auth_middleware import rate_limit_key
+
+    monkeypatch.setenv("VERCEL", "1")
+    req = _request({"x-forwarded-for": "203.0.113.9"}, client=("127.0.0.1", 1))
+    assert rate_limit_key(req) == "203.0.113.9"
+
+
+def test_rate_limit_key_on_vercel_takes_the_first_forwarded_address(monkeypatch):
+    from auth_middleware import rate_limit_key
+
+    monkeypatch.setenv("VERCEL", "1")
+    req = _request({"x-forwarded-for": " 203.0.113.9 , 10.1.2.3"})
+    assert rate_limit_key(req) == "203.0.113.9"
+
+
+def test_rate_limit_key_off_vercel_ignores_forwarded_headers(monkeypatch):
+    # Without Vercel in front, anyone can send X-Forwarded-For: trusting it
+    # would let a client pick a fresh limit on every request.
+    from auth_middleware import rate_limit_key
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    req = _request({"x-forwarded-for": "203.0.113.9"}, client=("10.0.0.1", 1))
+    assert rate_limit_key(req) == "10.0.0.1"
+
+
+def test_rate_limit_key_on_vercel_without_the_header_uses_the_socket(monkeypatch):
+    from auth_middleware import rate_limit_key
+
+    monkeypatch.setenv("VERCEL", "1")
+    req = _request({}, client=("10.0.0.1", 1))
+    assert rate_limit_key(req) == "10.0.0.1"
