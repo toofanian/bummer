@@ -22,6 +22,14 @@ What's coming, in order. Each release is a GitHub milestone with its issues atta
 
 - **Apple Music compatibility**: use Bummer with an Apple Music library (#389). Simpler once albums aren't tied to Spotify.
 
+## Someday: Ratings and reviews
+
+[Milestone](https://github.com/toofanian/bummer/milestone/4)
+
+An idea, not planned yet. Bummer stays a personal library first.
+
+- **Public ratings and reviews**: rate and review albums in your own collection, and see what other people rate and keep (#441)
+
 ## Right now
 
 Beta is taking bug fixes only. New features wait on `main` for the next release.

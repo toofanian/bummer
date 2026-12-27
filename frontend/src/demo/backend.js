@@ -99,6 +99,7 @@ const DEMO_ROADMAP = [
   { label: 'Next', title: 'Tags', items: ['A Tags tab for browsing and organizing tags'] },
   { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
   { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
+  { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
 ]
 
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {
