@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useStoredState } from '../../hooks/useStoredState'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
 import { sameFilter } from '../../lib/libraryFilter'
 import { AllAlbumsIcon, ChevronIcon, MoreIcon, PlusIcon } from '../icons'
 import TagTree from './TagTree'
+import { Menu, NameInput } from './TagMenus'
 
 // Small control and section labels: body type, sentence case (#314).
 const smallCaps = 'text-[13px] font-semibold'
@@ -11,66 +12,6 @@ const isBool = v => v === 'true' || v === 'false'
 
 function DecadeName({ decade }) {
   return <>{decade}<span className="decade-s">s</span></>
-}
-
-// A small popover menu of plain actions, closed by a click outside or Escape.
-function Menu({ label, items, onClose, align = 'right' }) {
-  const ref = useRef(null)
-  const [confirming, setConfirming] = useState(null)
-  useEffect(() => {
-    const onDown = e => { if (ref.current && !ref.current.contains(e.target)) onClose() }
-    const onKey = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [onClose])
-  return (
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={label}
-      className={`absolute top-full mt-1 z-[20] min-w-[170px] py-1 bg-surface border border-border rounded shadow-lg ${align === 'right' ? 'right-0' : 'left-0'}`}
-      onClick={e => e.stopPropagation()}
-    >
-      {items.map(item => (
-        <button
-          key={item.label}
-          type="button"
-          role="menuitem"
-          className={`w-full block text-left px-3 py-2 text-[13px] bg-transparent border-none rounded-none hover:bg-hover ${item.danger ? 'text-red-400' : 'text-text'}`}
-          onClick={() => {
-            if (item.confirm && confirming !== item.label) { setConfirming(item.label); return }
-            onClose()
-            item.onSelect()
-          }}
-        >
-          {confirming === item.label ? item.confirm : item.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function NameInput({ placeholder, onSubmit, onDone }) {
-  const [name, setName] = useState('')
-  return (
-    <input
-      autoFocus
-      className="w-full !text-[13px] !py-1 my-1"
-      placeholder={placeholder}
-      aria-label={placeholder}
-      value={name}
-      onChange={e => setName(e.target.value)}
-      onBlur={onDone}
-      onKeyDown={e => {
-        if (e.key === 'Enter' && name.trim()) { onSubmit(name.trim()); onDone() }
-        else if (e.key === 'Escape') { e.stopPropagation(); onDone() }
-      }}
-    />
-  )
 }
 
 /**

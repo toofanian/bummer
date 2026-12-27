@@ -5,10 +5,9 @@ test('opens straight into the demo account with no login', async ({ page }) => {
   // No top bar (#281): no Bummer name, no floating demo badge.
   await expect(page.getByRole('heading', { name: 'Bummer' })).toHaveCount(0)
   await expect(page.locator('[data-demo-badge]')).toHaveCount(0)
-  for (const name of ['Home', 'Library', 'Digest', 'Settings']) {
+  for (const name of ['Home', 'Library', 'Tags', 'Digest', 'Settings']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
-  await expect(page.getByRole('button', { name: 'Tags', exact: true })).toHaveCount(0)
   // No sign-in or Spotify connect screen.
   await expect(page.getByText(/sign in with google/i)).toHaveCount(0)
   await expect(page.getByText(/connect spotify/i)).toHaveCount(0)

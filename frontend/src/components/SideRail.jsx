@@ -5,11 +5,12 @@
 // sits at the bottom.
 
 import { memo } from 'react'
-import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon } from './icons'
+import { DigestIcon, HomeIcon, LibraryIcon, SettingsIcon, TagIcon } from './icons'
 
 const TOP = [
   { id: 'home', label: 'Home', icon: <HomeIcon size={20} /> },
   { id: 'library', label: 'Library', icon: <LibraryIcon size={20} /> },
+  { id: 'tags', label: 'Tags', icon: <TagIcon size={20} /> },
   { id: 'digest', label: 'Digest', icon: <DigestIcon size={20} /> },
 ]
 const SETTINGS = { id: 'settings', label: 'Settings', icon: <SettingsIcon size={20} /> }

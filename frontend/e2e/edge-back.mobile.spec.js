@@ -91,6 +91,8 @@ test('a short slow edge swipe springs back and stays on the page (#342)', async 
 
 // A flick needs real speed (over 0.5 px/ms), and CDP touch events here land
 // 40-120 ms apart, so this one is dispatched inside the page, 8 ms apart.
+// The gap is a spin, not a timer: on a busy CI runner a setTimeout(8) can
+// take 50 ms or more, which made the flick too slow to count.
 async function flick(page, x0, x1, steps = 4) {
   await page.evaluate(async ([x0, x1, steps]) => {
     const y = innerHeight / 2
@@ -100,9 +102,9 @@ async function flick(page, x0, x1, steps = 4) {
       const touches = type === 'touchend' ? [] : [t]
       target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [t] }))
     }
-    const wait = ms => new Promise(r => setTimeout(r, ms))
+    const wait = ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) { /* spin */ } }
     fire('touchstart', x0)
-    for (let i = 1; i <= steps; i++) { await wait(8); fire('touchmove', x0 + ((x1 - x0) * i) / steps) }
+    for (let i = 1; i <= steps; i++) { wait(8); fire('touchmove', x0 + ((x1 - x0) * i) / steps) }
     fire('touchend', x1)
   }, [x0, x1, steps])
 }

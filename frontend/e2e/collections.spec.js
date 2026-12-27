@@ -45,17 +45,16 @@ test('picking a tag filters the album list; All albums clears it', async ({ page
   await expect.poll(() => albumRows(page).count()).toBeGreaterThan(1)
 })
 
-test('a tag on an album page opens the Library filtered to that tag', async ({ page }) => {
+test('a tag on an album page opens that tag in the Tags section (#354)', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('textbox', { name: 'Search…' }).fill('Cumbia del Sol')
   await albumRow(page, 'Cumbia del Sol').getByText('Cumbia del Sol', { exact: true }).first().click()
   await albumPage(page).getByRole('button', { name: 'Just one', exact: true }).click()
   await expect(albumPage(page)).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
-  await expect(tagRow(page, 'Just one')).toHaveAttribute('aria-selected', 'true')
-  await page.getByRole('textbox', { name: 'Search…' }).fill('')
-  await expect(albumRows(page)).toHaveCount(1)
-  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
+  const pane = page.getByTestId('tag-albums')
+  await expect(pane.getByRole('heading', { name: 'Just one' })).toBeVisible()
+  await expect(pane.locator('[data-testid^="library-tile-"]')).toHaveCount(1)
+  await expect(pane).toContainText('Cumbia del Sol')
 })
 
 test('an empty tag says so', async ({ page }) => {

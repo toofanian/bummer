@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -62,5 +62,48 @@ describe('filterName', () => {
     expect(filterName({ kind: 'folder', id: 'f-calm' }, folders, collections)).toBe('Calm')
     expect(filterName({ kind: 'tag', id: 't-love' }, folders, collections)).toBe('Everything I love')
     expect(filterName({ kind: 'tag', id: 'gone' }, folders, collections)).toBe('All albums')
+  })
+})
+
+describe('Tags section helpers (#354)', () => {
+  const tree = buildTagTree(folders, collections, map)
+
+  it('albumsByTag lists each tag\'s albums in library order', () => {
+    const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }]
+    const byTag = albumsByTag(albums, { a: ['t-love'], b: ['t-love', 't-dinner'], gone: ['t-love'] })
+    expect(byTag.get('t-love').map(a => a.service_id)).toEqual(['a', 'b'])
+    expect(byTag.get('t-dinner').map(a => a.service_id)).toEqual(['b'])
+    expect(byTag.get('t-coffee')).toBeUndefined()
+  })
+
+  it('tagsInFolder counts distinct tags anywhere inside a folder', () => {
+    const moods = tree.folders[0]
+    expect(tagsInFolder(moods)).toBe(2)
+    expect(tagsInFolder(tree.folders[1])).toBe(1)
+  })
+})
+
+describe('withNoFolder (#354)', () => {
+  it('puts the tags in no folder into a "No folder" folder after the real ones', () => {
+    const tree = withNoFolder(buildTagTree(folders, collections, map))
+    expect(tree.tags).toEqual([])
+    const last = tree.folders.at(-1)
+    expect(last).toMatchObject({ kind: 'folder', id: NO_FOLDER, name: 'No folder', fixed: true })
+    expect(last.children.map(n => n.name)).toEqual(['Everything I love', 'Stale'])
+  })
+
+  it('leaves a tree with no loose tags alone', () => {
+    const t = buildTagTree(folders, [collections[1]], { 't-coffee': ['f-calm'] })
+    expect(withNoFolder(t)).toBe(t)
+  })
+
+  it('noFolderDrop reads "No folder" as the top level', () => {
+    expect(noFolderDrop({ kind: 'tag', id: 't', parentId: NO_FOLDER }, { position: 'into', id: NO_FOLDER }))
+      .toEqual([{ kind: 'tag', id: 't', parentId: null }, { position: 'into', id: null }])
+    expect(noFolderDrop({ kind: 'tag', id: 't', parentId: 'f' }, { position: 'before', kind: 'tag', id: 'u', parentId: NO_FOLDER }))
+      .toEqual([{ kind: 'tag', id: 't', parentId: 'f' }, { position: 'before', kind: 'tag', id: 'u', parentId: null }])
+    expect(noFolderDrop({ kind: 'folder', id: 'f', parentId: null }, { position: 'after', kind: 'folder', id: NO_FOLDER, parentId: null }))
+      .toEqual([{ kind: 'folder', id: 'f', parentId: null }, { position: 'into', id: null }])
+    expect(noFolderDrop({ kind: 'folder', id: NO_FOLDER, parentId: null }, { position: 'into', id: 'f' })).toBeNull()
   })
 })

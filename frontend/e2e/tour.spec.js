@@ -19,7 +19,7 @@ test('the tour walks the app from Settings and ends with Done', async ({ page })
     else await dialog.getByRole('button', { name: 'Next' }).click()
     await expect(page.getByRole('dialog').locator('#tour-title')).not.toHaveText(titles.at(-1))
   }
-  expect(titles).toEqual(['Welcome to Bummer', 'Playback', 'Home', 'Rows', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Digest', 'Changes, History, Stats', 'Settings', 'That’s it'])
+  expect(titles).toEqual(['Welcome to Bummer', 'Playback', 'Home', 'Rows', 'Albums', 'Library', 'Filter', 'Rotation', 'Tags', 'Tags tab', 'Digest', 'Changes, History, Stats', 'Settings', 'That’s it'])
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 

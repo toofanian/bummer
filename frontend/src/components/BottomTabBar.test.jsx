@@ -10,9 +10,19 @@ describe('BottomTabBar', () => {
     onTabChange: vi.fn(),
   }
 
-  it('renders Home, Library, Digest and Settings (#281)', () => {
+  it('renders Home, Library, Tags, Digest and Settings (#281, #354)', () => {
     render(<BottomTabBar {...defaultProps} />)
-    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Digest', 'Settings'])
+    expect(screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(['Home', 'Library', 'Tags', 'Digest', 'Settings'])
+  })
+
+  it('opens Tags from its tab and highlights it (#354)', async () => {
+    const user = userEvent.setup()
+    const onTabChange = vi.fn()
+    render(<BottomTabBar {...defaultProps} activeTab="tags" onTabChange={onTabChange} />)
+    const tags = screen.getByRole('button', { name: 'Tags' })
+    expect(tags.className).toContain('text-accent')
+    await user.click(tags)
+    expect(onTabChange).toHaveBeenCalledWith('tags')
   })
 
   it('opens Settings from its tab and highlights it (#281)', async () => {

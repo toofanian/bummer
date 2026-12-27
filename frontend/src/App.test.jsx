@@ -426,7 +426,7 @@ describe('App — Home nav integration', () => {
     clearLocalStorageCache()
   })
 
-  it('renders two nav buttons: Home and Library (tags live in the Library filter)', async () => {
+  it('renders Home, Library and Tags nav buttons (#354)', async () => {
     seedLocalStorageCache()
     setupSuccessfulFetch()
 
@@ -434,7 +434,8 @@ describe('App — Home nav integration', () => {
 
     expect(await screen.findByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^library( syncing)?$/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^(tags|collections)$/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^collections$/i })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
