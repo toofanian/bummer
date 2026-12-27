@@ -246,6 +246,13 @@ describe('polish (#324)', () => {
     expect(bar).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('centres the compact player in the space above its progress line (#414)', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    const bar = screen.getByTestId('now-playing-compact')
+    expect(bar).toHaveClass('top-0', 'bottom-0.5')
+    expect(bar).not.toHaveClass('inset-y-0')
+  })
+
   it('the compact player matches the docked mini player', () => {
     const onOpenDevicePicker = vi.fn()
     render(<FullScreenNowPlaying {...props} onOpenDevicePicker={onOpenDevicePicker} />)
@@ -311,6 +318,22 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     spy.mockRestore()
   })
 
+  it('the area that catches swipes never turns or shrinks, so a second swipe during a spin lands (#413)', () => {
+    let now = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const onNext = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={vi.fn()} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    const area = screen.getByTestId('now-playing-cover-swipe')
+    expect(area).toContainElement(cover)
+    fireEvent.touchStart(area, t(300, 100)); now = 50; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(cover.style.transform).toMatch(/rotate/)
+    expect(area.style.transform).toBe('')
+    now = 300; fireEvent.touchStart(area, t(300, 100)); now = 350; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(onNext).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
+  })
+
   it('tapping Next or Previous spins the cover too, and skips once', async () => {
     const calls = []
     HTMLElement.prototype.animate = function (keyframes) {
@@ -326,7 +349,8 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(360deg) scale(1)')
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }))
     expect(onPrevious).toHaveBeenCalledTimes(1)
-    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    // Tapped during the Next spin, it turns a full turn back from there (#413).
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(0deg) scale(1)')
     delete HTMLElement.prototype.animate
   })
 

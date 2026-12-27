@@ -163,11 +163,14 @@ export default function FullScreenNowPlaying({
   const scrollRef = useRef(null)
   const controlsRef = useRef(null)
   const [compact, setCompact] = useState(false)
+  // Swipes are caught on a wrapper that never turns; only the cover inside it
+  // spins and shrinks, so a swipe during a spin still lands (#413).
+  const coverAreaRef = useRef(null)
   const coverRef = useRef(null)
   const { offset, dragging } = useSwipeDown(paneRef, { onDismiss: onClose, scrollRef, enabled: open })
   // Swipe the cover sideways to spin it like a record and skip (#344).
   // The Next and Previous buttons spin it the same way.
-  const { spin } = useTrackSwipe(coverRef, { onNext, onPrevious, enabled: open && !!track })
+  const { spin } = useTrackSwipe(coverAreaRef, { contentRef: coverRef, onNext, onPrevious, enabled: open && !!track })
 
   // Swipe up on the mini player (#344): it moves the sheet's top with the
   // finger through peek(top), then peek(null) hands back to the open/closed
@@ -273,11 +276,12 @@ export default function FullScreenNowPlaying({
             at={state.progress_at}
           />
         )}
+        {/* Ends above the h-0.5 progress line so its contents sit centred over it, like the mini player (#414). */}
         <div
           data-testid="now-playing-compact"
           aria-hidden={compact ? undefined : 'true'}
           inert={!compact}
-          className={`absolute inset-y-0 left-14 right-3 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
+          className={`absolute top-0 bottom-0.5 left-14 right-3 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
             compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
           }`}
         >
@@ -335,6 +339,7 @@ export default function FullScreenNowPlaying({
       >
         <div className="max-w-[360px] mx-auto flex flex-col items-center">
           {/* Album art (swipe sideways to skip) */}
+          <div ref={coverAreaRef} data-testid="now-playing-cover-swipe" className="w-full">
           <div ref={coverRef} data-testid="now-playing-cover" className="w-full">
           {track && detailsAlbum && onOpenAlbum ? (
             <button
@@ -348,6 +353,7 @@ export default function FullScreenNowPlaying({
           ) : (
             <div className="w-full mt-2">{albumArt}</div>
           )}
+          </div>
           </div>
 
           {/* Track info */}

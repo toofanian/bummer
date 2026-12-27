@@ -64,6 +64,14 @@ async function request(path, options, session) {
   }
 }
 
+const GUESS_HOLD_MS = 4_000
+
+function sameTrack(track, guess) {
+  if (!track) return false
+  if (guess.service_id && track.service_id) return track.service_id === guess.service_id
+  return !!guess.name && track.name === guess.name
+}
+
 export function usePlayback(session = null) {
   const [state, setState] = useState({ is_playing: false, track: null, device: null })
   // The last snapshot from Spotify, stamped with when it was taken.
@@ -75,6 +83,12 @@ export function usePlayback(session = null) {
   const hasSession = !!session
   // Restarts the poll timer from now, for the latest state. Set while polling.
   const reschedulePollRef = useRef(null)
+
+  // The track a skip guessed (#344), held over snapshots that still show an
+  // earlier track until Spotify reports it or GUESS_HOLD_MS passes, so quick
+  // skips in a row don't flip the title back and forth (#413).
+  const heldGuessRef = useRef(null) // { guess, until }
+  const skipSeqRef = useRef(0)
 
   // The last seek made here: { positionMs, at, trackName }.
   const seekRef = useRef(null)
@@ -98,12 +112,20 @@ export function usePlayback(session = null) {
     return { ...data, track: { ...data.track, progress_ms: expected } }
   }, [])
 
-  // `held`: holdSeek already ran on this reply (the poll checks news first).
-  const applySnapshot = useCallback((rawData, requestedAt = Date.now(), held = false) => {
-    const data = held ? rawData : holdSeek(rawData, requestedAt)
+  // `seekChecked`: holdSeek already ran on this reply (the poll checks news first).
+  const applySnapshot = useCallback((rawData, requestedAt = Date.now(), seekChecked = false) => {
+    const data = seekChecked ? rawData : holdSeek(rawData, requestedAt)
     const snapshot = { ...data, progress_at: Date.now() }
     lastPollDataRef.current = snapshot
-    setState(prev => ({ ...prev, ...snapshot }))
+    const held = heldGuessRef.current
+    if (held && (Date.now() >= held.until || sameTrack(snapshot.track, held.guess))) {
+      heldGuessRef.current = null
+    }
+    if (heldGuessRef.current) {
+      setState(prev => ({ ...prev, ...snapshot, track: prev.track, progress_at: prev.progress_at }))
+    } else {
+      setState(prev => ({ ...prev, ...snapshot }))
+    }
     reschedulePollRef.current?.()
   }, [holdSeek])
 
@@ -258,15 +280,22 @@ export function usePlayback(session = null) {
   // Skips take a guess at the new track (lib/skipGuess.js) and show it at
   // once, so the title changes with the cover's spin (#344); a failed skip
   // puts the old track back, the next poll settles the rest.
+  // Only the latest skip may put the track back if it fails, so an earlier
+  // skip failing never undoes a later one (#413).
   const skip = useCallback(async (path, guess) => {
     const before = stateRef.current
+    const seq = ++skipSeqRef.current
     if (guess && before.track) {
       setState(prev => (prev.track
         ? { ...prev, track: { ...prev.track, ...guess }, progress_at: Date.now() }
         : prev))
+      heldGuessRef.current = (guess.service_id || guess.name)
+        ? { guess, until: Date.now() + GUESS_HOLD_MS }
+        : null
     }
     const err = await control(path, { method: 'POST' })
-    if (err && guess && before.track) {
+    if (err && guess && before.track && seq === skipSeqRef.current) {
+      heldGuessRef.current = null
       setState(prev => ({ ...prev, track: before.track, progress_at: before.progress_at }))
     }
     return err

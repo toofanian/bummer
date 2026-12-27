@@ -1081,3 +1081,68 @@ describe('optimistic skip (#344)', () => {
     expect(result.current.state.track.name).toBe('Track One')
   })
 })
+
+describe('quick skips in a row (#413)', () => {
+  const T1 = { ...PLAYBACK_STATE, track: { ...PLAYBACK_STATE.track, service_id: 't1' } }
+  const at = name => ({ ...T1, track: { ...T1.track, service_id: name.toLowerCase().replace('track ', 't'), name, progress_ms: 0 } })
+  const guess = n => ({ service_id: `t${n}`, name: `Track ${['', 'One', 'Two', 'Three'][n]}`, progress_ms: 0 })
+
+  it('a snapshot from before the skips landed does not flip the title back', async () => {
+    vi.useFakeTimers()
+    let snapshot = T1
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: async () => snapshot })
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await result.current.nextTrack(guess(2)) })
+    await act(async () => { await result.current.nextTrack(guess(3)) })
+    expect(result.current.state.track.name).toBe('Track Three')
+    // Spotify has only caught up with the first skip so far.
+    snapshot = at('Track Two')
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+    expect(result.current.state.track.name).toBe('Track Three')
+    // Now it reports the last one: from here snapshots count again.
+    snapshot = at('Track Three')
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
+    expect(result.current.state.track.name).toBe('Track Three')
+    snapshot = at('Track One')
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000) })
+    expect(result.current.state.track.name).toBe('Track One')
+  })
+
+  it('if Spotify never reports the guessed track, the next snapshot wins after a few seconds', async () => {
+    vi.useFakeTimers()
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: async () => T1 })
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await result.current.nextTrack(guess(2)) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+    expect(result.current.state.track.name).toBe('Track Two')
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000) })
+    expect(result.current.state.track.name).toBe('Track One')
+  })
+
+  it('an earlier skip failing does not undo a later one', async () => {
+    let failFirst
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/next') && !failFirst) return new Promise(r => { failFirst = () => r({ ok: false, status: 500 }) })
+      if (url.includes('/playback/state')) return Promise.resolve({ ok: true, json: async () => T1 })
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    let first
+    act(() => { first = result.current.nextTrack(guess(2)) })
+    await act(async () => { await result.current.nextTrack(guess(3)) })
+    await act(async () => { failFirst(); await first })
+    expect(result.current.state.track.name).toBe('Track Three')
+  })
+})

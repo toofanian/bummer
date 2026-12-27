@@ -248,11 +248,11 @@ describe('MiniPlaybackBar swipes (#344)', () => {
     expect(onPrevious).toHaveBeenCalledTimes(1)
   })
 
-  it('the cover turns with the finger like a record', () => {
+  it('the cover tilts a little with the finger', () => {
     const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn() })
     now = 0; fireEvent.touchStart(bar, t(200, 20))
     now = 50; fireEvent.touchMove(bar, t(160, 20))
-    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(40deg) scale(0.71)')
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(4.29deg) scale(0.933)')
   })
 
   it('swiping up drags the Now Playing sheet and opens it', () => {
@@ -296,6 +296,18 @@ describe('MiniPlaybackBar progress line', () => {
     const line = screen.getByTestId('mini-progress-line')
     expect(line).toHaveClass('bottom-0', 'h-0.5', 'bg-accent')
     expect(line.style.width).toBe('25%')
+  })
+
+  it('centres the contents in the space above the progress line (#414)', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'], progress_ms: 45000, duration_ms: 180000 }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    // The line is h-0.5 along the bottom edge, so the bar keeps that much padding below its contents.
+    expect(screen.getByTestId('mini-playback-bar')).toHaveClass('pb-0.5')
   })
 
   it('has no line when the track length is unknown', () => {
