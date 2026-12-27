@@ -57,7 +57,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
           }}
         />
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
+      <div data-testid="tag-picker-list" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
         {shown.map(c => {
           const checked = memberIds.has(c.id)
           return (
