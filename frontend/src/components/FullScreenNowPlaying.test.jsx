@@ -278,6 +278,22 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     spy.mockRestore()
   })
 
+  it('the area that catches swipes never turns or shrinks, so a second swipe during a spin lands (#413)', () => {
+    let now = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const onNext = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={vi.fn()} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    const area = screen.getByTestId('now-playing-cover-swipe')
+    expect(area).toContainElement(cover)
+    fireEvent.touchStart(area, t(300, 100)); now = 50; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(cover.style.transform).toMatch(/rotate/)
+    expect(area.style.transform).toBe('')
+    now = 300; fireEvent.touchStart(area, t(300, 100)); now = 350; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(onNext).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
+  })
+
   it('tapping Next or Previous spins the cover too, and skips once', async () => {
     const calls = []
     HTMLElement.prototype.animate = function (keyframes) {
