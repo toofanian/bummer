@@ -14,10 +14,22 @@ const ROW_H = { desktop: 50, phone: 52 }
 const GRID_GAP = { desktop: 12, phone: 4 }
 const CAPTION_H = 36
 
+// A label row's logo for Avatar: undefined while `labelLogos` (when given)
+// has no answer for it yet. Self-released, Unknown and the like have none.
+function rowLogo(row, labelLogos) {
+  if (row.kind !== 'label' || (row.groupKind ?? 'label') !== 'label' || labelLogos == null) return null
+  return row.key in labelLogos ? labelLogos[row.key] : undefined
+}
+
+// `logo` is a label's logo, null for none, or undefined while it isn't known
+// yet: a blank tile then, so a cover doesn't show and get swapped (#425).
 function Avatar({ row, size, imageUrl, logo }) {
   if (row.kind === 'artist') return <ArtistProfileImage name={row.name} imageUrl={imageUrl} size={size} />
   if (logo) return <LabelLogo logo={logo} size={size} />
   const style = size ? { width: size, height: size } : undefined
+  if (logo === undefined) {
+    return <div data-testid="label-logo-pending" className="album-cover bg-surface-2 flex-shrink-0 w-full h-full" style={style} />
+  }
   return row.cover
     ? <img ref={decodeAhead} {...albumArtProps(row.cover, size || 300, 300)} alt="" className="bg-surface-2 album-cover object-cover block flex-shrink-0 w-full h-full" style={style} />
     : (
@@ -206,7 +218,7 @@ export default function LibraryGroupList({
   isMobile,
   filtered,
   artistImages = {},
-  labelLogos = {},
+  labelLogos = null,
   onOpen,
   resetKey,
   scrollKey,
@@ -276,12 +288,12 @@ export default function LibraryGroupList({
       return (
         <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, columnGap: gap, paddingTop: gap }}>
           {item.rows.map(row => (
-            <GroupTile key={row.key} row={row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[row.name]} logo={row.kind === 'label' ? labelLogos[row.key] : null} onOpen={onOpen} />
+            <GroupTile key={row.key} row={row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[row.name]} logo={rowLogo(row, labelLogos)} onOpen={onOpen} />
           ))}
         </div>
       )
     }
-    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} logo={item.row.kind === 'label' ? labelLogos[item.row.key] : null} artistImages={artistImages} onOpen={onOpen} />
+    return <GroupRow row={item.row} isMobile={isMobile} filtered={filtered} imageUrl={artistImages[item.row.name]} logo={rowLogo(item.row, labelLogos)} artistImages={artistImages} onOpen={onOpen} />
   }
 
   return (

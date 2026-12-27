@@ -99,6 +99,22 @@ describe('label logos', () => {
     expect(new Set(asked).size).toBe(asked.length)
   })
 
+  it('on the next open, shows the logos already looked up without asking again (#425)', async () => {
+    const first = render(<App />)
+    await openLibraryTab('Labels')
+    await within(await screen.findByTestId('label-row-Copperleaf')).findByTestId('label-logo')
+    first.unmount()
+    const asked = harness.callsTo('POST', '/library/label-logos').length
+
+    render(<App />)
+    await openLibraryTab('Labels')
+    const copperleaf = await screen.findByTestId('label-row-Copperleaf')
+    expect(within(copperleaf).getByTestId('label-logo')).toBeInTheDocument()
+    expect(screen.queryAllByTestId('label-logo-pending')).toHaveLength(0)
+    await new Promise(r => setTimeout(r, 50))
+    expect(harness.callsTo('POST', '/library/label-logos')).toHaveLength(asked)
+  })
+
   it('a failed logo lookup leaves the Labels list working, with covers', async () => {
     harness.fail('POST', '/library/label-logos', 500)
     render(<App />)
