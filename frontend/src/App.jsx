@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom'
 // "Artist Name" or {"name": "Artist Name", "id": "..."} depending on
 // cache state. This ensures the frontend always sees strings.
 // The album page's Back link is named after the screen it returns to.
-const VIEW_LABELS = { home: 'Home', library: 'Library', tags: 'Tags', digest: 'Digest' }
+const VIEW_LABELS = { home: 'Home', library: 'Library', digest: 'Digest' }
 function albumBackLabel(view) {
   return VIEW_LABELS[view] || 'Back'
 }
@@ -16,7 +16,6 @@ function backLabelFor(entry, fallback) {
   if (!entry) return fallback
   if (entry.detailsAlbumId) return 'Album'
   if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind.endsWith('artist') ? 'Artist' : 'Label'
-  if (entry.view === 'tags' && entry.tagsTagId) return 'Tag'
   return albumBackLabel(entry.view)
 }
 
@@ -37,7 +36,6 @@ import {
   FolderManagerPage,
   DigestView,
   SettingsPage,
-  TagsPage,
   OnboardingWizard,
   SignupScreen,
   FullScreenNowPlaying,
@@ -48,7 +46,6 @@ import { usePlayback } from './usePlayback'
 import DevicePicker from './components/DevicePicker'
 import Spinner from './components/ui/Spinner'
 import HomePage from './components/HomePage'
-import TagPrompt from './components/tags/TagPrompt'
 import BottomTabBar from './components/BottomTabBar'
 import { TabStack, TabPane } from './components/TabPanes'
 import SideRail from './components/SideRail'
@@ -64,6 +61,7 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import { buildTagTree } from './lib/tagTree'
+import { asPicks } from './lib/libraryFilter'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
 import { copyAlbumLink } from './lib/albumLink'
@@ -132,11 +130,7 @@ async function loadCollectionFoldersMap(session) {
 }
 
 export default function App() {
-  const [view, setView] = useState('home') // 'home' | 'library' | 'tags' | 'digest' | 'settings' | 'folder-manager'
-  // The tag open in the Tags section (#354), or null for its tree.
-  const [tagsTagId, setTagsTagId] = useState(null)
-  // The screen Manage folders returns to.
-  const [folderManagerFrom, setFolderManagerFrom] = useState('library')
+  const [view, setView] = useState('home') // 'home' | 'library' | 'digest' | 'settings' | 'folder-manager'
   // The synced (Spotify) library; `albums` below adds the albums saved from
   // the catalogue (#397).
   const [syncedAlbums, setAlbums] = useState([])
@@ -594,7 +588,7 @@ export default function App() {
   // swipe from the left edge (#342).
   const contentRef = useRef(null)
   const nav = useNavStack({
-    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search, tagsTagId }),
+    snapshot: () => ({ view, librarySubView, libraryPage, detailsAlbumId, detailsFallback, libraryFilter, search }),
     // A picture of the screen being left, shown under the swipe.
     capture: () => (isMobile ? captureGhost(contentRef.current) : null),
     restore: s => {
@@ -607,7 +601,6 @@ export default function App() {
       setLibrarySubView(s.librarySubView)
       setLibraryPage(s.libraryPage)
       setLibraryFilter(s.libraryFilter)
-      setTagsTagId(s.tagsTagId ?? null)
       setSearch(s.search)
       setDetailsFallback(s.detailsFallback)
       setDetailsAlbumId(s.detailsAlbumId)
@@ -913,12 +906,15 @@ export default function App() {
     }
   }
 
-  // A tag link anywhere (album page) opens that tag in the Tags section (#354).
+  // A tag link anywhere (album page) opens the Library's Albums filtered to
+  // that tag (#283, #439).
   function handleOpenTag(id) {
     navPush()
     closeAlbum()
-    setView('tags')
-    setTagsTagId(id)
+    setView('library')
+    setLibrarySubView('albums')
+    setLibraryPage(null)
+    setLibraryFilter([{ kind: 'tag', id }])
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -1275,13 +1271,6 @@ export default function App() {
     onOpenLabel: onOpenCatalogLabel,
   } : null), [catalogEnabled, catalog, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
   const onEditTags = useStableCallback(handleEditTags)
-  // Recent albums to tag along the bottom of Tags (#354). Built here, once
-  // per change, so the memoized Tags screen isn't re-rendered for nothing.
-  const tagsActive = view === 'tags'
-  const tagPrompt = useMemo(
-    () => <TagPrompt session={session} active={tagsActive} albumCollectionMap={albumCollectionMap} onEditTags={onEditTags} />,
-    [session, tagsActive, albumCollectionMap, onEditTags],
-  )
   // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
   // copy of the album (label, artists as names) when there is one.
   const onAlbumMenu = useStableCallback((album, el) => {
@@ -1301,17 +1290,8 @@ export default function App() {
     closeAlbum()
     setView(tab)
     if (tab === 'library') setLibraryPage(null)
-    // The Tags tab opens on its tree.
-    if (tab === 'tags') setTagsTagId(null)
     setSearch('')
   }, [closeAlbum, navClear])
-  // Picking a tag in the Tags section (#354) opens its own page, which Back
-  // (or an edge swipe) leaves.
-  const pickTag = useCallback(id => {
-    navPush()
-    setTagsTagId(id)
-  }, [navPush])
-  const closeTag = useCallback(() => { if (!goBack()) setTagsTagId(null) }, [goBack])
   const tourStepList = useMemo(() => tourSteps({ isMobile }), [isMobile])
   const showTourStep = useCallback(step => {
     if (!step.view) return
@@ -1350,9 +1330,9 @@ export default function App() {
   const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
     if (__DEMO_MODE__) demoMenu.onTab(tab)
-    const current = view === 'home' || view === 'digest' || view === 'settings' || view === 'tags' ? view : 'library'
+    const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
     if (tab !== current) return switchTab(tab)
-    const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage) && !(tab === 'tags' && tagsTagId)
+    const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
     if (atRoot) {
       scrollToTop(tabStackRef.current?.querySelector(`:scope > [data-tab="${tab}"]`))
       return
@@ -1360,10 +1340,7 @@ export default function App() {
     if (nav.bottom?.view === tab && nav.root()) return
     switchTab(tab)
   })
-  const manageFolders = useCallback(() => {
-    setFolderManagerFrom(view === 'tags' ? 'tags' : 'library')
-    setView('folder-manager')
-  }, [view])
+  const manageFolders = useCallback(() => setView('folder-manager'), [])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
     [libraryPage?.kind, albums],
@@ -1468,37 +1445,6 @@ export default function App() {
 
   // The Library (#263): the Albums / Artists / Labels list, or the artist or
   // label page opened from it.
-  // The Tags section (#354).
-  function renderTags(mobile) {
-    return (
-      <TagsPage
-        isMobile={mobile}
-        tree={tagTree}
-        albums={albums}
-        albumCollectionMap={albumCollectionMap}
-        selectedId={tagsTagId}
-        onSelect={pickTag}
-        onBack={closeTag}
-        backLabel={backLabelFor(nav.top, 'Tags')}
-        tagsError={!!collectionsError}
-        onRetryTags={retryLoadData}
-        onCreateTag={onCreateTag}
-        onCreateFolder={onCreateFolder}
-        onManageFolders={manageFolders}
-        onRenameTag={onRenameTag}
-        onDeleteTag={onDeleteTag}
-        onTreeDrop={onTreeDrop}
-        playingId={indicatorAlbumId}
-        playbackPaused={!playback.is_playing}
-        onOpenAlbum={openAlbum}
-        onArtistClick={onArtistClick}
-        onEditTags={onEditTags}
-        rotationMap={rotationMap}
-        footer={tagPrompt}
-      />
-    )
-  }
-
   function renderLibrary(mobile) {
     if (albumsLoading && albums.length === 0) {
       return (
@@ -1612,7 +1558,7 @@ export default function App() {
     const showBar = !!nav.top && view === 'library' && !detailsAlbumId
     return (
       <div className="flex-1 min-h-0 flex flex-col">
-        {showBar && <PageBar title={libraryFilter?.kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
+        {showBar && <PageBar title={asPicks(libraryFilter).length === 1 && asPicks(libraryFilter)[0].kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
         {list}
       </div>
     )
@@ -1636,9 +1582,6 @@ export default function App() {
             <TabPane active={view === 'library'} tabId="library" className="flex flex-col overflow-hidden">
               {renderLibrary(true)}
             </TabPane>
-            <TabPane active={view === 'tags'} tabId="tags" className="flex flex-col overflow-hidden">
-              {renderTags(true)}
-            </TabPane>
             <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
@@ -1655,7 +1598,7 @@ export default function App() {
                   onDelete={handleDeleteFolder}
                   onMove={handleMoveFolder}
                   onReorder={handleReorderFolders}
-                  onClose={() => setView(folderManagerFrom)}
+                  onClose={() => setView('library')}
                 />
               </div>
             )}
@@ -1734,7 +1677,7 @@ export default function App() {
         />
 
         <BottomTabBar
-          activeTab={view === 'home' || view === 'digest' || view === 'settings' || view === 'tags' ? view : 'library'}
+          activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
           onTabChange={pressTab}
           syncing={albumsLoading || syncing}
         />
@@ -1765,7 +1708,7 @@ export default function App() {
 
       <div className="flex-1 flex min-h-0">
       <SideRail
-        active={view === 'home' || view === 'digest' || view === 'settings' || view === 'tags' ? view : 'library'}
+        active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
         syncing={albumsLoading || syncing}
         onChange={pressTab}
       />
@@ -1778,9 +1721,6 @@ export default function App() {
           </TabPane>
           <TabPane active={view === 'library'} tabId="library" className="flex flex-col">
             {renderLibrary(false)}
-          </TabPane>
-          <TabPane active={view === 'tags'} tabId="tags" className="flex flex-col overflow-hidden">
-            {renderTags(false)}
           </TabPane>
           <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
@@ -1798,7 +1738,7 @@ export default function App() {
                 onDelete={handleDeleteFolder}
                 onMove={handleMoveFolder}
                 onReorder={handleReorderFolders}
-                onClose={() => setView(folderManagerFrom)}
+                onClose={() => setView('library')}
               />
             </div>
           )}

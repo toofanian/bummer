@@ -3,7 +3,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { useStoredState } from '../../hooks/useStoredState'
 import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/organize'
 import { buildTagTree } from '../../lib/tagTree'
-import { builtInFilters, filterExistsIn, filterLabel, filterLibraryAlbums } from '../../lib/libraryFilter'
+import { builtInFilters, facetCounts, filterLabel, filterLibraryAlbums, isFilterTab, livePicks, togglePick } from '../../lib/libraryFilter'
 import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
 import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
@@ -13,11 +13,10 @@ import TabBar from '../TabBar'
 import { scrollTabToTop } from '../../lib/scrollToTop'
 import { useScrollPager } from '../../hooks/useScrollPager'
 import { TabStack, TabPane } from '../TabPanes'
-import LibraryFilter from './LibraryFilter'
+import LibraryFilter, { ActivePicks } from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
 import { RotationOptions, RotationPopover } from './RotationMenu'
-import { rotationCounts } from '../../lib/rotation'
 import { groupByLabel } from '../../lib/labels'
 import { useCatalog } from '../catalog/CatalogContext'
 import CatalogSearchResults from '../catalog/CatalogSearchResults'
@@ -229,7 +228,8 @@ function LibraryView({
   const [sheet, setSheet] = useState(null) // 'filter' | 'organize' | null
   // False once a pick is made: the sheet shows the pick, then slides away.
   const [sheetOpen, setSheetOpen] = useState(true)
-  const [sheetTop, setSheetTop] = useState(null)
+  // The Filter sheet's open tab (#439), kept for next time.
+  const [filterTab, setFilterTab] = useStoredState('library_filter_tab', isFilterTab, 'tags')
   const rowRef = useRef(null)
   // Phone: the search bar replaces the control row while open. It stays open
   // when the view comes back with search text.
@@ -253,20 +253,30 @@ function LibraryView({
   const spotifyResults = searchingSpotify ? <CatalogSearchResults query={search} labels={libraryLabels} libraryMatches={libraryMatches} /> : null
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
-  const ctx = { folders, collections, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap }
-  // A filter whose tag, folder, genre or decade is gone falls back to All albums.
-  const filter = filterExistsIn(filterState, ctx) ? filterState : null
+  const ctx = useMemo(
+    () => ({ folders, collections, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap }),
+    [folders, collections, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap],
+  )
+  // The picks in force (#439), one per filter tab. A pick whose tag, folder,
+  // genre or decade is gone drops out.
+  const picks = useMemo(() => livePicks(filterState, ctx), [filterState, ctx])
+  const filter = picks.length ? picks : null
+  // A single pick, for messages that name what it is.
+  const only = picks.length === 1 ? picks[0] : null
+  const filterKey = picks.map(p => `${p.kind}:${p.id}`).join('|')
   function setFilter(next) {
-    if (onFilterChange) onFilterChange(next)
-    else setOwnFilter(next)
+    const value = next?.length ? next : null
+    if (onFilterChange) onFilterChange(value)
+    else setOwnFilter(value)
   }
+  const labelOf = useCallback(p => filterLabel(p, ctx), [ctx])
 
   const tree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
   const shown = useMemo(() => {
-    const filtered = filterLibraryAlbums(albums, filter, { folders, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap })
+    const filtered = filterLibraryAlbums(albums, picks, ctx)
     return filterAlbums(filtered, search)
-  }, [albums, filter, folders, collectionFoldersMap, albumCollectionMap, builtIn, rotationMap, search])
-  const rotationCountsAll = useMemo(() => rotationCounts(albums, rotationMap), [albums, rotationMap])
+  }, [albums, picks, ctx, search])
+  const counts = useMemo(() => facetCounts(albums, picks, ctx), [albums, picks, ctx])
 
   // The Rotation menu for one row (#312): a popover on desktop, a sheet on the phone.
   const [rotationMenu, setRotationMenu] = useState(null) // { album, anchor }
@@ -311,12 +321,12 @@ function LibraryView({
   const artistGroups = useMemo(() => organizeGroupRows(artistRows, artistMode), [artistRows, artistMode])
   const labelGroups = useMemo(() => organizeGroupRows(labelRows, labelMode), [labelRows, labelMode])
 
-  const name = filterLabel(filter, ctx)
+  // One pick: its name. Several: how many (#439).
+  const name = picks.length > 1 ? `${picks.length} filters` : filterLabel(filter, ctx)
   const modeLabel = options.find(o => o.value === mode)?.label
   const narrowed = !!filter || !!search
 
   function openSheet(which) {
-    setSheetTop(rowRef.current ? Math.round(rowRef.current.getBoundingClientRect().bottom) : null)
     setSheetOpen(true)
     setSheet(which)
   }
@@ -326,9 +336,9 @@ function LibraryView({
     if (id === 'albums') {
       if (shown.length) return null
       if (search) return `No albums match “${search}”.`
-      if (filter?.kind === 'folder') return 'No albums in this folder yet.'
-      if (filter?.kind === 'tag') return 'No albums with this tag yet.'
-      if (filter?.kind === 'rotation') return filter.id === 'none' ? 'Every album has a rotation.' : 'No albums at this rotation yet.'
+      if (only?.kind === 'folder') return 'No albums in this folder yet.'
+      if (only?.kind === 'tag') return 'No albums with this tag yet.'
+      if (only?.kind === 'rotation') return only.id === 'none' ? 'Every album has a rotation.' : 'No albums at this rotation yet.'
       return 'No albums here.'
     }
     const rows = id === 'artists' ? artistRows : labelRows
@@ -340,8 +350,8 @@ function LibraryView({
     const empty = emptyFor(id)
     if (empty) return <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
     const idMode = id === 'artists' ? artistMode : id === 'labels' ? labelMode : albumMode
-    const resetKey = `${id}:${idMode}:${filter?.kind}:${filter?.id}:${search}`
-    const scrollKey = `library-${id}:${filter?.kind ?? 'all'}:${filter?.id ?? ''}`
+    const resetKey = `${id}:${idMode}:${filterKey}:${search}`
+    const scrollKey = `library-${id}:${filterKey || 'all'}`
     if (id === 'albums') {
       return (
         <LibraryAlbumList
@@ -385,7 +395,14 @@ function LibraryView({
   const filterProps = {
     tree,
     builtIn,
-    selected: filter,
+    selected: picks,
+    scope: ctx,
+    onSelect: setFilter,
+    counts,
+    labelOf,
+    tab: filterTab,
+    onTabChange: setFilterTab,
+    showRotation: !!rotationMap,
     onCreateTag,
     onCreateFolder,
     onManageFolders,
@@ -394,7 +411,6 @@ function LibraryView({
     onTreeDrop,
     tagsError,
     onRetryTags,
-    rotationCounts: rotationCountsAll,
   }
 
   if (isMobile) {
@@ -441,7 +457,7 @@ function LibraryView({
               onClick={() => openSheet('filter')}
             >
               <span className={`flex ${filter ? '' : 'text-text-dim'}`}><FilterIcon size={15} /></span>
-              <span className="truncate">{name}</span>
+              <span className="truncate">{filter ? name : 'Filter'}</span>
               <span className="flex text-text-dim"><ChevronIcon size={10} direction="down" /></span>
             </button>
             <div className="flex-1" />
@@ -452,7 +468,7 @@ function LibraryView({
               onClick={() => openSheet('organize')}
             >
               <span className="flex"><SortIcon size={15} /></span>
-              <span className="text-text">{modeLabel}</span>
+              <span className="text-text">{mode === 'none' ? 'Sort' : modeLabel}</span>
               <ChevronIcon size={10} direction="down" />
             </button>
             <ViewToggle value={viewMode} onChange={setViewMode} size={17} />
@@ -486,11 +502,13 @@ function LibraryView({
           ))}
         </TabStack>
         {sheet === 'filter' && (
-          <BottomSheet title="Filter" top={sheetTop} open={sheetOpen} onClose={() => setSheet(null)}>
+          // Nearly full height (#439): the tag tree and its editing need the room.
+          <BottomSheet title="Filter" tall top="calc(var(--app-top-inset, 0px) + 12px)" open={sheetOpen} onClose={() => setSheet(null)}>
             <LibraryFilter
               {...filterProps}
               variant="sheet"
-              onSelect={f => { setFilter(f); if (f?.kind !== 'folder') setSheetOpen(false) }}
+              total={shown.length}
+              onDone={() => setSheetOpen(false)}
               onManageFolders={onManageFolders && (() => { setSheet(null); onManageFolders() })}
             />
           </BottomSheet>
@@ -515,11 +533,8 @@ function LibraryView({
     <div className="flex-1 flex min-h-0">
       {/* Header rows sit above their scroll panes, not sticky inside them, so a
           trackpad bounce can't drag them down (#291). */}
-      <aside aria-label="Filter" data-tour="library-filter" className="w-[232px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
-        <div className={`${smallCaps} flex-shrink-0 mx-3 flex items-center h-12 px-1.5 border-b border-border text-text-dim`}>Filter</div>
-        <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
-          <LibraryFilter {...filterProps} variant="sidebar" onSelect={setFilter} />
-        </div>
+      <aside aria-label="Filter" data-tour="library-filter" className="w-[272px] flex-shrink-0 border-r border-border flex flex-col min-h-0">
+        <LibraryFilter {...filterProps} variant="sidebar" />
       </aside>
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
         <div className="flex-shrink-0 mx-6 flex items-stretch gap-4 h-12 border-b border-border">
@@ -540,6 +555,20 @@ function LibraryView({
             )}
           </div>
         </div>
+        {/* What filters the list, always in view (#439). */}
+        {picks.length > 0 && (
+          <div className="flex-shrink-0 mx-6 pt-3 flex items-center gap-3">
+            <ActivePicks picks={picks} labelOf={labelOf} size="bar" onRemove={p => setFilter(togglePick(picks, p))} />
+            <button
+              type="button"
+              aria-label="Clear filters"
+              className={`${smallCaps} flex-shrink-0 h-7 px-1 bg-transparent border-none rounded-none text-text-dim hover:text-text hover:bg-transparent`}
+              onClick={() => setFilter([])}
+            >
+              Clear
+            </button>
+          </div>
+        )}
         {rotationMenu && (
           <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
         )}

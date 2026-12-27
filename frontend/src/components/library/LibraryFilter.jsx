@@ -1,30 +1,227 @@
-import { useState } from 'react'
-import { useStoredState } from '../../hooks/useStoredState'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
-import { sameFilter } from '../../lib/libraryFilter'
-import { AllAlbumsIcon, ChevronIcon, MoreIcon, PlusIcon } from '../icons'
+import { FILTER_TABS, picksIn, pickOf, togglePick } from '../../lib/libraryFilter'
+import { NO_FOLDER, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
+import { plural } from '../../lib/libraryGroups'
+import { useScrollPager } from '../../hooks/useScrollPager'
+import { FolderIcon, MoreIcon, PlusIcon, TagIcon } from '../icons'
+import TabBar from '../TabBar'
+import { TabStack, TabPane } from '../TabPanes'
+import BottomSheet, { SheetTitleActions } from './BottomSheet'
+import { useSheetTitleSlot } from './sheetTitleSlot'
 import TagTree from './TagTree'
 import { Menu, NameInput } from './TagMenus'
+import { RotationSymbol } from './RotationMenu'
 
-// Small control and section labels: body type, sentence case (#314).
-const smallCaps = 'text-[13px] font-semibold'
-const isBool = v => v === 'true' || v === 'false'
+
+const ROTATION_IDS = [...ROTATION_LEVELS.map(l => l.value), UNASSIGNED]
+const NO_COUNTS = { tags: new Map(), genre: new Map(), decade: new Map(), rotation: new Map() }
 
 function DecadeName({ decade }) {
   return <>{decade}<span className="decade-s">s</span></>
 }
 
+function CloseGlyph({ size = 10 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M1.5 1.5 8.5 8.5M8.5 1.5 1.5 8.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+// A note for a genre, a calendar page for a decade.
+function GenreGlyph({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <ellipse cx="4.4" cy="12.3" rx="2" ry="1.6" fill="currentColor" />
+      <ellipse cx="11.4" cy="10.6" rx="2" ry="1.6" fill="currentColor" />
+    </svg>
+  )
+}
+function DecadeGlyph({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function PickIcon({ pick, size }) {
+  const icon = {
+    tag: () => <TagIcon size={size} />,
+    folder: () => <FolderIcon size={size} />,
+    genre: () => <GenreGlyph size={size} />,
+    decade: () => <DecadeGlyph size={size} />,
+    rotation: () => (pick.id === UNASSIGNED
+      ? <span className="block rounded-full border border-dashed border-current" style={{ width: size - 3, height: size - 3 }} />
+      : <RotationSymbol level={pick.id} size={size} />),
+  }[pick.kind]
+  return <span data-pick-icon={pick.kind} className="flex items-center justify-center">{icon?.()}</span>
+}
+
+const pickKey = p => `${p.kind}-${p.id}`
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+// Slides chips to their new places (FLIP) and grows new ones in, so a new
+// pick is seen arriving at the start and the gap closes when one goes.
+function useChipMotion(keys) {
+  const listRef = useRef(null)
+  const rects = useRef(new Map())
+  const known = useRef(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const before = known.current
+    const added = before ? keys.filter(k => !before.has(k)) : []
+    const still = !reducedMotion()
+    if (added.length) list.scrollTo?.({ left: 0, behavior: still ? 'smooth' : 'auto' })
+    const next = new Map()
+    for (const el of list.children) {
+      const key = el.dataset.key
+      const rect = el.getBoundingClientRect()
+      next.set(key, rect)
+      if (!still || !before || !el.animate) continue
+      const old = rects.current.get(key)
+      if (!before.has(key)) {
+        el.animate(
+          [{ opacity: 0, transform: 'translateX(-16px) scale(0.6)' }, { opacity: 1, transform: 'none' }],
+          { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+        )
+      } else if (old && (old.left !== rect.left || old.top !== rect.top)) {
+        el.animate(
+          [{ transform: `translate(${old.left - rect.left}px, ${old.top - rect.top}px)` }, { transform: 'none' }],
+          { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        )
+      }
+    }
+    rects.current = next
+    known.current = new Set(keys)
+  }, [keys.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  return listRef
+}
+
 /**
- * The Library filter (#263): All albums, then collapsible sections for the
- * user's Tags (folders and tags) and the built-in Genres and Decades, set
- * apart from them. One filter at a time; All albums clears it.
- * variant 'sidebar' (desktop) or 'sheet' (phone, inside the Filter sheet).
+ * The picks in force (#439), as chips that drop their pick on a tap, so what
+ * filters the Library is always in view. The newest comes first, sliding in
+ * at the start. size 'sheet' (the phone sheet's foot, one
+ * row that scrolls sideways) or 'bar' (above the desktop list, wraps).
+ */
+export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
+  const sheet = size === 'sheet'
+  const ordered = [...picks].reverse()
+  const listRef = useChipMotion(ordered.map(pickKey))
+  return (
+    <ul ref={listRef} aria-label="Active filters" className={`m-0 p-0 list-none flex items-center gap-2 min-w-0 ${sheet ? 'overflow-x-auto no-scrollbar' : 'flex-wrap'}`}>
+      {ordered.map(p => {
+        const label = labelOf(p)
+        const key = pickKey(p)
+        return (
+          <li key={key} data-key={key} className="flex-shrink-0">
+            <button
+              type="button"
+              aria-label={`Remove ${label}`}
+              className={`flex items-center gap-1.5 rounded-full border border-accent/50 bg-accent/15 text-accent font-semibold whitespace-nowrap hover:bg-accent/25 ${
+                sheet ? 'h-8 pl-3 pr-2.5 text-[14px]' : 'h-7 pl-2.5 pr-2 text-[12px]'
+              }`}
+              onClick={() => onRemove(p)}
+            >
+              <PickIcon pick={p} size={sheet ? 14 : 12} />
+              {label}
+              <span className="flex opacity-70"><CloseGlyph size={sheet ? 10 : 9} /></span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// + New and Edit for the tag tree. Phone: they sit at the two ends of the
+// sheet's title row (#439), and New's choices slide up in a sheet of their
+// own (#354); desktop: a row over the tree, New opens a dropdown.
+function TagControls({ sheet, inTitle = false, canEdit, editing, onToggleEdit, addItems }) {
+  const [menu, setMenu] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
+  // Small pill buttons, edges lined up with the rows' icons and counts.
+  const control = `flex items-center gap-1.5 rounded-full border bg-transparent font-semibold hover:bg-hover active:bg-hover ${inTitle ? 'h-8 px-3 text-[13px]' : sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-2.5 text-[12px]'}`
+  return (
+    <div className={`flex items-center justify-between ${inTitle ? 'flex-1 !pointer-events-none [&>*]:pointer-events-auto' : `flex-shrink-0 ${sheet ? 'px-3 pt-3 pb-3' : 'px-1.5 pb-2'}`}`}>
+      {/* Hidden, not removed, while editing, so the row doesn't shift. */}
+      <span className="relative" style={editing ? { visibility: 'hidden' } : undefined}>
+        {addItems.length > 0 && (
+          <button
+            type="button"
+            aria-label="Add tag or folder"
+            aria-haspopup="menu"
+            title="New tag or folder"
+            className={`${control} border-border text-text`}
+            onClick={() => { if (sheet) setNewOpen(true); setMenu(v => !v) }}
+          >
+            <span className="flex text-accent"><PlusIcon size={sheet ? 14 : 11} /></span>
+            New
+          </button>
+        )}
+        {menu && !sheet && <Menu label="Add" align="left" items={addItems} onClose={() => setMenu(false)} />}
+        {menu && sheet && (
+          <BottomSheet title="New" open={newOpen} onClose={() => { setNewOpen(false); setMenu(false) }}>
+            <div role="menu" aria-label="Add" className="py-2">
+              {addItems.map(item => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  className="w-full block text-left px-6 py-3 text-[15px] text-text bg-transparent border-none rounded-none active:bg-hover hover:bg-transparent"
+                  onClick={() => { setNewOpen(false); item.onSelect() }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </BottomSheet>
+        )}
+      </span>
+      {canEdit && (
+        <button
+          type="button"
+          aria-label={editing ? 'Done editing tags' : 'Edit tags'}
+          className={`${control} ${editing ? 'border-accent text-accent' : 'border-border text-text'}`}
+          onClick={onToggleEdit}
+        >
+          {editing ? 'Done' : 'Edit'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The Library filter (#263, #439): tabs for the user's Tags and the built-in
+ * Rotation, Genres and Decades. Picks combine across tabs, one per tab (a tag
+ * plus the 90s); a tap on a pick drops it. Counts say how many albums a pick
+ * would show alongside the picks in the other tabs.
+ *
+ * The Tags tab is where tags are made and kept in order: + New, and Edit for
+ * dragging, renaming and moving (a tap only filters outside Edit).
+ *
+ * variant 'sheet' (phone, the Filter sheet): the app's tab bar, swiping
+ * between tabs, big rows, and a foot with the active picks and a button with
+ * the live album count (onDone closes the sheet). variant 'sidebar' (desktop).
+ *
+ * selected: the list of picks; onSelect(picks) gets the new list. scope: the
+ * folders and tag memberships, so a folder and a tag inside it are not both
+ * picked.
  */
 export default function LibraryFilter({
-  tree,
+  tree: realTree,
   builtIn,
   selected,
+  scope,
   onSelect,
+  counts = NO_COUNTS,
+  tab = 'tags',
+  onTabChange,
   variant = 'sidebar',
   onCreateTag,
   onCreateFolder,
@@ -34,66 +231,52 @@ export default function LibraryFilter({
   onTreeDrop,
   tagsError = false,
   onRetryTags,
-  rotationCounts = null,
+  showRotation = true,
+  labelOf = p => String(p.id),
+  total = 0,
+  onDone,
 }) {
   const sheet = variant === 'sheet'
-  const [tagsOpen, setTagsOpen] = useStoredState('library_filter_tags', isBool, 'true')
-  const [genresOpen, setGenresOpen] = useStoredState('library_filter_genres', isBool, 'true')
-  const [decadesOpen, setDecadesOpen] = useStoredState('library_filter_decades', isBool, 'true')
-  const [rotationOpen, setRotationOpen] = useStoredState('library_filter_rotation', isBool, 'true')
-  const [addMenu, setAddMenu] = useState(false)
+  const titleSlot = useSheetTitleSlot()
+  const picks = selected ?? []
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
   const [editing, setEditing] = useState(false)
 
-  const allSelected = !selected
-  const rowBase = sheet
-    ? 'min-h-11 gap-3 px-4 mx-2 rounded-lg text-[15px]'
-    : 'h-[29px] gap-2 px-1.5 rounded text-[13px]'
+  // Each tab that filters shows how many picks it holds (#439).
+  const GROUP_OF = { tags: 'tags', genres: 'genre', decades: 'decade', rotation: 'rotation' }
+  const tabs = (showRotation ? FILTER_TABS : FILTER_TABS.filter(t => t.id !== 'rotation'))
+    .map(t => ({ ...t, count: picksIn(picks, GROUP_OF[t.id]).length }))
+  const tabIds = tabs.map(t => t.id)
+  const activeTab = tabIds.includes(tab) ? tab : 'tags'
+  const tree = useMemo(() => withNoFolder(realTree), [realTree])
+  const hasTags = realTree.folders.length > 0 || realTree.tags.length > 0
+  const canEdit = !!onTreeDrop && hasTags
+  const isEditing = editing && canEdit && activeTab === 'tags'
+  const onDrop = useMemo(() => onTreeDrop && ((drag, target) => {
+    const real = noFolderDrop(drag, target)
+    if (real) onTreeDrop(...real)
+  }), [onTreeDrop])
 
-  function section({ id, title, open, setOpen, extra, children }) {
-    const isOpen = open === 'true'
-    return (
-      <section aria-label={title} className={sheet ? 'pt-3' : 'pt-3 pb-2 border-t border-border mt-2'}>
-        <div className={`relative flex items-center ${sheet ? 'px-4 h-8' : 'h-7 px-0.5'}`}>
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            data-testid={`filter-section-${id}`}
-            className={`${smallCaps} flex-1 flex items-center gap-2 h-full p-0 bg-transparent border-none rounded-none text-left text-text-dim hover:text-text hover:bg-transparent`}
-            onClick={() => setOpen(isOpen ? 'false' : 'true')}
-          >
-            <ChevronIcon size={9} direction={isOpen ? 'down' : 'right'} />
-            {title}
-          </button>
-          {extra}
-        </div>
-        {isOpen && <div className={sheet ? 'pt-1' : 'pt-1'}>{children}</div>}
-      </section>
-    )
+  function changeTab(id) {
+    if (id !== 'tags') setEditing(false)
+    onTabChange?.(id)
   }
+  // Phone: swipe the sheet left/right between tabs, not while dragging tags.
+  const swipeRef = useScrollPager({ tabs: tabIds, activeTab, onChange: changeTab, enabled: sheet && !isEditing })
 
-  // Genres and Decades (#284): wrapping chips with album counts.
-  const chipRow = `flex flex-wrap ${sheet ? 'gap-2 px-4 pt-1' : 'gap-1.5 px-0.5 pt-0.5'}`
-  function chip(filter, label, count) {
-    const isSelected = sameFilter(selected, filter)
-    return (
-      <button
-        key={`${filter.kind}-${filter.id}`}
-        type="button"
-        data-chip
-        aria-pressed={isSelected}
-        className={`inline-flex items-baseline gap-1.5 rounded-full border whitespace-nowrap ${
-          sheet ? 'min-h-9 px-3.5 py-1.5 text-[14px]' : 'px-2.5 py-[3px] text-[12px]'
-        } ${isSelected
-          ? 'bg-accent border-accent text-on-accent font-semibold hover:bg-accent'
-          : 'bg-transparent border-border text-text hover:bg-hover'}`}
-        onClick={() => onSelect(isSelected && !sheet ? null : filter)}
-      >
-        <span>{label}</span>
-        <span aria-hidden="true" className={`tabular-nums text-[0.85em] ${isSelected ? 'opacity-80' : 'text-text-dim'}`}>{count}</span>
-      </button>
-    )
+  const pick = filter => onSelect(togglePick(picks, filter, scope))
+  const tagPicks = picksIn(picks, 'tags')
+
+  // Tags -----------------------------------------------------------------------
+  const rowDetail = node => {
+    if (node.kind === 'folder') return sheet && !node.fixed ? { count: tagsInFolder(node) } : {}
+    const n = counts.tags.get(node.id) ?? 0
+    if (!sheet) return { count: n }
+    return {
+      lead: <span data-testid="tag-symbol" className="flex-shrink-0 flex text-accent"><TagIcon size={18} /></span>,
+      sub: plural(n, 'album'),
+    }
   }
 
   const tagExtra = node => {
@@ -116,9 +299,7 @@ export default function LibraryFilter({
           <Menu
             label={`${node.name} actions`}
             onClose={() => setTagMenu(null)}
-            items={[
-              { label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) },
-            ]}
+            items={[{ label: 'Delete tag', confirm: `Delete “${node.name}”?`, danger: true, onSelect: () => onDeleteTag(node.id) }]}
           />
         )}
       </span>
@@ -126,136 +307,223 @@ export default function LibraryFilter({
   }
 
   const addItems = [
-    onCreateTag && { label: 'New tag', onSelect: () => { setTagsOpen('true'); setNaming('tag') } },
-    onCreateFolder && { label: 'New folder', onSelect: () => { setTagsOpen('true'); setNaming('folder') } },
+    onCreateTag && { label: 'New tag', onSelect: () => setNaming('tag') },
+    onCreateFolder && { label: 'New folder', onSelect: () => setNaming('folder') },
     onManageFolders && { label: 'Manage folders', onSelect: onManageFolders },
   ].filter(Boolean)
 
-  const addButton = addItems.length > 0 && (
-    <span className="relative">
-      <button
-        type="button"
-        aria-label="Add tag or folder"
-        aria-haspopup="menu"
-        title="New tag or folder"
-        className={`flex items-center justify-center p-0 bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent ${sheet ? 'w-9 h-9' : 'w-6 h-6'}`}
-        onClick={() => setAddMenu(v => !v)}
-      >
-        <PlusIcon size={sheet ? 16 : 13} />
-      </button>
-      {addMenu && <Menu label="Add" items={addItems} onClose={() => setAddMenu(false)} />}
-    </span>
-  )
-
-  const hasTags = tree.folders.length > 0 || tree.tags.length > 0
-  const canEdit = !!onTreeDrop && hasTags
-  const isEditing = editing && canEdit
-
-  const editButton = canEdit && (
-    <button
-      type="button"
-      aria-label={isEditing ? 'Done editing tags' : 'Edit tags'}
-      // One fixed box for both words, centered over the rows' handle column,
-      // so Edit and Done sit in the same spot and line up with the list.
-      className={`flex-shrink-0 flex items-center justify-center -mr-0.5 bg-transparent border-none p-0 font-semibold hover:bg-transparent ${isEditing ? 'text-accent' : 'text-text-dim hover:text-text'} ${sheet ? 'w-12 h-9 text-[15px]' : 'w-9 h-6 text-[12px]'}`}
-      onClick={() => {
-        if (!isEditing) { setTagsOpen('true'); setNaming(null); setTagMenu(null) }
+  const dim = sheet ? 'px-6 py-3 text-[14px]' : 'px-2 py-1 text-[12px]'
+  const inTitle = sheet && titleSlot
+  const controls = (
+    <TagControls
+      sheet={sheet}
+      inTitle={inTitle}
+      canEdit={canEdit}
+      editing={isEditing}
+      addItems={addItems}
+      onToggleEdit={() => {
+        if (!isEditing) { setNaming(null); setTagMenu(null) }
         setEditing(!isEditing)
       }}
-    >
-      {isEditing ? 'Done' : 'Edit'}
-    </button>
+    />
+  )
+  const tagsPane = (
+    <>
+      {!inTitle && controls}
+      <div className={sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pt-2 pb-4' : ''}>
+        {naming && (
+          <div className={sheet ? 'px-4' : 'px-1'}>
+            <NameInput
+              placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
+              onSubmit={name => {
+                // Made inside the folder that is picked, if one is.
+                const folderId = tagPicks.filter(p => p.kind === 'folder').at(-1)?.id ?? null
+                return naming === 'tag' ? onCreateTag(name, folderId) : onCreateFolder(name, folderId)
+              }}
+              onDone={() => setNaming(null)}
+            />
+          </div>
+        )}
+        {tagsError && !hasTags ? (
+          <div className={`flex items-center gap-2 text-text-dim ${dim}`}>
+            <span>Couldn’t load your tags.</span>
+            {onRetryTags && (
+              <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
+            )}
+          </div>
+        ) : hasTags ? (
+          <TagTree
+            tree={tree}
+            selected={tagPicks}
+            onSelect={f => f && pick(f)}
+            variant={sheet ? 'page' : 'sidebar'}
+            folderPicks
+            initiallyOpen={[NO_FOLDER]}
+            rowDetail={rowDetail}
+            renderExtra={tagExtra}
+            editing={isEditing}
+            onDrop={onDrop}
+            onRename={onRenameTag}
+          />
+        ) : !naming && <p className={`m-0 text-text-dim ${dim}`}>No tags yet.</p>}
+      </div>
+    </>
   )
 
+  // Genres, Decades, Rotation --------------------------------------------------
+  const scroll = sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain' : ''
+  const faded = n => (n ? '' : 'opacity-40')
+
+  const genresPane = (
+    <div className={scroll}>
+      {builtIn.genres.length ? (
+        <div role="group" aria-label="Genres" className={`flex flex-wrap ${sheet ? 'gap-2 px-4 pt-3 pb-4' : 'gap-1.5 px-0.5 pt-1'}`}>
+          {builtIn.genres.map(g => {
+            const on = pickOf(picks, { kind: 'genre', id: g.id })
+            const n = counts.genre.get(g.id) ?? g.count
+            return (
+              <button
+                key={g.id}
+                type="button"
+                aria-pressed={on}
+                className={`inline-flex items-baseline gap-1.5 rounded-full border whitespace-nowrap transition-colors duration-150 ${
+                  sheet ? 'min-h-10 px-4 py-2 text-[15px]' : 'px-2.5 py-[3px] text-[12px]'
+                } ${on ? 'bg-accent border-accent text-on-accent font-semibold hover:bg-accent' : `bg-surface-2/40 border-border text-text hover:bg-hover ${faded(n)}`}`}
+                onClick={() => pick({ kind: 'genre', id: g.id })}
+              >
+                <span>{g.name}</span>
+                <span aria-hidden="true" className={`tabular-nums text-[0.8em] ${on ? 'opacity-75' : 'text-text-dim'}`}>{n}</span>
+              </button>
+            )
+          })}
+        </div>
+      ) : <p className={`m-0 text-text-dim ${dim}`}>No genres yet.</p>}
+    </div>
+  )
+
+  const decadesPane = (
+    <div className={scroll}>
+      <div role="group" aria-label="Decades" className={`grid ${sheet ? 'grid-cols-3 gap-2.5 px-4 pt-3 pb-4' : 'grid-cols-2 gap-1.5 px-0.5 pt-1'}`}>
+        {builtIn.decades.map(d => {
+          const on = pickOf(picks, { kind: 'decade', id: d.id })
+          const n = counts.decade.get(d.id) ?? 0
+          return (
+            <button
+              key={d.id}
+              type="button"
+              aria-pressed={on}
+              className={`flex flex-col items-start justify-between border text-left transition-colors duration-150 ${
+                sheet ? 'h-[76px] rounded-xl px-3.5 py-3' : 'h-[52px] rounded-lg px-2.5 py-2'
+              } ${on ? 'bg-accent border-accent text-on-accent hover:bg-accent' : `bg-surface-2/40 border-border text-text hover:bg-hover ${faded(n)}`}`}
+              onClick={() => pick({ kind: 'decade', id: d.id })}
+            >
+              <span className={`font-display font-extrabold leading-none tracking-tight ${sheet ? 'text-[22px]' : 'text-[16px]'}`}><DecadeName decade={d.decade} /></span>
+              <span aria-hidden="true" className={`tabular-nums leading-none ${sheet ? 'text-[12px]' : 'text-[11px]'} ${on ? 'opacity-75' : 'text-text-dim'}`}>{n}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  const rotationPane = (
+    <div className={scroll}>
+      <div role="group" aria-label="Rotation" className={sheet ? 'py-2' : 'flex flex-col gap-px pt-1'}>
+        {ROTATION_IDS.map(id => {
+          const on = pickOf(picks, { kind: 'rotation', id })
+          const n = counts.rotation.get(id) ?? 0
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={on}
+              className={`w-full flex items-center bg-transparent border-none rounded-none text-left text-text hover:bg-hover ${
+                sheet ? 'min-h-12 gap-3.5 px-5 text-[15px]' : 'h-[29px] gap-2 px-1.5 rounded text-[13px]'
+              } ${on ? '!bg-selected font-semibold' : faded(n)}`}
+              onClick={() => pick({ kind: 'rotation', id })}
+            >
+              <span className={`flex-shrink-0 flex items-center justify-center ${sheet ? 'w-5' : 'w-4'} ${on ? 'text-accent' : 'text-text-dim'}`}>
+                {id === UNASSIGNED
+                  ? <span className={`block rounded-full border border-dashed border-current ${sheet ? 'w-3.5 h-3.5' : 'w-3 h-3'}`} />
+                  : <RotationSymbol level={id} size={sheet ? 18 : 14} />}
+              </span>
+              <span className={`flex-1 min-w-0 truncate ${on ? 'text-accent' : ''}`}>{rotationLabel(id)}</span>
+              <span aria-hidden="true" className={`tabular-nums text-text-dim ${sheet ? 'text-[13px]' : 'text-[11px]'}`}>{n}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  const panes = { tags: tagsPane, genres: genresPane, decades: decadesPane, rotation: rotationPane }
+
+  if (!sheet) {
+    return (
+      <div data-testid="library-filter-sidebar" className="flex-1 min-h-0 flex flex-col">
+        <div role="tablist" aria-label="Filter by" className="flex-shrink-0 mx-3 flex items-stretch gap-3.5 h-12 px-1.5 border-b border-border">
+          {tabs.map(t => {
+            const on = t.id === activeTab
+            const marked = t.count > 0
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                className={`relative flex items-center gap-1 bg-transparent border-none rounded-none p-0 text-[13px] font-semibold whitespace-nowrap hover:bg-transparent ${marked ? 'text-accent' : on ? 'text-text' : 'text-text-dim hover:text-text'}`}
+                onClick={() => changeTab(t.id)}
+              >
+                <span className="tabular-nums">{marked ? `${t.label} (${t.count})` : t.label}</span>
+                {on && <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />}
+              </button>
+            )
+          })}
+        </div>
+        <div data-testid="library-filter-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-2 pb-4">
+          {panes[activeTab]}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div data-testid={`library-filter-${variant}`} className={sheet ? 'pb-4' : 'flex flex-col'}>
-      <button
-        type="button"
-        aria-pressed={allSelected}
-        className={`relative flex items-center bg-transparent border-none text-left text-text hover:bg-hover ${rowBase} ${allSelected ? '!bg-selected font-semibold' : ''} ${sheet ? 'mt-2 w-[calc(100%-1rem)]' : 'w-full'}`}
-        onClick={() => onSelect(null)}
-      >
-        {allSelected && !sheet && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-accent" />}
-        <span className={`flex ${allSelected ? 'text-accent' : 'text-text-dim'}`}><AllAlbumsIcon size={sheet ? 17 : 14} /></span>
-        All albums
-      </button>
-
-      {section({
-        id: 'tags',
-        title: 'Tags',
-        open: tagsOpen,
-        setOpen: setTagsOpen,
-        extra: (
-          <span className="flex items-center gap-1">
-            {/* Hidden, not removed, while editing, so Done takes Edit's place. */}
-            {addButton && <span style={isEditing ? { visibility: 'hidden' } : undefined}>{addButton}</span>}
-            {editButton}
-          </span>
-        ),
-        children: (
-          <>
-            {naming && (
-              <div className={sheet ? 'px-4' : 'px-1'}>
-                <NameInput
-                  placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
-                  onSubmit={name => {
-                    // Made inside the folder that is picked, if one is.
-                    const folderId = selected?.kind === 'folder' ? selected.id : null
-                    return naming === 'tag' ? onCreateTag(name, folderId) : onCreateFolder(name, folderId)
-                  }}
-                  onDone={() => setNaming(null)}
-                />
-              </div>
-            )}
-            {tagsError && !hasTags ? (
-              <div className={`flex items-center gap-2 text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>
-                <span>Couldn’t load your tags.</span>
-                {onRetryTags && (
-                  <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
-                )}
-              </div>
-            ) : hasTags
-              ? <TagTree tree={tree} selected={selected} onSelect={onSelect} variant={variant} renderExtra={tagExtra} editing={isEditing} onDrop={onTreeDrop} onRename={onRenameTag} />
-              : !naming && <p className={`text-text-dim ${sheet ? 'px-6 py-2 text-[14px]' : 'px-2 py-1 text-[12px]'}`}>No tags yet.</p>}
-          </>
-        ),
-      })}
-
-      {rotationCounts && section({
-        id: 'rotation',
-        title: 'Rotation',
-        open: rotationOpen,
-        setOpen: setRotationOpen,
-        children: (
-          <div role="group" aria-label="Rotation" className={chipRow}>
-            {[...ROTATION_LEVELS.map(l => l.value), UNASSIGNED].map(id => chip({ kind: 'rotation', id }, rotationLabel(id), rotationCounts[id] ?? 0))}
+    <div data-testid="library-filter-sheet" className="h-full flex flex-col">
+      {inTitle && activeTab === 'tags' && <SheetTitleActions>{controls}</SheetTitleActions>}
+      <TabBar tabs={tabs} activeTab={activeTab} onTabChange={changeTab} ariaLabel="Filter by" />
+      <TabStack ref={swipeRef} paged className={`flex-1 ${isEditing ? '!overflow-x-hidden' : ''}`}>
+        {tabs.map(t => (
+          <TabPane key={t.id} tabId={t.id} paged active={t.id === activeTab} className="flex flex-col overflow-hidden">
+            {panes[t.id]}
+          </TabPane>
+        ))}
+      </TabStack>
+      <div className="flex-shrink-0 border-t border-border px-4 pt-3 pb-3 bg-surface">
+        {picks.length > 0 && (
+          <div className="mb-3 -mx-4 px-4">
+            <ActivePicks picks={picks} labelOf={labelOf} onRemove={p => onSelect(togglePick(picks, p))} />
           </div>
-        ),
-      })}
-
-      {builtIn.genres.length > 0 && section({
-        id: 'genres',
-        title: 'Genres',
-        open: genresOpen,
-        setOpen: setGenresOpen,
-        children: (
-          <div role="group" aria-label="Genres" className={chipRow}>
-            {builtIn.genres.map(g => chip({ kind: 'genre', id: g.id }, g.name, g.count))}
-          </div>
-        ),
-      })}
-
-      {builtIn.decades.length > 0 && section({
-        id: 'decades',
-        title: 'Decades',
-        open: decadesOpen,
-        setOpen: setDecadesOpen,
-        children: (
-          <div role="group" aria-label="Decades" className={chipRow}>
-            {builtIn.decades.map(d => chip({ kind: 'decade', id: d.id }, <DecadeName decade={d.decade} />, d.count))}
-          </div>
-        ),
-      })}
+        )}
+        <div className="flex items-center gap-2.5">
+          {picks.length > 0 && (
+            <button
+              type="button"
+              aria-label="Clear filters"
+              className="h-12 px-5 rounded-xl border border-border bg-transparent text-[15px] font-semibold text-text hover:bg-hover active:bg-hover"
+              onClick={() => onSelect([])}
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            className="flex-1 h-12 rounded-xl border-none bg-accent text-on-accent text-[16px] font-semibold tabular-nums hover:bg-accent active:opacity-90"
+            onClick={onDone}
+          >
+            Show {plural(total, 'album')}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
