@@ -453,6 +453,16 @@ describe('AlbumPage — pinned compact header (#406)', () => {
     expect(screen.getByTestId('album-page-scroll').contains(compact)).toBe(false)
   })
 
+  it('phone: leaves room under Play for the strip, so it is in before track 1 reaches it', () => {
+    renderPage()
+    // 56px strip, appearing as Play's top edge reaches the top: a 56px gap
+    // under the 44px button puts track 1 100px down, well clear of it.
+    expect(screen.getByTestId('album-compact-header')).toHaveClass('h-14')
+    const tracks = screen.getByTestId('album-page-tracks')
+    expect(tracks).toHaveClass('pt-14')
+    expect(tracks).toHaveClass('md:pt-5')
+  })
+
   it('is phone only: desktop keeps the cover and Play in the sidebar', () => {
     renderPage()
     expect(screen.getByTestId('album-compact-header').className).toMatch(/\bmd:hidden\b/)

@@ -309,7 +309,8 @@ export default function AlbumPage({
             </div>
           </aside>
 
-          <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+          {/* Phone: pt-14 leaves room under Play so the pinned strip (#406) is in before track 1 reaches it. */}
+          <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-14 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             <div className="max-w-[760px]">
               {trackList}
             </div>
