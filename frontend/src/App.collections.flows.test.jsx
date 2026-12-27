@@ -400,7 +400,9 @@ describe('tags on the album page (#407)', () => {
     const page = await screen.findByTestId('album-page')
     expect(within(page).queryByRole('button', { name: tag.name })).toBeNull()
     await user.click(within(page).getByRole('button', { name: 'Add tags' }))
-    await screen.findByPlaceholderText('Find a tag…')
+    const find = await screen.findByPlaceholderText('Find a tag…')
+    // Folders start closed (#354); a search opens the one holding the tag.
+    await user.type(find, tag.name)
     await user.click(screen.getByRole('checkbox', { name: tag.name }))
     await within(page).findByRole('button', { name: tag.name })
     await waitFor(() => expect(membersOf(tag.name)).toContain(album.service_id))
