@@ -3,11 +3,11 @@ import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
 import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
 import SettingsHeader from './SettingsHeader'
-import Spinner from './ui/Spinner'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
+import ExportSheet from './ExportSheet'
 import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, SignOutIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
@@ -42,31 +42,11 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
-  const [exportLoading, setExportLoading] = useState(false)
-  const [exportError, setExportError] = useState('')
+  const [exportOpen, setExportOpen] = useState(false)
+  const closeExport = useCallback(() => setExportOpen(false), [])
   const [notesOpen, setNotesOpen] = useState(false)
   const notes = useReleaseNotes(notesOpen)
   const closeNotes = useCallback(() => setNotesOpen(false), [])
-
-  async function handleExport() {
-    setExportLoading(true)
-    setExportError('')
-    try {
-      const res = await apiFetch('/export', {}, session)
-      if (!res.ok) throw new Error('Export failed')
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'bummer-export.zip'
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      setExportError('Export failed.')
-    } finally {
-      setExportLoading(false)
-    }
-  }
 
   async function handleDeleteConfirm() {
     setDeleting(true)
@@ -146,11 +126,9 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
                 icon={<DownloadIcon />}
                 title="Export library"
                 action="Export"
-                subtitle={exportError ? <span className="text-red-400">{exportError}</span> : 'Albums and tags as CSV and JSON'}
-                trailing={exportLoading ? <Spinner size={16} label="Exporting" /> : <Chevron />}
-                onClick={handleExport}
-                disabled={exportLoading}
-                busy={exportLoading}
+                subtitle="Albums and tags as one JSON file"
+                trailing={<Chevron />}
+                onClick={() => setExportOpen(true)}
               />
             </SettingsSection>
 
@@ -210,6 +188,16 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
             </button>
           </div>
         </div>
+
+        {exportOpen && (
+          <ExportSheet
+            session={session}
+            albumCount={albums?.length ?? 0}
+            tagCount={collections?.length ?? 0}
+            desktop={desktop}
+            onClose={closeExport}
+          />
+        )}
 
         {notesOpen && (
           <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />

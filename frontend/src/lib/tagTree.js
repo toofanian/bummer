@@ -44,7 +44,7 @@ export function buildTagTree(folders = [], collections = [], collectionFoldersMa
   return { folders: build(null, new Set()), tags: loose }
 }
 
-function descendantFolderIds(folderId, folders) {
+export function descendantFolderIds(folderId, folders) {
   const ids = new Set([folderId])
   let grew = true
   while (grew) {

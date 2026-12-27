@@ -3,7 +3,7 @@
 // { kind: 'tag'|'folder'|'genre'|'decade'|'rotation', id }
 // or null for All albums. Pure functions only.
 
-import { filterAlbumsByTag } from './tagTree'
+import { descendantFolderIds, filterAlbumsByTag, tagIdsForFilter } from './tagTree'
 import { decadeOf } from './organize'
 import { UNASSIGNED, isRotationLevel, rotationLabel } from './rotation'
 
@@ -55,7 +55,104 @@ export function builtInFilters(albums = [], artistGenres = {}) {
   return { genres, decades }
 }
 
+/** The filter's tabs (#439): the user's tags, then the built-in groups. */
+export const FILTER_TABS = [
+  { id: 'tags', label: 'Tags' },
+  { id: 'rotation', label: 'Rotation' },
+  { id: 'genres', label: 'Genres' },
+  { id: 'decades', label: 'Decades' },
+]
+export const isFilterTab = v => FILTER_TABS.some(t => t.id === v)
+
+// Combined picks (#439) ---------------------------------------------------------
+// The filter is a list of picks in four groups: tags and folders, genres,
+// decades and rotation levels. Several picks in a group are any-of; the groups
+// together are all-of (Calm or Rainy, and the 2000s or 2010s). Older callers
+// pass a single filter or null; both read as a list.
+
+/** 'tags' for a tag or folder, else the kind itself. */
+export const pickGroup = kind => (kind === 'tag' || kind === 'folder' ? 'tags' : kind)
+
+export function asPicks(filter) {
+  if (!filter) return []
+  return Array.isArray(filter) ? filter : [filter]
+}
+
+/** The picks in a group, in the order they were made. */
+export function picksIn(filter, group) {
+  return asPicks(filter).filter(p => pickGroup(p.kind) === group)
+}
+
+export const pickOf = (filter, pick) => asPicks(filter).some(p => sameFilter(p, pick))
+
+/** Adds the pick if it isn't picked, else drops it. */
+export function togglePick(filter, pick, ctx = {}) {
+  const list = asPicks(filter)
+  if (pickOf(list, pick)) return list.filter(p => !sameFilter(p, pick))
+  // A folder and a tag or folder inside it would pick the same albums twice:
+  // the newer pick replaces the other.
+  const kept = pickGroup(pick.kind) === 'tags' ? list.filter(p => !nested(p, pick, ctx) && !nested(pick, p, ctx)) : list
+  return [...kept, pick]
+}
+
+/** Whether tag-or-folder pick `inner` sits inside folder pick `outer`. */
+function nested(inner, outer, ctx) {
+  if (outer.kind !== 'folder' || pickGroup(inner.kind) !== 'tags' || sameFilter(inner, outer)) return false
+  if (inner.kind === 'folder') return descendantFolderIds(outer.id, ctx.folders ?? []).has(inner.id)
+  return tagIdsForFilter(outer, ctx.folders ?? [], ctx.collectionFoldersMap ?? {}).has(inner.id)
+}
+
+/** The picks whose tag, folder, genre or decade still exists. */
+export function livePicks(filter, ctx = {}) {
+  return asPicks(filter).filter(p => lookup(p, ctx) != null)
+}
+
+/**
+ * Album counts per group, each over the albums that the other groups' picks
+ * let through, so a count says what picking it would show:
+ * { tags: Map(tagId -> n), genre: Map(id -> n), decade: Map(decade -> n), rotation: Map(level -> n) }
+ */
+export function facetCounts(albums = [], filter, ctx = {}) {
+  const list = asPicks(filter)
+  const base = group => filterLibraryAlbums(albums, list.filter(p => pickGroup(p.kind) !== group), ctx)
+  const add = (map, key) => map.set(key, (map.get(key) || 0) + 1)
+
+  const tags = new Map()
+  for (const a of base('tags')) for (const id of new Set(ctx.albumCollectionMap?.[a.service_id] ?? [])) add(tags, id)
+
+  const genre = new Map()
+  const genreAlbums = base('genre')
+  for (const g of ctx.builtIn?.genres ?? []) {
+    let n = 0
+    for (const a of genreAlbums) if (g.albumIds.has(a.service_id)) n++
+    genre.set(g.id, n)
+  }
+
+  const decade = new Map()
+  for (const a of base('decade')) {
+    const d = decadeOf(a)
+    if (d != null) add(decade, d)
+  }
+
+  const rotation = new Map()
+  const map = ctx.rotationMap ?? {}
+  for (const a of base('rotation')) add(rotation, map[a.service_id] ?? UNASSIGNED)
+
+  return { tags, genre, decade, rotation }
+}
+
 export function filterLibraryAlbums(albums, filter, ctx = {}) {
+  if (Array.isArray(filter)) {
+    let out = albums
+    for (const group of ['tags', 'genre', 'decade', 'rotation']) {
+      const picks = picksIn(filter, group)
+      if (!picks.length) continue
+      // Any of the group's picks lets an album through.
+      const keep = new Set(picks.flatMap(p => filterLibraryAlbums(out, p, ctx)).map(a => a.service_id))
+      out = out.filter(a => keep.has(a.service_id))
+    }
+    return out
+  }
   if (!filter) return albums
   if (filter.kind === 'genre') {
     const genre = ctx.builtIn?.genres.find(g => g.id === filter.id)
@@ -84,10 +181,11 @@ function lookup(filter, ctx) {
 }
 
 export function filterLabel(filter, ctx = {}) {
-  return lookup(filter, ctx)?.name ?? 'All albums'
+  const names = asPicks(filter).map(p => lookup(p, ctx)?.name).filter(Boolean)
+  return names.length ? names.join(' + ') : 'All albums'
 }
 
-// Whether what a filter points at still exists.
+// Whether what a filter points at still exists (every pick, for a list).
 export function filterExistsIn(filter, ctx = {}) {
-  return !filter || lookup(filter, ctx) != null
+  return asPicks(filter).every(p => lookup(p, ctx) != null)
 }

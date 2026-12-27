@@ -8,9 +8,12 @@ import { scrollTabToTop } from '../lib/scrollToTop'
 // more away), so the highlight fades from one tab to the next with the swipe
 // (#350). Only the colour changes, so nothing moves.
 // Bright for the tab under the pager, dim a page or more away, mixed between.
-function labelColor(i, index) {
+// A tab with a count (the Library filter's tabs that filter, #439) is amber
+// throughout: full near the pager, softer a page away.
+function labelColor(i, index, marked) {
   const pos = `var(--tab-pos, ${index})`
   const near = `clamp(0, 1 - max(${pos} - ${i}, ${i} - ${pos}), 1)`
+  if (marked) return `color-mix(in srgb, var(--color-accent) calc(55% + ${near} * 45%), var(--color-text-dim))`
   return `color-mix(in srgb, var(--color-text) calc(${near} * 100%), var(--color-text-dim))`
 }
 
@@ -30,9 +33,9 @@ export default function TabBar({ tabs, activeTab, onTabChange, ariaLabel, tour }
             onTabChange(tab.id)
           }}
           className="flex-1 min-w-0 min-h-11 px-1 py-3 whitespace-nowrap text-[15px] font-display uppercase tracking-[0.03em] leading-none bg-transparent border-none cursor-pointer"
-          style={{ color: labelColor(i, index) }}
+          style={{ color: labelColor(i, index, tab.count > 0) }}
         >
-          {tab.label}
+          {tab.count > 0 ? `${tab.label} (${tab.count})` : tab.label}
         </button>
       ))}
       <span

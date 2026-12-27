@@ -96,7 +96,7 @@ const DEMO_RELEASES = [
 ]
 
 const DEMO_ROADMAP = [
-  { label: 'Next', title: 'Tags', items: ['Browse and organize your tags and folders'] },
+  { label: 'Next', title: 'Tags', items: ['Tags in the Library filter, combined with genres, decades and rotation'] },
   { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
   { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
   { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
@@ -232,6 +232,59 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     const n = current.tracks.length
     setTrack(current.album.service_id, (state.playback.track_index + delta + n) % n, state.playback.is_playing)
     return noContent()
+  }
+
+  // The library export (#442): the same JSON shape as backend/routers/export.py
+  // (its "about" and "fields" text lives there; the demo keeps a short note).
+  function exportLibrary() {
+    const rot = rotations()
+    const paths = {}
+    const pathOf = (id, seen = new Set()) => {
+      if (paths[id]) return paths[id]
+      const t = tagById(id)
+      const parent = t.parent_tag_id && tagById(t.parent_tag_id) && !seen.has(t.parent_tag_id) ? t.parent_tag_id : null
+      seen.add(id)
+      return (paths[id] = parent ? `${pathOf(parent, seen)} / ${t.name}` : t.name)
+    }
+    state.tags.forEach(t => pathOf(t.id))
+    const tags = state.collections.map(c => ({
+      name: c.name,
+      description: c.description ?? null,
+      created_at: c.created_at ?? null,
+      folders: state.collectionTags.filter(r => r.collection_id === c.id && paths[r.tag_id]).map(r => paths[r.tag_id]),
+      album_spotify_ids: [...(state.collectionAlbums[c.id] || [])],
+    }))
+    const tagsByAlbum = {}
+    for (const t of tags) for (const sid of t.album_spotify_ids) (tagsByAlbum[sid] ||= []).push({ name: t.name, folders: t.folders })
+    const albums = state.albums.map(a => ({
+      title: a.name,
+      artists: a.artists || [],
+      release_date: a.release_date || null,
+      added_at: a.added_at || null,
+      label: a.label || null,
+      rotation: rot[a.service_id] || null,
+      tier: null,
+      tags: tagsByAlbum[a.service_id] || [],
+      spotify_id: a.service_id,
+      spotify_url: `https://open.spotify.com/album/${a.service_id}`,
+    }))
+    const folders = state.tags.map(t => ({
+      name: t.name,
+      path: paths[t.id],
+      parent_path: t.parent_tag_id ? paths[t.parent_tag_id] ?? null : null,
+      position: t.position ?? 0,
+    }))
+    return ok({
+      format: 'bummer-library-export',
+      version: 2,
+      exported_at: iso(now()).replace(/\.\d{3}Z$/, 'Z'),
+      about: 'A Bummer music library export (demo data).',
+      counts: { albums: albums.length, tags: tags.length, folders: folders.length },
+      fields: {},
+      albums,
+      tags,
+      folders,
+    })
   }
 
   // --- reads shared by several routes ----------------------------------------
@@ -451,6 +504,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         listen_counts: part('/library/listen-counts', b => b.counts),
         // Label logos already looked up, as the server's cache sends them.
         label_logos: { ...state.labelLogos },
+        label_logos_stale: [],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
@@ -511,7 +565,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/digest/changelog', () => ok(digestChangelog())],
 
     // export
-    ['GET', '/export', () => error(501, 'Export is not available in demo mode')],
+    ['GET', '/export', () => exportLibrary()],
 
     // label aliases (#210)
     ['GET', '/labels/aliases', () => ok({ aliases: { ...(state.labelAliases ||= {}) } })],
