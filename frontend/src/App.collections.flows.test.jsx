@@ -276,6 +276,8 @@ describe('adding albums', () => {
     const { user, row } = await openLibraryAndFind('Bootleg')
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).toContain(albumNamed('Bootleg').service_id))
     expect(within(row).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
@@ -292,6 +294,8 @@ describe('adding albums', () => {
     const before = Number(badge.textContent)
     await user.click(badge)
     const picker = await screen.findByRole('dialog', { name: `Tags for ${name}` })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).not.toContain(id))
     expect(car).toBeTruthy()
@@ -304,6 +308,8 @@ describe('adding albums', () => {
     const { user, row } = await openLibraryAndFind('Bootleg')
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums')).toHaveLength(1))
     expect(membersOf('Car')).not.toContain(albumNamed('Bootleg').service_id)

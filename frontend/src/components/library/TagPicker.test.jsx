@@ -122,6 +122,17 @@ describe('TagPicker with the tag tree (#354)', () => {
     expect(onToggle).toHaveBeenCalledWith('t3', true)
   })
 
+  it('a new tag shows open under No folder', () => {
+    const onCreate = vi.fn()
+    const { rerender } = render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={onCreate} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Find a tag' }), { target: { value: 'Gym' } })
+    fireEvent.click(screen.getByRole('button', { name: 'New tag “Gym”' }))
+    expect(onCreate).toHaveBeenCalledWith('Gym')
+    const withGym = { ...tree, tags: [...tree.tags, { kind: 'tag', id: 't9', name: 'Gym' }] }
+    rerender(<TagPicker album={album} collections={[...all, { id: 't9', name: 'Gym' }]} tree={withGym} albumCollectionMap={{ a1: ['t9'] }} onToggle={vi.fn()} onCreate={onCreate} onClose={vi.fn()} />)
+    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked()
+  })
+
   it('search keeps the folders of the tags that match', () => {
     render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'Find a tag' }), { target: { value: 'sun' } })

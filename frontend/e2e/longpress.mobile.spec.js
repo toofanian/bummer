@@ -85,8 +85,10 @@ test('Tags from the menu tags the album from a sheet (#348)', async ({ page }) =
   const tile = await gridTile(page, 'Brass Republic')
   await touch(page, tile.locator('[data-tile-cover]'))
   await albumMenu(page).getByRole('menuitem', { name: 'Tags' }).tap()
-  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('checkbox') }).last()
+  const sheet = page.getByRole('dialog', { name: 'Tags' }).last()
   await expect(sheet).toBeVisible()
+  // Folders start closed (#354): open the first one.
+  await sheet.locator('button[aria-expanded="false"]').first().tap()
   const box = sheet.getByRole('checkbox').first()
   await expect(box).not.toBeChecked()
   await box.tap()

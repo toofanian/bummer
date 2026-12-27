@@ -6,7 +6,7 @@ import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
 import { albumSubject } from '../../lib/sheetSubject'
 import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
-import { withNoFolder } from '../../lib/tagTree'
+import { NO_FOLDER, withNoFolder } from '../../lib/tagTree'
 
 const WIDTH = 300
 const MAX_H = 420
@@ -64,6 +64,8 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
   function create(name) {
     if (!name.trim()) return
     onCreate(name.trim())
+    // A new tag has no folder: open No folder so it shows, checked.
+    setOpenKeys(prev => new Set(prev).add(`/${NO_FOLDER}`))
     setQuery('')
     setNewName('')
     setNaming(false)

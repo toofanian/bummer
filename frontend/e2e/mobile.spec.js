@@ -82,6 +82,8 @@ test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
   await card(page, 'Bootleg').getByRole('button', { name: 'Add tag' }).tap()
   const picker = page.getByRole('dialog', { name: 'Tags' })
   await expect(picker).toBeVisible()
+  // Folders start closed (#354); a search opens the one holding Car.
+  await picker.getByPlaceholder('Find a tag…').fill('Car')
   await picker.getByRole('checkbox', { name: 'Car', exact: true }).tap()
   await expect(card(page, 'Bootleg').getByRole('button', { name: '1 tag' })).toBeVisible()
   await page.getByTestId('sheet-scrim').tap({ position: { x: 20, y: 20 } })
