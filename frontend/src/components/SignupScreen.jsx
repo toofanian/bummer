@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import supabase from '../supabaseClient'
+import { isConsentPath } from '../lib/connectedApps'
 
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
@@ -17,7 +18,8 @@ export default function SignupScreen() {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        // Signing in to connect an app (#453): come back to the consent screen.
+        options: { redirectTo: isConsentPath() ? window.location.href : window.location.origin },
       })
       if (error) throw new Error(error.message)
     } catch (err) {

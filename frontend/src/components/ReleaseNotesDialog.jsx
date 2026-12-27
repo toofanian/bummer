@@ -76,7 +76,8 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], failed, des
 const PANEL_MS = 200
 
 // Desktop: a centered panel that fades and scales in, and back out on close.
-function DesktopPanel({ onClose, children }) {
+// Also used by Connected apps (#453).
+export function DesktopPanel({ onClose, children, title = 'Release notes', labelId = 'release-notes-title' }) {
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const timer = useRef(null)
@@ -108,12 +109,12 @@ function DesktopPanel({ onClose, children }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="release-notes-title"
+        aria-labelledby={labelId}
         className="bg-surface border border-border rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col shadow-[0_12px_40px_rgba(0,0,0,0.45)]"
         style={{ transform: visible ? 'none' : 'translateY(12px) scale(0.97)', transition: `transform ${ease}` }}
       >
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
-          <h2 id="release-notes-title" className="m-0 font-display text-[22px] leading-none font-bold uppercase tracking-[0.02em] text-text">Release notes</h2>
+          <h2 id={labelId} className="m-0 font-display text-[22px] leading-none font-bold uppercase tracking-[0.02em] text-text">{title}</h2>
           <button
             type="button"
             onClick={close}

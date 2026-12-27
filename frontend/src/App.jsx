@@ -86,6 +86,8 @@ import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 import Tour from './tour/Tour'
 import { demoActive, demoMenuAvailable } from './demo/install'
+import ConsentScreen from './components/connect/ConsentScreen'
+import { connectedAppsEnabled, isConsentPath } from './lib/connectedApps'
 import { useDemoMenu } from './demo/secretMenu'
 import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
@@ -175,6 +177,9 @@ export default function App() {
     spotifyAuth.logout()
     await logout()
   }
+  // Consent screen (#453): sign out but stay on it, so signing in again
+  // (with another account) comes straight back to it.
+  const handleSwitchAccountForConsent = handleLogout
   const sessionRef = useRef(session)
   sessionRef.current = session
   const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(session)
@@ -1217,6 +1222,8 @@ export default function App() {
     switchTab('home')
   }, [switchTab])
   const onStartTour = useCallback(() => setTourOpen(true), [])
+  // A connected AI app's change was undone in Settings (#453): reload quietly.
+  const onLibraryChanged = useCallback(() => { loadDataRef.current() }, [])
   const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
   useEffect(() => {
     // Once for anyone who hasn't seen it (#391), and after the setup wizard.
@@ -1273,6 +1280,12 @@ export default function App() {
 
   if (!session) {
     return <SignupScreen />
+  }
+
+  // Connecting an AI app (#453): the consent screen needs only the Bummer
+  // account, not a streaming service, so it comes before onboarding.
+  if (connectedAppsEnabled() && isConsentPath()) {
+    return <ConsentScreen session={session} onSwitchAccount={handleSwitchAccountForConsent} />
   }
 
   if (onboardingCheckState === 'check_failed') {
@@ -1508,7 +1521,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} onLibraryChanged={onLibraryChanged} albums={albums} collections={collections} folders={folders} />
               {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
@@ -1649,7 +1662,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} onLibraryChanged={onLibraryChanged} albums={albums} collections={collections} folders={folders} />
             {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (

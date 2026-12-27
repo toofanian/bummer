@@ -32,6 +32,9 @@ export default function DemoSettings({ actions = demoActions(), title = 'Demo da
     <SettingsSection title={title} data-demo-settings>
       <SettingsRow aria-label="Reset" title="Reset" subtitle="Start over with fresh demo data" action="Reset" trailing={<Chevron />} onClick={actions.reset} />
       <SettingsRow aria-label="Onboarding" title="Onboarding" subtitle="The Spotify setup a new user sees" action="Show" trailing={<Chevron />} onClick={actions.onboarding} />
+      {actions.connectApp && (
+        <SettingsRow aria-label="Connect an app" title="Connect an app" subtitle="The screen an AI app sends you to" action="Show" trailing={<Chevron />} onClick={actions.connectApp} />
+      )}
       {actions.beta
         ? <SettingsRow aria-label="Your account" title="Your account" subtitle="Leave the demo" action="Switch" trailing={<Chevron />} onClick={actions.exitDemo} />
         : <SettingsRow aria-label="Real login" title="Real login" subtitle="Google and Spotify sign-in on this preview" action="Sign in" trailing={<Chevron />} onClick={actions.realLogin} />}

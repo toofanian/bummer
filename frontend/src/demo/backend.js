@@ -234,6 +234,100 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     return noContent()
   }
 
+  // --- connected apps (#453) -------------------------------------------------
+  // A demo Claude that is already connected and made a few changes, which are
+  // real in the demo data, so Undo in Settings really reverses them.
+
+  const DEMO_CLAUDE = { id: 'demo-claude', name: 'Claude', uri: 'https://claude.ai', logo_uri: '' }
+
+  function mcp() {
+    if (state.mcp) return state.mcp
+    const t = now()
+    const changes = []
+    const tag = state.collections.find(c => (state.collectionAlbums[c.id] || []).length >= 2)
+    if (tag) {
+      const have = new Set(state.collectionAlbums[tag.id])
+      const add = state.albums.filter(a => !have.has(a.service_id)).slice(0, 3).map(a => a.service_id)
+      state.collectionAlbums[tag.id] = [...state.collectionAlbums[tag.id], ...add]
+      changes.push({
+        id: randomId(), client_id: DEMO_CLAUDE.id, client_name: 'Claude', tool: 'tag_albums',
+        summary: `Tagged ${add.length} albums "${tag.name}"`, album_count: add.length,
+        created_at: iso(t - 4 * MINUTE), undone_at: null,
+        undo: [{ op: 'untag', tag_id: tag.id, album_ids: add }],
+      })
+    }
+    const unrated = state.albums.filter(a => !rotations()[a.service_id]).slice(0, 4).map(a => a.service_id)
+    unrated.forEach(id => { rotations()[id] = 'core' })
+    changes.push({
+      id: randomId(), client_id: DEMO_CLAUDE.id, client_name: 'Claude', tool: 'set_rotation',
+      summary: `Set ${unrated.length} albums to Core`, album_count: unrated.length,
+      created_at: iso(t - 3 * MINUTE), undone_at: null,
+      undo: [{ op: 'rotation', set_to: 'core', previous: Object.fromEntries(unrated.map(id => [id, null])) }],
+    })
+    if (state.collections[1]) {
+      changes.push({
+        id: randomId(), client_id: DEMO_CLAUDE.id, client_name: 'Claude', tool: 'rename_tag',
+        summary: `Renamed tag "${state.collections[1].name}" to "${state.collections[1].name} (old)"`, album_count: 0,
+        created_at: iso(t - 26 * HOUR), undone_at: iso(t - 25 * HOUR), undo: [],
+      })
+    }
+    state.mcp = {
+      grants: [{ client: DEMO_CLAUDE, scopes: [], granted_at: iso(t - 2 * DAY) }],
+      changes: changes.sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    }
+    save()
+    return state.mcp
+  }
+
+  function undoMcpChange(id) {
+    const change = mcp().changes.find(c => c.id === id)
+    if (!change) return error(404, 'No such change')
+    if (change.undone_at) return { status: 409, body: { detail: 'That change was already undone', code: 'undo_conflict' } }
+    let kept = 0
+    for (const op of change.undo) {
+      if (op.op === 'untag') {
+        const drop = new Set(op.album_ids)
+        state.collectionAlbums[op.tag_id] = (state.collectionAlbums[op.tag_id] || []).filter(a => !drop.has(a))
+      } else if (op.op === 'rotation') {
+        for (const [albumId, previous] of Object.entries(op.previous)) {
+          if (rotations()[albumId] !== op.set_to) { kept++; continue }
+          if (previous) rotations()[albumId] = previous
+          else delete rotations()[albumId]
+        }
+      }
+    }
+    change.undone_at = iso(now())
+    return ok({ undone: id, summary: change.summary, kept_later_edits: kept })
+  }
+
+  // The fake Supabase OAuth server API (supabase.auth.oauth) for demo mode.
+  const oauth = {
+    getAuthorizationDetails(authorizationId) {
+      return {
+        authorization_id: authorizationId,
+        redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+        client: DEMO_CLAUDE,
+        user: { id: 'demo', email: 'demo.listener@demo.invalid' },
+        scope: 'openid email profile',
+      }
+    },
+    approveAuthorization() {
+      const m = mcp()
+      m.grants = [{ client: DEMO_CLAUDE, scopes: [], granted_at: iso(now()) }, ...m.grants.filter(g => g.client.id !== DEMO_CLAUDE.id)]
+      save()
+      // A real approval sends the browser back to the app; the demo stays.
+      return { redirect_url: null }
+    },
+    denyAuthorization() { return { redirect_url: null } },
+    listGrants() { return mcp().grants },
+    revokeGrant({ clientId }) {
+      const m = mcp()
+      m.grants = m.grants.filter(g => g.client.id !== clientId)
+      save()
+      return {}
+    },
+  }
+
   // --- reads shared by several routes ----------------------------------------
 
   function albumIndex() {
@@ -428,6 +522,10 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['DELETE', '/onboarding/progress', () => { state.onboardingProgress = null; return ok({ status: 'ok' }) }],
     ['DELETE', '/auth/spotify-token', () => ok({ status: 'ok' })],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],
+    // connected apps (#453)
+    ['GET', '/mcp/info', () => ok({ server_url: '/api/mcp', tools: [] })],
+    ['GET', '/mcp/changes', () => ok({ changes: mcp().changes.map(c => Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'undo'))) })],
+    ['POST', '/mcp/changes/:id/undo', ({ id }) => undoMcpChange(id)],
     ['GET', '/auth/apple-music/status', () => ok({ has_credentials: false })],
     ['GET', '/auth/apple-music/developer-token', () => error(503, 'Apple Music is not available in demo mode')],
     ['POST', '/auth/apple-music/token', () => error(503, 'Apple Music is not available in demo mode')],
@@ -732,6 +830,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     reset,
     startOnboarding,
     simulateListen,
+    oauth,
     get state() { return state },
     collectionTags: () => state.collectionTags,
   }
