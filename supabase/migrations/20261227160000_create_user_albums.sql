@@ -19,3 +19,7 @@ ALTER TABLE public.user_albums ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY user_isolation ON public.user_albums
     USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
+
+-- Per-user limits (#450): every user table has this trigger.
+CREATE TRIGGER enforce_user_limits BEFORE INSERT OR UPDATE ON public.user_albums
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_user_limits('user_id', 50000, 16384);
