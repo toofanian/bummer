@@ -28,6 +28,31 @@ describe('BottomSheet', () => {
     expect(onSheet.defaultPrevented).toBe(true)
   })
 
+  it('lets a finger scroll a list inside the body that scrolls on its own (#410)', () => {
+    render(
+      <BottomSheet title="Tags" onClose={() => {}}>
+        <div data-testid="list" style={{ overflowY: 'auto' }}><p>row</p></div>
+      </BottomSheet>
+    )
+    const list = screen.getByTestId('list')
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 600 })
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 200 })
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('row').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(false)
+  })
+
+  it('still blocks a drag on a list inside the body that has nothing to scroll', () => {
+    render(
+      <BottomSheet title="Tags" onClose={() => {}}>
+        <div data-testid="list" style={{ overflowY: 'auto' }}><p>row</p></div>
+      </BottomSheet>
+    )
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('row').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(true)
+  })
+
   it('closes on a tap outside', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)

@@ -105,3 +105,42 @@ test('a long press on a track row opens no menu (#348)', async ({ page }) => {
   await page.waitForTimeout(300)
   await expect(page.getByRole('menu')).toHaveCount(0)
 })
+
+test('the tag sheet list scrolls and takes taps with real touch (#410)', async ({ page }) => {
+  await openApp(page)
+  const tile = await gridTile(page, 'Brass Republic')
+  await touch(page, tile.locator('[data-tile-cover]'))
+  await albumMenu(page).getByRole('menuitem', { name: 'Tags' }).tap()
+  const sheet = page.getByRole('dialog').filter({ has: page.getByRole('checkbox') }).last()
+  await expect(sheet).toBeVisible()
+  await page.waitForTimeout(600)
+  const list = sheet.getByTestId('tag-picker-list')
+  const lb = await list.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  const x = lb.x + lb.width / 2
+  let y = lb.y + lb.height - 20
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  for (let i = 0; i < 10; i++) {
+    y -= 20
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(50)
+  // Let the fling settle: a touch during it only stops it.
+  await expect.poll(async () => {
+    const a = await list.evaluate(el => el.scrollTop)
+    await page.waitForTimeout(150)
+    return a === await list.evaluate(el => el.scrollTop)
+  }).toBe(true)
+  let box = null
+  let cb = null
+  for (const c of await sheet.getByRole('checkbox').all()) {
+    const b = await c.boundingBox()
+    if (b && b.y > lb.y + 10 && b.y + b.height < lb.y + lb.height - 10) { box = b; cb = c; break }
+  }
+  const before = await cb.isChecked()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(cb).toBeChecked({ checked: !before })
+  await cdp.detach()
+})
