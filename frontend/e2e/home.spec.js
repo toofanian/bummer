@@ -1,13 +1,11 @@
-import { test, expect, openApp, playbackBar, waitForSaved, demoState, newFromFilter, tagRow, openDemoSettings } from './fixtures'
+import { test, expect, openApp, playbackBar, waitForSaved, newFromFilter, tagRow, openDemoSettings } from './fixtures'
 
-test('a home album opens its page, and Play there plays it and logs the play', async ({ page }) => {
+test('a home album opens its page, and Play there plays it', async ({ page }) => {
   await openApp(page)
-  const before = (await page.evaluate(() => localStorage.getItem('bummer_demo_state_v2'))) ? (await demoState(page)).playHistory.length : null
   const tile = page.locator('[data-testid^="album-item-"]').filter({ has: page.getByRole('img', { name: 'Brass Republic' }) }).first()
   await tile.click()
   await page.getByTestId('album-page').getByRole('button', { name: 'Play', exact: true }).click()
   await expect(playbackBar(page)).toContainText('Kwame Asante Big Band')
-  await waitForSaved(page, state => state.playHistory.length > (before ?? 0) && state.playHistory.some(p => p.album_id === state.playback.album_id))
 })
 
 test('the now playing pane opens and closes', async ({ page }) => {

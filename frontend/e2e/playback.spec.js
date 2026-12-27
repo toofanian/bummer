@@ -110,11 +110,17 @@ test('playing with no active device asks for one, then plays there', async ({ pa
   await expect(playbackBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
 })
 
-test('a play counts as a listen', async ({ page }) => {
+test('pressing Play is not a listen; three tracks in a row are (#419)', async ({ page }) => {
+  await page.clock.install()
   await openLibrary(page)
   await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
   const listens = () => albumRow(page, 'Brass Republic').getByTestId('album-plays')
   const before = Number(await listens().innerText())
   await playAlbum(page, 'Brass Republic')
+  await expect(playbackBar(page).getByRole('button', { name: 'Pause' })).toBeVisible()
+  await page.clock.runFor(5000)
+  await expect(listens()).toHaveText(String(before))
+  // Let the album play on through its first tracks.
+  await page.clock.runFor(30 * 60_000)
   await expect(listens()).toHaveText(String(before + 1))
 })

@@ -136,6 +136,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       // Track ended: move on, wrapping to the start of the album.
       while (p.position_ms >= tracks[p.track_index].duration_ms) {
         p.position_ms -= tracks[p.track_index].duration_ms
+        trackPlayedThrough(album.service_id, p.track_index, tracks.length)
         p.track_index = (p.track_index + 1) % tracks.length
       }
     }
@@ -143,7 +144,39 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     return { album, tracks }
   }
 
+  // Album plays (#419): three tracks in a row played through, like the real
+  // backend reads from Spotify's recently played list. A finished listen
+  // waits in pendingPlays until the app asks for a history sync.
+  function trackPlayedThrough(albumId, index, trackCount) {
+    const run = state.listenRun
+    state.listenRun = run && run.album_id === albumId && run.index + 1 === index
+      ? { ...run, index, length: run.length + 1 }
+      : { album_id: albumId, index, length: 1, counted: false }
+    if (!state.listenRun.counted && state.listenRun.length >= Math.min(3, trackCount)) {
+      state.listenRun.counted = true
+      ;(state.pendingPlays ||= []).push({ album_id: albumId, played_at: iso(now()) })
+    }
+  }
+
+  function syncHistory() {
+    const pending = state.pendingPlays || []
+    state.pendingPlays = []
+    state.playHistory.unshift(...pending.slice().reverse())
+    return ok({ logged: pending.length })
+  }
+
+  // Test and demo hook: n tracks of the album played through from the start.
+  function simulateListen(albumId, n) {
+    const album = albumById(albumId)
+    if (!album) return
+    const count = tracksFor(album).length
+    state.listenRun = null
+    for (let i = 0; i < Math.min(n, count); i++) trackPlayedThrough(albumId, i, count)
+  }
+
   function setTrack(albumId, index, playing = true) {
+    // Starting or skipping a track interrupts the listen.
+    state.listenRun = null
     Object.assign(state.playback, { album_id: albumId, track_index: index, position_ms: 0, is_playing: playing, updated_at: now() })
   }
 
@@ -453,6 +486,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       state.playHistory.unshift({ album_id: body?.album_id, played_at: iso(now()) })
       return noContent()
     }],
+    ['POST', '/home/history/sync', () => syncHistory()],
 
     // digest
     ['GET', '/digest/history', () => ok(digestHistory())],
@@ -680,6 +714,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     handle,
     reset,
     startOnboarding,
+    simulateListen,
     get state() { return state },
     collectionTags: () => state.collectionTags,
   }

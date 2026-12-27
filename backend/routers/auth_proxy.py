@@ -34,7 +34,9 @@ _SPOTIFY_SCOPES = (
     "user-library-read "
     "user-read-playback-state "
     "user-modify-playback-state "
-    "user-read-currently-playing"
+    "user-read-currently-playing "
+    # Album plays are counted from the listening history (#419).
+    "user-read-recently-played"
 )
 
 # Only allow Vercel preview deploy origins of the bummer project:

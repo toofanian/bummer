@@ -289,6 +289,16 @@ describe('home and digest', () => {
     expect(call('GET', '/home').body.recently_played[0].service_id).toBe(album.service_id)
   })
 
+  it('counts an album play once three tracks in a row played through (#419)', () => {
+    const album = call('GET', '/library/albums').body.albums.at(-1)
+    backend.simulateListen(album.service_id, 2)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 0 })
+    backend.simulateListen(album.service_id, 3)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 1 })
+    expect(call('GET', '/home').body.recently_played[0].service_id).toBe(album.service_id)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 0 })
+  })
+
   it('returns 30 days of history grouped by day', () => {
     const { days } = call('GET', '/digest/history').body
     expect(days.length).toBeGreaterThan(10)

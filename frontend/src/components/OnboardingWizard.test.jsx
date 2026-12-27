@@ -241,6 +241,15 @@ describe('OnboardingWizard', () => {
       fireEvent.click(submit)
       expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
     })
+
+    it('lists the listening history permission on the approve step (#419)', async () => {
+      routes['POST /onboarding/check-client-id'] = () => [200, { status: 'ok' }]
+      await goToStep('client_id')
+      fireEvent.change(screen.getByLabelText(/client id/i), { target: { value: ID } })
+      fireEvent.click(screen.getByRole('button', { name: /check with spotify/i }))
+      const step = await screen.findByTestId('step-connect')
+      expect(step).toHaveTextContent("See what you've listened to recently")
+    })
   })
 
   describe('saved progress', () => {

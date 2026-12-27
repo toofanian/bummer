@@ -4,7 +4,7 @@
 
 const REPO_URL = 'https://github.com/toofanian/bummer'
 const CONTACT_URL = `${REPO_URL}/issues/new?template=bug.yml`
-const UPDATED = 'December 19, 2026'
+const UPDATED = 'December 27, 2026'
 
 function Privacy() {
   return (
@@ -15,22 +15,23 @@ function Privacy() {
       <h2>What Bummer stores</h2>
       <ul>
         <li>Your Google account&rsquo;s email and name, to sign you in.</li>
-        <li>Your streaming service connection: the Spotify app Client ID you set up and an encrypted sign-in token, so Bummer can read your saved albums and control playback.</li>
+        <li>Your streaming service connection: the Spotify app Client ID you set up and an encrypted sign-in token, so Bummer can read your saved albums and recently played tracks, and control playback.</li>
         <li>A copy of your saved albums and their artist and label details, so the app opens fast.</li>
-        <li>What you add: tags, folders, collections, rotation, label names and plays started in Bummer.</li>
+        <li>What you add: tags, folders, collections, rotation and label names.</li>
+        <li>Album plays: an album and the time you listened to it, worked out from your recently played tracks. The tracks themselves aren&rsquo;t kept.</li>
       </ul>
 
       <h2>What Bummer doesn&rsquo;t do</h2>
       <ul>
         <li>We do not sell your data or share it with advertisers.</li>
         <li>No ads, no analytics trackers.</li>
-        <li>Bummer only reads your library and controls playback. It doesn&rsquo;t change your saved albums or playlists.</li>
+        <li>Bummer only reads your library and listening history and controls playback. It doesn&rsquo;t change your saved albums or playlists.</li>
       </ul>
 
       <h2>Where it lives</h2>
       <ul>
         <li>Data is stored with Supabase and the app runs on Vercel, both in the US.</li>
-        <li>Your streaming service only receives the requests needed to show your library and play music.</li>
+        <li>Your streaming service only receives the requests needed to show your library, count album plays and play music.</li>
       </ul>
 
       <h2>Your control</h2>

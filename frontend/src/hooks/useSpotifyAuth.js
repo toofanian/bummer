@@ -8,6 +8,8 @@ const SCOPES = [
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',
+  // Album plays are counted from the listening history (#419).
+  'user-read-recently-played',
 ].join(' ')
 
 const REDIRECT_URI = import.meta.env.VITE_SPOTIFY_REDIRECT_URI ?? 'http://localhost:5173/auth/spotify/callback'
