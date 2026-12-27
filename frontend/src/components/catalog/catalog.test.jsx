@@ -155,11 +155,13 @@ describe('CatalogSearchResults', () => {
     expect(await screen.findByText('Rez')).toBeInTheDocument()
   })
 
-  it('offers a catalogue label page for the search text', async () => {
-    const ctx = wrap(<CatalogSearchResults query="Blue Note" labels={[]} />)
+  it('shows no label row when no label matches the search (#397)', async () => {
+    const search = vi.fn(async () => ({ artists: [], albums: [] }))
+    wrap(<CatalogSearchResults query="X" labels={['Blue Note']} />, { catalog: { search } })
     await act(async () => { vi.advanceTimersByTime(400) })
-    await userEvent.click(await screen.findByText('Albums on the label “Blue Note”'))
-    expect(ctx.onOpenLabel).toHaveBeenCalledWith('Blue Note')
+    await screen.findByText('Nothing matches “X”.')
+    expect(screen.queryByRole('heading', { name: 'Labels' })).toBeNull()
+    expect(screen.queryByText(/Albums on the label/)).toBeNull()
   })
 })
 

@@ -34,8 +34,8 @@ function Row({ art, title, sub, subAccent = false, onClick }) {
 
 /**
  * Library search switched to all music (#365, #397): albums from the
- * catalogue (MusicBrainz) and the artists credited on them, and labels: the
- * library's own that match, plus the catalogue label of that name.
+ * catalogue (MusicBrainz) and the artists credited on them, and the library's
+ * own labels that match.
  */
 export default function CatalogSearchResults({ query, labels = [], libraryMatches = [] }) {
   const { catalog, libraryArtists, onOpenArtist, onOpenLabel } = useCatalog()
@@ -130,25 +130,23 @@ export default function CatalogSearchResults({ query, labels = [], libraryMatche
           )}
         </div>
       )}
-      <Heading>Labels</Heading>
-      <ul className="list-none p-0 m-0">
-        {matchingLabels.map(name => (
-          <Row
-            key={name}
-            art={<span className="w-11 h-11 rounded bg-surface-2 flex-shrink-0" aria-hidden="true" />}
-            title={name}
-            sub="Label in your library"
-            subAccent
-            onClick={() => onOpenLabel(name)}
-          />
-        ))}
-        <Row
-          art={<span className="w-11 h-11 rounded bg-surface-2 flex-shrink-0" aria-hidden="true" />}
-          title={`Albums on the label “${text}”`}
-          sub="Label"
-          onClick={() => onOpenLabel(text)}
-        />
-      </ul>
+      {matchingLabels.length > 0 && (
+        <>
+          <Heading>Labels</Heading>
+          <ul className="list-none p-0 m-0">
+            {matchingLabels.map(name => (
+              <Row
+                key={name}
+                art={<span className="w-11 h-11 rounded bg-surface-2 flex-shrink-0" aria-hidden="true" />}
+                title={name}
+                sub="Label in your library"
+                subAccent
+                onClick={() => onOpenLabel(name)}
+              />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }
