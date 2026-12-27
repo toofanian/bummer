@@ -184,6 +184,17 @@ describe('DigestView', () => {
     })
   })
 
+  it('shows untracked listening as a dashed line with its time span (#424)', async () => {
+    const withGap = { ...historyData, gaps: [{ start: '2026-04-16T11:00:00Z', end: '2026-04-16T14:00:00Z' }] }
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('/digest/history') ? withGap : url.includes('/digest/stats') ? statsData : changelogData) }))
+    render(<DigestView onPlay={() => {}} />)
+    const gap = await screen.findByTestId('history-gap')
+    const fmt = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    expect(gap).toHaveTextContent(`${fmt('2026-04-16T11:00:00Z')} – ${fmt('2026-04-16T14:00:00Z')}`)
+    expect(gap.querySelectorAll('.border-dashed')).toHaveLength(2)
+  })
+
   it('renders artist profile images in top artists', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {

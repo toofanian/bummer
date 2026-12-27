@@ -451,3 +451,109 @@ def test_history_sync_retries_with_the_stored_token_before_asking_to_reconnect()
         assert res.json() == {"logged": 1}
     finally:
         clear_overrides()
+
+
+# --- gaps in tracked listening (#424) ----------------------------------------
+
+
+def gap_db(synced_through=None):
+    """A db whose tables answer by name; records gap inserts and cursor upserts."""
+    db = MagicMock()
+    tables = {}
+
+    def table(name):
+        if name not in tables:
+            t = MagicMock()
+            if name == "history_sync":
+                rows = (
+                    [{"synced_through": synced_through.isoformat()}]
+                    if synced_through
+                    else []
+                )
+                t.select.return_value.limit.return_value.execute.return_value = (
+                    MagicMock(data=rows)
+                )
+            if name == "play_history":
+                t.select.return_value.gte.return_value.execute.return_value = MagicMock(
+                    data=[]
+                )
+            tables[name] = t
+        return tables[name]
+
+    db.table.side_effect = table
+    return db, table
+
+
+def full_recent_page(oldest_end_min):
+    # 50 back-to-back single tracks from different albums: no album plays.
+    return [recent_item(1, oldest_end_min + 4 * i, album=f"x{i}") for i in range(50)]
+
+
+def test_history_sync_records_a_gap_when_listening_fell_off_the_list():
+    synced = T0 - timedelta(hours=5)
+    db, table = gap_db(synced_through=synced)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        table("history_gaps").insert.assert_called_once_with(
+            {
+                "user_id": FAKE_USER_ID,
+                "started_at": synced.isoformat(),
+                "ended_at": (T0 - timedelta(minutes=4)).isoformat(),
+            }
+        )
+        table("history_sync").upsert.assert_called_once_with(
+            {
+                "user_id": FAKE_USER_ID,
+                "synced_through": (T0 + timedelta(minutes=4 * 49)).isoformat(),
+            }
+        )
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_without_a_gap_only_moves_the_cursor():
+    db, table = gap_db(synced_through=T0 + timedelta(minutes=100))
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_gaps").insert.assert_not_called()
+        table("history_sync").upsert.assert_called_once()
+    finally:
+        clear_overrides()
+
+
+def test_first_history_sync_sets_the_cursor_without_a_gap():
+    db, table = gap_db(synced_through=None)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_gaps").insert.assert_not_called()
+        table("history_sync").upsert.assert_called_once()
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_never_moves_the_cursor_back():
+    later = T0 + timedelta(days=1)
+    db, table = gap_db(synced_through=later)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_sync").upsert.assert_not_called()
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_still_counts_plays_if_gap_tracking_fails():
+    """The gap tables arrive by migration; counting must not depend on them."""
+    db, table = gap_db()
+    table("history_sync").select.side_effect = Exception("relation does not exist")
+    setup_overrides(db=db, sp=sp_with_recent(*FOUR_TRACKS))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        assert res.json() == {"logged": 1}
+    finally:
+        clear_overrides()

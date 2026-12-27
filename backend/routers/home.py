@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from album_listens import album_plays_from_recent
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, get_service_db, run_concurrently
+from history_gaps import find_gap, newest_played_at
 from routers.library import get_album_cache
 from spotify_client import (
     SpotifyReauthRequired,
@@ -85,6 +86,37 @@ def _parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
+def _track_gaps(db: Client, user_id: str, items: list[dict]) -> None:
+    """Records listening that fell off the recently played list before this
+    sync (#424) and moves the user's sync cursor forward. Never fails the
+    sync: counting plays doesn't depend on it."""
+    try:
+        rows = (
+            db.table("history_sync").select("synced_through").limit(1).execute()
+        ).data
+        synced = (
+            _parse_time(rows[0]["synced_through"])
+            if isinstance(rows, list) and rows
+            else None
+        )
+        gap = find_gap(items, synced)
+        if gap:
+            db.table("history_gaps").insert(
+                {
+                    "user_id": user_id,
+                    "started_at": gap["started_at"].isoformat(),
+                    "ended_at": gap["ended_at"].isoformat(),
+                }
+            ).execute()
+        newest = newest_played_at(items)
+        if newest and (synced is None or newest > synced):
+            db.table("history_sync").upsert(
+                {"user_id": user_id, "synced_through": newest.isoformat()}
+            ).execute()
+    except Exception:
+        logger.warning("Listening gap tracking failed: user=%s", user_id, exc_info=True)
+
+
 @router.post("/history/sync")
 def sync_history(
     sp: spotipy.Spotify = Depends(get_user_spotify),
@@ -94,7 +126,9 @@ def sync_history(
     """Logs album plays from Spotify's recently played list (#419): listening
     the app didn't see, such as with the app closed or on another device."""
     user_id = user["user_id"]
-    plays = album_plays_from_recent(_recently_played(sp, user_id))
+    items = _recently_played(sp, user_id)
+    _track_gaps(db, user_id, items)
+    plays = album_plays_from_recent(items)
     if not plays:
         return {"logged": 0}
     since = (min(p["start"] for p in plays) - SYNC_DEDUP_SLACK).isoformat()

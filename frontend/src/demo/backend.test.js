@@ -305,6 +305,17 @@ describe('home and digest', () => {
     expect(days[0].plays[0].album.artists.every(a => typeof a === 'string')).toBe(true)
   })
 
+  it('shows one untracked gap between two plays (#424)', () => {
+    const { days, gaps } = call('GET', '/digest/history').body
+    expect(gaps).toHaveLength(1)
+    const times = days.flatMap(d => d.plays.map(p => Date.parse(p.played_at)))
+    const [start, end] = [Date.parse(gaps[0].start), Date.parse(gaps[0].end)]
+    expect(end).toBeGreaterThan(start)
+    expect(times.some(t => t > start && t < end)).toBe(false)
+    expect(times.some(t => t >= end)).toBe(true)
+    expect(times.some(t => t <= start)).toBe(true)
+  })
+
   it('returns stats', () => {
     const body = call('GET', '/digest/stats').body
     expect(body.period_days).toBe(30)

@@ -924,3 +924,75 @@ def test_resolve_album_metadata_failure_gives_null_metadata_and_stops(caplog):
     assert sp.albums.call_count == 1
     assert "429" in caplog.text
     assert "x0" in caplog.text
+
+
+def _history_db(plays, gaps):
+    db = MagicMock()
+
+    def table_router(table_name):
+        mock_table = MagicMock()
+        if table_name == "play_history":
+            mock_table.select.return_value.gte.return_value.order.return_value.execute.return_value = MagicMock(
+                data=plays
+            )
+        elif table_name == "history_gaps":
+            mock_table.select.return_value.gte.return_value.order.return_value.execute.return_value = MagicMock(
+                data=gaps
+            )
+        elif table_name == "library_cache":
+            mock_table.select.return_value.eq.return_value.execute.return_value = (
+                MagicMock(data=[{"albums": ALBUM_CACHE}])
+            )
+        return mock_table
+
+    db.table.side_effect = table_router
+    return db
+
+
+GAP = {
+    "started_at": "2026-04-18T11:00:00+00:00",
+    "ended_at": "2026-04-18T15:00:00+00:00",
+}
+
+
+def test_history_includes_untracked_gaps():
+    """Stretches where listening fell off Spotify's list before a sync (#424)."""
+    plays = [{"album_id": "a1", "played_at": "2026-04-18T15:30:00+00:00"}]
+    setup_overrides(db=_history_db(plays, [GAP]))
+    try:
+        data = client.get("/digest/history").json()
+        assert data["gaps"] == [{"start": GAP["started_at"], "end": GAP["ended_at"]}]
+    finally:
+        clear_overrides()
+
+
+def test_history_shows_gaps_even_with_no_plays():
+    setup_overrides(db=_history_db([], [GAP]))
+    try:
+        data = client.get("/digest/history").json()
+        assert data["days"] == []
+        assert len(data["gaps"]) == 1
+    finally:
+        clear_overrides()
+
+
+def test_history_without_the_gaps_table_still_returns_plays():
+    """Before the migration is applied the query fails: no gaps, no error."""
+    plays = [{"album_id": "a1", "played_at": "2026-04-18T15:30:00+00:00"}]
+    db = _history_db(plays, [])
+    inner = db.table.side_effect
+
+    def table_router(name):
+        if name == "history_gaps":
+            raise Exception("relation does not exist")
+        return inner(name)
+
+    db.table.side_effect = table_router
+    setup_overrides(db=db)
+    try:
+        res = client.get("/digest/history")
+        assert res.status_code == 200
+        assert res.json()["gaps"] == []
+        assert len(res.json()["days"]) == 1
+    finally:
+        clear_overrides()
