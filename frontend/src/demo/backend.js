@@ -7,6 +7,7 @@
 // Nothing here talks to Supabase or Spotify.
 
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
+import { storeZip } from './zip'
 
 const ROTATIONS = ['core', 'high', 'low', 'situational']
 
@@ -14,6 +15,10 @@ export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
 
 const ok = body => ({ status: 200, body })
+const csvCell = v => {
+  const s = String(v ?? '')
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
 const created = body => ({ status: 201, body })
 const noContent = () => ({ status: 204, body: null })
 const error = (status, detail) => ({ status, body: { detail } })
@@ -196,6 +201,36 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     const n = current.tracks.length
     setTrack(current.album.service_id, (state.playback.track_index + delta + n) % n, state.playback.is_playing)
     return noContent()
+  }
+
+  // The library export (#442): the same four files as backend/routers/export.py.
+  function exportZip() {
+    const rot = rotations()
+    const csv = (header, rows) => [header.join(','), ...rows.map(r => header.map(h => csvCell(r[h])).join(','))].join('\r\n') + '\r\n'
+    const albums = state.albums.map(a => ({
+      title: a.name,
+      artist: (a.artists || []).join(', '),
+      release_date: a.release_date || '',
+      spotify_id: a.service_id,
+      added_at: a.added_at || '',
+      tier: '',
+      rotation: rot[a.service_id] || '',
+    }))
+    const byId = Object.fromEntries(albums.map(a => [a.spotify_id, a]))
+    const collections = state.collections.map(c => ({
+      name: c.name,
+      description: c.description || '',
+      created_at: c.created_at || '',
+      albums: (state.collectionAlbums[c.id] || []).map((sid, position) => ({ spotify_id: sid, title: byId[sid]?.title || '', position })),
+    }))
+    const links = collections.flatMap(c => c.albums.map(a => ({ collection_name: c.name, album_title: a.title, spotify_id: a.spotify_id, position: a.position })))
+    const bytes = storeZip([
+      { name: 'albums.csv', text: csv(['title', 'artist', 'release_date', 'spotify_id', 'added_at', 'tier', 'rotation'], albums) },
+      { name: 'collections.csv', text: csv(['name', 'description', 'created_at'], collections) },
+      { name: 'collection_albums.csv', text: csv(['collection_name', 'album_title', 'spotify_id', 'position'], links) },
+      { name: 'export.json', text: JSON.stringify({ albums, collections }, null, 2) },
+    ])
+    return { status: 200, body: null, file: { bytes, type: 'application/zip' } }
   }
 
   // --- reads shared by several routes ----------------------------------------
@@ -460,7 +495,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/digest/changelog', () => ok(digestChangelog())],
 
     // export
-    ['GET', '/export', () => error(501, 'Export is not available in demo mode')],
+    ['GET', '/export', () => exportZip()],
 
     // label aliases (#210)
     ['GET', '/labels/aliases', () => ok({ aliases: { ...(state.labelAliases ||= {}) } })],

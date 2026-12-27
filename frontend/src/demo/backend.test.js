@@ -386,11 +386,21 @@ describe('persistence and misc', () => {
     expect(reloaded.handle('GET', '/collections').body.some(c => c.id === created.id)).toBe(false)
   })
 
-  it('answers unknown routes with 404 and export with a clear message', () => {
+  it('answers unknown routes with 404', () => {
     expect(call('GET', '/nope').status).toBe(404)
+  })
+
+  it('exports the library as a zip like the real backend (#442)', () => {
     const res = call('GET', '/export')
-    expect(res.status).toBe(501)
-    expect(res.body.detail).toMatch(/demo/i)
+    expect(res.status).toBe(200)
+    expect(res.file.type).toBe('application/zip')
+    const text = new TextDecoder().decode(res.file.bytes)
+    for (const name of ['albums.csv', 'collections.csv', 'collection_albums.csv', 'export.json']) {
+      expect(text).toContain(name)
+    }
+    expect(text).toContain('title,artist,release_date,spotify_id,added_at,tier,rotation')
+    const first = call('GET', '/library/albums').body.albums?.[0]
+    if (first) expect(text).toContain(first.service_id)
   })
 
   it('reports health', () => {

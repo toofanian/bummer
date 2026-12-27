@@ -99,73 +99,122 @@ describe('SettingsPage', () => {
     expect(signOut).not.toHaveBeenCalled()
   })
 
-  describe('Download Export', () => {
-    it('renders export button', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('button', { name: /export library/i })).toBeInTheDocument()
+  describe('Export library (#442)', () => {
+    const zipBlob = () => new Blob(['zip-data'], { type: 'application/zip' })
+    const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }]
+    const collections = [{ id: 't1', name: 'Jazz' }, { id: 't2', name: 'Road' }]
+    const openSheet = (props = {}) => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} albums={albums} collections={collections} {...props} />)
+      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
+      return screen.getByRole('dialog', { name: 'Export library' })
+    }
+    let anchorClick
+    beforeEach(() => {
+      anchorClick = vi.fn()
+      globalThis.URL.createObjectURL = vi.fn(() => 'blob:x')
+      globalThis.URL.revokeObjectURL = vi.fn()
+      const orig = document.createElement.bind(document)
+      vi.spyOn(document, 'createElement').mockImplementation(tag => {
+        const el = orig(tag)
+        if (tag === 'a') el.click = anchorClick
+        return el
+      })
+    })
+    afterEach(() => {
+      document.createElement.mockRestore()
+      delete navigator.share
+      delete navigator.canShare
     })
 
-    it('renders export description', () => {
+    it('says what it exports on the row', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       expect(screen.getByText(/albums and tags as csv and json/i)).toBeInTheDocument()
     })
 
-    it('calls GET /export and triggers download on click', async () => {
-      const blobUrl = 'blob:http://localhost/fake'
-      const revokeObjectURL = vi.fn()
-      const createObjectURL = vi.fn(() => blobUrl)
-      globalThis.URL.createObjectURL = createObjectURL
-      globalThis.URL.revokeObjectURL = revokeObjectURL
-
-      const fakeBlob = new Blob(['zip-data'])
-      fetch.mockResolvedValueOnce({ ok: true, blob: async () => fakeBlob })
-
-      const clickSpy = vi.fn()
-      const origCreateElement = document.createElement.bind(document)
-      vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-        const el = origCreateElement(tag)
-        if (tag === 'a') el.click = clickSpy
-        return el
-      })
-
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
-
-      await waitFor(() => expect(fetch).toHaveBeenCalled())
+    it('opens a sheet that says what will be exported, and prepares the file', async () => {
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+      const dialog = openSheet()
+      expect(dialog).toHaveTextContent('3 albums')
+      expect(dialog).toHaveTextContent('2 tags')
+      expect(dialog).toHaveTextContent(/zip/i)
       const [url, opts] = fetch.mock.calls[0]
       expect(url).toContain('/export')
       expect(opts.headers.Authorization).toBe('Bearer supabase-jwt')
-
-      await waitFor(() => expect(clickSpy).toHaveBeenCalled())
-      expect(createObjectURL).toHaveBeenCalledWith(fakeBlob)
-      expect(revokeObjectURL).toHaveBeenCalledWith(blobUrl)
-
-      document.createElement.mockRestore()
+      expect(anchorClick).not.toHaveBeenCalled()
     })
 
-    it('shows loading state while downloading', async () => {
-      let resolveFetch
-      fetch.mockReturnValueOnce(new Promise((r) => { resolveFetch = r }))
-
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
-
-      await waitFor(() => expect(screen.getByRole('button', { name: /export library/i })).toBeDisabled())
-      expect(screen.getByRole('button', { name: /export library/i })).toHaveAttribute('aria-busy', 'true')
-
-      resolveFetch({ ok: true, blob: async () => new Blob(['x']) })
-      globalThis.URL.createObjectURL = vi.fn(() => 'blob:x')
-      globalThis.URL.revokeObjectURL = vi.fn()
-      await waitFor(() => expect(screen.getByRole('button', { name: /export library/i })).not.toBeDisabled())
+    it('shows the file is being prepared until it is ready', async () => {
+      let resolve
+      fetch.mockReturnValueOnce(new Promise(r => { resolve = r }))
+      const dialog = openSheet()
+      expect(within(dialog).getByRole('button', { name: /preparing/i })).toBeDisabled()
+      resolve({ ok: true, blob: async () => zipBlob() })
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Download' })).not.toBeDisabled())
     })
 
-    it('shows error when export fails', async () => {
+    it('downloads a dated zip on desktop, keeping the blob alive until the download starts', async () => {
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+      const dialog = openSheet()
+      const btn = await within(dialog).findByRole('button', { name: 'Download' })
+      await waitFor(() => expect(btn).not.toBeDisabled())
+      fireEvent.click(btn)
+      expect(anchorClick).toHaveBeenCalledTimes(1)
+      const a = anchorClick.mock.contexts?.[0]
+      if (a) expect(a.download).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
+      // Revoking at once cancels the download in Safari.
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    })
+
+    it('shows the error and retries', async () => {
       fetch.mockResolvedValueOnce({ ok: false })
+      const dialog = openSheet()
+      await waitFor(() => expect(dialog).toHaveTextContent(/couldn.t prepare/i))
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+      fireEvent.click(within(dialog).getByRole('button', { name: /try again/i }))
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Download' })).not.toBeDisabled())
+      expect(fetch).toHaveBeenCalledTimes(2)
+    })
 
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /export library/i }))
+    describe('on a phone', () => {
+      let restore
+      beforeEach(() => { restore = asPhone() })
+      afterEach(() => restore())
 
-      await waitFor(() => expect(screen.getByText('Export failed.')).toBeInTheDocument())
+      it('hands the file to the share sheet (Save to Files) from the tap', async () => {
+        navigator.canShare = vi.fn(() => true)
+        navigator.share = vi.fn().mockResolvedValue(undefined)
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        const dialog = openSheet()
+        const btn = await within(dialog).findByRole('button', { name: 'Save' })
+        await waitFor(() => expect(btn).not.toBeDisabled())
+        fireEvent.click(btn)
+        expect(navigator.share).toHaveBeenCalledTimes(1)
+        const { files } = navigator.share.mock.calls[0][0]
+        expect(files[0].name).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
+        expect(files[0].type).toBe('application/zip')
+        expect(anchorClick).not.toHaveBeenCalled()
+      })
+
+      it('stays open, without an error, when the share sheet is dismissed', async () => {
+        navigator.canShare = vi.fn(() => true)
+        navigator.share = vi.fn().mockRejectedValue(Object.assign(new Error('cancel'), { name: 'AbortError' }))
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        const dialog = openSheet()
+        const btn = await within(dialog).findByRole('button', { name: 'Save' })
+        await waitFor(() => expect(btn).not.toBeDisabled())
+        fireEvent.click(btn)
+        await waitFor(() => expect(navigator.share).toHaveBeenCalled())
+        expect(screen.getByRole('dialog', { name: 'Export library' })).not.toHaveTextContent(/couldn.t/i)
+      })
+
+      it('falls back to a download where files cannot be shared', async () => {
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        const dialog = openSheet()
+        const btn = await within(dialog).findByRole('button', { name: 'Download' })
+        await waitFor(() => expect(btn).not.toBeDisabled())
+        fireEvent.click(btn)
+        expect(anchorClick).toHaveBeenCalledTimes(1)
+      })
     })
   })
 

@@ -20,11 +20,16 @@ test('settings shows its header and rows, and the nav leaves it', async ({ page 
   await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
 })
 
-test('export reports a failure instead of breaking (export is off in the demo)', async ({ page, errors }) => {
+test('export opens a sheet that says what it holds, then downloads the zip (#442)', async ({ page }) => {
   await openSettings(page)
   await page.getByRole('button', { name: /Export library/ }).click()
-  await expect(page.getByText('Export failed.')).toBeVisible()
-  errors.length = 0 // the failed request logs a 501
+  const dialog = page.getByRole('dialog', { name: 'Export library' })
+  await expect(dialog).toContainText(/\d+ albums/)
+  await expect(dialog).toContainText('.zip')
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: /^(Download|Save)$/ }).click()
+  expect((await download).suggestedFilename()).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
+  await expect(dialog).toHaveCount(0)
 })
 
 test('delete account needs DELETE typed before it is enabled', async ({ page }) => {
