@@ -252,7 +252,7 @@ describe('MiniPlaybackBar swipes (#344)', () => {
     const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn() })
     now = 0; fireEvent.touchStart(bar, t(200, 20))
     now = 50; fireEvent.touchMove(bar, t(160, 20))
-    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(4deg) scale(0.937)')
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(4.29deg) scale(0.933)')
   })
 
   it('swiping up drags the Now Playing sheet and opens it', () => {

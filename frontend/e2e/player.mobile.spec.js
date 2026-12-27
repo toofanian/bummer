@@ -86,7 +86,7 @@ test('a short slow drag up on the mini player drops back (#344)', async ({ page 
   await expect(nowPlaying(page)).toBeHidden()
 })
 
-test('the Now Playing cover tilts a few degrees with the finger and spins a full turn to skip (#344, #413)', async ({ page }) => {
+test('the Now Playing cover tilts a few degrees with the finger, harder the further it goes, and spins a full turn to skip (#344, #413)', async ({ page }) => {
   await openApp(page)
   await miniBar(page).getByText('Atlas (Interlude)').tap()
   await expect(nowPlaying(page)).toBeVisible()
@@ -94,19 +94,22 @@ test('the Now Playing cover tilts a few degrees with the finger and spins a full
   const first = await trackName(page)
   const box = await cover(page).boundingBox()
 
-  // Held halfway, the cover is tilted a little (at most 8 degrees).
+  // Held halfway, the cover is tilted a little.
   const release = await drag(page, cover(page), -60, 0, { hold: true })
-  expect(Math.abs(await coverAngle(page))).toBeGreaterThan(2)
-  expect(Math.abs(await coverAngle(page))).toBeLessThanOrEqual(8)
+  const halfway = Math.abs(await coverAngle(page))
+  expect(halfway).toBeGreaterThan(2)
+  expect(halfway).toBeLessThan(15)
   await release()
   // Short of the skip distance: it turns back upright, same track.
   await expect.poll(() => coverAngle(page)).toBe(0)
   expect(await trackName(page)).toBe(first)
 
-  // Past it: still only a few degrees while held; on release the track
-  // changes and the cover spins before resting upright.
+  // Past it: tilted further, but still only a few degrees while held; on
+  // release the track changes and the cover spins before resting upright.
   const skip = await drag(page, cover(page), -150, 0, { hold: true })
-  expect(Math.abs(await coverAngle(page))).toBeLessThanOrEqual(8)
+  const far = Math.abs(await coverAngle(page))
+  expect(far).toBeGreaterThan(halfway)
+  expect(far).toBeLessThan(15)
   await skip()
   await expect.poll(() => trackName(page)).not.toBe(first)
   await expect.poll(() => coverAngle(page)).toBe(0)

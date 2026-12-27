@@ -51,17 +51,27 @@ describe('useTrackSwipe', () => {
     const el = screen.getByTestId('area')
     now = 0; fireEvent.touchStart(el, t(200, 50))
     now = 100; fireEvent.touchMove(el, t(170, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(3deg) scale(0.952)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(3.46deg) scale(0.945)')
   })
 
-  it('a drag only tilts it a few degrees, however far the finger goes (#413)', () => {
+  it('the further you drag, the harder it turns, but it never hits a stop (#413)', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     const el = screen.getByTestId('area')
-    now = 0; fireEvent.touchStart(el, t(300, 50))
-    now = 100; fireEvent.touchMove(el, t(100, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(8deg) scale(0.885)')
-    now = 200; fireEvent.touchMove(el, t(500, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(-8deg) scale(0.885)')
+    const deg = () => Number(/rotate\((-?[\d.]+)deg\)/.exec(screen.getByTestId('content').style.transform)[1])
+    now = 0; fireEvent.touchStart(el, t(1000, 50))
+    const angles = [100, 200, 300, 400, 600].map((d, i) => {
+      now = 100 * (i + 1); fireEvent.touchMove(el, t(1000 - d, 52))
+      return deg()
+    })
+    // Always still turning...
+    for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeGreaterThan(angles[i - 1])
+    // ...but each 100 px adds less than the one before...
+    expect(angles[1] - angles[0]).toBeLessThan(angles[0])
+    expect(angles[2] - angles[1]).toBeLessThan(angles[1] - angles[0])
+    // ...and it stays a tilt, not a turn.
+    expect(angles.at(-1)).toBeLessThan(15)
+    now = 900; fireEvent.touchMove(el, t(1600, 52))
+    expect(deg()).toBeCloseTo(-angles.at(-1), 1)
   })
 
   it('a long slow drag left skips to the next track', () => {

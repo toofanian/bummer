@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 // Swipe gestures on the player (#344), the way iOS music apps do them:
-// - sideways: the cover tilts a few degrees with the finger (at most
-//   MAX_TILT, reached at DISTANCE: #413) like a record under your hand (a
+// - sideways: the cover tilts a few degrees with the finger, and each px
+//   turns it less than the last, so it gets harder to turn but never hits a
+//   stop (it can't reach MAX_TILT: #413). Like a record under your hand (a
 //   skip almost always stays on the same album, so nothing slides away).
 //   Let go past DISTANCE, or after a quick flick, and it skips: left = next,
 //   spinning a full turn forward (clockwise); right = previous, a full turn
@@ -19,8 +20,15 @@ const DISTANCE = 80 // px
 const UP_DISTANCE = 100 // px
 const FLICK = 0.5 // px per ms
 const LOCK = 8 // px of movement before the direction is decided
-const MAX_TILT = 8 // deg: the most a drag tilts the cover; the spin comes on release
-const DEG_PER_PX = MAX_TILT / DISTANCE // how far the cover turns per px of drag
+const MAX_TILT = 15 // deg: a drag tilts toward this but never gets there; the spin comes on release
+const DEG_PER_PX = 0.15 // how far the first px of drag turns the cover
+
+// Rubber-band tilt for a drag of dx px: starts at DEG_PER_PX per px and
+// slows down the further you go (about 7deg at DISTANCE, 10deg at 200 px).
+export function tiltFor(dx) {
+  const x = Math.abs(dx)
+  return Math.sign(-dx) * MAX_TILT * (1 - 1 / (1 + (x * DEG_PER_PX) / MAX_TILT))
+}
 const SPIN_MS = 450
 const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
@@ -143,7 +151,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       if (e.cancelable) e.preventDefault()
       if (g.mode === 'side') {
         if (anim) { anim.cancel(); anim = null }
-        set(Math.max(-MAX_TILT, Math.min(MAX_TILT, -dx * DEG_PER_PX)))
+        set(tiltFor(dx))
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
       }
