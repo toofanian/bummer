@@ -1,4 +1,3 @@
-from urllib.parse import unquote_plus
 """Tests for Spotify OAuth callback proxy endpoints (preview-login & callback-proxy)."""
 
 import base64
@@ -7,6 +6,7 @@ import hmac as hmac_mod
 import json
 import time
 from unittest.mock import MagicMock, patch
+from urllib.parse import unquote_plus
 
 import pytest
 from fastapi.testclient import TestClient
