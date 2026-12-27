@@ -1,4 +1,6 @@
 import { albumArtProps } from '../lib/albumArt'
+import PlayerSubtitle from './PlayerSubtitle'
+import { playerLines } from '../lib/playerTitles'
 import MarqueeText from './ui/MarqueeText'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { DeviceTypeIcon } from './DevicePicker'
@@ -164,8 +166,6 @@ export default function PlaybackBar({
     if (deviceVolume != null) setVolume(deviceVolume)
   }
 
-  const artistLine = track ? track.artists.join(', ') : null
-
   const isError = message?.code && message.code !== 'INFO'
 
   const debouncedSetVolume = useDebouncedCallback(
@@ -222,8 +222,8 @@ export default function PlaybackBar({
           <div className="flex flex-col min-w-0 overflow-hidden">
             {track ? (
               <>
-                <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
-                <span className="text-xs text-text-dim truncate">{artistLine}</span>
+                <MarqueeText data-player-title className="text-sm font-semibold text-text">{playerLines(track).title}</MarqueeText>
+                <PlayerSubtitle track={track} className="text-xs text-text-dim" />
               </>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (
               <button

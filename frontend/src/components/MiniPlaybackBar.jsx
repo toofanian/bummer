@@ -1,4 +1,6 @@
 import { useRef } from 'react'
+import PlayerSubtitle from './PlayerSubtitle'
+import { playerLines } from '../lib/playerTitles'
 import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
@@ -71,8 +73,8 @@ export default function MiniPlaybackBar({
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-          <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
-          <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+          <MarqueeText data-player-title className="text-sm font-semibold text-text">{playerLines(track).title}</MarqueeText>
+          <PlayerSubtitle track={track} className="text-xs text-text-dim" />
         </div>
       </div>
 

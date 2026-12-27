@@ -26,6 +26,17 @@ const TRACKS = [
   { track_number: 3, name: 'Like a Tattoo',    duration: '4:02', service_id: 'tid3' },
 ]
 
+// The playing track's name also shows under the album title, so find the
+// one in the track list.
+async function trackRowText(name) {
+  let found
+  await waitFor(() => {
+    found = screen.getAllByText(name).find(el => el.closest('.now-playing-track-row'))
+    expect(found).toBeTruthy()
+  })
+  return found
+}
+
 describe('NowPlayingPane', () => {
   it('clicking the album name opens the album page', async () => {
     const onOpenAlbum = vi.fn()
@@ -153,7 +164,7 @@ describe('NowPlayingPane', () => {
       />
     )
     expect(onFetchTracks).toHaveBeenCalledWith('abc123')
-    expect(await screen.findByText('No Ordinary Love')).toBeInTheDocument()
+    expect(await trackRowText('No Ordinary Love')).toBeInTheDocument()
     expect(await screen.findByText('Feel No Pain')).toBeInTheDocument()
   })
 
@@ -181,9 +192,32 @@ describe('NowPlayingPane', () => {
         albumServiceId="abc123"
       />
     )
-    const activeTrack = await screen.findByText('No Ordinary Love')
+    const activeTrack = await trackRowText('No Ordinary Love')
     // The element or its parent should indicate it's active
     expect(activeTrack.closest('[data-active="true"]')).not.toBeNull()
+  })
+
+  it('marks the playing track like the phone player does: amber, with bars for its number', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue(TRACKS)
+    render(
+      <NowPlayingPane
+        state={PLAYING_STATE}
+        open={true}
+        onClose={vi.fn()}
+        onFetchTracks={onFetchTracks}
+        albumServiceId="abc123"
+      />
+    )
+    const row = (await trackRowText('No Ordinary Love')).closest('[data-active="true"]')
+    expect(row.className).toContain('text-accent')
+    expect(row.querySelector('[data-playing-bars]')).not.toBeNull()
+  })
+
+  it('closes with an icon, not a text ✕', () => {
+    render(<NowPlayingPane state={PLAYING_STATE} open={true} onClose={vi.fn()} onFetchTracks={vi.fn()} albumServiceId={null} />)
+    const close = screen.getByRole('button', { name: 'Close now playing' })
+    expect(close.querySelector('svg')).not.toBeNull()
+    expect(close.textContent).toBe('')
   })
 
   it('does not mark other tracks as active', async () => {
@@ -215,7 +249,7 @@ describe('NowPlayingPane', () => {
     )
     expect(screen.getByTestId('tracks-loading')).toBeInTheDocument()
     resolve(TRACKS)
-    expect(await screen.findByText('No Ordinary Love')).toBeInTheDocument()
+    expect(await trackRowText('No Ordinary Love')).toBeInTheDocument()
   })
 
   // --- Re-fetch when albumServiceId changes ---
@@ -231,7 +265,7 @@ describe('NowPlayingPane', () => {
         albumServiceId="abc123"
       />
     )
-    await screen.findByText('No Ordinary Love')
+    await trackRowText('No Ordinary Love')
     expect(onFetchTracks).toHaveBeenCalledTimes(1)
 
     rerender(
@@ -336,7 +370,7 @@ describe('NowPlayingPane', () => {
         onPlayTrack={onPlayTrack}
       />
     )
-    const trackName = await screen.findByText('No Ordinary Love')
+    const trackName = await trackRowText('No Ordinary Love')
     await userEvent.click(trackName.closest('.now-playing-track-row'))
     expect(onPlayTrack).toHaveBeenCalledWith('spotify:track:tid1', 'spotify:album:abc123')
   })

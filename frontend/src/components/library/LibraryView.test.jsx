@@ -90,7 +90,7 @@ describe('LibraryView (desktop)', () => {
     renderView()
     const row = screen.getByTestId('library-row-a1')
     expect(row).toHaveTextContent('2018')
-    expect(row).toHaveTextContent('12/14/26')
+    expect(row).toHaveTextContent('Dec 14, 2026')
     expect(row).toHaveTextContent('3')
     expect(within(row).getByRole('button', { name: '2 tags' })).toHaveTextContent('2')
     expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' })).toHaveTextContent('+')

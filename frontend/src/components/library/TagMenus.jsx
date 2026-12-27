@@ -29,7 +29,7 @@ export function Menu({ label, items, onClose, align = 'right' }) {
           key={item.label}
           type="button"
           role="menuitem"
-          className={`w-full block text-left px-3 py-2 text-[13px] bg-transparent border-none rounded-none hover:bg-hover ${item.danger ? 'text-red-400' : 'text-text'}`}
+          className={`w-full block text-left px-3 py-2 text-[13px] bg-transparent border-none rounded-none hover:bg-hover ${item.danger ? 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' : 'text-text'}`}
           onClick={() => {
             if (item.confirm && confirming !== item.label) { setConfirming(item.label); return }
             onClose()
