@@ -1341,6 +1341,7 @@ export default function App() {
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
         onCopyLink={copyAlbumLink}
+        onEditTags={onEditTags}
       />
     )
   }
