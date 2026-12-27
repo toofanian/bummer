@@ -622,6 +622,87 @@ describe('seek', () => {
       body: JSON.stringify({ position_ms: 120000 }),
     }))
   })
+  it('moves the progress to the new spot at once, before Spotify answers (#417)', async () => {
+    let finishSeek
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) {
+        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      }
+      return new Promise(resolve => { finishSeek = () => resolve({ ok: true, status: 204 }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+
+    let pending
+    act(() => { pending = result.current.seek(120000) })
+    expect(result.current.state.track.progress_ms).toBe(120000)
+    await act(async () => { finishSeek(); await pending })
+  })
+
+  it('puts the old position back when the seek fails (#417)', async () => {
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) {
+        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      }
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({}) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+
+    await act(async () => { await result.current.seek(120000) })
+    expect(result.current.state.track.progress_ms).toBe(45000)
+  })
+})
+
+describe('seek hold (#423)', () => {
+  it('a state reply with the old position right after a seek does not move the knob back', async () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await result.current.seek(120000) })
+    // The reconciliation fetch 500 ms later still says 45 s (Spotify lagging).
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+    expect(result.current.state.track.progress_ms).toBeGreaterThanOrEqual(120000)
+  })
+
+  it('quick seeks back and forth end on the last one', async () => {
+    vi.useFakeTimers()
+    let position = 45000
+    fetchMock = vi.fn().mockImplementation((url, opts) => {
+      if (url.includes('/playback/seek')) {
+        const target = JSON.parse(opts.body).position_ms
+        // Spotify applies each seek a little later.
+        setTimeout(() => { position = target }, 300)
+        return Promise.resolve({ ok: true, status: 204 })
+      }
+      if (url.includes('/playback/state')) {
+        const snap = { ...PLAYBACK_STATE, track: { ...PLAYBACK_STATE.track, progress_ms: position } }
+        return Promise.resolve({ ok: true, json: async () => snap })
+      }
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    for (const target of [200000, 20000, 200000, 20000]) {
+      await act(async () => { await result.current.seek(target) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(250) })
+      expect(Math.abs(result.current.state.track.progress_ms - target)).toBeLessThan(2000)
+    }
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(Math.abs(result.current.state.track.progress_ms - 20000)).toBeLessThan(3000)
+  })
+
+  it('after the hold, a different position from Spotify (seek elsewhere) wins', async () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    await act(async () => { await result.current.seek(120000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000) })
+    expect(result.current.state.track.progress_ms).toBe(45000)
+  })
 })
 
 describe('reconciliation fetches', () => {

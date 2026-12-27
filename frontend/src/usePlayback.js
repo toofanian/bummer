@@ -14,6 +14,10 @@ export const TRACK_END_SLACK_MS = 750
 // A progress further than this from where the clock says it should be is a
 // seek (here or on another device), so it's news.
 const PROGRESS_DRIFT_MS = 2_000
+// After a seek here, state replies keep the chosen spot this long unless
+// Spotify agrees with it (#423): Spotify applies a seek a moment after it
+// answers, and a reply requested before a newer seek carries the old spot.
+export const SEEK_HOLD_MS = 3_000
 
 // Where the snapshot's track should be now, by the clock.
 function expectedProgress(snapshot, now) {
@@ -72,19 +76,44 @@ export function usePlayback(session = null) {
   // Restarts the poll timer from now, for the latest state. Set while polling.
   const reschedulePollRef = useRef(null)
 
-  const applySnapshot = useCallback((data) => {
+  // The last seek made here: { positionMs, at, trackName }.
+  const seekRef = useRef(null)
+
+  // Keeps a fresh seek's spot over a state reply that hasn't caught up (#423).
+  const holdSeek = useCallback((data, requestedAt) => {
+    const held = seekRef.current
+    const progress = data?.track?.progress_ms
+    if (!held || progress == null) return data
+    const now = Date.now()
+    const stale = requestedAt < held.at
+    if (data.track.name !== held.trackName || (!stale && now - held.at >= SEEK_HOLD_MS)) {
+      seekRef.current = null
+      return data
+    }
+    const expected = held.positionMs + (data.is_playing ? now - held.at : 0)
+    if (Math.abs(progress - expected) <= PROGRESS_DRIFT_MS) {
+      if (!stale) seekRef.current = null
+      return data
+    }
+    return { ...data, track: { ...data.track, progress_ms: expected } }
+  }, [])
+
+  // `seekChecked`: holdSeek already ran on this reply (the poll checks news first).
+  const applySnapshot = useCallback((rawData, requestedAt = Date.now(), seekChecked = false) => {
+    const data = seekChecked ? rawData : holdSeek(rawData, requestedAt)
     const snapshot = { ...data, progress_at: Date.now() }
     lastPollDataRef.current = snapshot
     setState(prev => ({ ...prev, ...snapshot }))
     reschedulePollRef.current?.()
-  }, [])
+  }, [holdSeek])
 
   // Reconciliation fetch after a control: Spotify needs a moment to apply it.
   const refreshSoon = useCallback((delayMs = 500) => {
     setTimeout(async () => {
       try {
+        const requestedAt = Date.now()
         const stateRes = await apiFetch('/playback/state', { background: true }, sessionRef.current)
-        if (stateRes.ok) applySnapshot(await stateRes.json())
+        if (stateRes.ok) applySnapshot(await stateRes.json(), requestedAt)
       } catch { /* the next poll reconciles */ }
     }, delayMs)
   }, [applySnapshot])
@@ -123,13 +152,14 @@ export function usePlayback(session = null) {
       }
       inFlight = true
       try {
+        const requestedAt = Date.now()
         const res = await apiFetch('/playback/state', { background: true }, sessionRef.current)
         if (!mounted) return
         if (res.ok) {
           failures = 0
-          const data = await res.json()
+          const data = holdSeek(await res.json(), requestedAt)
           if (!mounted) return
-          if (pollIsNews(data, lastPollDataRef.current, Date.now())) applySnapshot(data)
+          if (pollIsNews(data, lastPollDataRef.current, Date.now())) applySnapshot(data, requestedAt, true)
         } else {
           failures++
         }
@@ -155,7 +185,7 @@ export function usePlayback(session = null) {
       document.removeEventListener('visibilitychange', pollNowIfShown)
       window.removeEventListener('focus', pollNowIfShown)
     }
-  }, [hasSession, applySnapshot])
+  }, [hasSession, applySnapshot, holdSeek])
 
   const startPlayback = useCallback(async (body) => {
     const res = await request('/playback/play', {
@@ -288,10 +318,27 @@ export function usePlayback(session = null) {
     return null
   }, [applySnapshot])
 
-  const seek = useCallback((positionMs) => control('/playback/seek', {
-    method: 'PUT',
-    body: JSON.stringify({ position_ms: positionMs }),
-  }), [control])
+  // Seeks show the new spot at once (#417), so the knob doesn't jump back to
+  // the old one while Spotify answers; a failed seek puts the old one back.
+  const seek = useCallback(async (positionMs) => {
+    const before = stateRef.current
+    const mine = before.track ? { positionMs, at: Date.now(), trackName: before.track.name } : null
+    if (mine) {
+      seekRef.current = mine
+      setState(prev => (prev.track
+        ? { ...prev, track: { ...prev.track, progress_ms: positionMs }, progress_at: Date.now() }
+        : prev))
+    }
+    const err = await control('/playback/seek', {
+      method: 'PUT',
+      body: JSON.stringify({ position_ms: positionMs }),
+    })
+    if (err && before.track) {
+      if (seekRef.current === mine) seekRef.current = null
+      setState(prev => ({ ...prev, track: before.track, progress_at: before.progress_at }))
+    }
+    return err
+  }, [control])
 
   return { state, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, fetchQueue, seek, transferPlayback }
 }
