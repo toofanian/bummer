@@ -37,4 +37,12 @@ describe('How it works entries (#446)', () => {
   it('never frames Spotify as the home of your music', () => {
     expect(JSON.stringify(HOW_IT_WORKS)).not.toMatch(/spotify/i)
   })
+
+  // Services differ (how many recent tracks they keep, what they list), so
+  // the answers explain the mechanics without one service's numbers.
+  it('leaves out service-specific limits like the 50 recent tracks', () => {
+    const text = JSON.stringify(HOW_IT_WORKS)
+    expect(text).not.toMatch(/\b50\b/)
+    expect(text).not.toMatch(/three hours/i)
+  })
 })

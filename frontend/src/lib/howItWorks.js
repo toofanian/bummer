@@ -13,7 +13,9 @@
 //   sources   repo paths of the code that makes the rule
 //
 // Copy: plain and short, for someone who doesn't code. Bummer isn't tied to
-// one streaming service, so say "your music service", not a brand.
+// one streaming service, so say "your music service", not a brand, and
+// describe the mechanics without one service's limits (such as how many
+// recent tracks it keeps).
 
 export const HOW_IT_WORKS = [
   {
@@ -38,8 +40,8 @@ export const HOW_IT_WORKS = [
     id: 'play-timing',
     question: 'Why does a play show up late?',
     answer: [
-      'Bummer checks your recent listening when you open it, when you come back to it, and when a track changes while it\u2019s open. A play appears at the next check.',
-      'Your music service only remembers your last 50 tracks. Listen to more than that (about three hours) without opening Bummer and the older ones are gone before Bummer sees them.',
+      'Bummer doesn\u2019t watch you listen. It reads your music service\u2019s list of recently played tracks when you open it, when you come back to it, and when a track changes while it\u2019s open. A play appears at the next check.',
+      'That list only goes back so far. Listening that drops off it before Bummer looks can\u2019t be counted.',
     ],
     sources: ['frontend/src/useHistorySync.js', 'backend/routers/home.py'],
   },
@@ -47,7 +49,7 @@ export const HOW_IT_WORKS = [
     id: 'gaps',
     question: 'What\u2019s the dashed line in History?',
     answer: [
-      'It marks a stretch Bummer couldn\u2019t see: more than 50 tracks played between two checks, so plays in it may be missing. The times show when it started and ended.',
+      'It marks a stretch Bummer couldn\u2019t see: so much played between two checks that the oldest tracks had already dropped off your music service\u2019s recent list. Plays in it may be missing. The times show when it started and ended.',
       'Opening Bummer now and then during long listening avoids it.',
     ],
     sources: ['backend/history_gaps.py', 'frontend/src/components/DigestView.jsx'],
@@ -97,7 +99,7 @@ export const HOW_IT_WORKS = [
     id: 'genres',
     question: 'Where do genres and decades come from?',
     answer: [
-      'Genres are the ones your music service lists for each artist. An album shows under every genre of its artists, so it can be in several, or in none when an artist has no genres listed. A genre shows in the filter once it covers three albums.',
+      'Genres come from what your music service knows about each artist. An album shows under every genre of its artists, so it can be in several, or in none when an artist has no genres listed. A genre shows in the filter once it covers three albums.',
       'Decades come from each album\u2019s release date.',
     ],
     sources: ['frontend/src/lib/libraryFilter.js', 'backend/routers/library.py'],
@@ -106,7 +108,7 @@ export const HOW_IT_WORKS = [
     id: 'label-logos',
     question: 'Where do label logos come from?',
     answer: [
-      'Music services give label names but no images, so Bummer looks each label up on public sources like Wikidata and Wikipedia. Only the label\u2019s name is sent, nothing about you.',
+      'Bummer looks each label up by name on public sources like Wikidata and Wikipedia. Only the label\u2019s name is sent, nothing about you.',
       'A label with no logo found shows the cover of one of its albums, and is looked up again after a month.',
     ],
     sources: ['backend/label_logos.py', 'backend/routers/library.py'],
