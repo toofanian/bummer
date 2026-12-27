@@ -42,4 +42,5 @@ for f in "$migrations"/2026*.sql; do
   "${psql[@]}" -f "$f"
 done
 "${psql[@]}" -f "$here/rls_security_test.sql"
+"${psql[@]}" -f "$here/limits_test.sql"
 echo "RLS tests passed"
