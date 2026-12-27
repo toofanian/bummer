@@ -2,18 +2,23 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 const PANEL_MS = 200
 
-// Desktop sheet for Settings dialogs (release notes, how it works): a
-// centered panel that fades and scales in, and back out on close.
-export default function DesktopPanel({ title, onClose, children }) {
+// Desktop: a centered panel that fades and scales in, and back out on close
+// (release notes, #382; library export, #442). Phones use BottomSheet.
+// Setting `open` to false closes it the same way as Done (exit, then onClose).
+export default function DesktopPanel({ title, onClose, open = true, closeLabel = 'Done', children }) {
   const titleId = useId()
   const [shown, setShown] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [closing, setClosing] = useState(false)
   const timer = useRef(null)
   const close = useCallback(() => {
     if (timer.current) return
-    setLeaving(true)
+    setClosing(true)
     timer.current = setTimeout(onClose, PANEL_MS)
   }, [onClose])
+  useEffect(() => {
+    if (!open && !timer.current) timer.current = setTimeout(onClose, PANEL_MS)
+  }, [open, onClose])
+  const leaving = closing || !open
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => setShown(true))
@@ -48,7 +53,7 @@ export default function DesktopPanel({ title, onClose, children }) {
             onClick={close}
             className="h-9 px-2 -mr-2 font-sans text-[15px] font-semibold text-accent bg-transparent border-none hover:opacity-80"
           >
-            Done
+            {closeLabel}
           </button>
         </div>
         <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-4">

@@ -34,6 +34,15 @@ describe('How it works entries (#446)', () => {
     expect(JSON.stringify(plays.answer)).toMatch(/three/i)
   })
 
+  // Bummer does follow what's playing while it's open; only listening it
+  // missed comes from the recently played list later.
+  it('says what Bummer sees while open and what it learns later', () => {
+    const timing = JSON.stringify(HOW_IT_WORKS.find(e => e.id === 'play-timing').answer)
+    expect(timing).not.toMatch(/doesn\\u2019t watch|doesn't watch|doesn’t watch/i)
+    expect(timing).toMatch(/while it\u2019s open|while Bummer is open/i)
+    expect(timing).toMatch(/closed|another device/i)
+  })
+
   it('never frames Spotify as the home of your music', () => {
     expect(JSON.stringify(HOW_IT_WORKS)).not.toMatch(/spotify/i)
   })

@@ -40,8 +40,8 @@ export const HOW_IT_WORKS = [
     id: 'play-timing',
     question: 'Why does a play show up late?',
     answer: [
-      'Bummer doesn\u2019t watch you listen. It reads your music service\u2019s list of recently played tracks when you open it, when you come back to it, and when a track changes while it\u2019s open. A play appears at the next check.',
-      'That list only goes back so far. Listening that drops off it before Bummer looks can\u2019t be counted.',
+      'While Bummer is open it follows what\u2019s playing, and each time a track ends it checks your music service\u2019s list of recently played tracks for plays. A play appears at that check.',
+      'Listening while Bummer was closed, or on another device, is picked up from that same list the next time you open Bummer or come back to it. The list only goes back so far, so listening that drops off it before then can\u2019t be counted.',
     ],
     sources: ['frontend/src/useHistorySync.js', 'backend/routers/home.py'],
   },
@@ -82,7 +82,7 @@ export const HOW_IT_WORKS = [
     id: 'library-sync',
     question: 'When does my library update?',
     answer: [
-      'Each time you open Bummer it checks your music service for albums you\u2019ve saved or removed. Once a day it also refreshes everything, to pick up changes like new cover art or label names.',
+      'Each time you open Bummer it checks your music service for albums you\u2019ve saved or removed. If it hasn\u2019t in the last day, it also refreshes everything, to pick up changes like new cover art or label names.',
       'Albums that came or went show in Digest under Changes.',
     ],
     sources: ['frontend/src/librarySync.js', 'backend/routers/library.py'],
@@ -125,7 +125,8 @@ export const HOW_IT_WORKS = [
     id: 'data',
     question: 'What does Bummer keep?',
     answer: [
-      'What you add: tags, folders, rotation levels and play history. Also your music service connection, and a copy of your album list and its details so the app opens fast.',
+      'What you make: tags, folders, rotation levels and label names you\u2019ve changed. What Bummer works out: your plays, stretches it couldn\u2019t track, and a log of albums added or removed.',
+      'It also keeps your music service connection, and a copy of your album list with its artists, genres and label logos so the app opens fast.',
     ],
     link: { href: '/privacy', label: 'Privacy policy' },
     sources: ['frontend/src/landing/LegalPage.jsx'],
