@@ -203,3 +203,55 @@ def test_requires_sign_in():
     res = client.get("/startup")
 
     assert res.status_code == 401
+
+
+def test_label_logos_part_has_the_cached_answers_the_client_need_not_ask_for(
+    monkeypatch,
+):
+    # The Labels tab shows these at once instead of waiting on
+    # POST /library/label-logos, which may spend seconds on new lookups.
+    from datetime import date
+
+    from routers import library
+
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    today = date.today().isoformat()
+    logos = {
+        "warp": {"url": "http://logo/warp.png", "dark": False},
+        "xl": {
+            "url": None,
+            "checked": today,
+            "fanart": False,
+            "v": library.LABEL_LOOKUP_VERSION,
+        },
+        # A miss from an older lookup is looked up again: left out, so the
+        # client asks for it.
+        "old": {"url": None, "checked": today, "fanart": False, "v": 1},
+    }
+    row = {**DATA["library_cache"][0], "label_logos": logos}
+    db = _setup({**DATA, "library_cache": [row, DATA["library_cache"][1]]})
+
+    body = client.get("/startup").json()
+
+    assert body["label_logos"] == {
+        "warp": {"url": "http://logo/warp.png", "dark": False},
+        "xl": None,
+    }
+    assert body["library"]["total"] == 3
+    assert db.reads.count("library_cache") == 1
+
+
+def test_label_logos_part_is_empty_with_nothing_cached():
+    _setup()
+
+    body = client.get("/startup").json()
+
+    assert body["label_logos"] == {}
+
+
+def test_label_logos_part_is_null_when_the_library_cache_fails():
+    _setup(broken={"library_cache"})
+
+    body = client.get("/startup").json()
+
+    assert body["label_logos"] is None
