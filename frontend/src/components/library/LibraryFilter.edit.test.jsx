@@ -151,6 +151,6 @@ describe('the Filter sheet while editing (#439)', () => {
     expect(onTabChange).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Done editing tags' }))
     swipeToPage(screen.getByRole('tree', { name: 'Tags' }), 1)
-    await vi.waitFor(() => expect(onTabChange).toHaveBeenCalledWith('genres'))
+    await vi.waitFor(() => expect(onTabChange).toHaveBeenCalledWith('rotation'))
   })
 })

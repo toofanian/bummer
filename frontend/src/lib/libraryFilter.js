@@ -58,9 +58,9 @@ export function builtInFilters(albums = [], artistGenres = {}) {
 /** The filter's tabs (#439): the user's tags, then the built-in groups. */
 export const FILTER_TABS = [
   { id: 'tags', label: 'Tags' },
+  { id: 'rotation', label: 'Rotation' },
   { id: 'genres', label: 'Genres' },
   { id: 'decades', label: 'Decades' },
-  { id: 'rotation', label: 'Rotation' },
 ]
 export const isFilterTab = v => FILTER_TABS.some(t => t.id === v)
 

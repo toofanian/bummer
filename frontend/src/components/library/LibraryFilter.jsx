@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
 import { FILTER_TABS, picksIn, pickOf, togglePick } from '../../lib/libraryFilter'
 import { NO_FOLDER, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
@@ -60,19 +60,64 @@ function PickIcon({ pick, size }) {
   return <span data-pick-icon={pick.kind} className="flex items-center justify-center">{icon?.()}</span>
 }
 
+const pickKey = p => `${p.kind}-${p.id}`
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+// Slides chips to their new places (FLIP) and grows new ones in, so a new
+// pick is seen arriving at the start and the gap closes when one goes.
+function useChipMotion(keys) {
+  const listRef = useRef(null)
+  const rects = useRef(new Map())
+  const known = useRef(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const before = known.current
+    const added = before ? keys.filter(k => !before.has(k)) : []
+    const still = !reducedMotion()
+    if (added.length) list.scrollTo?.({ left: 0, behavior: still ? 'smooth' : 'auto' })
+    const next = new Map()
+    for (const el of list.children) {
+      const key = el.dataset.key
+      const rect = el.getBoundingClientRect()
+      next.set(key, rect)
+      if (!still || !before || !el.animate) continue
+      const old = rects.current.get(key)
+      if (!before.has(key)) {
+        el.animate(
+          [{ opacity: 0, transform: 'translateX(-16px) scale(0.6)' }, { opacity: 1, transform: 'none' }],
+          { duration: 260, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)' },
+        )
+      } else if (old && (old.left !== rect.left || old.top !== rect.top)) {
+        el.animate(
+          [{ transform: `translate(${old.left - rect.left}px, ${old.top - rect.top}px)` }, { transform: 'none' }],
+          { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        )
+      }
+    }
+    rects.current = next
+    known.current = new Set(keys)
+  }, [keys.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  return listRef
+}
+
 /**
- * The picks in force (#439), each a pill that removes itself on a tap. Shown
- * at the foot of the phone sheet and above the desktop list, so what filters
- * the Library is always in view.
+ * The picks in force (#439), as chips that drop their pick on a tap, so what
+ * filters the Library is always in view. The newest comes first, sliding in
+ * at the start. size 'sheet' (the phone sheet's foot, one
+ * row that scrolls sideways) or 'bar' (above the desktop list, wraps).
  */
 export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
   const sheet = size === 'sheet'
+  const ordered = [...picks].reverse()
+  const listRef = useChipMotion(ordered.map(pickKey))
   return (
-    <ul aria-label="Active filters" className={`m-0 p-0 list-none flex items-center gap-2 min-w-0 ${sheet ? 'overflow-x-auto no-scrollbar' : 'flex-wrap'}`}>
-      {picks.map(p => {
+    <ul ref={listRef} aria-label="Active filters" className={`m-0 p-0 list-none flex items-center gap-2 min-w-0 ${sheet ? 'overflow-x-auto no-scrollbar' : 'flex-wrap'}`}>
+      {ordered.map(p => {
         const label = labelOf(p)
+        const key = pickKey(p)
         return (
-          <li key={`${p.kind}-${p.id}`} className="flex-shrink-0">
+          <li key={key} data-key={key} className="flex-shrink-0">
             <button
               type="button"
               aria-label={`Remove ${label}`}
@@ -97,9 +142,10 @@ export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
 function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
   const [menu, setMenu] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
-  const control = `flex items-center gap-1.5 bg-transparent border-none rounded-none p-0 font-semibold hover:bg-transparent ${sheet ? 'h-11 text-[15px]' : 'h-7 text-[12px]'}`
+  // Small pill buttons, edges lined up with the rows' icons and counts.
+  const control = `flex items-center gap-1.5 rounded-full border bg-transparent font-semibold hover:bg-hover active:bg-hover ${sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-2.5 text-[12px]'}`
   return (
-    <div className={`flex-shrink-0 flex items-center justify-between ${sheet ? 'px-4' : 'px-1.5 pb-1'}`}>
+    <div className={`flex-shrink-0 flex items-center justify-between ${sheet ? 'px-3 pt-3 pb-3' : 'px-1.5 pb-2'}`}>
       {/* Hidden, not removed, while editing, so the row doesn't shift. */}
       <span className="relative" style={editing ? { visibility: 'hidden' } : undefined}>
         {addItems.length > 0 && (
@@ -108,10 +154,10 @@ function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
             aria-label="Add tag or folder"
             aria-haspopup="menu"
             title="New tag or folder"
-            className={`${control} text-text`}
+            className={`${control} border-border text-text`}
             onClick={() => { if (sheet) setNewOpen(true); setMenu(v => !v) }}
           >
-            <span className="flex text-accent"><PlusIcon size={sheet ? 15 : 12} /></span>
+            <span className="flex text-accent"><PlusIcon size={sheet ? 14 : 11} /></span>
             New
           </button>
         )}
@@ -138,7 +184,7 @@ function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
         <button
           type="button"
           aria-label={editing ? 'Done editing tags' : 'Edit tags'}
-          className={`${control} ${editing ? 'text-accent' : sheet ? 'text-text' : 'text-text-dim hover:text-text'}`}
+          className={`${control} ${editing ? 'border-accent text-accent' : 'border-border text-text'}`}
           onClick={onToggleEdit}
         >
           {editing ? 'Done' : 'Edit'}
@@ -150,7 +196,7 @@ function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
 
 /**
  * The Library filter (#263, #439): tabs for the user's Tags and the built-in
- * Genres, Decades and Rotation. Picks combine across tabs, one per tab (a tag
+ * Rotation, Genres and Decades. Picks combine across tabs, one per tab (a tag
  * plus the 90s); a tap on a pick drops it. Counts say how many albums a pick
  * would show alongside the picks in the other tabs.
  *

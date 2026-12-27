@@ -119,7 +119,7 @@ test('the filter button filters the library from a sheet (#439)', async ({ page 
   await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
 })
 
-test('the Filter sheet swipes between Tags, Genres, Decades and Rotation, and stacks picks (#439)', async ({ page }) => {
+test('the Filter sheet swipes between Tags, Rotation, Genres and Decades, and stacks picks (#439)', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await page.getByRole('button', { name: 'Filter: All albums' }).tap()
@@ -134,7 +134,7 @@ test('the Filter sheet swipes between Tags, Genres, Decades and Rotation, and st
   await touch('touchStart', box.x + box.width - 30)
   for (let i = 1; i <= 8; i++) await touch('touchMove', box.x + box.width - 30 - i * 35)
   await touch('touchEnd', 0)
-  await expect(sheet.getByRole('tab', { name: 'Genres', selected: true })).toBeVisible()
+  await expect(sheet.getByRole('tab', { name: 'Rotation', selected: true })).toBeVisible()
   await sheet.getByRole('tab', { name: 'Decades' }).tap()
   const decades = sheet.getByRole('group', { name: 'Decades' })
   await decades.getByRole('button').first().tap()

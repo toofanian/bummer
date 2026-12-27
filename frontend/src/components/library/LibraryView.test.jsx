@@ -138,8 +138,9 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(within(tree).getByText('Moods'))
     // Picking a folder also opens it, so its tags show.
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
-    // Several picks in one tab: either one lets an album through.
-    expect(screen.getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Everything I love', 'Remove Moods'])
+    // Several picks in one tab: either one lets an album through. The newest
+    // pick comes in at the start of the row.
+    expect(screen.getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Moods', 'Remove Everything I love'])
     expect(rowNames()).toEqual(['a1', 'a2'])
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
@@ -154,7 +155,7 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toEqual(['a1', 'a2'])
     expect(screen.getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument()
     const picks = screen.getByRole('list', { name: 'Active filters' })
-    expect(within(picks).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Everything I love', '2010s'])
+    expect(within(picks).getAllByRole('listitem').map(li => li.textContent)).toEqual(['2010s', 'Everything I love'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove Everything I love' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
   })
@@ -207,7 +208,7 @@ describe('LibraryView (desktop)', () => {
 
   it('filters by a built-in decade and genre, set apart from tags', () => {
     renderView({ artistGenres: { 'Kwame Asante': ['afrobeat', 'jazz'], Basalt: ['jazz'], 'Yusuf Demir': ['jazz'] } })
-    expect(within(screen.getByRole('tablist', { name: 'Filter by' })).getAllByRole('tab').map(t => t.textContent)).toEqual(['Tags', 'Genres', 'Decades', 'Rotation'])
+    expect(within(screen.getByRole('tablist', { name: 'Filter by' })).getAllByRole('tab').map(t => t.textContent)).toEqual(['Tags', 'Rotation', 'Genres', 'Decades'])
     fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
     const decades = screen.getByRole('group', { name: 'Decades' })
     expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s3'])
@@ -569,14 +570,14 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: 'Filter: Everything I love' })).toBeInTheDocument()
   })
 
-  it('has Tags, Genres, Decades and Rotation tabs in the sheet, and a swipe moves between them (#439)', async () => {
+  it('has Tags, Rotation, Genres and Decades tabs in the sheet, and a swipe moves between them (#439)', async () => {
     renderView({ rotationMap: { a2: 'high' } })
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
     const tabs = within(within(sheet).getByRole('tablist', { name: 'Filter by' })).getAllByRole('tab')
-    expect(tabs.map(t => t.textContent)).toEqual(['Tags', 'Genres', 'Decades', 'Rotation'])
+    expect(tabs.map(t => t.textContent)).toEqual(['Tags', 'Rotation', 'Genres', 'Decades'])
     swipeToPage(within(sheet).getByRole('tree', { name: 'Tags' }), 2)
-    await waitFor(() => expect(within(sheet).getByRole('tab', { name: 'Decades' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(within(sheet).getByRole('tab', { name: 'Genres' })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('stacks a folder and a decade in the sheet; Clear drops both (#439)', () => {
