@@ -8,7 +8,8 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, SignOutIcon } from './icons'
+import HowItWorksDialog from './HowItWorksDialog'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -47,6 +48,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
   const [notesOpen, setNotesOpen] = useState(false)
   const notes = useReleaseNotes(notesOpen)
   const closeNotes = useCallback(() => setNotesOpen(false), [])
+  const [howOpen, setHowOpen] = useState(false)
+  const closeHow = useCallback(() => setHowOpen(false), [])
 
   async function handleExport() {
     setExportLoading(true)
@@ -181,6 +184,17 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
 
             <SettingsSection>
               <SettingsRow
+                icon={<QuestionIcon />}
+                title="How it works"
+                action="Read"
+                subtitle="Plays, Home, genres and more"
+                trailing={<Chevron />}
+                onClick={() => setHowOpen(true)}
+              />
+            </SettingsSection>
+
+            <SettingsSection>
+              <SettingsRow
                 icon={<ChatIcon />}
                 title="Send feedback"
                 subtitle="Ideas and bugs, on GitHub"
@@ -214,6 +228,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
         {notesOpen && (
           <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
         )}
+
+        {howOpen && <HowItWorksDialog desktop={desktop} onClose={closeHow} />}
 
         {deleteModalOpen && (
           <div

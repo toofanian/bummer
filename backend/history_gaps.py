@@ -10,6 +10,8 @@ oldest track may also be the one right after the last sync, after a pause;
 a short stretch is read as that pause, not as lost listening.
 """
 
+# Explained to users in Settings → How it works (frontend/src/lib/howItWorks.js):
+# change that entry when this rule changes.
 from datetime import datetime, timedelta
 
 FULL_PAGE = 50
