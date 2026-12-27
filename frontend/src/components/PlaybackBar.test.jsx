@@ -1037,8 +1037,8 @@ describe('device indicator', () => {
 })
 
 describe('PlaybackBar long names (#344)', () => {
-  it('the track name sits in a marquee so long names scroll, like the phone player', () => {
+  it('the title (the album) sits in a marquee so long names scroll, like the phone player', () => {
     render(<PlaybackBar state={PLAYING_STATE} onPlay={vi.fn()} onPause={vi.fn()} paneOpen={false} onTogglePane={vi.fn()} />)
-    expect(screen.getByText('No Ordinary Love').closest('[data-marquee-box]')).not.toBeNull()
+    expect(screen.getByText('Love Deluxe').closest('[data-marquee-box]')).not.toBeNull()
   })
 })

@@ -11,7 +11,7 @@ function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 }
 
-export default function MarqueeText({ children, className = '' }) {
+export default function MarqueeText({ children, className = '', ...rest }) {
   const boxRef = useRef(null)
   const textRef = useRef(null)
   const [shift, setShift] = useState(0)
@@ -36,7 +36,7 @@ export default function MarqueeText({ children, className = '' }) {
   const seconds = Math.max(4, (2 * shift) / SPEED / MOVING)
 
   return (
-    <span ref={boxRef} data-marquee-box="" data-scrolling={scrolling ? '' : undefined} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`}>
+    <span ref={boxRef} {...rest} data-marquee-box="" data-scrolling={scrolling ? '' : undefined} className={`block min-w-0 overflow-hidden whitespace-nowrap ${className}`}>
       <span
         ref={textRef}
         data-marquee-text=""

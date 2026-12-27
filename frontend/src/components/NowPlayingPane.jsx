@@ -1,4 +1,6 @@
 import { TrackRowsSkeleton } from './ui/Skeleton'
+import PlayerSubtitle from './PlayerSubtitle'
+import { playerLines } from '../lib/playerTitles'
 import { XIcon } from 'lucide-react'
 import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
@@ -131,14 +133,15 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
               type="button"
               aria-label={`Open album: ${track.album}`}
               onClick={() => onOpenAlbum(detailsAlbum.service_id, detailsAlbum)}
+              data-player-title
               className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full bg-transparent border-none p-0 cursor-pointer hover:underline"
             >
-              {track.album}
+              {playerLines(track).title}
             </button>
           ) : (
-            <div className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{track.album}</div>
+            <div data-player-title className="text-sm font-semibold text-text mb-0.5 truncate text-center w-full">{playerLines(track).title}</div>
           )}
-          <div className="text-xs text-text-dim truncate text-center w-full">{track.artists.join(', ')}</div>
+          <PlayerSubtitle track={track} className="block text-xs text-text-dim text-center w-full" />
           {device && (
             <div className="text-xs text-text-dim mt-0.5 text-center">Playing on {device.name}</div>
           )}
