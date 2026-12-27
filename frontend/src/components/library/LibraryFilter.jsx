@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
-import { FILTER_TABS, pickIn, pickOf, togglePick } from '../../lib/libraryFilter'
+import { FILTER_TABS, picksIn, pickOf, togglePick } from '../../lib/libraryFilter'
 import { NO_FOLDER, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
 import { plural } from '../../lib/libraryGroups'
 import { useScrollPager } from '../../hooks/useScrollPager'
@@ -28,11 +28,36 @@ function CloseGlyph({ size = 10 }) {
   )
 }
 
+// A note for a genre, a calendar page for a decade.
+function GenreGlyph({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 12.2V3.4l7-1.6v8.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <ellipse cx="4.4" cy="12.3" rx="2" ry="1.6" fill="currentColor" />
+      <ellipse cx="11.4" cy="10.6" rx="2" ry="1.6" fill="currentColor" />
+    </svg>
+  )
+}
+function DecadeGlyph({ size }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function PickIcon({ pick, size }) {
-  if (pick.kind === 'tag') return <TagIcon size={size} />
-  if (pick.kind === 'folder') return <FolderIcon size={size} />
-  if (pick.kind === 'rotation' && pick.id !== UNASSIGNED) return <RotationSymbol level={pick.id} size={size} />
-  return null
+  const icon = {
+    tag: () => <TagIcon size={size} />,
+    folder: () => <FolderIcon size={size} />,
+    genre: () => <GenreGlyph size={size} />,
+    decade: () => <DecadeGlyph size={size} />,
+    rotation: () => (pick.id === UNASSIGNED
+      ? <span className="block rounded-full border border-dashed border-current" style={{ width: size - 3, height: size - 3 }} />
+      : <RotationSymbol level={pick.id} size={size} />),
+  }[pick.kind]
+  return <span data-pick-icon={pick.kind} className="flex items-center justify-center">{icon?.()}</span>
 }
 
 /**
@@ -56,7 +81,7 @@ export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
               }`}
               onClick={() => onRemove(p)}
             >
-              <span className="flex"><PickIcon pick={p} size={sheet ? 14 : 12} /></span>
+              <PickIcon pick={p} size={sheet ? 14 : 12} />
               {label}
               <span className="flex opacity-70"><CloseGlyph size={sheet ? 10 : 9} /></span>
             </button>
@@ -136,12 +161,15 @@ function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
  * between tabs, big rows, and a foot with the active picks and a button with
  * the live album count (onDone closes the sheet). variant 'sidebar' (desktop).
  *
- * selected: the list of picks; onSelect(picks) gets the new list.
+ * selected: the list of picks; onSelect(picks) gets the new list. scope: the
+ * folders and tag memberships, so a folder and a tag inside it are not both
+ * picked.
  */
 export default function LibraryFilter({
   tree: realTree,
   builtIn,
   selected,
+  scope,
   onSelect,
   counts = NO_COUNTS,
   tab = 'tags',
@@ -166,7 +194,10 @@ export default function LibraryFilter({
   const [tagMenu, setTagMenu] = useState(null) // tag id
   const [editing, setEditing] = useState(false)
 
-  const tabs = showRotation ? FILTER_TABS : FILTER_TABS.filter(t => t.id !== 'rotation')
+  // Each tab that filters shows how many picks it holds (#439).
+  const GROUP_OF = { tags: 'tags', genres: 'genre', decades: 'decade', rotation: 'rotation' }
+  const tabs = (showRotation ? FILTER_TABS : FILTER_TABS.filter(t => t.id !== 'rotation'))
+    .map(t => ({ ...t, count: picksIn(picks, GROUP_OF[t.id]).length }))
   const tabIds = tabs.map(t => t.id)
   const activeTab = tabIds.includes(tab) ? tab : 'tags'
   const tree = useMemo(() => withNoFolder(realTree), [realTree])
@@ -185,8 +216,8 @@ export default function LibraryFilter({
   // Phone: swipe the sheet left/right between tabs, not while dragging tags.
   const swipeRef = useScrollPager({ tabs: tabIds, activeTab, onChange: changeTab, enabled: sheet && !isEditing })
 
-  const pick = filter => onSelect(togglePick(picks, filter))
-  const tagPick = pickIn(picks, 'tags')
+  const pick = filter => onSelect(togglePick(picks, filter, scope))
+  const tagPicks = picksIn(picks, 'tags')
 
   // Tags -----------------------------------------------------------------------
   const rowDetail = node => {
@@ -252,7 +283,7 @@ export default function LibraryFilter({
               placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
               onSubmit={name => {
                 // Made inside the folder that is picked, if one is.
-                const folderId = tagPick?.kind === 'folder' ? tagPick.id : null
+                const folderId = tagPicks.filter(p => p.kind === 'folder').at(-1)?.id ?? null
                 return naming === 'tag' ? onCreateTag(name, folderId) : onCreateFolder(name, folderId)
               }}
               onDone={() => setNaming(null)}
@@ -269,7 +300,7 @@ export default function LibraryFilter({
         ) : hasTags ? (
           <TagTree
             tree={tree}
-            selected={tagPick}
+            selected={tagPicks}
             onSelect={f => f && pick(f)}
             variant={sheet ? 'page' : 'sidebar'}
             folderPicks
@@ -379,18 +410,17 @@ export default function LibraryFilter({
         <div role="tablist" aria-label="Filter by" className="flex-shrink-0 mx-3 flex items-stretch gap-3.5 h-12 px-1.5 border-b border-border">
           {tabs.map(t => {
             const on = t.id === activeTab
-            const count = t.id === 'tags' ? (tagPick ? 1 : 0) : pickIn(picks, t.id === 'genres' ? 'genre' : t.id === 'decades' ? 'decade' : 'rotation') ? 1 : 0
+            const marked = t.count > 0
             return (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
                 aria-selected={on}
-                className={`relative flex items-center gap-1 bg-transparent border-none rounded-none p-0 text-[13px] font-semibold hover:bg-transparent ${on ? 'text-text' : 'text-text-dim hover:text-text'}`}
+                className={`relative flex items-center gap-1 bg-transparent border-none rounded-none p-0 text-[13px] font-semibold whitespace-nowrap hover:bg-transparent ${marked ? 'text-accent' : on ? 'text-text' : 'text-text-dim hover:text-text'}`}
                 onClick={() => changeTab(t.id)}
               >
-                {t.label}
-                {count > 0 && <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />}
+                <span className="tabular-nums">{marked ? `${t.label} (${t.count})` : t.label}</span>
                 {on && <span aria-hidden="true" className="absolute bottom-0 left-0 right-0 h-[2px] bg-accent" />}
               </button>
             )

@@ -174,13 +174,17 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
  * initiallyOpen: folder ids open from the start.
  */
 export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop, onRename, rowDetail, folderPicks = false, initiallyOpen = [] }) {
-  const [open, setOpen] = useState(() => new Set([...initiallyOpen, ...(ancestorsOf(tree.folders, selected) ?? [])]))
-  // A row picked from elsewhere (a tag link opening the Tags section, #354)
+  // selected: one filter, or a list of them (the Library filter, #439).
+  const picked = Array.isArray(selected) ? selected : selected ? [selected] : []
+  const trailTo = () => picked.flatMap(f => ancestorsOf(tree.folders, f) ?? [])
+  const [open, setOpen] = useState(() => new Set([...initiallyOpen, ...trailTo()]))
+  // A row picked from elsewhere (a tag link opening the Library filter)
   // shows: the folders on the way to it open.
-  const [shownFor, setShownFor] = useState(selected)
-  if (selected?.kind !== shownFor?.kind || selected?.id !== shownFor?.id) {
-    setShownFor(selected)
-    const trail = ancestorsOf(tree.folders, selected) ?? []
+  const pickedKey = picked.map(f => `${f.kind}:${f.id}`).join('|')
+  const [shownFor, setShownFor] = useState(pickedKey)
+  if (pickedKey !== shownFor) {
+    setShownFor(pickedKey)
+    const trail = trailTo()
     if (trail.some(id => !open.has(id))) setOpen(new Set([...open, ...trail]))
   }
   const [active, setActive] = useState(null) // the row being dragged
@@ -279,7 +283,7 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
           page={page}
           detail={rowDetail}
           editing={editing}
-          isSelected={sameFilter(selected, row.filter)}
+          isSelected={picked.some(f => sameFilter(f, row.filter))}
           isOpen={row.folder && open.has(row.folder.id)}
           drop={over?.key === row.key ? over.position : null}
           dragging={active?.key === row.key}

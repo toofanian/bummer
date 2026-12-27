@@ -104,8 +104,15 @@ test('the filter button filters the library from a sheet (#439)', async ({ page 
   await sheet.getByText('Moods', { exact: true }).tap()
   await expect(page.getByRole('button', { name: 'Filter: Moods' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Collapse Moods' })).toBeVisible()
-  // Just one sits in No folder, which starts open.
+  // Just one sits in No folder, which starts open. Picks add up; the button
+  // shows the count once there is more than one, the tab shows it too.
   await sheet.getByText('Just one', { exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: 2 filters' })).toBeVisible()
+  await expect(sheet.getByRole('tab', { name: 'Tags (2)' })).toBeVisible()
+  const pills = sheet.getByRole('list', { name: 'Active filters' })
+  await expect(pills.locator('[data-pick-icon="folder"]')).toHaveCount(1)
+  await expect(pills.locator('[data-pick-icon="tag"]')).toHaveCount(1)
+  await sheet.getByRole('button', { name: 'Remove Moods' }).tap()
   await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
   await sheet.getByRole('button', { name: 'Show 1 album' }).tap()
   await expect(sheet).toHaveCount(0)
@@ -134,7 +141,13 @@ test('the Filter sheet swipes between Tags, Genres, Decades and Rotation, and st
   await sheet.getByRole('tab', { name: 'Tags' }).tap()
   await sheet.getByText('Everything I love', { exact: true }).tap()
   await expect(sheet.getByRole('list', { name: 'Active filters' }).getByRole('listitem')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: /^Filter: \d{4}s \+ Everything I love$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Filter: 2 filters' })).toBeVisible()
+  await expect(sheet.getByRole('tab', { name: 'Decades (1)' })).toBeVisible()
+  // Two decades at once.
+  await sheet.getByRole('tab', { name: 'Decades (1)' }).tap()
+  await decades.getByRole('button').nth(1).tap()
+  await expect(sheet.getByRole('tab', { name: 'Decades (2)' })).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Active filters' }).getByRole('listitem')).toHaveCount(3)
   await sheet.getByRole('button', { name: 'Clear filters' }).tap()
   await expect(page.getByRole('button', { name: 'Filter: All albums' })).toBeVisible()
 })

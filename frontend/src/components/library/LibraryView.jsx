@@ -280,7 +280,8 @@ function LibraryView({
   const artistGroups = useMemo(() => organizeGroupRows(artistRows, artistMode), [artistRows, artistMode])
   const labelGroups = useMemo(() => organizeGroupRows(labelRows, labelMode), [labelRows, labelMode])
 
-  const name = filterLabel(filter, ctx)
+  // One pick: its name. Several: how many (#439).
+  const name = picks.length > 1 ? `${picks.length} filters` : filterLabel(filter, ctx)
   const modeLabel = options.find(o => o.value === mode)?.label
   const narrowed = !!filter || !!search
 
@@ -354,6 +355,7 @@ function LibraryView({
     tree,
     builtIn,
     selected: picks,
+    scope: ctx,
     onSelect: setFilter,
     counts,
     labelOf,

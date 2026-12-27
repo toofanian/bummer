@@ -136,11 +136,11 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(within(tree).getByText('Everything I love'))
     expect(rowNames()).toEqual(['a1', 'a2'])
     fireEvent.click(within(tree).getByText('Moods'))
-    expect(rowNames()).toEqual(['a1'])
     // Picking a folder also opens it, so its tags show.
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
-    // One pick per group: the folder took the tag's place.
-    expect(screen.getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Moods'])
+    // Several picks in one tab: either one lets an album through.
+    expect(screen.getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Everything I love', 'Remove Moods'])
+    expect(rowNames()).toEqual(['a1', 'a2'])
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
@@ -152,6 +152,7 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
     fireEvent.click(within(screen.getByRole('group', { name: 'Decades' })).getByRole('button', { name: '2010s' }))
     expect(rowNames()).toEqual(['a1', 'a2'])
+    expect(screen.getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument()
     const picks = screen.getByRole('list', { name: 'Active filters' })
     expect(within(picks).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Everything I love', '2010s'])
     fireEvent.click(screen.getByRole('button', { name: 'Remove Everything I love' }))
@@ -229,6 +230,7 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     fireEvent.click(within(group).getByRole('button', { name: 'Unassigned' }))
     expect(rowNames()).toEqual(['a3'])
   })
@@ -585,7 +587,14 @@ describe('LibraryView (phone)', () => {
     expect(within(sheet).getByText('Calm')).toBeInTheDocument()
     fireEvent.click(within(sheet).getByRole('tab', { name: 'Decades' }))
     fireEvent.click(within(within(sheet).getByRole('group', { name: 'Decades' })).getByRole('button', { name: '2010s' }))
-    expect(screen.getByRole('button', { name: 'Filter: Moods + 2010s' })).toBeInTheDocument()
+    // More than one pick: the button gives the count.
+    expect(screen.getByRole('button', { name: 'Filter: 2 filters' })).toBeInTheDocument()
+    // Each tab that filters shows how many picks it holds.
+    expect(within(sheet).getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('tab', { name: 'Decades (1)' })).toBeInTheDocument()
+    // Each pill has its kind's icon.
+    expect(within(sheet).getByRole('button', { name: 'Remove Moods' }).querySelector('[data-pick-icon="folder"]')).not.toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Remove 2010s' }).querySelector('[data-pick-icon="decade"]')).not.toBeNull()
     expect(rowNames()).toEqual(['a1'])
     fireEvent.click(within(sheet).getByRole('button', { name: 'Clear filters' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
