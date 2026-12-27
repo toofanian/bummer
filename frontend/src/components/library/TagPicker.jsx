@@ -4,7 +4,7 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { albumArtProps } from '../../lib/albumArt'
 import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
-import { albumSubject } from '../../lib/sheetSubject'
+import { albumSubject, artistNames } from '../../lib/sheetSubject'
 import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
 import { NO_FOLDER, withNoFolder } from '../../lib/tagTree'
 
@@ -235,7 +235,7 @@ export default function TagPicker({ album, collections, tree = null, albumCollec
 
   if (isMobile) {
     return (
-      <BottomSheet title="Tags" subject={albumSubject(album, plural(memberIds.size, 'tag'))} grow onClose={onClose} className="h-[60dvh]">
+      <BottomSheet title="Tags" subject={albumSubject(album, [artistNames(album), plural(memberIds.size, 'tag')].filter(Boolean).join(' · '))} grow onClose={onClose} className="h-[60dvh]">
         {body}
       </BottomSheet>
     )

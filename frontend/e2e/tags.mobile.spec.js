@@ -104,6 +104,8 @@ test('recent albums along the bottom of Tags open the tag picker', async ({ page
   await strip.getByRole('button', { name: /^Tag / }).first().tap()
   const sheet = page.getByRole('dialog')
   await expect(sheet).toBeVisible()
+  // The album shows with its artist and tag count.
+  await expect(page.getByTestId('sheet-subject')).toContainText(/\S · \d+ tags?|\S · 0 tags/)
   // The sheet lists the tag tree: folders as headings, in the Tags page order.
   await expect(sheet.getByTestId('tag-picker-row').first()).toHaveText('Moods')
   await page.waitForTimeout(500)
