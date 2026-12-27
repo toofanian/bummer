@@ -7,7 +7,8 @@ import { useScrollPager } from '../../hooks/useScrollPager'
 import { FolderIcon, MoreIcon, PlusIcon, TagIcon } from '../icons'
 import TabBar from '../TabBar'
 import { TabStack, TabPane } from '../TabPanes'
-import BottomSheet from './BottomSheet'
+import BottomSheet, { SheetTitleActions } from './BottomSheet'
+import { useSheetTitleSlot } from './sheetTitleSlot'
 import TagTree from './TagTree'
 import { Menu, NameInput } from './TagMenus'
 import { RotationSymbol } from './RotationMenu'
@@ -137,15 +138,16 @@ export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
   )
 }
 
-// + New and Edit over the tag tree. Phone: the choices slide up in a sheet of
-// their own (#354); desktop: a dropdown.
-function TagControls({ sheet, canEdit, editing, onToggleEdit, addItems }) {
+// + New and Edit for the tag tree. Phone: they sit at the two ends of the
+// sheet's title row (#439), and New's choices slide up in a sheet of their
+// own (#354); desktop: a row over the tree, New opens a dropdown.
+function TagControls({ sheet, inTitle = false, canEdit, editing, onToggleEdit, addItems }) {
   const [menu, setMenu] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   // Small pill buttons, edges lined up with the rows' icons and counts.
-  const control = `flex items-center gap-1.5 rounded-full border bg-transparent font-semibold hover:bg-hover active:bg-hover ${sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-2.5 text-[12px]'}`
+  const control = `flex items-center gap-1.5 rounded-full border bg-transparent font-semibold hover:bg-hover active:bg-hover ${inTitle ? 'h-8 px-3 text-[13px]' : sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-2.5 text-[12px]'}`
   return (
-    <div className={`flex-shrink-0 flex items-center justify-between ${sheet ? 'px-3 pt-3 pb-3' : 'px-1.5 pb-2'}`}>
+    <div className={`flex items-center justify-between ${inTitle ? 'flex-1 !pointer-events-none [&>*]:pointer-events-auto' : `flex-shrink-0 ${sheet ? 'px-3 pt-3 pb-3' : 'px-1.5 pb-2'}`}`}>
       {/* Hidden, not removed, while editing, so the row doesn't shift. */}
       <span className="relative" style={editing ? { visibility: 'hidden' } : undefined}>
         {addItems.length > 0 && (
@@ -235,6 +237,7 @@ export default function LibraryFilter({
   onDone,
 }) {
   const sheet = variant === 'sheet'
+  const titleSlot = useSheetTitleSlot()
   const picks = selected ?? []
   const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
   const [tagMenu, setTagMenu] = useState(null) // tag id
@@ -310,18 +313,23 @@ export default function LibraryFilter({
   ].filter(Boolean)
 
   const dim = sheet ? 'px-6 py-3 text-[14px]' : 'px-2 py-1 text-[12px]'
+  const inTitle = sheet && titleSlot
+  const controls = (
+    <TagControls
+      sheet={sheet}
+      inTitle={inTitle}
+      canEdit={canEdit}
+      editing={isEditing}
+      addItems={addItems}
+      onToggleEdit={() => {
+        if (!isEditing) { setNaming(null); setTagMenu(null) }
+        setEditing(!isEditing)
+      }}
+    />
+  )
   const tagsPane = (
     <>
-      <TagControls
-        sheet={sheet}
-        canEdit={canEdit}
-        editing={isEditing}
-        addItems={addItems}
-        onToggleEdit={() => {
-          if (!isEditing) { setNaming(null); setTagMenu(null) }
-          setEditing(!isEditing)
-        }}
-      />
+      {!inTitle && controls}
       <div className={sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-4' : ''}>
         {naming && (
           <div className={sheet ? 'px-4' : 'px-1'}>
@@ -481,6 +489,7 @@ export default function LibraryFilter({
 
   return (
     <div data-testid="library-filter-sheet" className="h-full flex flex-col">
+      {inTitle && activeTab === 'tags' && <SheetTitleActions>{controls}</SheetTitleActions>}
       <TabBar tabs={tabs} activeTab={activeTab} onTabChange={changeTab} ariaLabel="Filter by" />
       <TabStack ref={swipeRef} paged className={`flex-1 ${isEditing ? '!overflow-x-hidden' : ''}`}>
         {tabs.map(t => (

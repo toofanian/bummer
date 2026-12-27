@@ -584,6 +584,17 @@ describe('LibraryView (phone)', () => {
     await waitFor(() => expect(within(sheet).getByRole('tab', { name: 'Genres' })).toHaveAttribute('aria-selected', 'true'))
   })
 
+  it('puts New and Edit beside the sheet title, only on the Tags tab (#439)', () => {
+    renderView({ onTreeDrop: () => {} })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const header = within(screen.getByRole('dialog', { name: 'Filter' })).getByTestId('sheet-drag-area')
+    expect(within(header).getByRole('button', { name: 'Add tag or folder' })).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: 'Edit tags' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+    expect(screen.queryByRole('button', { name: 'Edit tags' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add tag or folder' })).toBeNull()
+  })
+
   it('stacks a folder and a decade in the sheet; Clear drops both (#439)', () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))

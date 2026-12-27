@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { useContext, useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { albumArtProps } from '../../lib/albumArt'
+import { TitleSlot } from './sheetTitleSlot'
 
 // How far the sheet must be dragged down before it closes.
 const DISMISS_PX = 100
+
+
+/**
+ * Controls for the two ends of the enclosing sheet's title row (#439), such
+ * as the Filter sheet's + New and Edit. Null outside a sheet.
+ */
+export function SheetTitleActions({ children }) {
+  const slot = useContext(TitleSlot)
+  return slot ? createPortal(children, slot) : null
+}
+
 // A quick flick closes it too: at least this far, at this speed (px per ms).
 const FLICK_PX = 20
 const FLICK_SPEED = 0.5
@@ -79,6 +91,7 @@ function currentY(el) {
 
 export default function BottomSheet({ title, onClose, open = true, top = null, tall = false, subject = null, grow = false, children, className = '' }) {
   const [drag, setDrag] = useState(0)
+  const [titleSlot, setTitleSlot] = useState(null)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [outMs, setOutMs] = useState(OUT_MS)
@@ -348,7 +361,15 @@ export default function BottomSheet({ title, onClose, open = true, top = null, t
           <div className="flex justify-center pt-2 pb-2.5">
             <span data-testid="sheet-grabber" className="block w-9 h-[5px] rounded-full bg-text-dim/50" />
           </div>
-          <div className="text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">{title}</div>
+          <div className="relative text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">
+            {title}
+            {/* SheetTitleActions land here; a tap on them is not a drag. */}
+            <div
+              ref={setTitleSlot}
+              className="absolute left-3 right-3 top-0 bottom-2.5 flex items-center text-left font-normal pointer-events-none [&>*]:pointer-events-auto"
+              onPointerDown={e => { if (e.target !== e.currentTarget) e.stopPropagation() }}
+            />
+          </div>
         </div>
         {subject && (
           <div
@@ -369,7 +390,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, t
           </div>
         )}
         <div ref={bodyRef} data-testid="sheet-body" className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
-          {children}
+          <TitleSlot.Provider value={titleSlot}>{children}</TitleSlot.Provider>
         </div>
       </div>
     </>,
