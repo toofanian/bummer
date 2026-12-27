@@ -242,11 +242,12 @@ export default function FullScreenNowPlaying({
             at={state.progress_at}
           />
         )}
+        {/* Ends above the h-0.5 progress line so its contents sit centred over it, like the mini player (#414). */}
         <div
           data-testid="now-playing-compact"
           aria-hidden={compact ? undefined : 'true'}
           inert={!compact}
-          className={`absolute inset-y-0 left-14 right-3 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
+          className={`absolute top-0 bottom-0.5 left-14 right-3 flex items-center gap-3 transition-[opacity,transform] duration-200 ease-out ${
             compact ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
           }`}
         >

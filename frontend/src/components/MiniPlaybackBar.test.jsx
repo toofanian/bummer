@@ -298,6 +298,18 @@ describe('MiniPlaybackBar progress line', () => {
     expect(line.style.width).toBe('25%')
   })
 
+  it('centres the contents in the space above the progress line (#414)', () => {
+    render(
+      <MiniPlaybackBar
+        state={{ is_playing: false, track: { name: 'Song', artists: ['A'], progress_ms: 45000, duration_ms: 180000 }, device: null }}
+        onPlayPause={vi.fn()}
+        onExpand={vi.fn()}
+      />
+    )
+    // The line is h-0.5 along the bottom edge, so the bar keeps that much padding below its contents.
+    expect(screen.getByTestId('mini-playback-bar')).toHaveClass('pb-0.5')
+  })
+
   it('has no line when the track length is unknown', () => {
     render(
       <MiniPlaybackBar
