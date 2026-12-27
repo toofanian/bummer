@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
-import { LinkIcon } from './icons'
+import { LinkIcon, PlusIcon } from './icons'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
@@ -96,6 +96,7 @@ export default function AlbumPage({
   rotation = null,
   onSetRotation,
   onCopyLink,
+  onEditTags,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -216,8 +217,8 @@ export default function AlbumPage({
                       {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
                     </Row>
                   )}
-                  {collections.length > 0 && (
-                    <Row label="In">
+                  {(collections.length > 0 || onEditTags) && (
+                    <Row label="Tags">
                       <div className="flex flex-wrap gap-1.5">
                         {collections.map(c => (
                           <button
@@ -229,6 +230,18 @@ export default function AlbumPage({
                             {c.name}
                           </button>
                         ))}
+                        {/* Opens the same tag sheet as the album tile's menu (#407). */}
+                        {onEditTags && (
+                          <button
+                            type="button"
+                            aria-label="Add tags"
+                            title="Add tags"
+                            className="inline-flex items-center justify-center w-7 min-h-[26px] p-0 rounded-full bg-transparent border border-dashed border-border text-text-dim cursor-pointer hover:border-accent hover:text-text"
+                            onClick={e => onEditTags(album, e.currentTarget)}
+                          >
+                            <PlusIcon size={12} />
+                          </button>
+                        )}
                       </div>
                     </Row>
                   )}
