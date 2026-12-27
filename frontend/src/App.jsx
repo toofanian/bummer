@@ -149,6 +149,8 @@ export default function App() {
   const [labelAliases, setLabelAliases] = useState({})
   // Cached label logos from /startup (#425); undefined until it answers.
   const [labelLogoSeed, setLabelLogoSeed] = useState(undefined)
+  // Seeded labels due a new lookup (#444), looked up quietly.
+  const [labelLogoRefresh, setLabelLogoRefresh] = useState(null)
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
   const {
     albumCollectionMap,
@@ -325,6 +327,7 @@ export default function App() {
 
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
       if (Array.isArray(startup.saved_albums)) setSavedAlbums(startup.saved_albums)
+      if (Array.isArray(startup.label_logos_stale)) setLabelLogoRefresh(startup.label_logos_stale)
       if (Array.isArray(startup.folders)) setFolders(startup.folders)
       const aliases = objectOrNull(startup.label_aliases)
       if (aliases) setLabelAliases(aliases)
@@ -462,6 +465,7 @@ export default function App() {
     albums,
     aliases: labelAliases,
     seed: labelLogoSeed,
+    refresh: labelLogoRefresh,
     fetchLogos: fetchLabelLogos,
   })
 

@@ -76,7 +76,9 @@ def startup(
         _part("listen_counts", lambda: listen_count_map(db, user_id)),
         _part("saved_albums", lambda: saved_album_list(db, user_id)),
     )
-    library, label_logos = cache if cache is not None else (None, None)
+    library, label_logos, label_logos_stale = (
+        cache if cache is not None else (None, None, None)
+    )
     if album_index is not None:
         add_index_covers(album_index, library["albums"] if library else [])
     # JSONResponse skips jsonable_encoder: it is PostgREST JSON already (#234).
@@ -91,5 +93,6 @@ def startup(
             "listen_counts": listen_counts,
             "label_logos": label_logos,
             "saved_albums": saved_albums,
+            "label_logos_stale": label_logos_stale,
         }
     )

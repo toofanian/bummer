@@ -449,11 +449,24 @@ describe('persistence and misc', () => {
     expect(reloaded.handle('GET', '/collections').body.some(c => c.id === created.id)).toBe(false)
   })
 
-  it('answers unknown routes with 404 and export with a clear message', () => {
+  it('answers unknown routes with 404', () => {
     expect(call('GET', '/nope').status).toBe(404)
+  })
+
+  it('exports the library as one JSON file like the real backend (#442)', () => {
     const res = call('GET', '/export')
-    expect(res.status).toBe(501)
-    expect(res.body.detail).toMatch(/demo/i)
+    expect(res.status).toBe(200)
+    const data = res.body
+    expect(data.format).toBe('bummer-library-export')
+    expect(data.version).toBe(2)
+    expect(data.counts.albums).toBe(data.albums.length)
+    expect(data.albums.length).toBeGreaterThan(0)
+    expect(Object.keys(data.albums[0])).toEqual(['title', 'artists', 'release_date', 'added_at', 'label', 'rotation', 'tier', 'tags', 'spotify_id', 'spotify_url'])
+    expect(data.albums.some(a => a.tags.length > 0)).toBe(true)
+    expect(data.tags.length).toBeGreaterThan(0)
+    expect(data.tags[0]).toHaveProperty('album_spotify_ids')
+    const nested = data.folders.find(f => f.parent_path)
+    if (nested) expect(nested.path).toBe(`${nested.parent_path} / ${nested.name}`)
   })
 
   it('reports health', () => {
