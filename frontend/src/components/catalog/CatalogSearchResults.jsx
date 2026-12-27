@@ -7,7 +7,7 @@ import { useCatalog } from './CatalogContext'
 
 const DEBOUNCE_MS = 350
 const MAX_LABELS = 5
-const MAX_LIBRARY = 8
+const MAX_LIBRARY = 12
 
 function Heading({ children }) {
   return <h3 className="text-[12px] font-mono font-semibold tracking-[0.08em] uppercase text-text-dim mt-5 mb-1.5">{children}</h3>
@@ -72,7 +72,7 @@ export default function CatalogSearchResults({ query, labels = [], libraryMatche
       {mine.length > 0 && (
         <>
           <Heading>In your library</Heading>
-          <SpotifyAlbumGrid albums={mine} showArtist />
+          <SpotifyAlbumGrid albums={mine} showArtist strip />
         </>
       )}
       {failed && (

@@ -134,7 +134,6 @@ describe('CatalogSearchResults', () => {
     wrap(<CatalogSearchResults query="minuit" labels={[]} libraryMatches={LIB} />, { catalog: { search } })
     expect(screen.getByRole('heading', { name: 'In your library' })).toBeInTheDocument()
     expect(screen.getByText('Minuit')).toBeInTheDocument()
-    expect(screen.getByLabelText('Minuit is in your library')).toBeInTheDocument()
     expect(screen.getByTestId('catalog-search-loading')).toBeInTheDocument()
   })
 
