@@ -97,17 +97,9 @@ export function tourSteps({ isMobile }) {
       id: 'tags',
       title: 'Tags',
       body: 'Your own way to group albums, for anything genres don’t cover.',
-      points: ['Tag albums for a mood, an occasion or a person', 'Then pull them up later with **Filter**'],
+      points: ['Tag albums for a mood, an occasion or a person', 'Sort and find them under **Filter**'],
       target: '[data-tour="tags"]',
       view: 'library',
-    },
-    {
-      id: 'tags-tab',
-      title: 'Tags tab',
-      body: 'Where you keep your tags in order.',
-      points: ['Sort them into folders', 'Pick a tag to see its albums'],
-      target: '[data-tour="nav-tags"]',
-      optional: true,
     },
     {
       id: 'digest-section',

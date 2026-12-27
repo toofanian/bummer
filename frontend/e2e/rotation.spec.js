@@ -1,14 +1,19 @@
-import { test, expect, openLibrary, albumRows } from './fixtures'
+import { test, expect, openLibrary, albumRows, waitForSaved } from './fixtures'
 
 // Rotation (#312): set by hand from a row or the album page, filter by it.
 
 const rotationGroup = page => page.getByRole('group', { name: 'Rotation' })
+// Rotation is a tab of the Library filter (#439).
+async function openRotation(page) {
+  await openLibrary(page)
+  await page.getByRole('tablist', { name: 'Filter by' }).getByRole('tab', { name: 'Rotation' }).click()
+}
 const chipCount = async (page, name) => Number(
   (await rotationGroup(page).getByRole('button', { name, exact: true }).innerText()).replace(/\D+/g, ''),
 )
 
 test('sets a rotation from a row menu and filters by it, and it survives a reload', async ({ page }) => {
-  await openLibrary(page)
+  await openRotation(page)
   // The seeded levels load after the list shows.
   await expect.poll(() => chipCount(page, 'Core')).toBeGreaterThan(0)
   const before = await chipCount(page, 'Core')
@@ -23,13 +28,16 @@ test('sets a rotation from a row menu and filters by it, and it survives a reloa
   await expect(albumRows(page)).toHaveCount(before + 1)
   await expect(page.getByTestId(id)).toBeVisible()
 
+  // The demo saves a moment later; reload once it has.
+  const serviceId = id.replace('library-row-', '')
+  await waitForSaved(page, st => st.rotations?.[serviceId] === 'core')
   await page.reload()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByTestId(id).getByRole('button', { name: 'Rotation: Core' })).toBeVisible()
 })
 
 test('sets and clears a rotation on the album page', async ({ page }) => {
-  await openLibrary(page)
+  await openRotation(page)
   await expect.poll(() => chipCount(page, 'Core')).toBeGreaterThan(0)
   const row = albumRows(page).filter({ has: page.getByRole('button', { name: 'Rotation: none' }) }).first()
   const id = (await row.getAttribute('data-testid')).replace('library-row-', '')
@@ -46,7 +54,7 @@ test('sets and clears a rotation on the album page', async ({ page }) => {
 })
 
 test('shows the rotation symbol over the top right of grid tiles, and it opens the picker', async ({ page }) => {
-  await openLibrary(page)
+  await openRotation(page)
   await expect.poll(() => chipCount(page, 'Core')).toBeGreaterThan(0)
   await page.getByRole('radio', { name: 'Grid view' }).click()
   const tile = page.locator('[data-testid^="library-tile-"]').filter({ has: page.getByRole('button', { name: /^Rotation: / }) }).first()

@@ -6,7 +6,7 @@ What's coming, in order. Each release is a GitHub milestone with its issues atta
 
 [Milestone](https://github.com/toofanian/bummer/milestone/1)
 
-- **Tags**: browse and organize your tags and folders (#354, #439). Built and waiting on `main`.
+- **Tags in the Library filter**: browse, combine and organize your tags and folders right in the Library filter, next to Rotation, Genres and Decades (#354, #439). Built and waiting on `main`.
 
 ## After that: No streaming service needed
 

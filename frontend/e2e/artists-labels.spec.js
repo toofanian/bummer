@@ -126,6 +126,7 @@ test.describe('+N tile', () => {
 
   test('the tile follows the row width as the window resizes', async ({ page }) => {
     await openLibrary(page)
+    await page.setViewportSize({ width: 1600, height: 900 })
     await giveArtistAlbums(page, 'Agnes Thorne', 20)
     await page.getByRole('button', { name: 'Library', exact: true }).click()
     await page.getByRole('tab', { name: 'Artists' }).click()
@@ -143,7 +144,7 @@ test.describe('+N tile', () => {
     expect(await row.getByTestId('group-albums').locator('img').count() + n).toBe(20)
 
     // Wide again: the tile goes away.
-    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.setViewportSize({ width: 1600, height: 900 })
     await expect(row.getByTestId('group-albums-more')).toHaveCount(0)
   })
 })
