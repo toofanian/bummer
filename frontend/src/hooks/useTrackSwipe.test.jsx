@@ -118,6 +118,14 @@ describe('useTrackSwipe', () => {
     delete HTMLElement.prototype.animate
   })
 
+  it('the skip spin takes 600 ms, a touch slower than before (#413)', () => {
+    const calls = mockAnimate()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
+    expect(calls.at(-1).options.duration).toBe(600)
+    delete HTMLElement.prototype.animate
+  })
+
   it('and backward (anticlockwise) for previous', () => {
     const calls = mockAnimate()
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)

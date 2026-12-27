@@ -29,7 +29,7 @@ export function tiltFor(dx) {
   const x = Math.abs(dx)
   return Math.sign(-dx) * MAX_TILT * (1 - 1 / (1 + (x * DEG_PER_PX) / MAX_TILT))
 }
-const SPIN_MS = 450
+const SPIN_MS = 600 // a touch slower than the first 450 (Alex, #413)
 const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
 // A square turned by deg fits back inside its own outline at this scale.
