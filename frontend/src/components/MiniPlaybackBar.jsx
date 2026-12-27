@@ -46,10 +46,11 @@ export default function MiniPlaybackBar({
       ref={barRef}
       data-testid="mini-playback-bar"
       data-tour="player"
-      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden"
+      className={`fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden ${track.duration_ms > 0 ? 'pb-0.5' : ''}`}
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
+      {/* The bar pads its bottom by the line's height (pb-0.5) so the contents sit centred above it (#414). */}
       {track.duration_ms > 0 && (
         <ProgressLine
           data-testid="mini-progress-line"
