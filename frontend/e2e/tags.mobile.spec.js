@@ -116,8 +116,20 @@ test('the tag sheet list scrolls and takes taps with real touch (#410)', async (
   await expect(sheet).toBeVisible()
   await page.waitForTimeout(600)
   const list = sheet.getByTestId('tag-picker-list')
-  const lb = await list.boundingBox()
   const cdp = await page.context().newCDPSession(page)
+  // Folders start closed and open on a real tap.
+  const touchTap = async loc => {
+    const b = await loc.boundingBox()
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 40, y: b.y + b.height / 2 }] })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  for (const name of ['No folder', 'Genres', 'Moods']) {
+    const folder = sheet.getByRole('button', { name, exact: true })
+    await expect(folder).toHaveAttribute('aria-expanded', 'false')
+    await touchTap(folder)
+    await expect(folder).toHaveAttribute('aria-expanded', 'true')
+  }
+  const lb = await list.boundingBox()
   const x = lb.x + lb.width / 2
   let y = lb.y + lb.height - 20
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })

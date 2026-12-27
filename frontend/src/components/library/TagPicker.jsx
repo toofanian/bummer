@@ -5,7 +5,7 @@ import { albumArtProps } from '../../lib/albumArt'
 import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
 import { albumSubject } from '../../lib/sheetSubject'
-import { CheckIcon, FolderIcon } from '../icons'
+import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
 import { withNoFolder } from '../../lib/tagTree'
 
 const WIDTH = 300
@@ -13,8 +13,9 @@ const MAX_H = 420
 
 // The tag tree as picker rows, in the Tags page's order: each folder as a
 // heading, then its subfolders and tags, loose tags last under "No folder".
-// With a search, only matching tags and the folders they are in.
-function treeRows(tree, byId, q) {
+// Folders start closed; a tap opens one (openKeys). With a search, only
+// matching tags and the folders they are in, all open.
+function treeRows(tree, byId, q, openKeys) {
   const out = []
   const walk = (nodes, depth, path) => {
     for (const n of nodes) {
@@ -25,8 +26,9 @@ function treeRows(tree, byId, q) {
         continue
       }
       const at = out.length
-      walk(n.children ?? [], depth + 1, key)
-      if (out.length > at || !q) out.splice(at, 0, { kind: 'folder', key, depth, name: n.name })
+      const open = !!q || openKeys.has(key)
+      if (open) walk(n.children ?? [], depth + 1, key)
+      if (out.length > at || !q) out.splice(at, 0, { kind: 'folder', key, depth, name: n.name, open })
     }
   }
   walk(withNoFolder(tree).folders, 0, '')
@@ -43,10 +45,17 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
     [collections, q],
   )
   const exact = q && collections.some(c => c.name.toLowerCase() === q)
+  const [openKeys, setOpenKeys] = useState(() => new Set())
+  const toggleFolder = key => setOpenKeys(prev => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
   const rows = useMemo(() => {
     if (!tree) return shown.map(c => ({ kind: 'tag', key: c.id, depth: 0, c }))
-    return treeRows(tree, new Map(collections.map(c => [c.id, c])), q)
-  }, [tree, shown, collections, q])
+    return treeRows(tree, new Map(collections.map(c => [c.id, c])), q, openKeys)
+  }, [tree, shown, collections, q, openKeys])
   const indent = depth => ({ paddingLeft: `calc(${isMobile ? '1rem' : '0.75rem'} + ${depth * 16}px)` })
   const text = isMobile ? 'text-[15px]' : 'text-[13px]'
   // One side padding for every part of the picker, so everything lines up.
@@ -89,15 +98,20 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
         {rows.map(row => {
           if (row.kind === 'folder') {
             return (
-              <div
+              <button
                 key={row.key}
+                type="button"
                 data-testid="tag-picker-row"
-                className={`flex items-center gap-2 ${px} ${isMobile ? 'min-h-10 pt-1' : 'min-h-7'} text-xs font-semibold text-text-dim`}
+                aria-expanded={row.open}
+                aria-label={row.name}
+                onClick={() => toggleFolder(row.key)}
+                className={`w-full flex items-center gap-2 ${px} ${isMobile ? 'min-h-12' : 'min-h-8'} ${text} font-semibold text-text text-left bg-transparent border-none rounded-none hover:bg-hover active:bg-selected`}
                 style={indent(row.depth)}
               >
-                <span aria-hidden="true" className="flex text-accent"><FolderIcon size={isMobile ? 15 : 13} /></span>
-                <span className="min-w-0 truncate">{row.name}</span>
-              </div>
+                <span aria-hidden="true" className="flex text-accent"><FolderIcon size={isMobile ? 18 : 14} open={row.open} /></span>
+                <span className="flex-1 min-w-0 truncate">{row.name}</span>
+                <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-text-dim"><ChevronIcon size={isMobile ? 12 : 10} direction={row.open ? 'down' : 'right'} /></span>
+              </button>
             )
           }
           const c = row.c
