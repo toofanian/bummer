@@ -45,7 +45,7 @@ The same album can have different keys for different users (one has it from Spot
 
 ## 2. Catalogue (MusicBrainz, on demand)
 
-New frontend module `frontend/src/lib/musicbrainz.js`. All calls below go from the browser to `https://musicbrainz.org/ws/2/...` with `fmt=json`. The CSP in `vercel.json` gets `https://musicbrainz.org` in `connect-src` (covers are already allowed by `img-src https:`).
+New frontend module `frontend/src/lib/musicbrainz.js`. All calls below go from the browser to `https://musicbrainz.org/ws/2/...` with `fmt=json`. The CSP in `vercel.json` gets `https://musicbrainz.org` in `connect-src`. Covers need no change today because `img-src` already allows any `https:` host, which covers `coverartarchive.org` and the `*.archive.org` hosts its images redirect to. If `img-src` is ever narrowed, list `https://coverartarchive.org https://archive.org https://*.archive.org`.
 
 - **Search:** `GET /ws/2/release-group?query=...&fmt=json` (Lucene syntax: `releasegroup:`, `artist:`, `primarytype:album|ep`). Artist search: `GET /ws/2/artist?query=`. Label search: `GET /ws/2/label?query=`.
 - **Album page:** `GET /ws/2/release-group/<mbid>?inc=artist-credits+releases+url-rels+genres`, then the representative release (earliest official, preferring Digital Media then CD) with `inc=recordings+labels` for the track list and label.
@@ -157,7 +157,7 @@ PR #366 is not merged; its code is ported into the PRs below and #366 is closed 
 
 Each is a small PR into `main`, reviewable on its own Claude preview.
 
-1. **Catalogue client**: `lib/musicbrainz.js` (queue, backoff, cache, Spotify-shaped mapping), CSP `connect-src` entry, demo fake. Tests with recorded MusicBrainz JSON. Its preview is also the live proof that search works from a phone.
+1. **Catalogue client**: `lib/musicbrainz.js` (queue, backoff, cache, Spotify-shaped mapping), CSP `connect-src` entry, demo fake. Tests with recorded MusicBrainz JSON. Its preview is also the live proof that search works from a phone. Claude artifact previews may block calls to outside sites, so this PR is reviewed on its Vercel preview instead (marked ready once CI is green). In demo mode the fetch wrapper lets `musicbrainz.org` through, so Alex can really search on his phone.
 2. **Saved albums**: `user_albums` migration, save/remove routes, `library_changes` logging, `/startup` part, frontend merge, album key helpers.
 3. **Discovery UI** ported from #366 onto the catalogue (search switch, artist/label "All", unowned album pages, Add to library).
 4. **No-service mode**: `services` in startup, `no_service` code, hide playback features, Open in links, Digest without plays.
