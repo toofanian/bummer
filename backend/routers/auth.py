@@ -10,7 +10,7 @@ from slowapi import Limiter
 
 from auth_middleware import get_current_user, rate_limit_key
 from crypto import encrypt_token
-from db import get_auth_admin, get_service_db
+from db import get_auth_admin, get_service_db, is_missing_table
 from spotify_client import (
     SpotifyReauthRequired,
     forget_spotify_token,
@@ -167,6 +167,12 @@ _USER_DATA_TABLES = (
     "history_gaps",
 )
 
+# Per-user tables whose migration may not be applied yet. A missing table is
+# skipped, so deleting an account never fails on a feature that is still off.
+# mcp_changes: the connected-apps change log (#453, applied when MCP is turned
+# on); it also cascades from auth.users.
+_OPTIONAL_USER_DATA_TABLES = ("mcp_changes",)
+
 
 @router.delete("/account")
 @limiter.limit("3/hour")
@@ -184,6 +190,12 @@ def delete_account(
 
     for table in _USER_DATA_TABLES:
         db.table(table).delete().eq("user_id", user_id).execute()
+    for table in _OPTIONAL_USER_DATA_TABLES:
+        try:
+            db.table(table).delete().eq("user_id", user_id).execute()
+        except Exception as exc:  # noqa: BLE001
+            if not is_missing_table(exc):
+                raise
     forget_spotify_token(user_id)
 
     # profiles table uses `id` (PK = auth.users.id) rather than `user_id`

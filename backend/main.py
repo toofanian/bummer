@@ -21,6 +21,7 @@ from routers import (
     folders,
     home,
     library,
+    mcp,
     metadata,
     onboarding,
     playback,
@@ -211,6 +212,8 @@ app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
 app.include_router(release_notes.router)
+# Answers 404 unless MCP_ENABLED=true (#453).
+app.include_router(mcp.router)
 
 
 @app.get("/health")

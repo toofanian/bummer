@@ -123,6 +123,13 @@ def run_concurrently(*calls):
     return [f.result() for f in futures]
 
 
+def is_missing_table(exc: Exception) -> bool:
+    """True for PostgREST's error for a table that doesn't exist (yet): a
+    migration that hasn't been applied."""
+    text = str(exc)
+    return "PGRST205" in text or "42P01" in text
+
+
 def reset_clients() -> None:
     """Drop cached clients (tests, or after env changes)."""
     global _http_client, _service_client, _auth_admin
