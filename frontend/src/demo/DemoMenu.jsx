@@ -9,13 +9,13 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import DemoSettings from './DemoSettings'
 import CatalogProbe from './CatalogProbe'
 
-export default function DemoMenu({ onClose, actions, catalogClient }) {
+export default function DemoMenu({ onClose, actions, catalogClient, saved = null }) {
   const desktop = !useIsMobile()
   const [probe, setProbe] = useState(false)
   if (probe) {
     return catalogClient
-      ? <CatalogProbe client={catalogClient} onClose={() => setProbe(false)} />
-      : <CatalogProbe onClose={() => setProbe(false)} />
+      ? <CatalogProbe client={catalogClient} saved={saved} onClose={() => setProbe(false)} />
+      : <CatalogProbe saved={saved} onClose={() => setProbe(false)} />
   }
   return (
     <div data-demo-menu className="absolute inset-0 z-[40] bg-bg text-text flex flex-col overflow-hidden">

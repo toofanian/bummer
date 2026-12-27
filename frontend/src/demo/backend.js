@@ -119,7 +119,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   // Saved demo states from before #312 have no rotations: seed them then.
   const rotations = () => (state.rotations ||= seedRotations(state.albums))
 
-  const albumById = id => state.albums.find(a => a.service_id === id)
+  // Albums saved from the catalogue (#397); saved states from before have none.
+  const savedAlbums = () => (state.savedAlbums ||= [])
+  const albumById = id => state.albums.find(a => a.service_id === id) || savedAlbums().find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
   const collectionById = id => state.collections.find(c => c.id === id)
   const tagById = id => state.tags.find(t => t.id === id)
@@ -450,6 +452,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         listen_counts: part('/library/listen-counts', b => b.counts),
         // Label logos already looked up, as the server's cache sends them.
         label_logos: { ...state.labelLogos },
+        // Albums saved from the catalogue (#397), newest first.
+        saved_albums: [...savedAlbums()],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
@@ -468,6 +472,22 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       })
     }],
     ['POST', '/library/sync-complete', () => ok({ total: state.albums.length })],
+    // Save from the catalogue / remove (#397), like routers/saved_albums.py.
+    ['POST', '/library/albums', (_, body) => {
+      const album = body?.album
+      if (typeof album?.service_id !== 'string' || !album.service_id.startsWith('mb:') || !album.name) {
+        return error(422, 'Not a catalogue album')
+      }
+      const existing = savedAlbums().find(a => a.service_id === album.service_id)
+      const saved = { ...album, added_at: existing?.added_at ?? iso(now()), source: 'musicbrainz' }
+      state.savedAlbums = [saved, ...savedAlbums().filter(a => a.service_id !== album.service_id)]
+      return ok({ album: saved })
+    }],
+    ['DELETE', '/library/albums/:id', ({ id }) => {
+      const before = savedAlbums().length
+      state.savedAlbums = savedAlbums().filter(a => a.service_id !== id)
+      return ok({ removed: state.savedAlbums.length < before })
+    }],
     ['GET', '/library/albums/:id/tracks', ({ id }) => {
       const album = albumById(id)
       if (!album) return error(404, 'Album not found')

@@ -236,6 +236,10 @@ def _format_duration(ms: int) -> str:
 def get_album_tracks(
     album_id: ServiceIdPath, sp: spotipy.Spotify = Depends(get_user_spotify)
 ):
+    # Catalogue albums (mb: keys) get their tracks from MusicBrainz, in the
+    # browser; never ask Spotify for them.
+    if album_id.startswith("mb:"):
+        raise HTTPException(status_code=404, detail="Not a Spotify album")
     all_tracks = []
     result = sp.album_tracks(album_id, limit=50)
     while True:
@@ -506,9 +510,16 @@ def get_album_cache(db: Client = None, user_id: str | None = None):
 
     Used by digest.py to read the user's library snapshot without re-fetching
     from Spotify. Previously consulted an in-memory cache; now Supabase-only.
+    Includes the albums saved from the catalogue (user_albums).
     """
-    if db is not None:
-        row = _get_supabase_cache(db, user_id=user_id, columns="albums")
-        if row:
-            return row["albums"]
-    return []
+    if db is None:
+        return []
+    row = _get_supabase_cache(db, user_id=user_id, columns="albums")
+    albums = (row or {}).get("albums") or []
+    # Albums saved from the catalogue are part of the library too (#397).
+    from routers.saved_albums import saved_album_list
+
+    ids = {a.get("service_id") for a in albums}
+    return albums + [
+        a for a in saved_album_list(db, user_id) if a["service_id"] not in ids
+    ]

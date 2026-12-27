@@ -66,7 +66,7 @@ function Results({ state, onOpen }) {
   )
 }
 
-function AlbumDetail({ album, client, onBack }) {
+function AlbumDetail({ album, client, onBack, saved }) {
   const [detail, setDetail] = useState({ status: 'loading', data: null })
   useEffect(() => {
     let live = true
@@ -93,6 +93,15 @@ function AlbumDetail({ album, client, onBack }) {
               {full.label && <span>{full.label}</span>}
               {full.genres?.length > 0 && <span>{full.genres.slice(0, 3).join(', ')}</span>}
             </div>
+            {saved && (
+              <button
+                type="button"
+                onClick={() => (saved.isSaved(full.service_id) ? saved.removeSavedAlbum(full.service_id) : saved.saveAlbum(full))}
+                className={`mt-4 h-10 px-4 text-[14px] font-semibold rounded border cursor-pointer ${saved.isSaved(full.service_id) ? 'bg-transparent border-border text-text' : 'bg-accent border-accent text-black'}`}
+              >
+                {saved.isSaved(full.service_id) ? 'In your library' : 'Add to library'}
+              </button>
+            )}
             {detail.data?.links?.length > 0 && (
               <div className="flex flex-wrap gap-2 mt-3">
                 {detail.data.links.map(l => (
@@ -122,11 +131,11 @@ function AlbumDetail({ album, client, onBack }) {
   )
 }
 
-export default function CatalogProbe({ onClose, client = musicbrainz, delayMs }) {
+export default function CatalogProbe({ onClose, client = musicbrainz, delayMs, saved = null }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(null)
   const state = useCatalogSearch(text, delayMs == null ? { client } : { client, delayMs })
-  if (open) return <AlbumDetail album={open} client={client} onBack={() => setOpen(null)} />
+  if (open) return <AlbumDetail album={open} client={client} saved={saved} onBack={() => setOpen(null)} />
   return (
     <div className="absolute inset-0 z-[41] bg-bg text-text flex flex-col overflow-hidden">
       <PageBar title="Album search" backLabel="Demo data" onBack={onClose} />

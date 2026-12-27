@@ -72,6 +72,7 @@ import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
 import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
+import { useSavedAlbums, mergeSaved } from './hooks/useSavedAlbums'
 import Notices from './components/Notices'
 import StatusBanner from './components/StatusBanner'
 import ErrorState from './components/ErrorState'
@@ -114,7 +115,9 @@ export default function App() {
   const [tagsTagId, setTagsTagId] = useState(null)
   // The screen Manage folders returns to.
   const [folderManagerFrom, setFolderManagerFrom] = useState('library')
-  const [albums, setAlbums] = useState([])
+  // The synced (Spotify) library; `albums` below adds the albums saved from
+  // the catalogue (#397).
+  const [syncedAlbums, setAlbums] = useState([])
   const [collections, setCollections] = useState([])
   // Folders that hold tags (the Library filter tree).
   const [folders, setFolders] = useState([])
@@ -177,6 +180,9 @@ export default function App() {
   }
   const sessionRef = useRef(session)
   sessionRef.current = session
+  const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
+  const { savedAlbums, setSavedAlbums, isSaved, saveAlbum, removeSavedAlbum } = useSavedAlbums({ apiFetch: savedApiFetch, notify })
+  const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
   const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(session)
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
   // Shape: null | { type: 'album'|'track', contextUri?, trackUri?, albumId? }
@@ -296,6 +302,7 @@ export default function App() {
       })
 
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
+      if (Array.isArray(startup.saved_albums)) setSavedAlbums(startup.saved_albums)
       if (Array.isArray(startup.folders)) setFolders(startup.folders)
       const aliases = objectOrNull(startup.label_aliases)
       if (aliases) setLabelAliases(aliases)
@@ -395,7 +402,7 @@ export default function App() {
       setAlbumsLoading(false)
       setSyncing(false)
     }
-  }, [setAlbumCollectionMap])
+  }, [setAlbumCollectionMap, setSavedAlbums])
   const loadDataRef = useRef(loadData)
   loadDataRef.current = loadData
   const retryLoadData = useCallback(() => loadData({ userInitiated: true }), [loadData])
@@ -1509,7 +1516,7 @@ export default function App() {
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
               <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
-              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
+              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} saved={{ isSaved, saveAlbum, removeSavedAlbum }} />}
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">

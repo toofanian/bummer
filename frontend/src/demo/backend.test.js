@@ -55,6 +55,48 @@ describe('startup', () => {
   })
 })
 
+describe('albums saved from the catalogue (#397)', () => {
+  const ALBUM = {
+    service_id: 'mb:f5093c06-23e3-404f-aeaa-40f72885ee3a',
+    name: 'Blue Train',
+    artists: [{ id: 'mb:a', name: 'John Coltrane' }],
+    image_url: 'https://coverartarchive.org/release-group/f5093c06-23e3-404f-aeaa-40f72885ee3a/front-500',
+  }
+
+  it('starts with none', () => {
+    expect(call('GET', '/startup').body.saved_albums).toEqual([])
+  })
+
+  it('saves one, newest first, and keeps the first save time', () => {
+    const first = call('POST', '/library/albums', { album: ALBUM })
+    expect(first.status).toBe(200)
+    expect(first.body.album).toMatchObject({ service_id: ALBUM.service_id, source: 'musicbrainz', added_at: new Date(NOW).toISOString() })
+    clock += 60000
+    call('POST', '/library/albums', { album: { ...ALBUM, service_id: 'mb:other', name: 'Other' } })
+    call('POST', '/library/albums', { album: ALBUM })
+    const saved = call('GET', '/startup').body.saved_albums
+    expect(saved.map(a => a.service_id)).toEqual([ALBUM.service_id, 'mb:other'])
+    expect(saved[0].added_at).toBe(new Date(NOW).toISOString())
+  })
+
+  it('refuses albums that are not from the catalogue', () => {
+    expect(call('POST', '/library/albums', { album: { ...ALBUM, service_id: 'spotify1' } }).status).toBe(422)
+  })
+
+  it('removes one', () => {
+    call('POST', '/library/albums', { album: ALBUM })
+    expect(call('DELETE', `/library/albums/${ALBUM.service_id}`).body).toEqual({ removed: true })
+    expect(call('GET', '/startup').body.saved_albums).toEqual([])
+    expect(call('DELETE', `/library/albums/${ALBUM.service_id}`).body).toEqual({ removed: false })
+  })
+
+  it('keeps them across reloads', () => {
+    call('POST', '/library/albums', { album: ALBUM })
+    const again = createDemoBackend({ storage, now: () => clock })
+    expect(again.handle('GET', '/startup').body.saved_albums).toHaveLength(1)
+  })
+})
+
 describe('library', () => {
   it('returns the cached library with artists as {name, id}', () => {
     const res = call('GET', '/library/albums')

@@ -61,6 +61,25 @@ describe('CatalogProbe (live MusicBrainz search, demo menu)', () => {
     expect(screen.getByRole('searchbox', { name: 'Search albums' })).toHaveValue('blue train')
   })
 
+  it('adds the open album to the library, and takes it out again', async () => {
+    const saved = new Set()
+    const props = {
+      isSaved: key => saved.has(key),
+      saveAlbum: vi.fn(async album => { saved.add(album.service_id) }),
+      removeSavedAlbum: vi.fn(async key => { saved.delete(key) }),
+    }
+    const { rerender } = render(<CatalogProbe client={client()} delayMs={0} onClose={() => {}} saved={props} />)
+    await type('blue train')
+    fireEvent.click(await screen.findByRole('button', { name: /Blue Train/ }))
+    await screen.findByText('Blue Note')
+    fireEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+    // The full album (label, track count) is what gets saved.
+    expect(props.saveAlbum).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'mb:rg1', label: 'Blue Note', total_tracks: 2 }))
+    rerender(<CatalogProbe client={client()} delayMs={0} onClose={() => {}} saved={{ ...props }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'In your library' }))
+    expect(props.removeSavedAlbum).toHaveBeenCalledWith('mb:rg1')
+  })
+
   it('says when nothing matches', async () => {
     render(<CatalogProbe client={client({ searchAlbums: vi.fn(async () => []) })} delayMs={0} onClose={() => {}} />)
     await type('zzzz')

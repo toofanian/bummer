@@ -150,6 +150,8 @@ Needed for: hiding duplicates (section 4) and playing catalogue albums.
 
 Carries over as is: the "In your library · N / All · M" switch on artist and label pages, ✓ and + on tiles, type chips; the Library search "Your library / everywhere" switch and its results; pages for artists, labels and albums not in the library with **Add to library**; `lib/catalog.js`, `components/catalog/*`, demo catalogue routes.
 
+**Hiding the wait** (Alex on the build-step-1 preview, 2026-12-27: results right, "bit slow"): matches from your own library show at once while MusicBrainz answers; the previous results stay on screen, dimmed, while a new search runs; tiles show title and artist straight away with a cover placeholder until the image loads; skeleton tiles on the first search; searches and albums already seen answer from the cache.
+
 Changes: PR #366's backend `/catalog` router (Spotify search through the user's token) is dropped; `lib/catalog.js` keeps its function names but calls `lib/musicbrainz.js` in the browser (section 2). "All on Spotify" becomes "All". **Add to library** writes `user_albums`, so the `user-library-modify` scope and its "Reconnect Spotify" prompt are dropped. Label lists use MusicBrainz labels, not Spotify's undocumented `label:` filter. Artist and label pages for Spotify albums map to MusicBrainz via the album's link; unlinked ones show only "In your library".
 
 PR #366 is not merged; its code is ported into the PRs below and #366 is closed when the port lands.
