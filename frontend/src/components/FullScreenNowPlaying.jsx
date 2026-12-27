@@ -1,6 +1,6 @@
 // FullScreenNowPlaying.jsx
 import { albumArt as fullSizeArt } from '../lib/albumArt'
-import { useState, useEffect, useRef, useCallback, useImperativeHandle } from 'react'
+import { useState, useEffect, useRef, useImperativeHandle } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon } from './icons'
@@ -35,34 +35,60 @@ const PlayingBars = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="
 
 // One slider style for both progress and volume: thin track, amber fill,
 // small amber thumb, 44px tall touch area. Arrow keys move by `step`.
-function Slider({ label, value, max, step, onChange, className = '' }) {
-  const ref = useRef(null)
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0
+// Only a drag that starts on the knob moves it (#417): a tap elsewhere on the
+// bar does nothing, so a stray touch can't jump the song or the volume. The
+// knob follows the finger from where it was grabbed. `onChange` fires while
+// dragging; `onCommit` fires once on release; `onScrub` gets the dragged
+// value while dragging and null when the drag ends.
+const GRAB_RADIUS = 22
 
-  const valueAt = useCallback((e) => {
-    const rect = ref.current.getBoundingClientRect()
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    return Math.round(ratio * max)
-  }, [max])
+function Slider({ label, value, max, step, onChange, onCommit, onScrub, className = '' }) {
+  const ref = useRef(null)
+  const drag = useRef(null)
+  const [dragValue, setDragValue] = useState(null)
+  const shown = dragValue ?? value
+  const pct = max > 0 ? Math.min(100, (shown / max) * 100) : 0
+  const interactive = !!(onChange || onCommit)
 
   function handlePointerDown(e) {
-    if (!onChange || !max) return
+    if (!interactive || !max) return
+    const rect = ref.current.getBoundingClientRect()
+    const knobX = rect.left + (Math.min(1, value / max)) * rect.width
+    if (Math.abs(e.clientX - knobX) > GRAB_RADIUS) return
     e.preventDefault()
     ref.current.setPointerCapture?.(e.pointerId)
-    onChange(valueAt(e))
+    drag.current = { pointerId: e.pointerId, startX: e.clientX, startValue: value, width: rect.width, last: value }
+    setDragValue(value)
+    onScrub?.(value)
   }
 
   function handlePointerMove(e) {
-    if (!onChange || !ref.current.hasPointerCapture?.(e.pointerId)) return
-    onChange(valueAt(e))
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    const next = Math.round(Math.max(0, Math.min(max, d.startValue + ((e.clientX - d.startX) / d.width) * max)))
+    d.last = next
+    setDragValue(next)
+    onScrub?.(next)
+    onChange?.(next)
+  }
+
+  function handlePointerEnd(e) {
+    const d = drag.current
+    if (!d || d.pointerId !== e.pointerId) return
+    drag.current = null
+    setDragValue(null)
+    onScrub?.(null)
+    if (d.last !== d.startValue) onCommit?.(d.last)
   }
 
   function handleKeyDown(e) {
-    if (!onChange) return
+    if (!interactive) return
     const delta = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key]
     if (delta == null) return
     e.preventDefault()
-    onChange(Math.max(0, Math.min(max, value + delta)))
+    const next = Math.max(0, Math.min(max, value + delta))
+    onChange?.(next)
+    onCommit?.(next)
   }
 
   return (
@@ -72,17 +98,19 @@ function Slider({ label, value, max, step, onChange, className = '' }) {
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={max}
-      aria-valuenow={value}
+      aria-valuenow={shown}
       tabIndex={0}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onKeyDown={handleKeyDown}
-      className={`relative h-11 flex items-center touch-none ${onChange ? 'cursor-pointer' : ''} ${className}`}
+      className={`relative h-11 flex items-center touch-none ${className}`}
     >
       <div className="relative w-full h-1 rounded-full bg-[color-mix(in_srgb,var(--color-text)_16%,transparent)]">
         <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
         <div
-          className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bar)]"
+          className={`absolute top-1/2 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bar)] transition-[width,height,margin] duration-150 ${dragValue != null ? 'w-4 h-4 -mt-2 -ml-2' : 'w-3 h-3 -mt-1.5 -ml-1.5'} ${interactive ? 'cursor-grab' : ''}`}
           style={{ left: `${pct}%` }}
         />
       </div>
@@ -93,10 +121,13 @@ function Slider({ label, value, max, step, onChange, className = '' }) {
 // Progress and the compact line tick on their own (#317), so only they
 // re-render each second while playing, not the whole screen.
 function TrackProgress({ progressMs: snapshotMs, durationMs, playing, at, onSeek }) {
-  const progressMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
+  const liveMs = useLiveProgress({ progressMs: snapshotMs, durationMs, playing, at })
+  // While the knob is dragged, the times show where it will land.
+  const [scrubMs, setScrubMs] = useState(null)
+  const progressMs = scrubMs ?? liveMs
   return (
     <div className="w-full mt-3">
-      <Slider label="Track progress" value={progressMs || 0} max={durationMs} step={5000} onChange={onSeek} />
+      <Slider label="Track progress" value={liveMs || 0} max={durationMs} step={5000} onCommit={onSeek} onScrub={onSeek ? setScrubMs : undefined} />
       <div className="flex justify-between -mt-2.5 text-[11px] text-text-dim tabular-nums">
         <span>{formatTime(progressMs)}</span>
         <span>-{formatTime(Math.max(0, durationMs - (progressMs || 0)))}</span>
