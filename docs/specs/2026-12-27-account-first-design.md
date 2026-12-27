@@ -148,7 +148,7 @@ Needed for: hiding duplicates (section 4) and playing catalogue albums.
 
 ## 9. Discovery (PR #366) on the catalogue
 
-Carries over as is: the "In your library · N / All · M" switch on artist and label pages, ✓ and + on tiles, type chips; the Library search "Your library / everywhere" switch and its results; pages for artists, labels and albums not in the library with **Add to library**; `lib/catalog.js`, `components/catalog/*`, demo catalogue routes.
+Carries over as is: the "In your library · N / All · M" switch on artist and label pages, ✓ and + on tiles, type chips; the Library search "Your library / everywhere" switch and its results; pages for artists, labels and albums not in the library with **Add to library**; `lib/catalog.js`, `components/catalog/*`. Demo builds search the real MusicBrainz; only saving is faked.
 
 **Hiding the wait** (Alex on the build-step-1 preview, 2026-12-27: results right, "bit slow"): matches from your own library show at once while MusicBrainz answers; the previous results stay on screen, dimmed, while a new search runs; tiles show title and artist straight away with a cover placeholder until the image loads; skeleton tiles on the first search; searches and albums already seen answer from the cache.
 

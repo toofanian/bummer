@@ -227,6 +227,22 @@ export function createMusicBrainz({
       return (data?.['release-groups'] || []).map(rg => albumFromReleaseGroup(rg))
     },
 
+    // Albums and EPs on a label: its releases, grouped to release groups.
+    async getLabelAlbums(mbid) {
+      const data = await get('release', { label: mbid, inc: 'release-groups+artist-credits', limit: 100 })
+      const seen = new Set()
+      const out = []
+      for (const r of data?.releases || []) {
+        const rg = r['release-group']
+        if (!rg?.id || seen.has(rg.id)) continue
+        const type = (rg['primary-type'] || '').toLowerCase()
+        if (type && type !== 'album' && type !== 'ep') continue
+        seen.add(rg.id)
+        out.push(albumFromReleaseGroup({ ...rg, 'artist-credit': rg['artist-credit'] || r['artist-credit'] }))
+      }
+      return out
+    },
+
     async getAlbum(mbid) {
       const stored = readStored(mbid)
       if (stored) return stored

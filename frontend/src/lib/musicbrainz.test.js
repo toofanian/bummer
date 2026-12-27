@@ -329,4 +329,20 @@ describe('createMusicBrainz', () => {
     expect(await mb.searchArtists('coltrane')).toEqual([{ id: 'mb:x', name: 'John Coltrane', disambiguation: 'jazz saxophonist' }])
     expect(await mb.searchLabels('blue note')).toEqual([{ id: 'mb:l1', name: 'Blue Note', disambiguation: '' }])
   })
+
+  it('getLabelAlbums groups a label\'s releases into albums and EPs, once each', async () => {
+    const rg = (id, type, title) => ({ id, 'primary-type': type, title, 'first-release-date': '1960' })
+    const { mb, calls } = setup(() => jsonResponse({
+      releases: [
+        { id: 'r1', 'release-group': rg('g1', 'Album', 'Blue Train'), 'artist-credit': [{ name: 'John Coltrane', artist: { id: 'a' } }] },
+        { id: 'r2', 'release-group': rg('g1', 'Album', 'Blue Train') },
+        { id: 'r3', 'release-group': rg('g2', 'Single', 'A single') },
+        { id: 'r4', 'release-group': rg('g3', 'EP', 'An EP') },
+      ],
+    }))
+    const albums = await mb.getLabelAlbums('l1')
+    expect(new URL(calls[0].url).searchParams.get('label')).toBe('l1')
+    expect(albums.map(a => a.name)).toEqual(['Blue Train', 'An EP'])
+    expect(albums[0].artists).toEqual([{ id: 'mb:a', name: 'John Coltrane' }])
+  })
 })

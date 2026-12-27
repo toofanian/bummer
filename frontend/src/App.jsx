@@ -15,7 +15,7 @@ function albumBackLabel(view) {
 function backLabelFor(entry, fallback) {
   if (!entry) return fallback
   if (entry.detailsAlbumId) return 'Album'
-  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind === 'artist' ? 'Artist' : 'Label'
+  if (entry.view === 'library' && entry.libraryPage) return entry.libraryPage.kind.endsWith('artist') ? 'Artist' : 'Label'
   if (entry.view === 'tags' && entry.tagsTagId) return 'Tag'
   return albumBackLabel(entry.view)
 }
@@ -92,6 +92,10 @@ import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
+import { createCatalog, libraryIndex } from './lib/catalog'
+import { isMbKey, mbidFromKey, musicbrainz } from './lib/musicbrainz'
+import { CatalogProvider } from './components/catalog/CatalogContext'
+import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -101,6 +105,24 @@ const SAVE_FAILED = 'Try again in a moment.'
 const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
 const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
 const EMPTY_OBJECT = {}
+
+const twoDigits = n => String(n).padStart(2, '0')
+const formatTrackDuration = ms => (ms == null ? '' : `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`)
+
+// A catalogue album's track list (#397), shaped like /library/albums/{id}/tracks.
+async function catalogTracks(key) {
+  const { tracks } = await musicbrainz.getAlbum(mbidFromKey(key))
+  return tracks.map(t => ({ ...t, duration: formatTrackDuration(t.duration_ms) }))
+}
+
+// The Spotify album id MusicBrainz links a catalogue album to, or null.
+async function linkedSpotifyId(key) {
+  try {
+    const { links } = await musicbrainz.getAlbum(mbidFromKey(key))
+    const url = links.find(l => l.service === 'spotify')?.url
+    return url?.match(/open\.spotify\.com\/album\/([A-Za-z0-9]+)/)?.[1] ?? null
+  } catch { return null }
+}
 
 async function loadCollectionFoldersMap(session) {
   const res = await apiFetch('/collection-folders', {}, session)
@@ -181,7 +203,7 @@ export default function App() {
   const sessionRef = useRef(session)
   sessionRef.current = session
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
-  const { savedAlbums, setSavedAlbums, isSaved, saveAlbum, removeSavedAlbum } = useSavedAlbums({ apiFetch: savedApiFetch, notify })
+  const { savedAlbums, setSavedAlbums, saveAlbum } = useSavedAlbums({ apiFetch: savedApiFetch, notify })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
   const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(session)
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
@@ -535,6 +557,8 @@ export default function App() {
   const handleFetchTracks = useCallback(async (albumId) => {
     try {
       return (await cachedTracks(albumId, async (id) => {
+        // Catalogue albums (#397): the track list comes from MusicBrainz.
+        if (isMbKey(id)) return catalogTracks(id)
         const data = await apiFetch(`/library/albums/${id}/tracks`, {}, sessionRef.current).then(jsonOrThrow)
         return data.tracks ?? []
       })) ?? []
@@ -679,8 +703,40 @@ export default function App() {
       .catch(() => {})
   }, [])
   useHistorySync({ session: serviceType === 'spotify' ? session : null, trackId: playback.track?.service_id ?? null, onLogged: refreshListenCounts })
+  // Album search beyond the library (#365, #397): the MusicBrainz catalogue,
+  // searched from the browser. Works with any service, or none.
+  const catalogEnabled = true
+  const catalog = useMemo(() => createCatalog({ client: musicbrainz }), [])
+  const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
+  const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
+
+  // A catalogue album opened from search isn't in the library: fetch its
+  // label, track count and genres for the album page.
+  useEffect(() => {
+    if (!catalogEnabled || !detailsAlbumId || !isMbKey(detailsAlbumId) || !detailsFallback || detailsFallback.service_id !== detailsAlbumId) return
+    if (detailsFallback.label != null || albums.some(a => a.service_id === detailsAlbumId)) return
+    let cancelled = false
+    catalog.album(detailsAlbumId).then(
+      res => {
+        if (cancelled || !res?.album) return
+        setDetailsFallback(f => (f?.service_id === res.album.service_id ? { ...f, ...res.album } : f))
+      },
+      () => {},
+    )
+    return () => { cancelled = true }
+  }, [catalogEnabled, catalog, detailsAlbumId, detailsFallback, albums])
 
   const handlePlay = useCallback(async (albumId) => {
+    // Catalogue albums (#397) play through the Spotify album MusicBrainz
+    // links to, when there is one.
+    let spotifyId = albumId
+    if (isMbKey(albumId)) {
+      spotifyId = await linkedSpotifyId(albumId)
+      if (!spotifyId) {
+        showPlaybackErrorRef.current("Couldn't find this album on Spotify.")
+        return 'not_linked'
+      }
+    }
     // Apple Music: deep-link to the native app instead of controlling playback
     if (serviceType === 'apple_music') {
       const album = albums.find(a => a.service_id === albumId)
@@ -695,7 +751,7 @@ export default function App() {
       if (err === 'pause_failed') showPlaybackErrorRef.current(CONTROL_FAILED)
       return null
     } else {
-      const contextUri = `spotify:album:${albumId}`
+      const contextUri = `spotify:album:${spotifyId}`
       const prevPlayingId = playingIdRef.current
       setPlayingId(albumId) // optimistic
       const err = await play(contextUri)
@@ -793,6 +849,8 @@ export default function App() {
   }, [pendingPlayIntent, transferPlayback, play, playTrack])
 
   const handlePlayTrack = useCallback(async (trackUri, contextUri = null) => {
+    // A catalogue album's tracks aren't Spotify tracks: play the album.
+    if (trackUri.startsWith('spotify:track:mb:') && contextUri) return handlePlayRef.current(contextUri.replace('spotify:album:', ''))
     const err = await playTrack(trackUri, contextUri)
     if (err === 'no_device') {
       setPendingPlayIntent({ type: 'track', trackUri, contextUri })
@@ -820,6 +878,35 @@ export default function App() {
     setView('library')
     setLibrarySubView('labels')
     if (group) setLibraryPage({ kind: 'label', key: group.key })
+    // A label with nothing in the library: what Spotify has on it (#365).
+    else if (catalogEnabled && label) setLibraryPage({ kind: 'spotify-label', key: splitLabels(label)[0] ?? label })
+  }
+
+  // An artist from Spotify (#365): their library page when they're in the
+  // library, else a page with what Spotify has.
+  function handleOpenCatalogArtist({ id, name }) {
+    navPush()
+    closeAlbum()
+    setView('library')
+    setLibrarySubView('artists')
+    if (albums.some(a => a.artists?.includes(name))) setLibraryPage({ kind: 'artist', key: name })
+    else setLibraryPage({ kind: 'spotify-artist', key: id, name })
+  }
+
+  // Add a catalogue album to the library (#397): saved in Bummer
+  // (user_albums), shown at once; useSavedAlbums says so if it fails.
+  const [savingIds, setSavingIds] = useState(() => new Set())
+  async function handleAddToLibrary(album) {
+    const id = album.service_id
+    setSavingIds(prev => new Set(prev).add(id))
+    try {
+      // The full album (label, track count, genres); usually cached already.
+      let full = { ...album, artists: (album.artists ?? []).map(a => (typeof a === 'string' ? { name: a } : a)) }
+      try { full = { ...full, ...(await catalog.album(id)).album } } catch { /* save what we have */ }
+      await saveAlbum(full)
+    } finally {
+      setSavingIds(prev => { const next = new Set(prev); next.delete(id); return next })
+    }
   }
 
   // A tag link anywhere (album page) opens that tag in the Tags section (#354).
@@ -1170,6 +1257,19 @@ export default function App() {
   const onLogout = useStableCallback(handleLogout)
   const onArtistClick = useStableCallback(handleArtistClick)
   const onLabelClick = useStableCallback(handleLabelClick)
+  const onOpenCatalogArtist = useStableCallback(handleOpenCatalogArtist)
+  const onAddToLibrary = useStableCallback(handleAddToLibrary)
+  const onOpenCatalogLabel = useStableCallback(name => handleLabelClick(name))
+  const catalogValue = useMemo(() => (catalogEnabled ? {
+    catalog,
+    index: catalogIndex,
+    libraryArtists,
+    savingIds,
+    onSave: onAddToLibrary,
+    onOpenAlbum: openAlbum,
+    onOpenArtist: onOpenCatalogArtist,
+    onOpenLabel: onOpenCatalogLabel,
+  } : null), [catalogEnabled, catalog, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
   const onEditTags = useStableCallback(handleEditTags)
   // Recent albums to tag along the bottom of Tags (#354). Built here, once
   // per change, so the memoized Tags screen isn't re-rendered for nothing.
@@ -1343,8 +1443,16 @@ export default function App() {
         onBack={albumBack}
         onPlay={handlePlay}
         onPlayTrack={handlePlayTrack}
-        onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
+        onArtistClick={(name) => {
+          closeAlbum()
+          const ref = (detailsAlbum.artists ?? []).find(a => typeof a === 'object' && a?.name === name)
+          if (!libraryArtists.has(name) && ref?.id && catalogEnabled) handleOpenCatalogArtist({ id: ref.id, name })
+          else handleArtistClick(name)
+        }}
         onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
+        inLibrary={!catalogEnabled || albums.some(a => a.service_id === detailsAlbumId)}
+        onAddToLibrary={catalogEnabled ? onAddToLibrary : undefined}
+        adding={savingIds.has(detailsAlbumId)}
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
@@ -1422,6 +1530,21 @@ export default function App() {
         )
       }
     }
+    if (libraryPage?.kind === 'spotify-artist' || libraryPage?.kind === 'spotify-label') {
+      const isArtist = libraryPage.kind === 'spotify-artist'
+      return (
+        <div className={pageWrap}>
+          <SpotifyGroupPage
+            key={`${libraryPage.kind}:${libraryPage.key}`}
+            kind={isArtist ? 'artist' : 'label'}
+            id={isArtist ? libraryPage.key : null}
+            name={isArtist ? libraryPage.name : libraryPage.key}
+            onBack={closeLibraryPage}
+            backLabel={backLabelFor(nav.top, 'Back')}
+          />
+        </div>
+      )
+    }
     if (libraryPage?.kind === 'label') {
       const group = labelGroups?.find(g => g.key === libraryPage.key)
       if (group) {
@@ -1495,6 +1618,7 @@ export default function App() {
   if (isMobile) {
     const miniBarVisible = playback.track || (!playback.device && !playback.is_playing)
     return (
+      <CatalogProvider value={catalogValue}>
       <div className="app flex flex-col h-[var(--app-height)] pt-[var(--app-top-inset)]">
         {rateLimitNotice}
         <div ref={setContentEl} data-testid="mobile-content-area" className="relative flex-1 overflow-hidden flex flex-col" style={{ paddingBottom: miniBarVisible ? 'calc(106px + var(--tab-bar-inset))' : 'calc(50px + var(--tab-bar-inset))' }}>
@@ -1516,7 +1640,7 @@ export default function App() {
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
               <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
-              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} saved={{ isSaved, saveAlbum, removeSavedAlbum }} />}
+              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1625,11 +1749,13 @@ export default function App() {
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
         {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
       </div>
+      </CatalogProvider>
     )
   }
 
   // Desktop layout
   return (
+    <CatalogProvider value={catalogValue}>
     <div className="app flex flex-col h-[var(--app-height)]">
       {rateLimitNotice}
 
@@ -1753,5 +1879,6 @@ export default function App() {
       <Notices bottom="88px" />
       {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
     </div>
+    </CatalogProvider>
   )
 }
