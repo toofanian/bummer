@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { demoBuildEnabled, demoHostAllowed, resolveDemoActive } from './gate'
+import { BETA_DEMO_KEY, demoBetaBuild, demoBetaHostAllowed, demoBuildEnabled, demoHostAllowed, resolveDemoActive } from './gate'
 
 describe('demoBuildEnabled', () => {
   const preview = { VERCEL: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: '224-demo-mode', VITE_DEMO_MODE: 'true' }
@@ -115,5 +115,68 @@ describe('demoBuildEnabled fails closed (#238)', () => {
   it('ignores branch name case and whitespace tricks', () => {
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: 'RC' })).toBe(false)
     expect(demoBuildEnabled({ ...preview, VERCEL_GIT_COMMIT_REF: ' production ' })).toBe(false)
+  })
+})
+
+describe('beta (rc) demo: opt-in through the secret menu (#418)', () => {
+  const rc = { VERCEL: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'rc', VITE_DEMO_MODE: 'true', VITE_VERCEL_ENV: 'staging' }
+
+  it('builds the demo code into rc, opt-in only', () => {
+    expect(demoBetaBuild(rc)).toBe(true)
+    expect(demoBetaBuild({ ...rc, VERCEL_GIT_COMMIT_REF: ' RC ' })).toBe(true)
+    // rc never gets the default-on preview demo.
+    expect(demoBuildEnabled(rc)).toBe(false)
+  })
+
+  it('never builds it into production or other Vercel builds', () => {
+    expect(demoBetaBuild({ ...rc, VERCEL_GIT_COMMIT_REF: 'production' })).toBe(false)
+    expect(demoBetaBuild({ ...rc, VERCEL_ENV: 'production' })).toBe(false)
+    expect(demoBetaBuild({ ...rc, VERCEL_ENV: undefined })).toBe(false)
+    expect(demoBetaBuild({ ...rc, VERCEL: undefined })).toBe(false)
+    expect(demoBetaBuild({ ...rc, VERCEL_GIT_COMMIT_REF: '418-beta-demo' })).toBe(false)
+    expect(demoBetaBuild({ ...rc, VITE_DEMO_MODE: undefined })).toBe(false)
+  })
+
+  it('can be built locally with VITE_DEMO_MODE=beta', () => {
+    expect(demoBetaBuild({ VITE_DEMO_MODE: 'beta' })).toBe(true)
+    expect(demoBetaBuild({ VITE_DEMO_MODE: 'true' })).toBe(false)
+    expect(demoBetaBuild({ VITE_DEMO_MODE: 'beta', VERCEL_GIT_COMMIT_REF: 'production' })).toBe(false)
+    expect(demoBuildEnabled({ VITE_DEMO_MODE: 'beta' })).toBe(false)
+  })
+
+  it('runs only on the staging domain, the rc branch URL and localhost', () => {
+    expect(demoBetaHostAllowed('staging.thedeathofshuffle.com')).toBe(true)
+    expect(demoBetaHostAllowed('bummer-git-rc-toofanians-projects.vercel.app')).toBe(true)
+    expect(demoBetaHostAllowed('localhost')).toBe(true)
+    expect(demoBetaHostAllowed('thedeathofshuffle.com')).toBe(false)
+    expect(demoBetaHostAllowed('www.thedeathofshuffle.com')).toBe(false)
+    expect(demoBetaHostAllowed('bummer-git-production-toofanians-projects.vercel.app')).toBe(false)
+    expect(demoBetaHostAllowed('staging.thedeathofshuffle.com.evil.com')).toBe(false)
+    expect(demoBetaHostAllowed('')).toBe(false)
+  })
+
+  function memoryStorage() {
+    const m = new Map()
+    return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }
+  }
+  const staging = 'staging.thedeathofshuffle.com'
+
+  it('opens in the real account until the menu turns the demo on', () => {
+    const storage = memoryStorage()
+    expect(resolveDemoActive({ built: true, beta: true, hostname: staging, search: '', storage })).toBe(false)
+    storage.setItem(BETA_DEMO_KEY, '1')
+    expect(resolveDemoActive({ built: true, beta: true, hostname: staging, search: '', storage })).toBe(true)
+    expect(resolveDemoActive({ built: true, beta: true, hostname: 'thedeathofshuffle.com', search: '', storage })).toBe(false)
+  })
+
+  it('ignores ?demo=on on beta: only the menu, which puts the real account aside, starts it', () => {
+    const storage = memoryStorage()
+    expect(resolveDemoActive({ built: true, beta: true, hostname: staging, search: '?demo=on', storage })).toBe(false)
+    expect(resolveDemoActive({ built: true, beta: true, hostname: staging, search: '?demo=onboarding', storage })).toBe(false)
+  })
+
+  it('stays off when storage is blocked', () => {
+    const storage = { getItem() { throw new Error('blocked') }, setItem() {}, removeItem() {} }
+    expect(resolveDemoActive({ built: true, beta: true, hostname: staging, search: '', storage })).toBe(false)
   })
 })
