@@ -31,7 +31,7 @@ function Row({ label, children, testId }) {
 // Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
-    <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
+    <div role="radiogroup" aria-label="Rotation" className="flex w-full max-w-max rounded border border-border overflow-hidden">
       {ROTATION_LEVELS.map((l, i) => {
         const on = value === l.value
         return (
@@ -40,7 +40,7 @@ function RotationSwitch({ value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            className={`min-h-7 px-2 py-1 inline-flex items-center gap-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+            className={`flex-1 min-w-0 min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
               on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
             }`}
             onClick={() => onChange(on ? null : l.value)}
