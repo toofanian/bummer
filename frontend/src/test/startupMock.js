@@ -8,6 +8,8 @@
 
 import { vi } from 'vitest'
 
+// label_logos (cached label logos, #425) has no GET route of its own, so it
+// is left out: the app then asks POST /library/label-logos for every label.
 const PARTS = [
   ['library', '/library/albums', b => b],
   ['collections', '/collections', b => b],
