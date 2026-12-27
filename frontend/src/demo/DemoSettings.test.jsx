@@ -62,3 +62,28 @@ describe('DemoSettings on desktop (#373)', () => {
     expect(screen.queryByText(/made-up data/i)).not.toBeInTheDocument()
   })
 })
+
+describe('DemoSettings on beta (#418)', () => {
+  it('in the real account, offers only the switch to the demo account', () => {
+    const a = actions({ beta: true, active: false, enterDemo: vi.fn() })
+    render(<DemoSettings actions={a} />)
+    for (const name of ['Reset', 'Onboarding', 'Real login', 'Your account']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
+    expect(screen.queryByRole('combobox', { name: 'Simulate a failure' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Demo account' }))
+    expect(a.enterDemo).toHaveBeenCalled()
+  })
+
+  it('in the demo, has the demo controls and a way back to the real account', () => {
+    const a = actions({ beta: true, active: true, exitDemo: vi.fn() })
+    render(<DemoSettings actions={a} />)
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Onboarding' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Simulate a failure' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Real login' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Demo account' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Your account' }))
+    expect(a.exitDemo).toHaveBeenCalled()
+  })
+})
