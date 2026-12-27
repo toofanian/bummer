@@ -157,7 +157,7 @@ function LibraryView({
   artistGenres = EMPTY,
   labelAliases = EMPTY,
   artistImages = EMPTY,
-  labelLogos = EMPTY,
+  labelLogos = null,
   // Rotation (#312): { service_id: level }, and onSetRotation(id, level|null).
   rotationMap = EMPTY,
   onSetRotation,
