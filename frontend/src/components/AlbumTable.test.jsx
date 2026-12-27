@@ -43,7 +43,9 @@ describe('AlbumTable', () => {
     expect(screen.getByRole('columnheader', { name: /album/i })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: /artist/i })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: /year/i })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: /date added/i })).toBeInTheDocument()
+    // Same names as the Library list's columns.
+    expect(screen.getByRole('columnheader', { name: /^added/i })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /^plays/i })).toBeInTheDocument()
   })
 
   it('renders one row per album', () => {
@@ -74,12 +76,6 @@ describe('AlbumTable', () => {
 
     expect(screen.getByText('Mar 15, 2021')).toBeInTheDocument()
     expect(screen.getByText('Jul 4, 2020')).toBeInTheDocument()
-  })
-
-  it('shows loading state', () => {
-    render(<AlbumTable albums={[]} loading={true} />)
-
-    expect(screen.getByText(/loading/i)).toBeInTheDocument()
   })
 
   it('shows empty state when no albums', () => {
@@ -122,10 +118,24 @@ describe('AlbumTable', () => {
     expect(images[0]).toHaveAttribute('src', 'https://example.com/cover1.jpg')
   })
 
-  it('renders a placeholder when image_url is null', () => {
+  it('renders the shared no-cover mark when image_url is null', () => {
     const albumsNoArt = [{ ...ALBUMS[0], image_url: null }]
     render(<AlbumTable albums={albumsNoArt} />)
-    expect(screen.getByRole('img')).toHaveAttribute('alt', 'No cover')
+    expect(screen.getByTestId('no-cover')).toBeInTheDocument()
+  })
+
+  it('shows a spinner, not "Loading..." text, while albums load', () => {
+    render(<AlbumTable albums={[]} loading />)
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
+  })
+
+  it('shows a spinner, not "Loading tracks…", while an expanded album loads', async () => {
+    const onFetchTracks = vi.fn(() => new Promise(() => {}))
+    render(<AlbumTable albums={[ALBUMS[0]]} onFetchTracks={onFetchTracks} />)
+    await userEvent.click(screen.getByRole('button', { name: /expand/i }))
+    expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument()
+    expect(screen.queryByText(/loading/i)).not.toBeInTheDocument()
   })
 
   // --- Track expansion ---
@@ -135,11 +145,10 @@ describe('AlbumTable', () => {
     expect(screen.getAllByRole('button', { name: /expand/i })).toHaveLength(ALBUMS.length)
   })
 
-  it('expand button has a font-size of at least 20px so the arrow is clearly visible', () => {
+  it('expand button chevron is at least 14px so it is clearly visible', () => {
     render(<AlbumTable albums={ALBUMS} onFetchTracks={() => {}} />)
     const btn = screen.getAllByRole('button', { name: /expand/i })[0]
-    const fontSize = parseInt(btn.style.fontSize, 10)
-    expect(fontSize).toBeGreaterThanOrEqual(20)
+    expect(Number(btn.querySelector('svg').getAttribute('width'))).toBeGreaterThanOrEqual(14)
   })
 
   it('calls onFetchTracks with service_id when expand is clicked', async () => {
@@ -447,7 +456,7 @@ describe('AlbumTable', () => {
 
   // --- Track list header and artists column ---
 
-  it('renders a header row inside the expanded section with Name, Artists, Duration labels', async () => {
+  it('has no second header row inside the expanded section', async () => {
     const tracks = [
       { track_number: 1, name: 'No Ordinary Love', duration: '4:25', service_id: 'tid1', artists: ['Sade'] },
     ]
@@ -457,9 +466,9 @@ describe('AlbumTable', () => {
     await userEvent.click(screen.getByRole('button', { name: /expand/i }))
     await screen.findByText('No Ordinary Love')
 
-    expect(screen.getByText('Name')).toBeInTheDocument()
-    expect(screen.getByText('Artists')).toBeInTheDocument()
-    expect(screen.getByText('Duration')).toBeInTheDocument()
+    expect(screen.queryByText('Name')).not.toBeInTheDocument()
+    expect(screen.queryByText('Artists')).not.toBeInTheDocument()
+    expect(screen.queryByText('Duration')).not.toBeInTheDocument()
   })
 
   it('renders artists cell with artist names in track rows', async () => {
@@ -474,7 +483,8 @@ describe('AlbumTable', () => {
     await screen.findByText('No Ordinary Love')
 
     expect(screen.getByText('Sade, Extra Artist')).toBeInTheDocument()
-    expect(screen.getAllByText('Sade')).toHaveLength(2) // one in album row, one in track row
+    // A track by the album's own artists doesn't repeat them.
+    expect(screen.getAllByText('Sade')).toHaveLength(1)
   })
 
   it('renders artists cell gracefully when artists is missing from track', async () => {
@@ -558,12 +568,12 @@ describe('AlbumTable', () => {
 
   // --- Expand icon uses chevron characters, not › ---
 
-  it('expand button uses ▸ character instead of ›', () => {
+  it('expand button uses the app chevron icon, not a text glyph', () => {
     render(<AlbumTable albums={ALBUMS} onFetchTracks={() => {}} />)
     const btn = screen.getAllByRole('button', { name: /expand/i })[0]
     const chevron = btn.querySelector('.expand-chevron')
-    expect(chevron.textContent).toBe('▸')
-    expect(chevron.textContent).not.toBe('›')
+    expect(chevron.querySelector('svg')).not.toBeNull()
+    expect(chevron.textContent).toBe('')
   })
 
   // --- Focus highlight is visible (not just outline:none) ---
@@ -854,9 +864,9 @@ describe('Equalizer animation GPU compositing', () => {
 describe('AlbumTable — listens column', () => {
   afterEach(() => useIsMobile.mockReturnValue(false))
 
-  it('renders Listens column header', () => {
+  it('renders Plays column header', () => {
     render(<AlbumTable albums={ALBUMS} />)
-    expect(screen.getByRole('columnheader', { name: /listens/i })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /plays/i })).toBeInTheDocument()
   })
 
   it('displays listen count for each album', () => {
@@ -876,7 +886,7 @@ describe('AlbumTable — listens column', () => {
     const counts = { id1: 3, id2: 10 }
     render(<AlbumTable albums={ALBUMS} listenCounts={counts} />)
     const user = userEvent.setup()
-    await user.click(screen.getByRole('columnheader', { name: /listens/i }))
+    await user.click(screen.getByRole('columnheader', { name: /plays/i }))
     const rows = screen.getAllByRole('row').filter(r => r.classList.contains('album-row'))
     // id2 (10) should come before id1 (3) when sorted desc
     expect(rows[0]).toHaveTextContent('Room On Fire')
@@ -1066,7 +1076,7 @@ describe('AlbumTable — remembered sort (#7)', () => {
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows[0]).toHaveTextContent('Love Deluxe') // added 2021
     expect(rows[1]).toHaveTextContent('Room On Fire') // added 2020
-    expect(screen.getByRole('columnheader', { name: /date added ↓/i })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Added ↓' })).toBeInTheDocument()
   })
 
   it('can keep its own sort under another key, with its own default', async () => {
