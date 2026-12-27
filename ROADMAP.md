@@ -6,7 +6,7 @@ What's coming, in order. Each release is a GitHub milestone with its issues atta
 
 [Milestone](https://github.com/toofanian/bummer/milestone/1)
 
-- **Tags section**: a Tags tab to browse and organize your tags and folders (#354). Built and waiting on `main`.
+- **Tags**: browse and organize your tags and folders (#354, #439). Built and waiting on `main`.
 
 ## After that: No streaming service needed
 
