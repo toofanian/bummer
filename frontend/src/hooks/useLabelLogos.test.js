@@ -87,10 +87,38 @@ describe('useLabelLogos', () => {
     expect(fetchLogos).toHaveBeenCalledTimes(2)
   })
 
-  it('stays quiet when every try fails', async () => {
+  it('answers "no logo" for every label once every try has failed', async () => {
+    // Unanswered labels show a blank tile; giving up lets them show covers.
     const fetchLogos = vi.fn().mockRejectedValue(new Error('down'))
     const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, backoffMs: [] }))
-    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
-    expect(result.current).toEqual({})
+    await waitFor(() => expect(result.current).toEqual({ 'sub pop': null, warp: null }))
+    expect(fetchLogos).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers "no logo" for the labels still pending once it gives up', async () => {
+    const fetchLogos = vi.fn()
+      .mockResolvedValueOnce({ label_logos: { warp: { url: 'https://l/w.png', dark: false } }, pending: 1 })
+      .mockResolvedValue({ label_logos: {}, pending: 1 })
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, fetchLogos, retryMs: 1, backoffMs: [2] }))
+    await waitFor(() => expect(result.current).toEqual({ warp: { url: 'https://l/w.png', dark: false }, 'sub pop': null }))
+  })
+
+  it('returns the seeded answers at once and asks only for the rest', async () => {
+    const seed = { 'sub pop': { url: 'https://l/s.png', dark: false } }
+    const fetchLogos = vi.fn().mockResolvedValue({ label_logos: { warp: null }, pending: 0 })
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, seed, fetchLogos }))
+    expect(result.current['sub pop']).toEqual({ url: 'https://l/s.png', dark: false })
+    await waitFor(() => expect(result.current).toHaveProperty('warp', null))
+    expect(fetchLogos).toHaveBeenCalledTimes(1)
+    expect(fetchLogos).toHaveBeenCalledWith([{ key: 'warp', name: 'Warp Records' }])
+  })
+
+  it('asks for nothing when the seed answers every label, a miss included', async () => {
+    const seed = { 'sub pop': { url: 'https://l/s.png', dark: false }, warp: null }
+    const fetchLogos = vi.fn()
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, seed, fetchLogos }))
+    expect(result.current).toEqual(seed)
+    await new Promise(r => setTimeout(r, 20))
+    expect(fetchLogos).not.toHaveBeenCalled()
   })
 })

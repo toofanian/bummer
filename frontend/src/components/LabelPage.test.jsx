@@ -61,6 +61,12 @@ describe('LabelPage — header', () => {
     expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/p.png')
   })
 
+  it('shows a blank tile, not the mosaic, while the logo is not known yet (#425)', () => {
+    setup({ logo: undefined, logoPending: true })
+    expect(screen.getByTestId('label-logo-pending')).toBeInTheDocument()
+    expect(screen.queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
   it('keeps the cover mosaic without a logo', () => {
     setup({ logo: null })
     expect(screen.queryByTestId('label-logo')).not.toBeInTheDocument()

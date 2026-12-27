@@ -7,6 +7,7 @@ import { artistNames } from '../lib/libraryGroups'
 function LabelPage({
   group,
   logo = null,
+  logoPending = false,
   listenCounts = {},
   onBack,
   backLabel,
@@ -23,7 +24,10 @@ function LabelPage({
         <div className="w-56 h-56 md:w-full md:h-auto md:aspect-square rounded-[3px] overflow-hidden flex-shrink-0 shadow-lg">
           {logo
             ? <LabelLogo logo={logo} />
-            : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />}
+            : logoPending
+              // Not known yet: blank, so the mosaic doesn't show and get swapped (#425).
+              ? <div data-testid="label-logo-pending" className="album-cover bg-surface-2 w-full h-full aspect-square" />
+              : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />}
         </div>
       )}
       related={{ label: artists.length === 1 ? 'Artist' : 'Artists', names: artists, onClick: tableProps.onArtistClick }}
