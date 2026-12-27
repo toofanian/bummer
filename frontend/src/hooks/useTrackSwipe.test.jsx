@@ -46,12 +46,22 @@ describe('useTrackSwipe', () => {
     expect(screen.getByTestId('area')).toHaveAttribute('data-own-swipe')
   })
 
-  it('content turns with the finger, like spinning a record', () => {
+  it('content tilts a little with the finger', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     const el = screen.getByTestId('area')
     now = 0; fireEvent.touchStart(el, t(200, 50))
     now = 100; fireEvent.touchMove(el, t(170, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(30deg) scale(0.732)')
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(3deg) scale(0.952)')
+  })
+
+  it('a drag only tilts it a few degrees, however far the finger goes (#413)', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const el = screen.getByTestId('area')
+    now = 0; fireEvent.touchStart(el, t(300, 50))
+    now = 100; fireEvent.touchMove(el, t(100, 52))
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(8deg) scale(0.885)')
+    now = 200; fireEvent.touchMove(el, t(500, 52))
+    expect(screen.getByTestId('content').style.transform).toBe('rotate(-8deg) scale(0.885)')
   })
 
   it('a long slow drag left skips to the next track', () => {
@@ -122,14 +132,6 @@ describe('useTrackSwipe', () => {
     expect(frames.filter(f => f[0] > 90 && f[0] < 270).every(f => f[1] < 0.71)).toBe(true)
     expect(frames.at(-1)[1]).toBe(1)
     delete HTMLElement.prototype.animate
-  })
-
-  it('dragged past 45 degrees it stays at its smallest instead of growing back at 90', () => {
-    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
-    const el = screen.getByTestId('area')
-    now = 0; fireEvent.touchStart(el, t(300, 50))
-    now = 100; fireEvent.touchMove(el, t(210, 52))
-    expect(screen.getByTestId('content').style.transform).toBe('rotate(90deg) scale(0.707)')
   })
 
   it('after a skip the content comes to rest upright', () => {

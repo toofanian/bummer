@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 // Swipe gestures on the player (#344), the way iOS music apps do them:
-// - sideways: the cover turns with the finger like a record under your hand
-//   (a skip almost always stays on the same album, so nothing slides away).
+// - sideways: the cover tilts a few degrees with the finger (at most
+//   MAX_TILT, reached at DISTANCE: #413) like a record under your hand (a
+//   skip almost always stays on the same album, so nothing slides away).
 //   Let go past DISTANCE, or after a quick flick, and it skips: left = next,
 //   spinning a full turn forward (clockwise); right = previous, a full turn
 //   back. Otherwise it turns back upright.
@@ -18,7 +19,8 @@ const DISTANCE = 80 // px
 const UP_DISTANCE = 100 // px
 const FLICK = 0.5 // px per ms
 const LOCK = 8 // px of movement before the direction is decided
-const DEG_PER_PX = 1 // how far the cover turns per px of drag
+const MAX_TILT = 8 // deg: the most a drag tilts the cover; the spin comes on release
+const DEG_PER_PX = MAX_TILT / DISTANCE // how far the cover turns per px of drag
 const SPIN_MS = 450
 const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
@@ -141,7 +143,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       if (e.cancelable) e.preventDefault()
       if (g.mode === 'side') {
         if (anim) { anim.cancel(); anim = null }
-        set(-dx * DEG_PER_PX)
+        set(Math.max(-MAX_TILT, Math.min(MAX_TILT, -dx * DEG_PER_PX)))
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
       }
