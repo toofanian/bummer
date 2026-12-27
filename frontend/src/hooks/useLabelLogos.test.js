@@ -113,6 +113,40 @@ describe('useLabelLogos', () => {
     expect(fetchLogos).toHaveBeenCalledWith([{ key: 'warp', name: 'Warp Records' }])
   })
 
+  it('looks up seeded labels due a refresh quietly, keeping what they show (#444)', async () => {
+    const seed = { 'sub pop': null, warp: null }
+    const fetchLogos = vi.fn().mockResolvedValue({ label_logos: { warp: { url: 'https://l/w.png', dark: false } }, pending: 0 })
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, seed, refresh: ['warp'], fetchLogos }))
+    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
+    expect(fetchLogos).toHaveBeenCalledWith([{ key: 'warp', name: 'Warp Records' }])
+    await new Promise(r => setTimeout(r, 20))
+    // The new logo is saved for the next open; this one keeps the cover.
+    expect(result.current).toEqual(seed)
+    expect(fetchLogos).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not blank a seeded label when its refresh gives up', async () => {
+    const seed = { 'sub pop': null, warp: { url: 'https://l/w.png', dark: false } }
+    const fetchLogos = vi.fn().mockRejectedValue(new Error('down'))
+    const { result } = renderHook(() => useLabelLogos({ enabled: true, albums: ALBUMS, aliases: {}, seed, refresh: ['sub pop'], fetchLogos, backoffMs: [] }))
+    await waitFor(() => expect(fetchLogos).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 20))
+    expect(result.current).toEqual(seed)
+  })
+
+  it('warms the seeded logo images before the tab opens', async () => {
+    const made = []
+    const RealImage = globalThis.Image
+    globalThis.Image = class { constructor() { made.push(this) } }
+    try {
+      const seed = { 'sub pop': { url: 'https://l/warm-s.png', dark: false }, warp: null }
+      renderHook(() => useLabelLogos({ enabled: false, albums: ALBUMS, aliases: {}, seed, fetchLogos: vi.fn(), warmDelayMs: 0 }))
+      await waitFor(() => expect(made.map(i => i.src)).toEqual(['https://l/warm-s.png']))
+    } finally {
+      globalThis.Image = RealImage
+    }
+  })
+
   it('asks for nothing when the seed answers every label, a miss included', async () => {
     const seed = { 'sub pop': { url: 'https://l/s.png', dark: false }, warp: null }
     const fetchLogos = vi.fn()
