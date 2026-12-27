@@ -96,9 +96,10 @@ const DEMO_RELEASES = [
 ]
 
 const DEMO_ROADMAP = [
-  { label: 'Next', title: 'Tags and discovery', items: ['A Tags tab for browsing and organizing tags', 'Find albums that aren\'t in your library yet'] },
-  { label: 'After', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
-  { label: 'Later', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue'] },
+  { label: 'Next', title: 'Tags', items: ['Browse and organize your tags and folders'] },
+  { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
+  { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
+  { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
 ]
 
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {

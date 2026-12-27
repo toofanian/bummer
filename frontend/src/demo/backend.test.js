@@ -466,7 +466,7 @@ describe('persistence and misc', () => {
     expect(releases.length).toBeGreaterThan(0)
     // An older major version, so the demo shows the folded group too.
     expect(releases.some(r => r.version.startsWith('v0.'))).toBe(true)
-    expect(roadmap.map(m => m.label)).toEqual(['Next', 'After', 'Later'])
+    expect(roadmap.map(m => m.label)).toEqual(['Next', 'After', 'Later', 'Someday'])
     expect(releases[0]).toEqual(expect.objectContaining({ version: expect.any(String), new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
   })
 })
