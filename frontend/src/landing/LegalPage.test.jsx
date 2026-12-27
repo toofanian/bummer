@@ -31,6 +31,13 @@ describe('Privacy and terms pages (#384)', () => {
     expect(document.body.textContent).toMatch(/Bummer/)
   })
 
+  it('the privacy policy says plays come from recently played tracks (#419)', () => {
+    render(<LegalPage page="privacy" />)
+    const text = document.body.textContent
+    expect(text).toMatch(/recently played/i)
+    expect(text).not.toMatch(/plays started in Bummer/)
+  })
+
   it('each page links back home and to the other page', () => {
     render(<LegalPage page="privacy" />)
     expect(screen.getByRole('link', { name: /terms/i })).toHaveAttribute('href', '/terms')
