@@ -36,6 +36,10 @@ describe('vercel.json security headers', () => {
       'wss://qahbkhrpqeslmtiovgrb.supabase.co',
       'https://accounts.spotify.com',
     ]))
+    // Album search calls MusicBrainz from the browser (#397); covers come
+    // from coverartarchive.org and redirect to *.archive.org, both covered
+    // by img-src https: below.
+    expect(p['connect-src']).toContain('https://musicbrainz.org')
     expect(p['script-src']).toContain('https://js-cdn.music.apple.com')
     expect(p['style-src']).toContain('https://fonts.googleapis.com')
     expect(p['font-src']).toContain('https://fonts.gstatic.com')

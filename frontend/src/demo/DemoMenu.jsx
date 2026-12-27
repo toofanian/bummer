@@ -1,13 +1,22 @@
 // The secret demo menu (secretMenu.js): the Demo data controls on a page of
-// their own over Settings, with Back to Settings.
+// their own over Settings, with Back to Settings, and the live album search
+// test page (CatalogProbe.jsx).
 
+import { useState } from 'react'
 import PageBar from '../components/PageBar'
-import { SettingsLayout } from '../components/SettingsList'
+import { SettingsLayout, SettingsSection, SettingsRow, Chevron } from '../components/SettingsList'
 import { useIsMobile } from '../hooks/useIsMobile'
 import DemoSettings from './DemoSettings'
+import CatalogProbe from './CatalogProbe'
 
-export default function DemoMenu({ onClose, actions }) {
+export default function DemoMenu({ onClose, actions, catalogClient }) {
   const desktop = !useIsMobile()
+  const [probe, setProbe] = useState(false)
+  if (probe) {
+    return catalogClient
+      ? <CatalogProbe client={catalogClient} onClose={() => setProbe(false)} />
+      : <CatalogProbe onClose={() => setProbe(false)} />
+  }
   return (
     <div data-demo-menu className="absolute inset-0 z-[40] bg-bg text-text flex flex-col overflow-hidden">
       <PageBar title="Demo data" backLabel="Settings" onBack={onClose} />
@@ -18,6 +27,10 @@ export default function DemoMenu({ onClose, actions }) {
             {actions
               ? <DemoSettings actions={actions} title={null} />
               : <DemoSettings title={null} />}
+            {/* Live MusicBrainz search (#397), to try it on a real phone. */}
+            <SettingsSection title={null}>
+              <SettingsRow aria-label="Album search" title="Album search" subtitle="Live MusicBrainz search" action="Open" trailing={<Chevron />} onClick={() => setProbe(true)} />
+            </SettingsSection>
           </div>
         </div>
       </SettingsLayout>
