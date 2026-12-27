@@ -24,7 +24,9 @@ A new person signs in with Google, lands in the app with an empty library, and s
 
 ## What changed from the #397 plan
 
-**No MusicBrainz dump in our database.** The plan proposed seeding a catalogue table from the CC0 dump. MusicBrainz has about 4.3 million release groups (mirror stats, May 2026), plus artists and labels. With a search index that is well over Supabase's free 500 MB database, which locks read-only when full. So the catalogue is **on demand**: search goes to the live MusicBrainz API from our backend, and we keep only the albums someone has saved or opened.
+**No MusicBrainz dump in our database.** The plan proposed seeding a catalogue table from the CC0 dump. MusicBrainz has about 4.3 million release groups (mirror stats, May 2026), plus artists and labels. With a search index that is well over Supabase's free 500 MB database, which locks read-only when full. So the catalogue is **on demand**: the live MusicBrainz API, and we keep only the albums someone has saved.
+
+**MusicBrainz is called from the browser, not from our backend.** MusicBrainz limits each IP to about 1 request a second and answers 503 past it, and blocks an IP that keeps going over. Vercel functions leave from shared cloud IPs, so a backend client would share that budget with every Bummer user and with strangers on the same IPs. We've seen it: label-logo lookups through MusicBrainz from Vercel (PR #278) got only 9 labels through on Alex's real library, and #294 dropped MusicBrainz for that reason. The `ws/2` API sends `Access-Control-Allow-Origin: *`, so the browser can call it directly: each person searches from their own IP with their own 1/s budget, and adding users doesn't add load to any shared IP. Our backend never calls MusicBrainz.
 
 **No rewrite of existing keys.** The plan proposed re-keying all user data (tags, rotation, plays, folders) to a new Bummer album ID. Instead, album keys stay opaque text, and catalogue albums get a prefixed key (below). Existing rows never change, so there is no destructive migration and no two-release dance.
 
@@ -43,19 +45,22 @@ The same album can have different keys for different users (one has it from Spot
 
 ## 2. Catalogue (MusicBrainz, on demand)
 
-New backend module `backend/catalog_mb.py`, used by the `/catalog` router.
+New frontend module `frontend/src/lib/musicbrainz.js`. All calls below go from the browser to `https://musicbrainz.org/ws/2/...` with `fmt=json`. The CSP in `vercel.json` gets `https://musicbrainz.org` in `connect-src` (covers are already allowed by `img-src https:`).
 
 - **Search:** `GET /ws/2/release-group?query=...&fmt=json` (Lucene syntax: `releasegroup:`, `artist:`, `primarytype:album|ep`). Artist search: `GET /ws/2/artist?query=`. Label search: `GET /ws/2/label?query=`.
 - **Album page:** `GET /ws/2/release-group/<mbid>?inc=artist-credits+releases+url-rels+genres`, then the representative release (earliest official, preferring Digital Media then CD) with `inc=recordings+labels` for the track list and label.
 - **Artist page "All":** `GET /ws/2/release-group?artist=<mbid>&type=album|ep&limit=100`.
 - **Label page "All":** `GET /ws/2/release?label=<mbid>` grouped to release groups.
 - **Covers:** Cover Art Archive URLs straight in `<img>`: `https://coverartarchive.org/release-group/<mbid>/front-250` (and `-500` for album pages). They redirect to archive.org; we don't store images. A missing cover falls back to the app's existing placeholder.
-- **Rules MusicBrainz sets:** about 1 request a second per client and a real `User-Agent` (`Bummer/<version> ( https://thedeathofshuffle.com )`). The backend has one shared limiter (token bucket, 1/s, small burst) and caches responses: search results 1 day, album lookups 30 days, in a `catalog_cache` table (key = request path, JSON body, fetched_at). On 503 it retries once after 1 s, then answers `503 catalog_busy`; the frontend shows the usual quiet failure state, not a toast (error-notice rule).
-- **Search UX:** the frontend debounces search (400 ms) and asks only once there are 2+ characters, so typing doesn't spend the 1/s budget.
+- **Rules MusicBrainz sets:** about 1 request a second per IP. The client has one queue for all MusicBrainz calls: at most one request in flight and one per 1.1 s, newest search wins (older queued searches are dropped). On 503 it waits 2 s, then 4 s, then shows the quiet "can't search right now" state, not a toast (error-notice rule). Browsers don't let pages set `User-Agent`, so the browser's own is sent; MusicBrainz's user-agent check targets generic library agents, and the 503 handling covers it if that changes.
+- **Search as you type:** debounced 500 ms, 2+ characters, so a typed query costs one or two requests. Results and album lookups are cached in memory for the session and album lookups in `localStorage` for 30 days, so going back and forth costs nothing.
+- **Shared IPs on the user's side** (an office, carrier NAT on mobile) can still hit the limit. That's the same queue and backoff; nothing breaks, search is just slower.
 - **Genres:** MusicBrainz genres are supplementary data (CC BY-NC-SA). Fine to show while Bummer is free; revisit if it ever charges.
 - **Artist images:** MusicBrainz has none. Catalogue artist pages use the artist's newest album cover, the same way artist tiles already fall back.
 
 Album JSON from the catalogue is shaped like today's Spotify album objects (`id`, `name`, `artists[{id,name}]`, `images[{url,width,height}]`, `release_date`, `label`, `total_tracks`, `genres`, `album_type`), with `id = "mb:<mbid>"` and artist ids `mb:<artist mbid>`. That keeps the album grid, pages, sorting and filters unchanged.
+
+**Saving** sends that snapshot to our backend (`POST /library/albums`), which checks its shape and size (key form, required fields, under 16 KB) and stores it. The snapshot is the user's own data, so the backend doesn't re-fetch it from MusicBrainz.
 
 ## 3. New tables (one additive migration)
 
@@ -80,14 +85,9 @@ create table public.album_links (
 );
 create index on public.album_links (mbid);
 
-create table public.catalog_cache (
-  key text primary key,
-  body jsonb not null,
-  fetched_at timestamptz not null default now()
-);
 ```
 
-RLS: `user_albums` owner-only (add cases to `supabase/tests/run_rls_tests.sh`). `album_links` and `catalog_cache` hold no user data; service role writes, nobody else reads directly (backend only). All three are new tables, so the migration is backward-compatible with production code.
+RLS: `user_albums` owner-only (add cases to `supabase/tests/run_rls_tests.sh`). `album_links` holds no user data; service role writes, nobody else reads directly (backend only). Both are new tables, so the migration is backward-compatible with production code.
 
 Saving and removing a `user_albums` row also writes a `library_changes` row, so Digest → Changes works with no service.
 
@@ -135,15 +135,16 @@ Styling for all these screens: sentence-case titles that fit one line on a phone
 
 Needed for: hiding duplicates (section 4) and playing catalogue albums.
 
-- **Spotify → MusicBrainz** (after a sync, background, a few albums a minute so it stays inside 1/s): `GET /ws/2/url?resource=https://open.spotify.com/album/<id>&inc=release-group-rels`; if none, search by barcode (`external_ids.upc` from Spotify's batch `GET /albums`, restored in December 2026). Unmatched albums simply stay unlinked; nothing breaks.
-- **MusicBrainz → Spotify** (when a connected user plays an `mb:` album): MusicBrainz URL relation first; else Spotify search `album:<title> artist:<artist>` with `best_match` (added December 2026), accepted only on a normalized title and artist match. The result is stored in `album_links` for everyone.
+- **Spotify → MusicBrainz** runs in the browser while the app is open, through the same MusicBrainz queue at low priority (searches go first): `GET /ws/2/url?resource=https://open.spotify.com/album/<id>&inc=release-group-rels`; if none, a barcode search with the album's UPC (the backend adds `external_ids.upc` from Spotify's batch `GET /albums`, restored December 2026). A 1,000-album library links in about 20 minutes of app use, spread over visits; already-linked albums (anyone's) are skipped. Unmatched albums stay unlinked; nothing breaks.
+- **MusicBrainz → Spotify** (when a connected user plays an `mb:` album): MusicBrainz URL relation first (browser); else the backend runs Spotify search `album:<title> artist:<artist>` with `best_match` (added December 2026), accepted only on a normalized title and artist match.
+- **Writing a link:** the browser sends `(mbid, spotify id)` to the backend, which fetches the Spotify album and the MusicBrainz release-group title the browser sent, and stores the link only on a normalized title and artist match. So one user can't point everyone's playback at the wrong album.
 - Only the backlog of existing users' libraries needs the Spotify → MusicBrainz pass, and nothing waits on it.
 
 ## 9. Discovery (PR #366) on the catalogue
 
 Carries over as is: the "In your library · N / All · M" switch on artist and label pages, ✓ and + on tiles, type chips; the Library search "Your library / everywhere" switch and its results; pages for artists, labels and albums not in the library with **Add to library**; `lib/catalog.js`, `components/catalog/*`, demo catalogue routes.
 
-Changes: `/catalog` routes keep their shapes but read MusicBrainz (section 2). "All on Spotify" becomes "All". **Add to library** writes `user_albums`, so the `user-library-modify` scope and its "Reconnect Spotify" prompt are dropped. Label lists use MusicBrainz labels, not Spotify's undocumented `label:` filter. Artist and label pages for Spotify albums map to MusicBrainz via the album's link; unlinked ones show only "In your library".
+Changes: PR #366's backend `/catalog` router (Spotify search through the user's token) is dropped; `lib/catalog.js` keeps its function names but calls `lib/musicbrainz.js` in the browser (section 2). "All on Spotify" becomes "All". **Add to library** writes `user_albums`, so the `user-library-modify` scope and its "Reconnect Spotify" prompt are dropped. Label lists use MusicBrainz labels, not Spotify's undocumented `label:` filter. Artist and label pages for Spotify albums map to MusicBrainz via the album's link; unlinked ones show only "In your library".
 
 PR #366 is not merged; its code is ported into the PRs below and #366 is closed when the port lands.
 
@@ -156,7 +157,7 @@ PR #366 is not merged; its code is ported into the PRs below and #366 is closed 
 
 Each is a small PR into `main`, reviewable on its own Claude preview.
 
-1. **Catalogue backend**: `catalog_mb.py`, limiter, `catalog_cache` migration, `/catalog` search and album routes on MusicBrainz. Tests with recorded MusicBrainz JSON.
+1. **Catalogue client**: `lib/musicbrainz.js` (queue, backoff, cache, Spotify-shaped mapping), CSP `connect-src` entry, demo fake. Tests with recorded MusicBrainz JSON. Its preview is also the live proof that search works from a phone.
 2. **Saved albums**: `user_albums` migration, save/remove routes, `library_changes` logging, `/startup` part, frontend merge, album key helpers.
 3. **Discovery UI** ported from #366 onto the catalogue (search switch, artist/label "All", unowned album pages, Add to library).
 4. **No-service mode**: `services` in startup, `no_service` code, hide playback features, Open in links, Digest without plays.
@@ -166,24 +167,27 @@ Each is a small PR into `main`, reviewable on its own Claude preview.
 8. **Linking and dedupe**: `album_links` migration, Spotify ↔ MusicBrainz linking, hide duplicates, move metadata from `mb:` to Spotify keys on connect, play `mb:` albums.
 9. **Landing page copy.**
 
-Migrations in PRs 1, 2 and 8 are additive and need Alex's OK before they're applied (project rule).
+Migrations in PRs 2 and 8 are additive and need Alex's OK before they're applied (project rule).
 
 ## Risks
 
-- **MusicBrainz rate limit** is shared by all users through our backend. Fine at today's scale; caching and debounce keep it low. If Bummer grows, the fix is a paid MetaBrainz plan or our own mirror on a bigger database.
+- **MusicBrainz availability.** Calls come from each user's own IP, so the limit doesn't grow with users. If MusicBrainz ever blocks browser use or goes down, search and catalogue album pages stop working (saved albums still show from their snapshots). **Fallback:** our own trimmed copy (release groups, artist credits, labels, years; about 1–1.5 GB with a full-text index) refreshed monthly from the CC0 dump by a GitHub Action, hosted on Cloudflare D1 behind a small Worker. That needs Workers Paid, about $5 a month (D1's free plan caps a database at 500 MB, Paid at 10 GB). Supabase Pro ($25/month, 8 GB) would also hold it. Not built unless needed; the frontend client has one function per call so the source can switch.
 - **Cover gaps** on small releases (Cover Art Archive is community-uploaded). Placeholder covers will be more common for catalogue albums than for Spotify ones.
 - **Two copies of an album** for a connected user before linking finishes. Section 4 hides the catalogue copy once linked; until then both may show.
 - **Track lists** on catalogue albums come from one representative release and may differ from the streaming version.
 
 ## Testing
 
-- Backend: MusicBrainz client against recorded responses (no network in CI), limiter, cache expiry, save/remove, `no_service`, startup parts, RLS cases for `user_albums`.
+- Frontend: MusicBrainz client against recorded responses (no network in CI), queue and backoff, cache expiry.
+- Backend: save/remove and snapshot validation, link verification, `no_service`, startup parts, RLS cases for `user_albums`.
 - Frontend: empty first run, search → save → album in library, no-service hiding, Settings connect flow, tour step lists, demo `?demo=new`.
 - E2E (demo mode): new account first run end to end.
 
 ## Sources (checked 2026-12-27)
 
-- MusicBrainz API rate limiting: https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting
+- MusicBrainz API rate limiting (per user agent, then per IP, then global; 503 past it): https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting
+- MusicBrainz `ws/2` CORS (`Access-Control-Allow-Origin: *`): https://community.metabrainz.org/t/cross-origin-trouble/413968
+- Cloudflare D1 limits (500 MB per database Free, 10 GB Paid): https://developers.cloudflare.com/d1/platform/limits/
 - MusicBrainz release group count (~4.29 M, May 2026): https://musicbrainz-mirror.music-assistant.io/statistics
 - Supabase free database 500 MB, read-only when exceeded: https://supabase.com/changelog/33121-relaxing-database-size-limit-on-free-plan-0-5-gb-database-size-per-project
 - Cover Art Archive API: https://musicbrainz.org/doc/Cover_Art_Archive/API
