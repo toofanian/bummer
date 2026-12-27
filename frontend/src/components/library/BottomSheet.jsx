@@ -47,7 +47,7 @@ const FADE_PX = 160
  * the sheet down first and calls onClose once it is out of sight.
  *
  * `top` (px from the top of the screen) makes it start there and run to the
- * bottom. Without it the sheet is as tall as its contents, up to most of the
+ * bottom; with `tall` it slides in from off screen as well. Without it the sheet is as tall as its contents, up to most of the
  * screen. Either way a dimmed layer covers the whole page behind it: a tap
  * there only closes the sheet, and nothing behind it scrolls.
  *
@@ -77,7 +77,7 @@ function currentY(el) {
   return y ? parseFloat(y[1]) : 0
 }
 
-export default function BottomSheet({ title, onClose, open = true, top = null, subject = null, grow = false, children, className = '' }) {
+export default function BottomSheet({ title, onClose, open = true, top = null, tall = false, subject = null, grow = false, children, className = '' }) {
   const [drag, setDrag] = useState(0)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -147,6 +147,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
       if (!body || !body.contains(target)) return false
       for (let el = target; el; el = el.parentElement) {
         if (el.scrollHeight > el.clientHeight + 1 && (el === body || /auto|scroll/.test(getComputedStyle(el).overflowY))) return true
+        // A row that scrolls sideways (the Filter sheet's tabs, #439).
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
         if (el === body) return false
       }
       return false
@@ -163,7 +165,9 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
     }
   }, [])
 
-  const anchored = top != null
+  // tall (#439): runs from `top` to the bottom like an anchored sheet, but
+  // slides in from off screen like one sized to its contents.
+  const anchored = top != null && !tall
 
   // The floating subject takes the room above the sheet, up to COVER_MAX.
   useLayoutEffect(() => {
@@ -274,7 +278,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
   const shrink = leaving ? 0.5 : Number((1 - Math.min(1, hold / SHRINK_PX) * 0.6).toFixed(3))
   const growBy = grow && baseH ? Math.max(0, Math.min(cover + CAPTION_H, window.innerHeight - baseH - TOP_CLEAR)) : 0
   const sheetStyle = {
-    ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
+    ...(anchored || tall ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
     ...(growBy ? { height: baseH + fold * growBy } : {}),
     // In: an anchored sheet rises from just below with a fade; one sized to its
     // contents slides up from off screen, no fade. Out: slide all the way down.

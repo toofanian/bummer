@@ -180,8 +180,8 @@ describe('Back returns to where you came from', () => {
   })
 })
 
-describe('Tags section on the phone (#354)', () => {
-  it('a tag opens as its own page; an album from it comes back to it; Back returns to the tree', async () => {
+describe('the Filter sheet on the phone (#439)', () => {
+  it('picks a tag, stays open with the live count, and its button shows the albums', async () => {
     const realMatchMedia = window.matchMedia
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -189,57 +189,22 @@ describe('Tags section on the phone (#354)', () => {
     try {
       render(<App />)
       const user = userEvent.setup()
-      await user.click((await screen.findAllByRole('button', { name: 'Tags' }, { timeout: 3000 }))[0])
-      const tree = await screen.findByRole('tree', { name: 'Tags' })
+      expect(screen.queryByRole('button', { name: 'Tags' })).toBeNull()
+      await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+      await user.click(await screen.findByRole('button', { name: 'Filter: All albums' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Filter' })
+      const tree = within(sheet).getByRole('tree', { name: 'Tags' })
       const row = name => within(tree).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
-      await waitFor(() => expect(row('No folder')).toBeTruthy())
-      await user.click(row('No folder'))
+      await waitFor(() => expect(row('Car')).toBeTruthy())
       await user.click(row('Car'))
-
-      const pane = await screen.findByTestId('tag-albums')
-      expect(within(pane).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
-      expect(screen.queryByRole('tree', { name: 'Tags' })).toBeNull()
-      const bar = screen.getByTestId('page-bar')
-      expect(within(bar).getByText('Tags')).toBeInTheDocument()
-
-      const tile = await waitFor(() => {
-        const el = pane.querySelector('[data-testid^="library-tile-"]')
-        expect(el).toBeTruthy()
-        return el
-      })
-      await user.click(tile)
-      const page = await screen.findByTestId('album-page')
-      expect(within(page).getByText('Tag')).toBeInTheDocument()
-      await user.click(backButton())
-      await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-      expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
-
-      await user.click(within(screen.getByTestId('page-bar')).getByRole('button', { name: 'Back' }))
-      await screen.findByRole('tree', { name: 'Tags' })
-      expect(screen.queryByTestId('tag-albums')).toBeNull()
-      // The folder opened before is still open.
-      expect(row('Car')).toBeTruthy()
+      expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+      const show = within(sheet).getByRole('button', { name: /^Show \d+ albums?$/ })
+      await user.click(show)
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull())
+      expect(screen.getByRole('button', { name: 'Filter: Car' })).toBeInTheDocument()
     } finally {
       window.matchMedia = realMatchMedia
     }
-  })
-})
-
-describe('tapping Tags while a tag is open (#343, #354)', () => {
-  it('goes back to the tag tree', async () => {
-    render(<App />)
-    const user = userEvent.setup()
-    const railTags = async () => within(await screen.findByRole('navigation', { name: 'Main' }, { timeout: 3000 })).getByRole('button', { name: 'Tags' })
-    await user.click(await railTags())
-    const tree = await screen.findByRole('tree', { name: 'Tags' })
-    const row = name => within(tree).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
-    await waitFor(() => expect(row('No folder')).toBeTruthy())
-    await user.click(row('No folder'))
-    await user.click(row('Car'))
-    await screen.findByTestId('tag-albums')
-    await user.click(await railTags())
-    await waitFor(() => expect(screen.queryByTestId('tag-albums')).toBeNull())
-    expect(screen.getByRole('tree', { name: 'Tags' })).toBeVisible()
   })
 })
 

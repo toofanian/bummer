@@ -6,7 +6,7 @@ What's coming, in order. Each release is a GitHub milestone with its issues atta
 
 [Milestone](https://github.com/toofanian/bummer/milestone/1)
 
-- **Tags section**: a Tags tab to browse and organize your tags and folders (#354)
+- **Tags in the Library filter**: browse, combine and organize your tags and folders right in the Library filter, next to Genres, Decades and Rotation (#439)
 - **Search and discovery**: find albums that aren't in your library yet, from artists and labels you already have or by searching (#365)
 
 ## After that: Apple Music

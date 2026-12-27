@@ -36,25 +36,24 @@ test('create a tag, and it is still there after a reload', async ({ page }) => {
   await expect(tagRow(page, 'Sunday morning')).toBeVisible()
 })
 
-test('picking a tag filters the album list; All albums clears it', async ({ page }) => {
+test('picking a tag filters the album list; Clear drops it', async ({ page }) => {
   await openCollections(page)
   await tagRow(page, 'Just one').click()
   await expect(albumRows(page)).toHaveCount(1)
   await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
-  await page.getByRole('button', { name: 'All albums', exact: true }).click()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect.poll(() => albumRows(page).count()).toBeGreaterThan(1)
 })
 
-test('a tag on an album page opens that tag in the Tags section (#354)', async ({ page }) => {
+test('a tag on an album page opens the Library filtered to it (#439)', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('textbox', { name: 'Search…' }).fill('Cumbia del Sol')
   await albumRow(page, 'Cumbia del Sol').getByText('Cumbia del Sol', { exact: true }).first().click()
   await albumPage(page).getByRole('button', { name: 'Just one', exact: true }).click()
   await expect(albumPage(page)).toHaveCount(0)
-  const pane = page.getByTestId('tag-albums')
-  await expect(pane.getByRole('heading', { name: 'Just one' })).toBeVisible()
-  await expect(pane.locator('[data-testid^="library-tile-"]')).toHaveCount(1)
-  await expect(pane).toContainText('Cumbia del Sol')
+  await expect(page.getByRole('button', { name: 'Remove Just one' })).toBeVisible()
+  await expect(albumRows(page)).toHaveCount(1)
+  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
 })
 
 test('an empty tag says so', async ({ page }) => {
@@ -162,6 +161,7 @@ test('a folder made while a folder is picked goes inside it', async ({ page }) =
 
 test('Genres and Decades filter the list and every tab', async ({ page }) => {
   await openLibrary(page)
+  await page.getByRole('tab', { name: 'Decades' }).click()
   const decades = page.getByRole('group', { name: 'Decades' })
   await decades.getByRole('button').first().click()
   const decade = await decades.getByRole('button', { pressed: true }).textContent()
@@ -170,6 +170,7 @@ test('Genres and Decades filter the list and every tab', async ({ page }) => {
   }
   await page.getByRole('tab', { name: 'Labels' }).click()
   await expect(page.locator('[data-testid^="label-row-"]').first().getByTestId('group-albums')).toHaveAttribute('aria-label', / of \d+ album/)
+  await page.getByRole('tab', { name: 'Genres' }).click()
   await page.getByRole('group', { name: 'Genres' }).getByRole('button', { name: 'Indie Folk' }).click()
   await expect(page.getByRole('group', { name: 'Genres' }).getByRole('button', { name: 'Indie Folk' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-testid^="label-row-"]').first()).toBeVisible()

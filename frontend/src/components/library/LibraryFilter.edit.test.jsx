@@ -139,3 +139,18 @@ describe('Edit and Done sit in the same spot (#275 follow-up)', () => {
     expect(plus.closest('[style*="visibility"]')).not.toBeNull()
   })
 })
+
+describe('the Filter sheet while editing (#439)', () => {
+  it('stops swiping between tabs, so dragging a tag never turns the page', async () => {
+    const { swipeToPage } = await import('../../test/swipe')
+    const onTabChange = vi.fn()
+    renderFilter({ variant: 'sheet', selected: [], onTabChange, total: 0, onDone: vi.fn() })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit tags' }))
+    swipeToPage(screen.getByRole('tree', { name: 'Tags' }), 1)
+    await new Promise(r => setTimeout(r, 200))
+    expect(onTabChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done editing tags' }))
+    swipeToPage(screen.getByRole('tree', { name: 'Tags' }), 1)
+    await vi.waitFor(() => expect(onTabChange).toHaveBeenCalledWith('genres'))
+  })
+})

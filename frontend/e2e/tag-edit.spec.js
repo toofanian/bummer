@@ -62,6 +62,6 @@ test('rows do not change the filter while editing', async ({ page }) => {
   await openLibrary(page)
   await page.getByRole('button', { name: 'Edit tags' }).click()
   await tagRow(page, 'Car').click()
-  await expect(page.getByRole('button', { name: 'All albums', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'Active filters' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add tag or folder' })).toHaveCount(0)
 })

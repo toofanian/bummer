@@ -89,7 +89,9 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
   const indent = page ? 12 + depth * 20 : sheet ? 16 + depth * 18 : 6 + depth * 14
   // The Tags section's rows (#354): a tag symbol and album count under
   // the name for a tag, the number of tags inside for a folder.
-  const info = page ? detail?.(node) ?? {} : {}
+  // The sidebar takes only a count from rowDetail (#439).
+  const full = detail?.(node) ?? {}
+  const info = page ? full : { count: full.count }
   const lead = info.lead ?? folderToggle ?? <span className={`flex-shrink-0 flex ${isSelected && !editing ? 'text-accent' : 'text-text-dim'}`}>{icon}</span>
   const into = drop === 'into'
 
@@ -130,8 +132,8 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
               <span className="block truncate text-[12px] text-text-dim">{info.sub}</span>
             </span>
           )
-          : <span className={`flex-1 min-w-0 truncate ${page ? 'font-semibold' : ''}`}>{label}</span>}
-      {info.count != null && !editing && <span className="flex-shrink-0 text-[12px] tabular-nums text-text-dim">{info.count}</span>}
+          : <span className={`flex-1 min-w-0 truncate ${page ? 'font-semibold' : ''} ${page && isSelected && !editing ? 'text-accent' : ''}`}>{label}</span>}
+      {info.count != null && !editing && <span className={`flex-shrink-0 tabular-nums text-text-dim ${page ? 'text-[12px]' : 'text-[11px]'}`}>{info.count}</span>}
       {!editing && renderExtra?.(node)}
       {editing && node.fixed && <span aria-hidden="true" className={`flex-shrink-0 ${sheet || page ? 'w-9 h-9' : 'w-5 h-5'}`} />}
       {editing && !node.fixed && (
@@ -168,9 +170,11 @@ function Row({ row, sheet, page, detail, editing, isSelected, isOpen, drop, drag
  * variant 'page' (#354): the Tags section's tree. Big rows; rowDetail(node)
  * gives { lead, sub, count } (a tag's symbol and album count, a folder's
  * tag count). Folders only open and close there; tags are picked.
+ * folderPicks (#439): page-sized rows that pick folders like the sidebar does.
+ * initiallyOpen: folder ids open from the start.
  */
-export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop, onRename, rowDetail }) {
-  const [open, setOpen] = useState(() => new Set(ancestorsOf(tree.folders, selected) ?? []))
+export default function TagTree({ tree, selected, onSelect, variant = 'sidebar', renderExtra, editing = false, onDrop, onRename, rowDetail, folderPicks = false, initiallyOpen = [] }) {
+  const [open, setOpen] = useState(() => new Set([...initiallyOpen, ...(ancestorsOf(tree.folders, selected) ?? [])]))
   // A row picked from elsewhere (a tag link opening the Tags section, #354)
   // shows: the folders on the way to it open.
   const [shownFor, setShownFor] = useState(selected)
@@ -205,7 +209,9 @@ export default function TagTree({ tree, selected, onSelect, variant = 'sidebar',
       else if (onRename) setRenaming(row.key)
       return
     }
-    if (folder && page) {
+    // A fixed folder ("No folder") only opens and closes; so do folders in
+    // the page tree unless folderPicks (the Library filter sheet, #439).
+    if (folder && ((page && !folderPicks) || folder.fixed)) {
       toggle(folder.id)
       return
     }

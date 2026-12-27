@@ -55,7 +55,84 @@ export function builtInFilters(albums = [], artistGenres = {}) {
   return { genres, decades }
 }
 
+/** The filter's tabs (#439): the user's tags, then the built-in groups. */
+export const FILTER_TABS = [
+  { id: 'tags', label: 'Tags' },
+  { id: 'genres', label: 'Genres' },
+  { id: 'decades', label: 'Decades' },
+  { id: 'rotation', label: 'Rotation' },
+]
+export const isFilterTab = v => FILTER_TABS.some(t => t.id === v)
+
+// Combined picks (#439) ---------------------------------------------------------
+// The filter is a list of picks, at most one per group: a tag or folder, a
+// genre, a decade and a rotation level. An album passes when it matches every
+// pick. Older callers pass a single filter or null; both read as a list.
+
+/** 'tags' for a tag or folder, else the kind itself. */
+export const pickGroup = kind => (kind === 'tag' || kind === 'folder' ? 'tags' : kind)
+
+export function asPicks(filter) {
+  if (!filter) return []
+  return Array.isArray(filter) ? filter : [filter]
+}
+
+/** The pick in a group, or null. */
+export function pickIn(filter, group) {
+  return asPicks(filter).find(p => pickGroup(p.kind) === group) ?? null
+}
+
+export const pickOf = (filter, pick) => asPicks(filter).some(p => sameFilter(p, pick))
+
+/** Picks it if it isn't picked (in place of its group's pick), else drops it. */
+export function togglePick(filter, pick) {
+  const list = asPicks(filter)
+  if (pickOf(list, pick)) return list.filter(p => !sameFilter(p, pick))
+  const group = pickGroup(pick.kind)
+  return [...list.filter(p => pickGroup(p.kind) !== group), pick]
+}
+
+/** The picks whose tag, folder, genre or decade still exists. */
+export function livePicks(filter, ctx = {}) {
+  return asPicks(filter).filter(p => lookup(p, ctx) != null)
+}
+
+/**
+ * Album counts per group, each over the albums that the other groups' picks
+ * let through, so a count says what picking it would show:
+ * { tags: Map(tagId -> n), genre: Map(id -> n), decade: Map(decade -> n), rotation: Map(level -> n) }
+ */
+export function facetCounts(albums = [], filter, ctx = {}) {
+  const list = asPicks(filter)
+  const base = group => filterLibraryAlbums(albums, list.filter(p => pickGroup(p.kind) !== group), ctx)
+  const add = (map, key) => map.set(key, (map.get(key) || 0) + 1)
+
+  const tags = new Map()
+  for (const a of base('tags')) for (const id of new Set(ctx.albumCollectionMap?.[a.service_id] ?? [])) add(tags, id)
+
+  const genre = new Map()
+  const genreAlbums = base('genre')
+  for (const g of ctx.builtIn?.genres ?? []) {
+    let n = 0
+    for (const a of genreAlbums) if (g.albumIds.has(a.service_id)) n++
+    genre.set(g.id, n)
+  }
+
+  const decade = new Map()
+  for (const a of base('decade')) {
+    const d = decadeOf(a)
+    if (d != null) add(decade, d)
+  }
+
+  const rotation = new Map()
+  const map = ctx.rotationMap ?? {}
+  for (const a of base('rotation')) add(rotation, map[a.service_id] ?? UNASSIGNED)
+
+  return { tags, genre, decade, rotation }
+}
+
 export function filterLibraryAlbums(albums, filter, ctx = {}) {
+  if (Array.isArray(filter)) return filter.reduce((out, pick) => filterLibraryAlbums(out, pick, ctx), albums)
   if (!filter) return albums
   if (filter.kind === 'genre') {
     const genre = ctx.builtIn?.genres.find(g => g.id === filter.id)
@@ -84,10 +161,11 @@ function lookup(filter, ctx) {
 }
 
 export function filterLabel(filter, ctx = {}) {
-  return lookup(filter, ctx)?.name ?? 'All albums'
+  const names = asPicks(filter).map(p => lookup(p, ctx)?.name).filter(Boolean)
+  return names.length ? names.join(' + ') : 'All albums'
 }
 
-// Whether what a filter points at still exists.
+// Whether what a filter points at still exists (every pick, for a list).
 export function filterExistsIn(filter, ctx = {}) {
-  return !filter || lookup(filter, ctx) != null
+  return asPicks(filter).every(p => lookup(p, ctx) != null)
 }

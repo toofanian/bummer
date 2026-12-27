@@ -96,7 +96,7 @@ const DEMO_RELEASES = [
 ]
 
 const DEMO_ROADMAP = [
-  { label: 'Next', title: 'Tags and discovery', items: ['A Tags tab for browsing and organizing tags', 'Find albums that aren\'t in your library yet'] },
+  { label: 'Next', title: 'Tags and discovery', items: ['Tags in the Library filter, combined with genres, decades and rotation', 'Find albums that aren\'t in your library yet'] },
   { label: 'After', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
   { label: 'Later', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue'] },
 ]

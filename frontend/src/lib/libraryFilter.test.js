@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { builtInFilters, filterLibraryAlbums, filterLabel, filterExistsIn, genreLabel, sameFilter } from './libraryFilter'
+import { asPicks, togglePick, pickIn, livePicks, pickOf, facetCounts, builtInFilters, filterLibraryAlbums, filterLabel, filterExistsIn, genreLabel, sameFilter } from './libraryFilter'
 
 const a = (id, year, artists = ['X']) => ({ service_id: id, name: id, artists, release_date: year ? `${year}-01-01` : null })
 const albums = [a('a1', 2012, ['Miles']), a('a2', 2015, ['Miles']), a('a3', 2019, ['Miles']), a('a4', 1975, ['Joni']), a('a5', null, ['Joni'])]
@@ -79,5 +79,52 @@ describe('filterLabel / filterExistsIn / sameFilter', () => {
     expect(sameFilter(null, null)).toBe(true)
     expect(sameFilter({ kind: 'decade', id: 2010 }, { kind: 'decade', id: 2010 })).toBe(true)
     expect(sameFilter({ kind: 'decade', id: 2010 }, null)).toBe(false)
+  })
+})
+
+describe('combined picks (#439)', () => {
+  const ctx = {
+    builtIn: builtInFilters(albums, artistGenres),
+    folders: [{ id: 'f1', name: 'Moods' }],
+    collections: [{ id: 't1', name: 'Car' }],
+    collectionFoldersMap: {},
+    albumCollectionMap: { a4: ['t1'], a1: ['t1'] },
+  }
+  it('reads null, one filter or a list as a list', () => {
+    expect(asPicks(null)).toEqual([])
+    expect(asPicks({ kind: 'tag', id: 't1' })).toEqual([{ kind: 'tag', id: 't1' }])
+    expect(asPicks([{ kind: 'decade', id: 1970 }])).toEqual([{ kind: 'decade', id: 1970 }])
+  })
+  it('keeps one pick per group: a tag or folder, a genre, a decade, a rotation', () => {
+    let p = togglePick([], { kind: 'tag', id: 't1' })
+    p = togglePick(p, { kind: 'decade', id: 1970 })
+    expect(p).toEqual([{ kind: 'tag', id: 't1' }, { kind: 'decade', id: 1970 }])
+    p = togglePick(p, { kind: 'folder', id: 'f1' })
+    expect(p).toEqual([{ kind: 'decade', id: 1970 }, { kind: 'folder', id: 'f1' }])
+    expect(togglePick(p, { kind: 'decade', id: 1970 })).toEqual([{ kind: 'folder', id: 'f1' }])
+    expect(pickIn(p, 'tags')).toEqual({ kind: 'folder', id: 'f1' })
+    expect(pickIn(p, 'genre')).toBe(null)
+    expect(pickOf(p, { kind: 'decade', id: 1970 })).toBe(true)
+  })
+  it('passes only albums that match every pick', () => {
+    const picks = [{ kind: 'tag', id: 't1' }, { kind: 'genre', id: 'genre:jazz' }]
+    expect(filterLibraryAlbums(albums, picks, ctx).map(a => a.service_id)).toEqual(['a1'])
+    expect(filterLibraryAlbums(albums, [], ctx)).toHaveLength(5)
+  })
+  it('names a list by its picks', () => {
+    expect(filterLabel([], ctx)).toBe('All albums')
+    expect(filterLabel([{ kind: 'tag', id: 't1' }, { kind: 'decade', id: 2010 }], ctx)).toBe('Car + 2010s')
+  })
+  it('drops picks whose tag, folder, genre or decade is gone', () => {
+    expect(livePicks([{ kind: 'tag', id: 'nope' }, { kind: 'decade', id: 1970 }], ctx)).toEqual([{ kind: 'decade', id: 1970 }])
+  })
+  it('counts each group over the albums the other groups let through', () => {
+    const picks = [{ kind: 'tag', id: 't1' }]
+    const counts = facetCounts(albums, picks, ctx)
+    // a1 (jazz) and a4 (1970s) carry the tag.
+    expect(counts.decade.get(1970)).toBe(1)
+    expect(counts.genre.get('genre:jazz')).toBe(1)
+    // The tag group itself counts over every album.
+    expect(counts.tags.get('t1')).toBe(2)
   })
 })
