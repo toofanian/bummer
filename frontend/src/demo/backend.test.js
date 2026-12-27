@@ -146,6 +146,16 @@ describe('library', () => {
     expect(found[0]).toEqual({ url: expect.stringMatching(/^data:image\/svg\+xml/), dark: expect.any(Boolean) })
   })
 
+  it('caches looked-up label logos and sends them on startup, like the server', () => {
+    expect(call('GET', '/startup').body.label_logos).toEqual({})
+    const labels = [{ key: 'copperleaf', name: 'Copperleaf' }, { key: 'blue lantern', name: 'Blue Lantern' }]
+    const answers = call('POST', '/library/label-logos', { labels }).body.label_logos
+    expect(call('GET', '/startup').body.label_logos).toEqual(answers)
+    // Kept across a reload of the demo.
+    const reloaded = createDemoBackend({ storage, now: () => clock })
+    expect(reloaded.handle('GET', '/startup').body.label_logos).toEqual(answers)
+  })
+
   it('returns artist images', () => {
     const images = call('GET', '/library/artist-images').body.artist_images
     expect(Object.keys(images).length).toBeGreaterThan(30)

@@ -122,6 +122,8 @@ export default function App() {
   const [collectionFoldersMap, setCollectionFoldersMap] = useState({})
   const [listenCounts, setListenCounts] = useState({})
   const [labelAliases, setLabelAliases] = useState({})
+  // Cached label logos from /startup (#425); undefined until it answers.
+  const [labelLogoSeed, setLabelLogoSeed] = useState(undefined)
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
   const {
     albumCollectionMap,
@@ -293,6 +295,7 @@ export default function App() {
         return {}
       })
 
+      setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
       if (Array.isArray(startup.folders)) setFolders(startup.folders)
       const aliases = objectOrNull(startup.label_aliases)
       if (aliases) setLabelAliases(aliases)
@@ -422,10 +425,14 @@ export default function App() {
     timeoutMs: 58_000,
     background: true,
   }, sessionRef.current).then(jsonOrThrow), [])
+  // The cached ones come with /startup, so they show at once on every open
+  // (#425); the hook waits for it and asks only for the rest.
   const labelLogos = useLabelLogos({
-    enabled: view === 'library' && albums.length > 0 && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
+    enabled: view === 'library' && albums.length > 0 && labelLogoSeed !== undefined
+      && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
     albums,
     aliases: labelAliases,
+    seed: labelLogoSeed,
     fetchLogos: fetchLabelLogos,
   })
 
@@ -1416,6 +1423,7 @@ export default function App() {
             <LabelPage
               group={group}
               logo={labelLogos[group.key] ?? null}
+              logoPending={group.kind === 'label' && !(group.key in labelLogos)}
               onArtistClick={onArtistClick}
               {...pageProps}
             />

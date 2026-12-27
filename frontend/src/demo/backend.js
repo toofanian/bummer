@@ -432,6 +432,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         folders: part('/folders'),
         label_aliases: part('/labels/aliases', b => b.aliases),
         listen_counts: part('/library/listen-counts', b => b.counts),
+        // Label logos already looked up, as the server's cache sends them.
+        label_logos: { ...state.labelLogos },
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
@@ -471,10 +473,11 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],
-    ['POST', '/library/label-logos', (_, body) => ok({
-      label_logos: Object.fromEntries((body?.labels ?? []).map(l => [l.key, labelLogoFor(l.name)])),
-      pending: 0,
-    })],
+    ['POST', '/library/label-logos', (_, body) => {
+      const answers = Object.fromEntries((body?.labels ?? []).map(l => [l.key, labelLogoFor(l.name)]))
+      state.labelLogos = { ...state.labelLogos, ...answers }
+      return ok({ label_logos: answers, pending: 0 })
+    }],
     ['GET', '/library/artist-genres', () => ok({ artist_genres: artistGenresFor(state.albums) })],
 
     // home
