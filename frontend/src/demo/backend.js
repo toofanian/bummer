@@ -12,6 +12,8 @@ const ROTATIONS = ['core', 'high', 'low', 'situational']
 
 export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
+const HOUR = 3600000
+const MINUTE = 60000
 
 const ok = body => ({ status: 200, body })
 const created = body => ({ status: 201, body })
@@ -293,7 +295,21 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         played_at: p.played_at,
       })
     }
-    return { days: [...days.entries()].map(([date, plays]) => ({ date, plays })) }
+    return { days: [...days.entries()].map(([date, plays]) => ({ date, plays })), gaps: demoGaps() }
+  }
+
+  // One stretch of untracked listening (#424): inside the first quiet spell
+  // of three hours or more between two plays.
+  function demoGaps() {
+    const plays = playsSince(30)
+    for (let i = 0; i + 1 < plays.length; i++) {
+      const newer = new Date(plays[i].played_at).getTime()
+      const older = new Date(plays[i + 1].played_at).getTime()
+      if (newer - older >= 3 * HOUR) {
+        return [{ start: new Date(older + 40 * MINUTE).toISOString(), end: new Date(newer - 40 * MINUTE).toISOString() }]
+      }
+    }
+    return []
   }
 
   function digestStats() {

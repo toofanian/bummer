@@ -163,6 +163,8 @@ _USER_DATA_TABLES = (
     # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
     "tags",
     "onboarding_progress",
+    "history_sync",
+    "history_gaps",
 )
 
 
