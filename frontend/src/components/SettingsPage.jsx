@@ -126,7 +126,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
                 icon={<DownloadIcon />}
                 title="Export library"
                 action="Export"
-                subtitle="Albums and tags as CSV and JSON"
+                subtitle="Albums and tags as one JSON file"
                 trailing={<Chevron />}
                 onClick={() => setExportOpen(true)}
               />

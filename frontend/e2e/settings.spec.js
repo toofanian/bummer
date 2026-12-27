@@ -20,15 +20,15 @@ test('settings shows its header and rows, and the nav leaves it', async ({ page 
   await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
 })
 
-test('export opens a sheet that says what it holds, then downloads the zip (#442)', async ({ page }) => {
+test('export opens a sheet that says what it holds, then downloads the JSON file (#442)', async ({ page }) => {
   await openSettings(page)
   await page.getByRole('button', { name: /Export library/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Export library' })
   await expect(dialog).toContainText(/\d+ albums/)
-  await expect(dialog).toContainText('.zip')
+  await expect(dialog).toContainText('JSON')
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: /^(Download|Save)$/ }).click()
-  expect((await download).suggestedFilename()).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
+  expect((await download).suggestedFilename()).toMatch(/^bummer-library-\d{4}-\d{2}-\d{2}\.json$/)
   await expect(dialog).toHaveCount(0)
 })
 

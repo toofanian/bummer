@@ -34,15 +34,6 @@ describe('createDemoFetch', () => {
     expect((await res.json()).swapped).toBe(true)
   })
 
-  it('answers the export with the zip file (#442)', async () => {
-    const f = createDemoFetch({ backend, apiBase: '/api', realFetch: vi.fn(), delayMs: 0 })
-    const res = await f('/api/export')
-    expect(res.status).toBe(200)
-    expect(res.headers.get('Content-Type')).toBe('application/zip')
-    const bytes = new Uint8Array(await (await res.blob()).arrayBuffer())
-    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b])
-  })
-
   it('returns an empty body for 204 responses', async () => {
     const f = createDemoFetch({ backend, apiBase: '/api', realFetch: vi.fn(), delayMs: 0 })
     const res = await f('/api/playback/pause', { method: 'PUT' })

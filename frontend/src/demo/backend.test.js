@@ -390,17 +390,20 @@ describe('persistence and misc', () => {
     expect(call('GET', '/nope').status).toBe(404)
   })
 
-  it('exports the library as a zip like the real backend (#442)', () => {
+  it('exports the library as one JSON file like the real backend (#442)', () => {
     const res = call('GET', '/export')
     expect(res.status).toBe(200)
-    expect(res.file.type).toBe('application/zip')
-    const text = new TextDecoder().decode(res.file.bytes)
-    for (const name of ['albums.csv', 'collections.csv', 'collection_albums.csv', 'export.json']) {
-      expect(text).toContain(name)
-    }
-    expect(text).toContain('title,artist,release_date,spotify_id,added_at,tier,rotation')
-    const first = call('GET', '/library/albums').body.albums?.[0]
-    if (first) expect(text).toContain(first.service_id)
+    const data = res.body
+    expect(data.format).toBe('bummer-library-export')
+    expect(data.version).toBe(2)
+    expect(data.counts.albums).toBe(data.albums.length)
+    expect(data.albums.length).toBeGreaterThan(0)
+    expect(Object.keys(data.albums[0])).toEqual(['title', 'artists', 'release_date', 'added_at', 'label', 'rotation', 'tier', 'tags', 'spotify_id', 'spotify_url'])
+    expect(data.albums.some(a => a.tags.length > 0)).toBe(true)
+    expect(data.tags.length).toBeGreaterThan(0)
+    expect(data.tags[0]).toHaveProperty('album_spotify_ids')
+    const nested = data.folders.find(f => f.parent_path)
+    if (nested) expect(nested.path).toBe(`${nested.parent_path} / ${nested.name}`)
   })
 
   it('reports health', () => {

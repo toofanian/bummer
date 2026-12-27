@@ -120,9 +120,7 @@ export function getDemoSupabase() {
   return createDemoSupabase({ backend: getBackend() })
 }
 
-function jsonResponse({ status, body, file }) {
-  // A file download, such as the library export (#442).
-  if (file) return new Response(file.bytes, { status, headers: { 'Content-Type': file.type } })
+function jsonResponse({ status, body }) {
   if (status === 204 || body === null) return new Response(null, { status })
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }

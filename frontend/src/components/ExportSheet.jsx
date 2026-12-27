@@ -3,7 +3,7 @@ import { apiFetch } from '../api'
 import BottomSheet from './library/BottomSheet'
 import DesktopPanel from './DesktopPanel'
 
-// Library export (#442). Opening the sheet starts building the file, so the
+// Library export (#442): one self-describing JSON file. Opening the sheet starts building the file, so the
 // Save/Download tap hands over a file that is already there. That matters on
 // iPhone: the share sheet only opens straight from a tap, and a blob link
 // clicked after a slow request does nothing in the Home Screen app. Phones
@@ -16,7 +16,7 @@ const REVOKE_AFTER_MS = 60_000
 
 function exportFileName(d = new Date()) {
   const pad = n => String(n).padStart(2, '0')
-  return `bummer-export-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.zip`
+  return `bummer-library-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`
 }
 
 function canShareFile(file) {
@@ -25,6 +25,15 @@ function canShareFile(file) {
   } catch {
     return false
   }
+}
+
+// The file to hand the share sheet, or null to download instead. A browser
+// that won't share a JSON file may still take it labelled as plain text; the
+// .json name keeps it a JSON file once saved.
+function shareableFile(file) {
+  if (canShareFile(file)) return file
+  const asText = new File([file], file.name, { type: 'text/plain' })
+  return canShareFile(asText) ? asText : null
 }
 
 function download(file) {
@@ -43,7 +52,7 @@ async function fetchExport(session) {
   const res = await apiFetch('/export', { timeoutMs: EXPORT_TIMEOUT_MS }, session)
   if (!res.ok) throw new Error('Export failed')
   const blob = await res.blob()
-  return new File([blob], exportFileName(), { type: 'application/zip' })
+  return new File([blob], exportFileName(), { type: 'application/json' })
 }
 
 const count = (n, one) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
@@ -68,7 +77,7 @@ export default function ExportSheet({ session, albumCount, tagCount, desktop, on
     setTries(t => t + 1)
   }
 
-  const share = !desktop && file && canShareFile(file)
+  const share = !desktop && file ? shareableFile(file) : null
 
   const close = () => setOpen(false)
 
@@ -77,7 +86,7 @@ export default function ExportSheet({ session, albumCount, tagCount, desktop, on
       if (!file) return
       if (share) {
         try {
-          await navigator.share({ files: [file] })
+          await navigator.share({ files: [share] })
         } catch (err) {
           // Dismissing the share sheet is not a failure: leave the sheet up.
           if (err?.name === 'AbortError') return
@@ -116,12 +125,11 @@ export default function ExportSheet({ session, albumCount, tagCount, desktop, on
     return (
       <div className="flex flex-col gap-4 px-1 pt-1">
         <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
-          <Item>{count(albumCount, 'album')}, with release and added dates</Item>
-          <Item>{count(tagCount, 'tag')} and the albums in each</Item>
-          <Item>Rotation levels</Item>
+          <Item>{count(albumCount, 'album')}, with dates, label and rotation</Item>
+          <Item>{count(tagCount, 'tag')}, their folders and albums</Item>
         </ul>
         <p className="m-0 text-[14px] leading-snug text-text-dim">
-          One .zip file: CSV for spreadsheets, JSON for other apps.
+          One JSON file that any app, or an AI, can read.
         </p>
         <div className="flex flex-col gap-2">{action}</div>
       </div>

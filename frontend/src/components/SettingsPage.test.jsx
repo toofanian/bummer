@@ -100,7 +100,7 @@ describe('SettingsPage', () => {
   })
 
   describe('Export library (#442)', () => {
-    const zipBlob = () => new Blob(['zip-data'], { type: 'application/zip' })
+    const jsonBlob = () => new Blob(['{}'], { type: 'application/json' })
     const albums = [{ service_id: 'a' }, { service_id: 'b' }, { service_id: 'c' }]
     const collections = [{ id: 't1', name: 'Jazz' }, { id: 't2', name: 'Road' }]
     const openSheet = (props = {}) => {
@@ -128,15 +128,16 @@ describe('SettingsPage', () => {
 
     it('says what it exports on the row', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText(/albums and tags as csv and json/i)).toBeInTheDocument()
+      expect(screen.getByText('Albums and tags as one JSON file')).toBeInTheDocument()
     })
 
     it('opens a sheet that says what will be exported, and prepares the file', async () => {
-      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
       const dialog = openSheet()
       expect(dialog).toHaveTextContent('3 albums')
       expect(dialog).toHaveTextContent('2 tags')
-      expect(dialog).toHaveTextContent(/zip/i)
+      expect(dialog).toHaveTextContent(/json/i)
+      expect(dialog).not.toHaveTextContent(/zip|csv/i)
       const [url, opts] = fetch.mock.calls[0]
       expect(url).toContain('/export')
       expect(opts.headers.Authorization).toBe('Bearer supabase-jwt')
@@ -148,19 +149,19 @@ describe('SettingsPage', () => {
       fetch.mockReturnValueOnce(new Promise(r => { resolve = r }))
       const dialog = openSheet()
       expect(within(dialog).getByRole('button', { name: /preparing/i })).toBeDisabled()
-      resolve({ ok: true, blob: async () => zipBlob() })
+      resolve({ ok: true, blob: async () => jsonBlob() })
       await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Download' })).not.toBeDisabled())
     })
 
-    it('downloads a dated zip on desktop, keeping the blob alive until the download starts', async () => {
-      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+    it('downloads a dated .json file on desktop, keeping the blob alive until the download starts', async () => {
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
       const dialog = openSheet()
       const btn = await within(dialog).findByRole('button', { name: 'Download' })
       await waitFor(() => expect(btn).not.toBeDisabled())
       fireEvent.click(btn)
       expect(anchorClick).toHaveBeenCalledTimes(1)
       const a = anchorClick.mock.contexts?.[0]
-      if (a) expect(a.download).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
+      if (a) expect(a.download).toMatch(/^bummer-library-\d{4}-\d{2}-\d{2}\.json$/)
       // Revoking at once cancels the download in Safari.
       expect(URL.revokeObjectURL).not.toHaveBeenCalled()
     })
@@ -169,7 +170,7 @@ describe('SettingsPage', () => {
       fetch.mockResolvedValueOnce({ ok: false })
       const dialog = openSheet()
       await waitFor(() => expect(dialog).toHaveTextContent(/couldn.t prepare/i))
-      fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+      fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
       fireEvent.click(within(dialog).getByRole('button', { name: /try again/i }))
       await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Download' })).not.toBeDisabled())
       expect(fetch).toHaveBeenCalledTimes(2)
@@ -183,22 +184,35 @@ describe('SettingsPage', () => {
       it('hands the file to the share sheet (Save to Files) from the tap', async () => {
         navigator.canShare = vi.fn(() => true)
         navigator.share = vi.fn().mockResolvedValue(undefined)
-        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
         const dialog = openSheet()
         const btn = await within(dialog).findByRole('button', { name: 'Save' })
         await waitFor(() => expect(btn).not.toBeDisabled())
         fireEvent.click(btn)
         expect(navigator.share).toHaveBeenCalledTimes(1)
         const { files } = navigator.share.mock.calls[0][0]
-        expect(files[0].name).toMatch(/^bummer-export-\d{4}-\d{2}-\d{2}\.zip$/)
-        expect(files[0].type).toBe('application/zip')
+        expect(files[0].name).toMatch(/^bummer-library-\d{4}-\d{2}-\d{2}\.json$/)
+        expect(files[0].type).toBe('application/json')
         expect(anchorClick).not.toHaveBeenCalled()
+      })
+
+      it('shares the file as plain text where JSON files cannot be shared', async () => {
+        navigator.canShare = vi.fn(({ files }) => files[0].type === 'text/plain')
+        navigator.share = vi.fn().mockResolvedValue(undefined)
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
+        const dialog = openSheet()
+        const btn = await within(dialog).findByRole('button', { name: 'Save' })
+        await waitFor(() => expect(btn).not.toBeDisabled())
+        fireEvent.click(btn)
+        const { files } = navigator.share.mock.calls[0][0]
+        expect(files[0].type).toBe('text/plain')
+        expect(files[0].name).toMatch(/\.json$/)
       })
 
       it('stays open, without an error, when the share sheet is dismissed', async () => {
         navigator.canShare = vi.fn(() => true)
         navigator.share = vi.fn().mockRejectedValue(Object.assign(new Error('cancel'), { name: 'AbortError' }))
-        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
         const dialog = openSheet()
         const btn = await within(dialog).findByRole('button', { name: 'Save' })
         await waitFor(() => expect(btn).not.toBeDisabled())
@@ -208,7 +222,7 @@ describe('SettingsPage', () => {
       })
 
       it('falls back to a download where files cannot be shared', async () => {
-        fetch.mockResolvedValueOnce({ ok: true, blob: async () => zipBlob() })
+        fetch.mockResolvedValueOnce({ ok: true, blob: async () => jsonBlob() })
         const dialog = openSheet()
         const btn = await within(dialog).findByRole('button', { name: 'Download' })
         await waitFor(() => expect(btn).not.toBeDisabled())
