@@ -213,6 +213,13 @@ describe('polish (#324)', () => {
     expect(bar).toHaveAttribute('aria-hidden', 'true')
   })
 
+  it('centres the compact player in the space above its progress line (#414)', () => {
+    render(<FullScreenNowPlaying {...props} />)
+    const bar = screen.getByTestId('now-playing-compact')
+    expect(bar).toHaveClass('top-0', 'bottom-0.5')
+    expect(bar).not.toHaveClass('inset-y-0')
+  })
+
   it('the compact player matches the docked mini player', () => {
     const onOpenDevicePicker = vi.fn()
     render(<FullScreenNowPlaying {...props} onOpenDevicePicker={onOpenDevicePicker} />)
