@@ -416,7 +416,7 @@ function LibraryView({
               onClick={() => openSheet('filter')}
             >
               <span className={`flex ${filter ? '' : 'text-text-dim'}`}><FilterIcon size={15} /></span>
-              <span className="truncate">{name}</span>
+              <span className="truncate">{filter ? name : 'Filter'}</span>
               <span className="flex text-text-dim"><ChevronIcon size={10} direction="down" /></span>
             </button>
             <div className="flex-1" />
@@ -427,7 +427,7 @@ function LibraryView({
               onClick={() => openSheet('organize')}
             >
               <span className="flex"><SortIcon size={15} /></span>
-              <span className="text-text">{modeLabel}</span>
+              <span className="text-text">{mode === 'none' ? 'Sort' : modeLabel}</span>
               <ChevronIcon size={10} direction="down" />
             </button>
             <ViewToggle value={viewMode} onChange={setViewMode} size={17} />

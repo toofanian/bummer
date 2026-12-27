@@ -483,8 +483,12 @@ describe('LibraryView (phone)', () => {
     renderView()
     expect(screen.queryByRole('tree')).not.toBeInTheDocument()
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Albums', 'Artists', 'Labels'])
-    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
+    // With nothing picked, the buttons just say what they do.
+    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toHaveTextContent(/^Filter$/)
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent(/^Sort$/)
+    fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Artist/ }))
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent(/^Artist$/)
   })
 
   function SearchHarness(props) {
