@@ -29,7 +29,7 @@ export function tiltFor(dx) {
   const x = Math.abs(dx)
   return Math.sign(-dx) * MAX_TILT * (1 - 1 / (1 + (x * DEG_PER_PX) / MAX_TILT))
 }
-const SPIN_MS = 600 // a touch slower than the first 450 (Alex, #413)
+const SPIN_MS = 800 // slower than the first 450 (Alex, #413)
 const EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)'
 
 // A square turned by deg fits back inside its own outline at this scale.
@@ -83,9 +83,15 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
     const later = (fn, ms) => {
       const id = setTimeout(() => { timers.delete(id); fn() }, ms)
       timers.add(id)
+      return id
     }
+    const clearLater = id => { clearTimeout(id); timers.delete(id) }
 
     let anim = null
+    // The turn under way ({ from, to }), kept until the cover is put back
+    // upright, so a skip during a spin can carry on from it (#413).
+    let spinning = null
+    let restTimer = null
 
     // Set the cover's angle, shrunk so its turned corners stay inside the
     // square it started as (Alex: keep the old square's outer bounds).
@@ -94,14 +100,32 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       if (c) c.style.transform = transformAt(deg, rest)
     }
 
+    // Where the cover is right now: part way through a running turn, or the
+    // angle last set.
+    function currentAngle(c) {
+      const p = anim && spinning ? anim.effect?.getComputedTiming?.().progress : null
+      if (typeof p === 'number') return spinning.from + (spinning.to - spinning.from) * p
+      return angle(c)
+    }
+
+    // Stop any turn and forget it (a drag takes the cover from here).
+    function stop() {
+      anim?.cancel()
+      anim = null
+      spinning = null
+      clearLater(restTimer)
+      restTimer = null
+    }
+
     // Animate from the current angle to `to` over ms, recomputing the shrink
     // along the way (a CSS transition would only blend the two ends).
     function turn(to, ms = 0) {
       const c = content()
       if (!c) return
+      const from = currentAngle(c)
       anim?.cancel()
       anim = null
-      const from = angle(c)
+      spinning = { from, to }
       if (!ms || from === to || typeof c.animate !== 'function') { set(to, to); return }
       const steps = Math.max(2, Math.ceil(Math.abs(to - from) / 15))
       const keyframes = Array.from({ length: steps + 1 }, (_, i) => ({ transform: transformAt(from + ((to - from) * i) / steps, to) }))
@@ -114,11 +138,15 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       // dir -1: swiped left (next), +1: swiped right (previous)
       if (dir < 0) latest.current.onNext?.()
       else latest.current.onPrevious?.()
-      if (reducedMotion()) { set(0); return }
+      if (reducedMotion()) { stop(); set(0); return }
       // Finish the turn: one full spin, forward for next, back for previous,
-      // then rest upright (360deg looks the same as 0deg).
-      turn(dir < 0 ? 360 : -360, SPIN_MS)
-      later(() => { anim?.cancel(); anim = null; set(0) }, SPIN_MS)
+      // then rest upright (360deg looks the same as 0deg). A skip during a
+      // spin adds another full turn to where that spin was headed and carries
+      // on from where the cover is, instead of jumping (#413).
+      const base = spinning ? spinning.to : 0
+      turn(base + (dir < 0 ? 360 : -360), SPIN_MS)
+      clearLater(restTimer)
+      restTimer = later(() => { restTimer = null; stop(); set(0) }, SPIN_MS)
     }
 
     function start(e) {
@@ -150,8 +178,12 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       g.lastT = now
       if (e.cancelable) e.preventDefault()
       if (g.mode === 'side') {
-        if (anim) { anim.cancel(); anim = null }
-        set(tiltFor(dx))
+        // During a skip spin the cover keeps spinning: the drag only counts
+        // on release (one more skip, or nothing), so it never jumps (#413).
+        if (!restTimer) {
+          if (anim || spinning) stop()
+          set(tiltFor(dx))
+        }
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
       }
@@ -170,11 +202,11 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       }
       if (d < -DISTANCE || (v < -FLICK && d < 0)) skip(-1)
       else if (d > DISTANCE || (v > FLICK && d > 0)) skip(1)
-      else turn(0, reducedMotion() ? 0 : 250)
+      else if (!restTimer) turn(0, reducedMotion() ? 0 : 250)
     }
 
     function cancel() {
-      if (g?.mode === 'side') turn(0, 250)
+      if (g?.mode === 'side' && !restTimer) turn(0, 250)
       if (g?.mode === 'up') latest.current.onUpEnd?.(false)
       g = null
     }

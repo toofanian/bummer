@@ -293,7 +293,8 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(360deg) scale(1)')
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }))
     expect(onPrevious).toHaveBeenCalledTimes(1)
-    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    // Tapped during the Next spin, it turns a full turn back from there (#413).
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(0deg) scale(1)')
     delete HTMLElement.prototype.animate
   })
 

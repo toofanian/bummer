@@ -118,11 +118,81 @@ describe('useTrackSwipe', () => {
     delete HTMLElement.prototype.animate
   })
 
-  it('the skip spin takes 600 ms, a touch slower than before (#413)', () => {
+  it('the skip spin takes 800 ms, slower than before (#413)', () => {
     const calls = mockAnimate()
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
     drag(screen.getByTestId('area'), [[300, 50, 0], [200, 50, 50]])
-    expect(calls.at(-1).options.duration).toBe(600)
+    expect(calls.at(-1).options.duration).toBe(800)
+    delete HTMLElement.prototype.animate
+  })
+
+  it('a second skip during a spin carries on from where the cover is, one more turn on (#413)', () => {
+    const calls = []
+    let progress = 0.5
+    HTMLElement.prototype.animate = function (keyframes, options) {
+      calls.push({ keyframes, options })
+      return { cancel() {}, effect: { getComputedTiming: () => ({ progress }) }, onfinish: null }
+    }
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} />)
+    const area = screen.getByTestId('area')
+    drag(area, [[300, 50, 0], [200, 50, 50]])
+    act(() => { vi.advanceTimersByTime(400) })
+    // Halfway through the first turn (from the drag's 7.5 deg tilt to 360):
+    // the second starts there.
+    drag(area, [[300, 50, 1000], [200, 50, 1050]])
+    const second = calls.at(-1).keyframes.map(k => k.transform)
+    expect(second[0]).toMatch(/^rotate\(183.75deg\)/)
+    expect(second.at(-1)).toBe('rotate(720deg) scale(1)')
+    // A third, a quarter of the way through the second (183.75 -> 720).
+    progress = 0.25
+    drag(area, [[300, 50, 2000], [200, 50, 2050]])
+    const third = calls.at(-1).keyframes.map(k => k.transform)
+    expect(third[0]).toMatch(/^rotate\(317.81deg\)/)
+    expect(third.at(-1)).toBe('rotate(1080deg) scale(1)')
+    expect(onNext).toHaveBeenCalledTimes(3)
+    delete HTMLElement.prototype.animate
+  })
+
+  it('the first spin does not snap the cover upright in the middle of the next one (#413)', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const area = screen.getByTestId('area')
+    const content = screen.getByTestId('content')
+    drag(area, [[300, 50, 0], [200, 50, 50]])
+    act(() => { vi.advanceTimersByTime(500) })
+    drag(area, [[300, 50, 1000], [200, 50, 1050]])
+    act(() => { vi.advanceTimersByTime(500) }) // past the first spin's end
+    expect(content.style.transform).toBe('rotate(720deg) scale(1)')
+    act(() => { vi.advanceTimersByTime(400) }) // past the second's
+    expect(content.style.transform).toBe('rotate(0deg) scale(1)')
+  })
+
+  it('a drag during a spin does not stop or tilt the spinning cover (#413)', () => {
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const area = screen.getByTestId('area')
+    const content = screen.getByTestId('content')
+    drag(area, [[300, 50, 0], [200, 50, 50]])
+    const during = content.style.transform
+    now = 1000; fireEvent.touchStart(area, t(300, 50))
+    now = 1300; fireEvent.touchMove(area, t(270, 50)) // slow and short: no skip
+    expect(content.style.transform).toBe(during)
+    now = 1400; fireEvent.touchEnd(area, t(270, 50))
+    expect(content.style.transform).toBe(during)
+  })
+
+  it('Previous during a Next spin turns back from where it is', () => {
+    const calls = []
+    HTMLElement.prototype.animate = function (keyframes, options) {
+      calls.push({ keyframes, options })
+      return { cancel() {}, effect: { getComputedTiming: () => ({ progress: 0.5 }) }, onfinish: null }
+    }
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
+    const area = screen.getByTestId('area')
+    drag(area, [[300, 50, 0], [200, 50, 50]])
+    drag(area, [[100, 50, 1000], [200, 50, 1050]])
+    const back = calls.at(-1).keyframes.map(k => k.transform)
+    expect(back[0]).toMatch(/^rotate\(183.75deg\)/)
+    expect(back.at(-1)).toBe('rotate(0deg) scale(1)')
     delete HTMLElement.prototype.animate
   })
 
