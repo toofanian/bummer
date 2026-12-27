@@ -1,182 +1,190 @@
-import csv
-import io
+"""Library export (#442): one JSON file a person or an AI can read without
+outside docs. Everything about an album sits on the album; the tag list and
+the folder tree are there once more on their own."""
+
 import json
-import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 
 from auth_middleware import get_authed_db, get_current_user
+from routers.folders import folder_rows
+from routers.metadata import album_index_ids, collection_folder_map
 
 router = APIRouter(tags=["export"])
 
-# A spreadsheet runs a cell starting with one of these as a formula. Album
-# titles come from Spotify and names from the user, so prefix such cells with
-# ' in the CSVs (OWASP "CSV injection", #318). export.json keeps real values.
-_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+FORMAT = "bummer-library-export"
+VERSION = 2
+_PAGE = 1000
+
+ABOUT = (
+    "A Bummer music library export. 'albums' holds every saved album with "
+    "everything about it, including its tags. 'tags' lists each tag with its "
+    "albums in order, and 'folders' is the folder tree that tags are filed "
+    "in. Folder paths join folder names with ' / ', outermost first. Missing "
+    "values are null. Dates are ISO 8601."
+)
+
+FIELDS = {
+    "albums": {
+        "title": "Album title",
+        "artists": "Artist names, in credit order",
+        "release_date": "Release date: YYYY, YYYY-MM or YYYY-MM-DD",
+        "added_at": "When it was saved to the library (UTC)",
+        "label": "Record label",
+        "rotation": "Rotation level: core, high, low or situational (shown as Niche)",
+        "tier": "Tier rating S, A, B, C or D (not yet shown in the app)",
+        "tags": "Tags on this album; each lists the folder paths it is filed in",
+        "spotify_id": "Spotify album ID",
+        "spotify_url": "Link to the album on Spotify",
+    },
+    "tags": {
+        "name": "Tag name",
+        "description": "Tag description",
+        "created_at": "When the tag was made (UTC)",
+        "folders": "Folder paths the tag is filed in",
+        "album_spotify_ids": "Albums with this tag, in the tag's order",
+    },
+    "folders": {
+        "name": "Folder name",
+        "path": "Full path, outermost first, joined with ' / '",
+        "parent_path": "Path of the folder it sits in; null at the top",
+        "position": "Order among its sibling folders, from 0",
+    },
+}
 
 
-def _cell(value):
-    if isinstance(value, str) and value.startswith(_FORMULA_START):
-        return "'" + value
-    return value
+def _metadata_rows(db, user_id: str) -> list[dict]:
+    rows, start = [], 0
+    while True:
+        page = (
+            db.table("album_metadata")
+            .select("service_id,tier,rotation")
+            .eq("user_id", user_id)
+            .order("service_id")
+            .range(start, start + _PAGE - 1)
+            .execute()
+            .data
+            or []
+        )
+        rows.extend(page)
+        if len(page) < _PAGE:
+            return rows
+        start += _PAGE
 
 
-def _safe_row(row: dict) -> dict:
-    return {k: _cell(v) for k, v in row.items()}
+def _folder_paths(folders: list[dict]) -> dict[str, str]:
+    by_id = {f["id"]: f for f in folders}
+    paths: dict[str, str] = {}
+
+    def path(fid, seen=()):
+        if fid in paths:
+            return paths[fid]
+        f = by_id[fid]
+        parent = f.get("parent_tag_id")
+        # A missing or looping parent ends the path rather than failing.
+        if parent in by_id and parent not in seen:
+            p = f"{path(parent, (*seen, fid))} / {f['name']}"
+        else:
+            p = f["name"]
+        paths[fid] = p
+        return p
+
+    for fid in by_id:
+        path(fid)
+    return paths
 
 
 @router.get("/export")
 def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
-    # Fetch all user data
+    user_id = user["user_id"]
     cache_rows = (
-        db.table("library_cache")
-        .select("albums")
-        .eq("id", user["user_id"])
-        .execute()
-        .data
+        db.table("library_cache").select("albums").eq("id", user_id).execute().data
     )
-    albums = cache_rows[0]["albums"] if cache_rows else []
-
+    cached = (cache_rows[0]["albums"] if cache_rows else None) or []
     collections = (
         db.table("collections")
-        .select("*")
-        .eq("user_id", user["user_id"])
+        .select("id,name,description,created_at")
+        .eq("user_id", user_id)
         .execute()
         .data
         or []
     )
-    collection_albums = (
-        db.table("collection_albums")
-        .select("*")
-        .eq("user_id", user["user_id"])
-        .execute()
-        .data
-        or []
-    )
-    tiers = (
-        db.table("album_metadata")
-        .select("service_id,tier,rotation")
-        .eq("user_id", user["user_id"])
-        .execute()
-        .data
-        or []
-    )
+    album_ids = album_index_ids(db, user_id)
+    folders = folder_rows(db, user_id)
+    tag_folders = collection_folder_map(db, user_id)
+    metadata = {m["service_id"]: m for m in _metadata_rows(db, user_id)}
 
-    tier_map = {t["service_id"]: t.get("tier") or "" for t in tiers}
-    rotation_map = {t["service_id"]: t.get("rotation") or "" for t in tiers}
-    collection_map = {c["id"]: c["name"] for c in collections}
-
-    # Build album lookup for collection_albums CSV
-    # library_cache stores normalized albums (service_id, name, artists as string list)
-    album_lookup = {}
-    flat_albums = []
-    for item in albums:
-        spotify_id = item["service_id"]
-        artists = item.get("artists", [])
-        artist = ", ".join(artists) if isinstance(artists, list) else str(artists)
-        flat = {
-            "title": item["name"],
-            "artist": artist,
-            "release_date": item.get("release_date", ""),
-            "spotify_id": spotify_id,
-            "added_at": item.get("added_at", ""),
-            "tier": tier_map.get(spotify_id, ""),
-            "rotation": rotation_map.get(spotify_id, ""),
+    paths = _folder_paths(folders)
+    tags = [
+        {
+            "name": c["name"],
+            "description": c.get("description"),
+            "created_at": c.get("created_at"),
+            "folders": [paths[f] for f in tag_folders.get(c["id"], []) if f in paths],
+            "album_spotify_ids": album_ids.get(c["id"], {}).get("album_ids", []),
         }
-        flat_albums.append(flat)
-        album_lookup[spotify_id] = flat
-
-    # Build ZIP
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-        # albums.csv
-        albums_csv = io.StringIO()
-        writer = csv.DictWriter(
-            albums_csv,
-            fieldnames=[
-                "title",
-                "artist",
-                "release_date",
-                "spotify_id",
-                "added_at",
-                "tier",
-                "rotation",
-            ],
-        )
-        writer.writeheader()
-        writer.writerows(_safe_row(a) for a in flat_albums)
-        zf.writestr("albums.csv", albums_csv.getvalue())
-
-        # collections.csv
-        coll_csv = io.StringIO()
-        writer = csv.DictWriter(
-            coll_csv, fieldnames=["name", "description", "created_at"]
-        )
-        writer.writeheader()
-        for c in collections:
-            writer.writerow(
-                _safe_row(
-                    {
-                        "name": c["name"],
-                        "description": c.get("description", ""),
-                        "created_at": c.get("created_at", ""),
-                    }
-                )
+        for c in collections
+    ]
+    tags_by_album: dict[str, list[dict]] = {}
+    for t in tags:
+        for sid in t["album_spotify_ids"]:
+            tags_by_album.setdefault(sid, []).append(
+                {"name": t["name"], "folders": t["folders"]}
             )
-        zf.writestr("collections.csv", coll_csv.getvalue())
 
-        # collection_albums.csv
-        ca_csv = io.StringIO()
-        writer = csv.DictWriter(
-            ca_csv,
-            fieldnames=["collection_name", "album_title", "spotify_id", "position"],
+    albums = []
+    for a in cached:
+        sid = a["service_id"]
+        artists = a.get("artists") or []
+        meta = metadata.get(sid, {})
+        albums.append(
+            {
+                "title": a.get("name"),
+                "artists": artists if isinstance(artists, list) else [str(artists)],
+                "release_date": a.get("release_date") or None,
+                "added_at": a.get("added_at") or None,
+                "label": a.get("label") or None,
+                "rotation": meta.get("rotation") or None,
+                "tier": meta.get("tier") or None,
+                "tags": tags_by_album.get(sid, []),
+                "spotify_id": sid,
+                "spotify_url": f"https://open.spotify.com/album/{sid}",
+            }
         )
-        writer.writeheader()
-        for ca in collection_albums:
-            sid = ca["service_id"]
-            writer.writerow(
-                _safe_row(
-                    {
-                        "collection_name": collection_map.get(ca["collection_id"], ""),
-                        "album_title": album_lookup.get(sid, {}).get("title", ""),
-                        "spotify_id": sid,
-                        "position": ca["position"],
-                    }
-                )
-            )
-        zf.writestr("collection_albums.csv", ca_csv.getvalue())
 
-        # export.json
-        export_data = {
-            "albums": flat_albums,
-            "collections": [
-                {
-                    "name": c["name"],
-                    "description": c.get("description", ""),
-                    "created_at": c.get("created_at", ""),
-                    "albums": [
-                        {
-                            "spotify_id": ca["service_id"],
-                            "title": album_lookup.get(ca["service_id"], {}).get(
-                                "title", ""
-                            ),
-                            "position": ca["position"],
-                        }
-                        for ca in collection_albums
-                        if ca["collection_id"] == c["id"]
-                    ],
-                }
-                for c in collections
-            ],
+    by_id = {f["id"]: f for f in folders}
+    folder_list = [
+        {
+            "name": f["name"],
+            "path": paths[f["id"]],
+            "parent_path": paths.get(f.get("parent_tag_id"))
+            if f.get("parent_tag_id") in by_id
+            else None,
+            "position": f.get("position"),
         }
-        zf.writestr("export.json", json.dumps(export_data, indent=2))
+        for f in folders
+    ]
 
-    buf.seek(0)
-    filename = f"bummer-export-{date.today().isoformat()}.zip"
-    return StreamingResponse(
-        buf,
-        media_type="application/zip",
+    body = {
+        "format": FORMAT,
+        "version": VERSION,
+        "exported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "about": ABOUT,
+        "counts": {
+            "albums": len(albums),
+            "tags": len(tags),
+            "folders": len(folder_list),
+        },
+        "fields": FIELDS,
+        "albums": albums,
+        "tags": tags,
+        "folders": folder_list,
+    }
+    filename = f"bummer-library-{date.today().isoformat()}.json"
+    return Response(
+        json.dumps(body, indent=2, ensure_ascii=False),
+        media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

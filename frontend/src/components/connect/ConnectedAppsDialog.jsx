@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BottomSheet from '../library/BottomSheet'
-import { DesktopPanel } from '../ReleaseNotesDialog'
+import DesktopPanel from '../DesktopPanel'
 import Spinner from '../ui/Spinner'
 import { CheckIcon, CopyIcon } from '../icons'
 import { AppMark } from './ConsentScreen'
@@ -26,7 +26,7 @@ export default function ConnectedAppsDialog({ session, desktop, onClose, onLibra
     )
   }
   return (
-    <DesktopPanel title="Connected apps" labelId="connected-apps-title" onClose={onClose}>
+    <DesktopPanel title="Connected apps" onClose={onClose}>
       {body}
     </DesktopPanel>
   )

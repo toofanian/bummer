@@ -328,6 +328,59 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     },
   }
 
+  // The library export (#442): the same JSON shape as backend/routers/export.py
+  // (its "about" and "fields" text lives there; the demo keeps a short note).
+  function exportLibrary() {
+    const rot = rotations()
+    const paths = {}
+    const pathOf = (id, seen = new Set()) => {
+      if (paths[id]) return paths[id]
+      const t = tagById(id)
+      const parent = t.parent_tag_id && tagById(t.parent_tag_id) && !seen.has(t.parent_tag_id) ? t.parent_tag_id : null
+      seen.add(id)
+      return (paths[id] = parent ? `${pathOf(parent, seen)} / ${t.name}` : t.name)
+    }
+    state.tags.forEach(t => pathOf(t.id))
+    const tags = state.collections.map(c => ({
+      name: c.name,
+      description: c.description ?? null,
+      created_at: c.created_at ?? null,
+      folders: state.collectionTags.filter(r => r.collection_id === c.id && paths[r.tag_id]).map(r => paths[r.tag_id]),
+      album_spotify_ids: [...(state.collectionAlbums[c.id] || [])],
+    }))
+    const tagsByAlbum = {}
+    for (const t of tags) for (const sid of t.album_spotify_ids) (tagsByAlbum[sid] ||= []).push({ name: t.name, folders: t.folders })
+    const albums = state.albums.map(a => ({
+      title: a.name,
+      artists: a.artists || [],
+      release_date: a.release_date || null,
+      added_at: a.added_at || null,
+      label: a.label || null,
+      rotation: rot[a.service_id] || null,
+      tier: null,
+      tags: tagsByAlbum[a.service_id] || [],
+      spotify_id: a.service_id,
+      spotify_url: `https://open.spotify.com/album/${a.service_id}`,
+    }))
+    const folders = state.tags.map(t => ({
+      name: t.name,
+      path: paths[t.id],
+      parent_path: t.parent_tag_id ? paths[t.parent_tag_id] ?? null : null,
+      position: t.position ?? 0,
+    }))
+    return ok({
+      format: 'bummer-library-export',
+      version: 2,
+      exported_at: iso(now()).replace(/\.\d{3}Z$/, 'Z'),
+      about: 'A Bummer music library export (demo data).',
+      counts: { albums: albums.length, tags: tags.length, folders: folders.length },
+      fields: {},
+      albums,
+      tags,
+      folders,
+    })
+  }
+
   // --- reads shared by several routes ----------------------------------------
 
   function albumIndex() {
@@ -609,7 +662,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/digest/changelog', () => ok(digestChangelog())],
 
     // export
-    ['GET', '/export', () => error(501, 'Export is not available in demo mode')],
+    ['GET', '/export', () => exportLibrary()],
 
     // label aliases (#210)
     ['GET', '/labels/aliases', () => ok({ aliases: { ...(state.labelAliases ||= {}) } })],
