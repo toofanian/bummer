@@ -1,3 +1,6 @@
+// First, before any module reads storage: on beta, put the real account back
+// if the tab was closed in the demo (#418).
+import './demo/boot'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Self-hosted fonts for the app style (#263): Anton for display headings,

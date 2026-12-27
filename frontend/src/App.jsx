@@ -85,7 +85,7 @@ import { captureGhost, mountGhost } from './lib/screenGhost'
 import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 import Tour from './tour/Tour'
-import { demoActive } from './demo/install'
+import { demoActive, demoMenuAvailable } from './demo/install'
 import { useDemoMenu } from './demo/secretMenu'
 import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
@@ -1233,8 +1233,8 @@ export default function App() {
   // that is in this tab, so its search, filter and place come back too.
   // On the main screen it scrolls it to the top.
   const tabStackRef = useRef(null)
-  const [demoMenuEnabled] = useState(() => __DEMO_MODE__ && demoActive())
-  // Five quick taps on Settings open the secret demo menu (demo builds only).
+  const [demoMenuEnabled] = useState(() => __DEMO_MODE__ && demoMenuAvailable())
+  // Five quick taps on Settings open the secret demo menu (preview and beta builds only).
   const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
     if (__DEMO_MODE__) demoMenu.onTab(tab)

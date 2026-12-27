@@ -19,6 +19,7 @@ export default defineConfig([
         ...globals.browser,
         // Build-time constants injected by vite.config.js `define`.
         __DEMO_MODE__: 'readonly',
+        __DEMO_BETA__: 'readonly',
         __APP_VERSION__: 'readonly',
       },
       parserOptions: {
