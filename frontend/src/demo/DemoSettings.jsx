@@ -1,4 +1,5 @@
-// The demo controls (Reset, Onboarding, Real login, Simulate), styled like the
+// The demo controls (Reset, Onboarding, Real login, Simulate; on beta, the
+// switch to the demo account and back, #418), styled like the
 // Settings rows (#273). Shown in the secret menu (DemoMenu.jsx).
 // Only rendered when __DEMO_MODE__ is on, so other builds drop it.
 
@@ -20,11 +21,20 @@ export default function DemoSettings({ actions = demoActions(), title = 'Demo da
       ))}
     </select>
   )
+  if (actions.beta && !actions.active) {
+    return (
+      <SettingsSection title={title} data-demo-settings>
+        <SettingsRow aria-label="Demo account" title="Demo account" subtitle="Seeded data; your account is set aside" action="Switch" trailing={<Chevron />} onClick={actions.enterDemo} />
+      </SettingsSection>
+    )
+  }
   return (
     <SettingsSection title={title} data-demo-settings>
       <SettingsRow aria-label="Reset" title="Reset" subtitle="Start over with fresh demo data" action="Reset" trailing={<Chevron />} onClick={actions.reset} />
       <SettingsRow aria-label="Onboarding" title="Onboarding" subtitle="The Spotify setup a new user sees" action="Show" trailing={<Chevron />} onClick={actions.onboarding} />
-      <SettingsRow aria-label="Real login" title="Real login" subtitle="Google and Spotify sign-in on this preview" action="Sign in" trailing={<Chevron />} onClick={actions.realLogin} />
+      {actions.beta
+        ? <SettingsRow aria-label="Your account" title="Your account" subtitle="Leave the demo" action="Switch" trailing={<Chevron />} onClick={actions.exitDemo} />
+        : <SettingsRow aria-label="Real login" title="Real login" subtitle="Google and Spotify sign-in on this preview" action="Sign in" trailing={<Chevron />} onClick={actions.realLogin} />}
       <DesktopRow title="Simulate">{select}</DesktopRow>
     </SettingsSection>
   )
