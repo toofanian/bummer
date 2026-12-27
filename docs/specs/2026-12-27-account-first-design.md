@@ -105,7 +105,12 @@ Today the app assumes Spotify. New state: **no service connected** (no `music_to
 - `GET /startup` returns `services: []` (or `["spotify"]`). The frontend keeps it in context.
 - With no service, the frontend doesn't call Spotify-backed endpoints at all: no playback polling (`usePlayback`), no history sync (`useHistorySync`), no library sync.
 - If a Spotify-backed endpoint is called anyway, the backend answers `409 {"code": "no_service"}`, which the frontend ignores quietly. `spotify_reauth_required` stays only for a real expired connection.
-- Hidden with no service: mini player, now-playing screen, device sheet, play buttons, listen counts, Digest History and Stats (Changes stays). Album pages show **Open in** links instead of Play, from MusicBrainz URL relations (Spotify, Apple Music, Bandcamp, YouTube Music where present).
+- **Playback stays front and centre, as an invitation** (Alex, 2026-12-27). With no service, the mini player, Play buttons, the now-playing screen and the device sheet stay where they are and invite the person to connect a streaming service, rather than disappearing:
+  - The mini player shows the album last opened (or nothing playing yet) with a short line such as "Connect a streaming service to play", and its play button opens the connect screen in Settings.
+  - Play on an album page or a long-press menu opens the same connect screen. After connecting, the person comes back to that album.
+  - The now-playing screen and device sheet show one short line and one **Connect** button.
+  - Copy is very short and names no single service as the default ("a streaming service", never "Spotify"). The controls keep their normal style, not greyed out or crossed out, so it looks ready, not broken. No instructional copy beyond that one line (UI rule).
+- Listen counts and Digest History and Stats have nothing to show yet: they show their normal empty state (Changes works). Album pages also show **Open in** links from MusicBrainz URL relations (Spotify, Apple Music, Bandcamp, YouTube Music where present).
 - `profiles.service_type` (defaults to `spotify`) is no longer read to decide whether onboarding runs. Connected services come from `music_tokens`. The column stays for now (dropping it is a later release).
 
 ## 6. Sign-up and first run
@@ -127,7 +132,7 @@ Settings gets **Streaming service**: "Not connected · Connect" or "Spotify · D
 - **Create the app: one screen, not three.** Today's steps 2–4 are one Spotify form. Show its fields in the order Spotify does, each with a copy button (App name, Description, Redirect URI), then "Tick Web API and the terms, then Save". One round trip.
 - **Client ID**, **Approve**: as today, with errors shortened. Approve drops the permission list (Spotify shows it on its own screen).
 - **No Test screen.** A good connection goes straight to the import. Wrong account shows one line and one **Reconnect** button.
-- **After connecting:** library sync runs (today's code), synced albums are linked to the catalogue in the background (section 8), playback features appear, and the playback tour shows once.
+- **After connecting:** library sync runs (today's code), synced albums are linked to the catalogue in the background (section 8), the playback controls come alive, and the playback tour shows once.
 
 Styling for all these screens: sentence-case titles that fit one line on a phone, body text at normal size and contrast, buttons right under the content, progress counting only real steps.
 
@@ -161,7 +166,7 @@ Each is a small PR into `main`, reviewable on its own Claude preview.
 1. **Catalogue client**: `lib/musicbrainz.js` (queue, backoff, cache, Spotify-shaped mapping), CSP `connect-src` entry, demo fake. Tests with recorded MusicBrainz JSON. Its preview is also the live proof that search works from a phone. Claude artifact previews may block calls to outside sites, so this PR is reviewed on its Vercel preview instead (marked ready once CI is green). In demo mode the fetch wrapper lets `musicbrainz.org` through, so Alex can really search on his phone.
 2. **Saved albums**: `user_albums` migration, save/remove routes, `library_changes` logging, `/startup` part, frontend merge, album key helpers.
 3. **Discovery UI** ported from #366 onto the catalogue (search switch, artist/label "All", unowned album pages, Add to library).
-4. **No-service mode**: `services` in startup, `no_service` code, hide playback features, Open in links, Digest without plays.
+4. **No-service mode**: `services` in startup, `no_service` code, playback controls that invite connecting (section 5), Open in links, Digest without plays.
 5. **Account-only sign-up and empty first run**: wizard out of first run, empty states, `?demo=new`.
 6. **Settings → Connect a streaming service** and the revamped Spotify setup (#433).
 7. **Tour**: trimmed first-run tour plus the playback tour after connecting.
