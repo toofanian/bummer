@@ -33,7 +33,7 @@ def _resp(status=200, payload=None):
     r.status_code = status
     r.json.return_value = payload if payload is not None else {}
     if status >= 400:
-        r.raise_for_status.side_effect = requests.HTTPError(f"{status}")
+        r.raise_for_status.side_effect = requests.HTTPError(f"{status}", response=r)
     else:
         r.raise_for_status.return_value = None
     return r
@@ -372,9 +372,9 @@ def test_fanart_prefers_colour_logo_with_most_likes():
         "url": "https://assets.fanart.tv/c2.png",
         "dark": False,
     }
-    url, params, _ = http.calls[0]
+    url, params, headers = http.calls[0]
     assert url == "https://webservice.fanart.tv/v3/music/labels/mb-1"
-    assert params == {"api_key": "key"}
+    assert not params and headers["api-key"] == "key"
 
 
 def test_fanart_white_only_logo_is_marked_for_a_dark_background():
@@ -517,6 +517,41 @@ def test_direct_logo_url_leaves_other_urls_alone():
         None,
     ]:
         assert direct_logo_url(url) == url
+
+
+def test_failure_logs_never_include_the_fanart_key(caplog):
+    http = FakeHttp(rows=[_row("Warp", "Q2", None, "mb-warp")])
+    real_get = http.get
+
+    def get(url, params=None, headers=None, timeout=None):
+        if "fanart" in url:
+            # requests puts the whole URL in its error text.
+            raise requests.HTTPError(
+                f"500 Server Error for url: {url}?api_key=SECRETKEY",
+                response=MagicMock(status_code=500),
+            )
+        return real_get(url, params=params, headers=headers, timeout=timeout)
+
+    http.get = get
+    with caplog.at_level("WARNING", logger="label_logos"):
+        resolve_label_logos(
+            [{"key": "warp", "name": "Warp"}], http, fanart_key="SECRETKEY", budget=30
+        )
+    assert "fanart.tv" in caplog.text and "500" in caplog.text
+    assert "SECRETKEY" not in caplog.text
+    assert "http" not in caplog.text
+
+
+def test_fanart_key_goes_in_a_header_not_the_url():
+    from label_logos import fanart_logo
+
+    http = FakeHttp(
+        fanart={"mb-warp": {"musiclabel": [{"url": "https://f/w.png", "colour": "x"}]}}
+    )
+    assert fanart_logo("mb-warp", "SECRETKEY", http)["url"] == "https://f/w.png"
+    url, params, headers = http.calls[0]
+    assert headers["api-key"] == "SECRETKEY"
+    assert "SECRETKEY" not in url and not (params or {}).get("api_key")
 
 
 def test_resolve_without_fanart_key_skips_fanart():

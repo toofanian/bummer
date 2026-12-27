@@ -252,10 +252,11 @@ def fanart_logo(mbid: str, api_key: str, http) -> dict | None:
     """
     if not _SAFE_ID.match(mbid):
         return None
+    # The key goes in a header, never the URL, so it can't reach error text
+    # or logs.
     resp = http.get(
         FANART_URL + mbid,
-        params={"api_key": api_key},
-        headers=HEADERS,
+        headers={**HEADERS, "api-key": api_key},
         timeout=TIMEOUT,
     )
     if resp.status_code == 404:
@@ -274,6 +275,15 @@ def fanart_logo(mbid: str, api_key: str, http) -> dict | None:
 
     best = sorted(logos, key=rank)[0]
     return {"url": best["url"], "dark": best.get("colour") == "white"}
+
+
+def _failure(err: Exception) -> str:
+    """An error as safe log text: its type and HTTP status, never its message.
+
+    A requests error message holds the full request URL.
+    """
+    status = getattr(getattr(err, "response", None), "status_code", None)
+    return f"{type(err).__name__}" + (f" (HTTP {status})" if status else "")
 
 
 def resolve_label_logos(
@@ -299,7 +309,7 @@ def resolve_label_logos(
         try:
             matches = wikidata_matches(chunk, http)
         except (requests.RequestException, ValueError) as err:
-            logger.warning("Label logos: Wikidata lookup failed: %s", err)
+            logger.warning("Label logos: Wikidata lookup failed: %s", _failure(err))
             break  # Wikidata is down or throttling: stop this round
         titles = []
         for label in chunk:
@@ -309,7 +319,7 @@ def resolve_label_logos(
         try:
             wiki = wikipedia_images(list(dict.fromkeys(titles)), http) if titles else {}
         except (requests.RequestException, ValueError) as err:
-            logger.warning("Label logos: Wikipedia lookup failed: %s", err)
+            logger.warning("Label logos: Wikipedia lookup failed: %s", _failure(err))
             wiki = None  # labels that needed Wikipedia are retried later
         for label in chunk:
             items = matches.get(label["key"], [])
@@ -334,7 +344,9 @@ def resolve_label_logos(
                     if found:
                         break
             except (requests.RequestException, ValueError) as err:
-                logger.warning("Label logos: fanart.tv lookup failed: %s", err)
+                logger.warning(
+                    "Label logos: fanart.tv lookup failed: %s", _failure(err)
+                )
                 continue  # retried on a later request
             resolved[label["key"]] = found
     return resolved, len(labels) - len(resolved)
