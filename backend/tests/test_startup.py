@@ -212,6 +212,7 @@ def test_label_logos_part_has_the_cached_answers_the_client_need_not_ask_for(
     # POST /library/label-logos, which may spend seconds on new lookups.
     from datetime import date
 
+    import label_logos
     from routers import library
 
     monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
@@ -224,9 +225,14 @@ def test_label_logos_part_has_the_cached_answers_the_client_need_not_ask_for(
             "fanart": False,
             "v": library.LABEL_LOOKUP_VERSION,
         },
-        # A miss from an older lookup is looked up again: left out, so the
-        # client asks for it.
+        # A miss from an older lookup is looked up again: sent as no logo
+        # (the label shows its cover at once) and listed as due (#444).
         "old": {"url": None, "checked": today, "fanart": False, "v": 1},
+        # Commons SVG logos come without the Special:FilePath redirect.
+        "sub pop": {
+            "url": "https://commons.wikimedia.org/wiki/Special:FilePath/SubPop.svg?width=330",
+            "dark": True,
+        },
     }
     row = {**DATA["library_cache"][0], "label_logos": logos}
     db = _setup({**DATA, "library_cache": [row, DATA["library_cache"][1]]})
@@ -236,7 +242,16 @@ def test_label_logos_part_has_the_cached_answers_the_client_need_not_ask_for(
     assert body["label_logos"] == {
         "warp": {"url": "http://logo/warp.png", "dark": False},
         "xl": None,
+        "old": None,
+        "sub pop": {
+            "url": label_logos.direct_logo_url(logos["sub pop"]["url"]),
+            "dark": True,
+        },
     }
+    assert body["label_logos"]["sub pop"]["url"].startswith(
+        "https://upload.wikimedia.org/"
+    )
+    assert body["label_logos_stale"] == ["old"]
     assert body["library"]["total"] == 3
     assert db.reads.count("library_cache") == 1
 
@@ -247,6 +262,7 @@ def test_label_logos_part_is_empty_with_nothing_cached():
     body = client.get("/startup").json()
 
     assert body["label_logos"] == {}
+    assert body["label_logos_stale"] == []
 
 
 def test_label_logos_part_is_null_when_the_library_cache_fails():
@@ -255,3 +271,4 @@ def test_label_logos_part_is_null_when_the_library_cache_fails():
     body = client.get("/startup").json()
 
     assert body["label_logos"] is None
+    assert body["label_logos_stale"] is None

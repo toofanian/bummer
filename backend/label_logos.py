@@ -12,10 +12,15 @@ Requests carry only label names and send a descriptive User-Agent, as
 Wikimedia asks. No user data.
 """
 
+import hashlib
+import logging
 import re
 import time
+from urllib.parse import quote, unquote, urlsplit
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 USER_AGENT = "Bummer/1.0 (record-label logos; +https://github.com/toofanian/bummer)"
 HEADERS = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -94,6 +99,33 @@ def _literal(text: str) -> str:
     return '"' + re.sub(r"[\r\n\t]", " ", text) + '"'
 
 
+_FILEPATH_PREFIX = "https://commons.wikimedia.org/wiki/Special:FilePath/"
+
+
+def direct_logo_url(url: str | None) -> str | None:
+    """A Commons logo's own thumbnail URL, skipping the Special:FilePath redirect.
+
+    Special:FilePath answers with a redirect to upload.wikimedia.org, an extra
+    round trip per logo (#444). For an SVG the thumbnail URL can be built from
+    the file name (Commons keeps files under the MD5 of their name), and an
+    SVG has a thumbnail at any width. Raster files are left alone: one smaller
+    than LOGO_WIDTH has no thumbnail that wide.
+    """
+    if not url or not url.startswith(_FILEPATH_PREFIX):
+        return url
+    parts = urlsplit(url)
+    name = unquote(parts.path.rsplit("/", 1)[-1]).replace(" ", "_")
+    if not name or not name.lower().endswith(".svg"):
+        return url
+    name = name[0].upper() + name[1:]
+    h = hashlib.md5(name.encode("utf-8")).hexdigest()
+    q = quote(name)
+    return (
+        f"https://upload.wikimedia.org/wikipedia/commons/thumb/{h[0]}/{h[:2]}/"
+        f"{q}/{LOGO_WIDTH}px-{q}.png"
+    )
+
+
 def _thumb(url: str) -> str:
     url = re.sub(r"^http://", "https://", url)
     return f"{url}?width={LOGO_WIDTH}"
@@ -122,9 +154,11 @@ def wikidata_matches(labels: list[dict], http) -> dict[str, list[dict]]:
         "OPTIONAL { ?article schema:about ?item; "
         "schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title } }"
     )
-    resp = http.get(
+    # A POST form: a batch of names with all their spellings makes a URL
+    # of around 8 KB, too long for a GET (#444).
+    resp = http.post(
         SPARQL_URL,
-        params={"query": query, "format": "json"},
+        data={"query": query, "format": "json"},
         headers={**HEADERS, "Accept": "application/sparql-results+json"},
         timeout=TIMEOUT,
     )
@@ -264,7 +298,8 @@ def resolve_label_logos(
         chunk = labels[i : i + batch]
         try:
             matches = wikidata_matches(chunk, http)
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError) as err:
+            logger.warning("Label logos: Wikidata lookup failed: %s", err)
             break  # Wikidata is down or throttling: stop this round
         titles = []
         for label in chunk:
@@ -273,7 +308,8 @@ def resolve_label_logos(
                 titles += [it["title"] for it in items if it["title"]]
         try:
             wiki = wikipedia_images(list(dict.fromkeys(titles)), http) if titles else {}
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError) as err:
+            logger.warning("Label logos: Wikipedia lookup failed: %s", err)
             wiki = None  # labels that needed Wikipedia are retried later
         for label in chunk:
             items = matches.get(label["key"], [])
@@ -297,7 +333,8 @@ def resolve_label_logos(
                     found = fanart_logo(mbid, fanart_key, http)
                     if found:
                         break
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as err:
+                logger.warning("Label logos: fanart.tv lookup failed: %s", err)
                 continue  # retried on a later request
             resolved[label["key"]] = found
     return resolved, len(labels) - len(resolved)

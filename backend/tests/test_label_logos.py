@@ -66,14 +66,21 @@ class FakeHttp:
         self.sparql_status = sparql_status
         self.calls = []
 
-    def get(self, url, params=None, headers=None, timeout=None):
-        self.calls.append((url, params, headers))
+    def post(self, url, data=None, headers=None, timeout=None):
+        # SPARQL goes as a POST: a batch of names is too long for a URL (#444).
+        self.calls.append((url, data, headers))
         if "query.wikidata.org" in url:
             if self.sparql_status != 200:
                 return _resp(status=self.sparql_status)
-            q = params["query"]
+            q = data["query"]
             rows = [r for r in self.rows if f'"{r["name"]["value"]}"@' in q]
             return _resp(payload={"results": {"bindings": rows}})
+        raise AssertionError(f"unexpected POST {url}")
+
+    def get(self, url, params=None, headers=None, timeout=None):
+        self.calls.append((url, params, headers))
+        if "query.wikidata.org" in url:
+            raise AssertionError("SPARQL must be a POST")
         if "en.wikipedia.org" in url:
             if self.wiki_status != 200:
                 return _resp(status=self.wiki_status)
@@ -430,13 +437,13 @@ def test_resolve_takes_wikidata_then_fanart_and_caches_misses():
 def test_resolve_queries_wikidata_in_batches_within_budget():
     clock = Clock()
     http = FakeHttp()
-    real_get = http.get
+    real_post = http.post
 
-    def slow_get(*a, **k):
+    def slow_post(*a, **k):
         clock.advance(4)
-        return real_get(*a, **k)
+        return real_post(*a, **k)
 
-    http.get = slow_get
+    http.post = slow_post
     labels = [{"key": f"l{i}", "name": f"Label {i}"} for i in range(100)]
     resolved, pending = resolve_label_logos(
         labels, http, budget=10, batch=25, now=clock.now
@@ -454,6 +461,62 @@ def test_resolve_stops_and_leaves_labels_uncached_when_wikidata_fails():
     )
     assert resolved == {}
     assert pending == 2
+
+
+def test_resolve_logs_why_wikidata_failed(caplog):
+    http = FakeHttp(sparql_status=414)
+    with caplog.at_level("WARNING", logger="label_logos"):
+        resolve_label_logos([{"key": "warp", "name": "Warp"}], http, budget=30)
+    assert "Wikidata" in caplog.text and "414" in caplog.text
+
+
+def test_wikidata_matches_send_the_query_as_a_post_form():
+    http = FakeHttp(rows=[_row("Warp", "Q2", "Warp.svg")])
+    out = wikidata_matches([{"key": "warp", "name": "Warp"}], http)
+    url, data, headers = http.calls[0]
+    assert url == "https://query.wikidata.org/sparql"
+    assert data["format"] == "json" and '"Warp"@en' in data["query"]
+    assert out["warp"][0]["logo"].endswith("Warp.svg?width=330")
+
+
+def test_direct_logo_url_skips_the_commons_redirect_for_svg():
+    import hashlib
+
+    from label_logos import direct_logo_url
+
+    name = "XL_Recordings_Logo.svg"
+    h = hashlib.md5(name.encode()).hexdigest()
+    assert direct_logo_url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/XL%20Recordings%20Logo.svg?width=330"
+    ) == (
+        f"https://upload.wikimedia.org/wikipedia/commons/thumb/{h[0]}/{h[:2]}/"
+        f"{name}/330px-{name}.png"
+    )
+    # First letter is capitalised the way Commons stores file names.
+    assert "/Abc.svg/330px-Abc.svg.png" in direct_logo_url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/abc.svg?width=330"
+    )
+    # Non-ASCII names are hashed as UTF-8 and quoted in the path.
+    accented = direct_logo_url(
+        "https://commons.wikimedia.org/wiki/Special:FilePath/D%C3%A9cca.svg?width=330"
+    )
+    h2 = hashlib.md5("Décca.svg".encode()).hexdigest()
+    assert (
+        f"/thumb/{h2[0]}/{h2[:2]}/D%C3%A9cca.svg/330px-D%C3%A9cca.svg.png" in accented
+    )
+
+
+def test_direct_logo_url_leaves_other_urls_alone():
+    from label_logos import direct_logo_url
+
+    for url in [
+        # A raster image smaller than 330 px has no 330 px thumbnail.
+        "https://commons.wikimedia.org/wiki/Special:FilePath/XO%20-%202.gif?width=330",
+        "https://thumb.wikimedia.org/wikipedia/en/thumb/6/6f/4AD.svg/330px-4AD.svg.png",
+        "https://f/warp.png",
+        None,
+    ]:
+        assert direct_logo_url(url) == url
 
 
 def test_resolve_without_fanart_key_skips_fanart():
@@ -544,6 +607,20 @@ def test_endpoint_returns_cached_logos_without_lookups(monkeypatch):
     }
     called.assert_not_called()
     db.table.return_value.update.assert_not_called()
+
+
+def test_endpoint_answers_commons_svg_logos_without_the_redirect(monkeypatch):
+    monkeypatch.delenv("FANART_TV_API_KEY", raising=False)
+    url = "https://commons.wikimedia.org/wiki/Special:FilePath/SubPop.svg?width=330"
+    _setup(_logos_db({"sub pop": {"url": url, "dark": False}}))
+    monkeypatch.setattr(label_logos, "resolve_label_logos", MagicMock())
+    res = client.post(
+        "/library/label-logos", json={"labels": [{"key": "sub pop", "name": "Sub Pop"}]}
+    )
+    assert res.json()["label_logos"]["sub pop"] == {
+        "url": label_logos.direct_logo_url(url),
+        "dark": False,
+    }
 
 
 def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
