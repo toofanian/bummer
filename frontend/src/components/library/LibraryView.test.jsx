@@ -302,6 +302,17 @@ describe('LibraryView (desktop)', () => {
     expect(within(screen.getByTestId('label-row-Gravel Pit Records')).queryByTestId('label-logo')).not.toBeInTheDocument()
   })
 
+  it('shows a blank tile, not a cover, for a label whose logo is not known yet (#425)', () => {
+    renderView({ tab: 'labels', labelLogos: { 'gravel pit': null } })
+    const pending = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('label-logo-pending')
+    expect(pending.querySelector('img')).toBeNull()
+    // A label known to have no logo keeps its cover.
+    const gravel = screen.getByTestId('label-row-Gravel Pit Records')
+    expect(within(gravel).queryByTestId('label-logo-pending')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(within(screen.getByTestId('label-tile-Blue Lantern')).getByTestId('label-logo-pending')).toBeInTheDocument()
+  })
+
   it('puts a white logo on a dark tile, in the grid too', () => {
     renderView({ tab: 'labels', labelLogos: { 'blue lantern': { url: 'https://l/w.png', dark: true } } })
     fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))

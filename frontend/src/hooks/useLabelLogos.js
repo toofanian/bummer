@@ -19,9 +19,14 @@ const BACKOFF_MS = [5000, 15000, 60000]
  * while some are pending it asks again: soon after a round that found
  * something, and with growing waits (`backoffMs`) after one that failed or
  * found nothing, giving up once those run out (#294).
+ *
+ * `seed` holds answers already known (the cached ones GET /startup sends), so
+ * they show at once and are never asked for. A label with no answer yet is
+ * missing from the result (callers show a blank tile, not a cover that a logo
+ * then replaces); once the hook gives up, the labels left answer null.
  */
-export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 1000, backoffMs = BACKOFF_MS }) {
-  const [logos, setLogos] = useState({})
+export function useLabelLogos({ enabled, albums, aliases, seed, fetchLogos, retryMs = 1000, backoffMs = BACKOFF_MS }) {
+  const [found, setFound] = useState({})
   // Keys already answered; only touched inside the effect.
   const known = useRef(new Set())
   // The lookup in flight, if any (a promise that never rejects).
@@ -34,8 +39,17 @@ export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 
     let timer = null
     let misses = 0
     const later = ms => { if (!cancelled) timer = setTimeout(round, ms) }
+    const answered = key => known.current.has(key) || (seed != null && key in seed)
+    const giveUp = () => {
+      const left = refs.filter(r => !answered(r.key))
+      if (cancelled || left.length === 0) return
+      // Not asked for again this session; the next open tries them again.
+      for (const r of left) known.current.add(r.key)
+      setFound(prev => ({ ...Object.fromEntries(left.map(r => [r.key, null])), ...prev }))
+    }
     const stalled = () => {
       if (misses < backoffMs.length) later(backoffMs[misses])
+      else giveUp()
       misses += 1
     }
     function round() {
@@ -43,15 +57,15 @@ export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 
       // mid-lookup), so its labels are not asked for twice (#316).
       Promise.resolve(inFlight.current).then(() => {
         if (cancelled) return
-        const missing = refs.filter(r => !known.current.has(r.key))
+        const missing = refs.filter(r => !answered(r.key))
         if (missing.length === 0) return
         const lookup = Promise.resolve()
           .then(() => fetchLogos(missing))
           .then(data => {
             // Kept even if this run was replaced: the answer is still good.
-            const found = data?.label_logos ?? {}
-            for (const k of Object.keys(found)) known.current.add(k)
-            if (Object.keys(found).length > 0) setLogos(prev => ({ ...prev, ...found }))
+            const answers = data?.label_logos ?? {}
+            for (const k of Object.keys(answers)) known.current.add(k)
+            if (Object.keys(answers).length > 0) setFound(prev => ({ ...prev, ...answers }))
             return data
           })
         inFlight.current = lookup.catch(() => {})
@@ -70,7 +84,7 @@ export function useLabelLogos({ enabled, albums, aliases, fetchLogos, retryMs = 
     }
     round()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [refs, fetchLogos, retryMs, backoffMs])
+  }, [refs, seed, fetchLogos, retryMs, backoffMs])
 
-  return logos
+  return useMemo(() => ({ ...seed, ...found }), [seed, found])
 }
