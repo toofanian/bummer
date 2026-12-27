@@ -330,7 +330,7 @@ export default function LibraryFilter({
   const tagsPane = (
     <>
       {!inTitle && controls}
-      <div className={sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-4' : ''}>
+      <div className={sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pt-2 pb-4' : ''}>
         {naming && (
           <div className={sheet ? 'px-4' : 'px-1'}>
             <NameInput
@@ -377,7 +377,7 @@ export default function LibraryFilter({
   const genresPane = (
     <div className={scroll}>
       {builtIn.genres.length ? (
-        <div role="group" aria-label="Genres" className={`flex flex-wrap ${sheet ? 'gap-2 p-4' : 'gap-1.5 px-0.5 pt-1'}`}>
+        <div role="group" aria-label="Genres" className={`flex flex-wrap ${sheet ? 'gap-2 px-4 pt-3 pb-4' : 'gap-1.5 px-0.5 pt-1'}`}>
           {builtIn.genres.map(g => {
             const on = pickOf(picks, { kind: 'genre', id: g.id })
             const n = counts.genre.get(g.id) ?? g.count
@@ -403,7 +403,7 @@ export default function LibraryFilter({
 
   const decadesPane = (
     <div className={scroll}>
-      <div role="group" aria-label="Decades" className={`grid ${sheet ? 'grid-cols-3 gap-2.5 p-4' : 'grid-cols-2 gap-1.5 px-0.5 pt-1'}`}>
+      <div role="group" aria-label="Decades" className={`grid ${sheet ? 'grid-cols-3 gap-2.5 px-4 pt-3 pb-4' : 'grid-cols-2 gap-1.5 px-0.5 pt-1'}`}>
         {builtIn.decades.map(d => {
           const on = pickOf(picks, { kind: 'decade', id: d.id })
           const n = counts.decade.get(d.id) ?? 0
