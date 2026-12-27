@@ -451,6 +451,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         listen_counts: part('/library/listen-counts', b => b.counts),
         // Label logos already looked up, as the server's cache sends them.
         label_logos: { ...state.labelLogos },
+        label_logos_stale: [],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
