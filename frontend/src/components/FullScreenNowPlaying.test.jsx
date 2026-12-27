@@ -95,18 +95,6 @@ describe('FullScreenNowPlaying', () => {
     expect(screen.getByRole('button', { name: /next/i })).toBeInTheDocument()
   })
 
-  it('calls onSeek when the progress bar is tapped', () => {
-    const onSeek = vi.fn()
-    render(<FullScreenNowPlaying {...defaultProps} onSeek={onSeek} />)
-    const slider = screen.getByRole('slider', { name: /track progress/i })
-    Object.defineProperty(slider, 'getBoundingClientRect', {
-      value: () => ({ left: 0, width: 342, top: 0, bottom: 10, right: 342 }),
-    })
-    fireEvent.pointerDown(slider, { clientX: 171, pointerId: 1 })
-    // 171 / 342 = 50% of 180000ms = 90000
-    expect(onSeek).toHaveBeenCalledTimes(1)
-    expect(onSeek).toHaveBeenCalledWith(90000)
-  })
 })
 
 describe('polish (#324)', () => {
@@ -138,17 +126,62 @@ describe('polish (#324)', () => {
     expect(container.querySelector('input[type="range"]')).toBeNull()
   })
 
-  it('dragging the volume slider sets the volume', () => {
+  it('dragging the volume knob sets the volume', () => {
     vi.useFakeTimers()
     const onSetVolume = vi.fn()
     render(<FullScreenNowPlaying {...props} onSetVolume={onSetVolume} />)
     const slider = screen.getByRole('slider', { name: 'Volume' })
     box(slider)
-    fireEvent.pointerDown(slider, { clientX: 150, pointerId: 1 })
+    // Volume starts at 50: the knob sits at x=100 of 200.
+    fireEvent.pointerDown(slider, { clientX: 104, pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientX: 154, pointerId: 1 })
     expect(slider).toHaveAttribute('aria-valuenow', '75')
+    fireEvent.pointerUp(slider, { clientX: 154, pointerId: 1 })
     vi.advanceTimersByTime(400)
     expect(onSetVolume).toHaveBeenCalledWith(75)
     vi.useRealTimers()
+  })
+
+  it('tapping the volume track away from the knob does nothing (#417)', () => {
+    vi.useFakeTimers()
+    const onSetVolume = vi.fn()
+    render(<FullScreenNowPlaying {...props} onSetVolume={onSetVolume} />)
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    box(slider)
+    fireEvent.pointerDown(slider, { clientX: 190, pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientX: 195, pointerId: 1 })
+    fireEvent.pointerUp(slider, { clientX: 195, pointerId: 1 })
+    expect(slider).toHaveAttribute('aria-valuenow', '50')
+    vi.advanceTimersByTime(400)
+    expect(onSetVolume).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('tapping the progress bar away from the knob does not seek (#417)', () => {
+    const onSeek = vi.fn()
+    render(<FullScreenNowPlaying {...props} onSeek={onSeek} />)
+    const slider = screen.getByRole('slider', { name: 'Track progress' })
+    box(slider)
+    // 60s of 180s: the knob sits at x≈67 of 200.
+    fireEvent.pointerDown(slider, { clientX: 150, pointerId: 1 })
+    fireEvent.pointerUp(slider, { clientX: 150, pointerId: 1 })
+    expect(onSeek).not.toHaveBeenCalled()
+  })
+
+  it('dragging the progress knob seeks once, on release (#417)', () => {
+    const onSeek = vi.fn()
+    render(<FullScreenNowPlaying {...props} onSeek={onSeek} />)
+    const slider = screen.getByRole('slider', { name: 'Track progress' })
+    box(slider)
+    fireEvent.pointerDown(slider, { clientX: 70, pointerId: 1 })
+    // The knob follows the finger from where it was grabbed: +100px = +90s.
+    fireEvent.pointerMove(slider, { clientX: 120, pointerId: 1 })
+    fireEvent.pointerMove(slider, { clientX: 170, pointerId: 1 })
+    expect(onSeek).not.toHaveBeenCalled()
+    expect(slider).toHaveAttribute('aria-valuenow', '150000')
+    fireEvent.pointerUp(slider, { clientX: 170, pointerId: 1 })
+    expect(onSeek).toHaveBeenCalledTimes(1)
+    expect(onSeek).toHaveBeenCalledWith(150000)
   })
 
   it('arrow keys step the volume', () => {
@@ -285,6 +318,22 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     spy.mockRestore()
   })
 
+  it('the area that catches swipes never turns or shrinks, so a second swipe during a spin lands (#413)', () => {
+    let now = 0
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const onNext = vi.fn()
+    render(<FullScreenNowPlaying {...base} onNext={onNext} onPrevious={vi.fn()} />)
+    const cover = screen.getByTestId('now-playing-cover')
+    const area = screen.getByTestId('now-playing-cover-swipe')
+    expect(area).toContainElement(cover)
+    fireEvent.touchStart(area, t(300, 100)); now = 50; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(cover.style.transform).toMatch(/rotate/)
+    expect(area.style.transform).toBe('')
+    now = 300; fireEvent.touchStart(area, t(300, 100)); now = 350; fireEvent.touchMove(area, t(200, 100)); fireEvent.touchEnd(area, t(200, 100))
+    expect(onNext).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
+  })
+
   it('tapping Next or Previous spins the cover too, and skips once', async () => {
     const calls = []
     HTMLElement.prototype.animate = function (keyframes) {
@@ -300,7 +349,8 @@ describe('FullScreenNowPlaying cover swipe and rise (#344)', () => {
     expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(360deg) scale(1)')
     fireEvent.click(screen.getByRole('button', { name: 'Previous track' }))
     expect(onPrevious).toHaveBeenCalledTimes(1)
-    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(-360deg) scale(1)')
+    // Tapped during the Next spin, it turns a full turn back from there (#413).
+    expect(calls.at(-1).keyframes.at(-1).transform).toBe('rotate(0deg) scale(1)')
     delete HTMLElement.prototype.animate
   })
 
