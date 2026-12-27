@@ -334,3 +334,23 @@ describe('folders (tag manager)', () => {
     expect(state().collectionTags.filter(r => r.tag_id === archive.id)).toEqual([])
   })
 })
+
+describe('tags on the album page (#407)', () => {
+  it('the add button opens the tag sheet; a tag picked there shows on the page and is saved', async () => {
+    render(<App />)
+    const album = albumNamed('Cumbia del Sol')
+    const tag = state().collections.find(c => !membersOf(c.name).includes(album.service_id))
+    const { user, row } = await openLibraryAndFind('Cumbia del Sol')
+    row.focus()
+    await user.keyboard('{Enter}')
+    const page = await screen.findByTestId('album-page')
+    expect(within(page).queryByRole('button', { name: tag.name })).toBeNull()
+    await user.click(within(page).getByRole('button', { name: 'Add tags' }))
+    await screen.findByPlaceholderText('Find a tag…')
+    await user.click(screen.getByRole('checkbox', { name: tag.name }))
+    await within(page).findByRole('button', { name: tag.name })
+    await waitFor(() => expect(membersOf(tag.name)).toContain(album.service_id))
+    // Still on the album page.
+    expect(screen.getByTestId('album-page')).toBeInTheDocument()
+  })
+})
