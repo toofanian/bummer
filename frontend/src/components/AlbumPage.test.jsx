@@ -455,11 +455,11 @@ describe('AlbumPage — pinned compact header (#406)', () => {
 
   it('phone: leaves room under Play for the strip, so it is in before track 1 reaches it', () => {
     renderPage()
-    // 56px strip, appearing as Play's top edge reaches the top: a 56px gap
-    // under the 44px button puts track 1 100px down, well clear of it.
+    // 56px strip, appearing as Play's top edge reaches the top: a 32px gap
+    // under the 44px button puts track 1 76px down, clear of it.
     expect(screen.getByTestId('album-compact-header')).toHaveClass('h-14')
     const tracks = screen.getByTestId('album-page-tracks')
-    expect(tracks).toHaveClass('pt-14')
+    expect(tracks).toHaveClass('pt-8')
     expect(tracks).toHaveClass('md:pt-5')
   })
 
