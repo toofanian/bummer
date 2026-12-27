@@ -89,6 +89,7 @@ import { demoActive } from './demo/install'
 import { useDemoMenu } from './demo/secretMenu'
 import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
+import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
@@ -655,18 +656,22 @@ export default function App() {
 
   const serviceType = localStorage.getItem('music_service_type') || 'spotify'
 
+  // Album plays are counted from Spotify's listening history, not on Play
+  // (#419): refresh the counts when the sync logged any.
+  const refreshListenCounts = useCallback(() => {
+    apiFetch('/library/listen-counts', { background: true }, sessionRef.current)
+      .then(jsonOrThrow)
+      .then(data => { if (data?.counts) setListenCounts(data.counts) })
+      .catch(() => {})
+  }, [])
+  useHistorySync({ session: serviceType === 'spotify' ? session : null, trackId: playback.track?.service_id ?? null, onLogged: refreshListenCounts })
+
   const handlePlay = useCallback(async (albumId) => {
     // Apple Music: deep-link to the native app instead of controlling playback
     if (serviceType === 'apple_music') {
       const album = albums.find(a => a.service_id === albumId)
       const url = album?.catalog_url || `https://music.apple.com/album/${albumId}`
       window.open(url, '_blank')
-      // Log the play intent for history/recommendations
-      apiFetch('/home/history/log', {
-        method: 'POST',
-        background: true,
-        body: JSON.stringify({ album_id: albumId }),
-      }, sessionRef.current).catch(() => {})
       return null
     }
 
@@ -691,17 +696,6 @@ export default function App() {
         } else {
           showPlaybackErrorRef.current("Couldn't start playback. Try again.")
         }
-      }
-      if (!err) {
-        apiFetch('/home/history/log', {
-          method: 'POST',
-          background: true,
-          body: JSON.stringify({ album_id: albumId }),
-        }, sessionRef.current).catch(() => {})
-        setListenCounts(prev => ({
-          ...prev,
-          [albumId]: (prev[albumId] || 0) + 1,
-        }))
       }
       return err
     }

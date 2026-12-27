@@ -1794,7 +1794,7 @@ describe('App — listen counts', () => {
     clearLocalStorageCache()
   })
 
-  it('increments listen count locally after playing an album', async () => {
+  it('pressing Play does not count a play by itself (#419)', async () => {
     window.matchMedia = vi.fn().mockImplementation(query => ({
       matches: false,
       media: query,
@@ -1860,13 +1860,12 @@ describe('App — listen counts', () => {
     await userEvent.click(within(albumPage).getByRole('button', { name: 'Play' }))
     await userEvent.click(within(albumPage).getByRole('button', { name: 'Back' }))
 
-    // After playing, the listen count should increment from 3 to 4
-    await waitFor(() => {
-      expect(historyLogCalled).toBe(true)
-    })
-    await waitFor(() => {
-      expect(screen.getByText('4')).toBeInTheDocument()
-    })
+    // Pressing Play alone is not a play: it counts once three tracks in a
+    // row have played through, which the history sync finds.
+    await new Promise(r => setTimeout(r, 50))
+    expect(historyLogCalled).toBe(false)
+    expect(screen.getByText('3')).toBeInTheDocument()
+    expect(screen.queryByText('4')).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })

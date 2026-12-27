@@ -65,7 +65,7 @@ function noActiveDevice() {
 }
 
 describe('playing albums', () => {
-  it('Play on the album page plays the album and logs a play', async () => {
+  it('Play on the album page plays the album without counting a play yet (#419)', async () => {
     render(<App />)
     const { user, row, cell } = await openLibraryRow('Brass Republic')
     const album = albumNamed('Brass Republic')
@@ -73,8 +73,22 @@ describe('playing albums', () => {
     const plays = playsOf()
     await playFromAlbumPage(user, cell)
     await waitFor(() => expect(playCalls().at(-1).body).toEqual({ context_uri: `spotify:album:${album.service_id}` }))
-    await waitFor(() => expect(playsOf()).toBe(plays + 1))
     await waitFor(() => expect(row).toHaveClass('now-playing'))
+    expect(harness.callsTo('POST', '/home/history/log')).toHaveLength(0)
+    expect(playsOf()).toBe(plays)
+  })
+
+  it('checks listening history on open and shows a counted play (#419)', async () => {
+    const album = albumNamed('Brass Republic')
+    const playsOf = () => state().playHistory.filter(p => p.album_id === album.service_id).length
+    const plays = playsOf()
+    // Three tracks of the album played through while the app was closed.
+    demo.backend.simulateListen(album.service_id, 3)
+    render(<App />)
+    await waitFor(() => expect(harness.callsTo('POST', '/home/history/sync').length).toBeGreaterThan(0))
+    await waitFor(() => expect(playsOf()).toBe(plays + 1))
+    const { row } = await openLibraryRow('Brass Republic')
+    await waitFor(() => expect(within(row).getByTestId('album-plays')).toHaveTextContent(String(plays + 1)))
   })
 
   it('Enter on a focused row opens the album page, whose Play plays it', async () => {

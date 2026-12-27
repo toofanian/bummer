@@ -1,13 +1,24 @@
+import logging
 import random
 from datetime import datetime, timedelta, timezone
 
+import spotipy
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 
+from album_listens import album_plays_from_recent
 from auth_middleware import get_authed_db, get_current_user
-from db import Client, run_concurrently
+from db import Client, get_service_db, run_concurrently
 from routers.library import get_album_cache
+from spotify_client import (
+    SpotifyReauthRequired,
+    forget_spotify_token,
+    get_spotify_for_user,
+    get_user_spotify,
+)
 from validation import ServiceId
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/home", tags=["home"])
 
@@ -22,10 +33,95 @@ def log_play(
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
-    db.table("play_history").insert(
-        {"album_id": body.album_id, "user_id": user["user_id"]}
-    ).execute()
+    # The same listen can be logged twice: by two open devices, or by the
+    # app and a history sync. One play of an album per few minutes (#419).
+    since = (datetime.now(timezone.utc) - LOG_DEDUP_WINDOW).isoformat()
+    just_logged = (
+        db.table("play_history")
+        .select("played_at")
+        .eq("album_id", body.album_id)
+        .gte("played_at", since)
+        .limit(1)
+        .execute()
+    ).data
+    if not just_logged:
+        db.table("play_history").insert(
+            {"album_id": body.album_id, "user_id": user["user_id"]}
+        ).execute()
     return Response(status_code=204)
+
+
+LOG_DEDUP_WINDOW = timedelta(minutes=10)
+# A logged play this close to a listen's span is that listen.
+SYNC_DEDUP_SLACK = timedelta(minutes=2)
+
+
+def _is_missing_scope(exc: spotipy.exceptions.SpotifyException) -> bool:
+    return exc.http_status in (401, 403)
+
+
+def _recently_played(sp: spotipy.Spotify, user_id: str) -> list[dict]:
+    try:
+        return (sp.current_user_recently_played(limit=50) or {}).get("items") or []
+    except spotipy.exceptions.SpotifyException as exc:
+        if not _is_missing_scope(exc):
+            raise
+    # This instance may still hold the token from before the user reconnected
+    # with the new permission: try once with the stored one.
+    forget_spotify_token(user_id)
+    fresh = get_spotify_for_user(user_id, get_service_db())
+    try:
+        return (fresh.current_user_recently_played(limit=50) or {}).get("items") or []
+    except spotipy.exceptions.SpotifyException as exc:
+        if not _is_missing_scope(exc):
+            raise
+        logger.info("Recently played needs a new Spotify permission: user=%s", user_id)
+        raise SpotifyReauthRequired(
+            "Spotify needs a new permission to count album plays. Reconnect."
+        ) from exc
+
+
+def _parse_time(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+@router.post("/history/sync")
+def sync_history(
+    sp: spotipy.Spotify = Depends(get_user_spotify),
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Logs album plays from Spotify's recently played list (#419): listening
+    the app didn't see, such as with the app closed or on another device."""
+    user_id = user["user_id"]
+    plays = album_plays_from_recent(_recently_played(sp, user_id))
+    if not plays:
+        return {"logged": 0}
+    since = (min(p["start"] for p in plays) - SYNC_DEDUP_SLACK).isoformat()
+    logged = (
+        db.table("play_history")
+        .select("album_id, played_at")
+        .gte("played_at", since)
+        .execute()
+    ).data or []
+    known = [(r["album_id"], _parse_time(r["played_at"])) for r in logged]
+    new_rows = []
+    for play in plays:
+        lo = play["start"] - SYNC_DEDUP_SLACK
+        hi = play["end"] + SYNC_DEDUP_SLACK
+        if any(aid == play["album_id"] and lo <= at <= hi for aid, at in known):
+            continue
+        new_rows.append(
+            {
+                "album_id": play["album_id"],
+                "user_id": user_id,
+                "played_at": play["counted_at"].isoformat(),
+            }
+        )
+        known.append((play["album_id"], play["counted_at"]))
+    if new_rows:
+        db.table("play_history").insert(new_rows).execute()
+    return {"logged": len(new_rows)}
 
 
 def _build_album_lookup(album_cache):

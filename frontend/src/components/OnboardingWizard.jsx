@@ -589,6 +589,7 @@ const PERMISSIONS = [
   'See your saved albums and tracks',
   "See what's playing and on which device",
   'Control playback: play, pause, skip, pick a device',
+  "See what you've listened to recently",
 ]
 
 function ConnectStep({ session, clientId, error, onBack, onChangeClientId }) {
