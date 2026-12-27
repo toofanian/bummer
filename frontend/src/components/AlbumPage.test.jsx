@@ -363,13 +363,15 @@ describe('AlbumPage header cover', () => {
 })
 
 describe('AlbumPage — pinned compact header (#406)', () => {
-  // jsdom has no layout: place the big header's bottom edge by hand, then
-  // scroll the pane, so the page sees the header go off the top.
-  function scrollTo(top, headerBottom) {
+  // jsdom has no layout: place the big header and its Play button (by
+  // default the last 44px of it) by hand, then scroll the pane.
+  function scrollTo(top, headerBottom, playTop = headerBottom - 44) {
     const pane = screen.getByTestId('album-page-scroll')
     const header = screen.getByTestId('album-page-header')
+    const play = within(header).getByRole('button', { name: 'Play' })
     pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
     header.getBoundingClientRect = () => ({ top: headerBottom - 400, bottom: headerBottom, left: 0, right: 393, width: 393, height: 400 })
+    play.getBoundingClientRect = () => ({ top: playTop, bottom: playTop + 44, left: 0, right: 393, width: 393, height: 44 })
     pane.scrollTop = top
     pane.dispatchEvent(new Event('scroll'))
   }
@@ -407,6 +409,15 @@ describe('AlbumPage — pinned compact header (#406)', () => {
     act(() => scrollTo(420, 30))
     act(() => scrollTo(100, 350))
     expect(screen.getByTestId('album-compact-header')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('appears as the big Play row starts crossing the top, not after the whole header', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(300, 120, 60))
+    expect(screen.getByTestId('album-compact-header')).toHaveAttribute('aria-hidden', 'true')
+    act(() => scrollTo(316, 104, 44))
+    expect(screen.getByTestId('album-compact-header')).not.toHaveAttribute('aria-hidden')
   })
 
   it('sits outside the scroll pane, so a bounce cannot drag it (#291)', () => {

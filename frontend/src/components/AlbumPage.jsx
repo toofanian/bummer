@@ -160,17 +160,17 @@ export default function AlbumPage({
     if (err) setPendingTrack(p => (p === t ? null : p))
   }
 
-  // The strip shows once the big header's bottom edge is above the top of
-  // the scroll pane.
+  // The strip shows as the big Play button starts crossing the top of the
+  // scroll pane, not after the whole header has gone.
   const scrollRef = useRef(null)
-  const headerRef = useRef(null)
+  const playRef = useRef(null)
   const [compact, setCompact] = useState(false)
   useEffect(() => {
     const pane = scrollRef.current
     function check() {
-      const header = headerRef.current
-      if (!header) return
-      const past = pane.scrollTop > 0 && header.getBoundingClientRect().bottom <= pane.getBoundingClientRect().top
+      const play = playRef.current
+      if (!play) return
+      const past = pane.scrollTop > 0 && play.getBoundingClientRect().top <= pane.getBoundingClientRect().top
       setCompact(past)
     }
     pane.addEventListener('scroll', check, { passive: true })
@@ -217,7 +217,7 @@ export default function AlbumPage({
         */}
         <div data-testid="album-page-layout" className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
           <aside data-testid="album-page-side" data-nav-scroll="album-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
-            <div ref={headerRef} data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
+            <div data-testid="album-page-header" className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               {album.image_url
                 ? <img src={albumArt(album.image_url, 640)} alt={album.name} className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] object-cover flex-shrink-0 shadow-lg" />
                 : <div className="w-56 h-56 mx-auto md:mx-0 md:w-full md:h-auto md:aspect-square mt-1 rounded-[3px] flex-shrink-0 bg-surface-2" />}
@@ -227,6 +227,7 @@ export default function AlbumPage({
                   <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
                 </p>
                 <button
+                  ref={playRef}
                   type="button"
                   onClick={() => onPlay(album.service_id)}
                   className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
