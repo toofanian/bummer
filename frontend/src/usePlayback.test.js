@@ -622,6 +622,38 @@ describe('seek', () => {
       body: JSON.stringify({ position_ms: 120000 }),
     }))
   })
+  it('moves the progress to the new spot at once, before Spotify answers (#417)', async () => {
+    let finishSeek
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) {
+        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      }
+      return new Promise(resolve => { finishSeek = () => resolve({ ok: true, status: 204 }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+
+    let pending
+    act(() => { pending = result.current.seek(120000) })
+    expect(result.current.state.track.progress_ms).toBe(120000)
+    await act(async () => { finishSeek(); await pending })
+  })
+
+  it('puts the old position back when the seek fails (#417)', async () => {
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (url.includes('/playback/state')) {
+        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      }
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({}) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+
+    await act(async () => { await result.current.seek(120000) })
+    expect(result.current.state.track.progress_ms).toBe(45000)
+  })
 })
 
 describe('reconciliation fetches', () => {

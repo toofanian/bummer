@@ -288,10 +288,24 @@ export function usePlayback(session = null) {
     return null
   }, [applySnapshot])
 
-  const seek = useCallback((positionMs) => control('/playback/seek', {
-    method: 'PUT',
-    body: JSON.stringify({ position_ms: positionMs }),
-  }), [control])
+  // Seeks show the new spot at once (#417), so the knob doesn't jump back to
+  // the old one while Spotify answers; a failed seek puts the old one back.
+  const seek = useCallback(async (positionMs) => {
+    const before = stateRef.current
+    if (before.track) {
+      setState(prev => (prev.track
+        ? { ...prev, track: { ...prev.track, progress_ms: positionMs }, progress_at: Date.now() }
+        : prev))
+    }
+    const err = await control('/playback/seek', {
+      method: 'PUT',
+      body: JSON.stringify({ position_ms: positionMs }),
+    })
+    if (err && before.track) {
+      setState(prev => ({ ...prev, track: before.track, progress_at: before.progress_at }))
+    }
+    return err
+  }, [control])
 
   return { state, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, fetchQueue, seek, transferPlayback }
 }
