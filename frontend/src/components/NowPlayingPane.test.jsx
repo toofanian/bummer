@@ -186,6 +186,29 @@ describe('NowPlayingPane', () => {
     expect(activeTrack.closest('[data-active="true"]')).not.toBeNull()
   })
 
+  it('marks the playing track like the phone player does: amber, with bars for its number', async () => {
+    const onFetchTracks = vi.fn().mockResolvedValue(TRACKS)
+    render(
+      <NowPlayingPane
+        state={PLAYING_STATE}
+        open={true}
+        onClose={vi.fn()}
+        onFetchTracks={onFetchTracks}
+        albumServiceId="abc123"
+      />
+    )
+    const row = (await screen.findByText('No Ordinary Love')).closest('[data-active="true"]')
+    expect(row.className).toContain('text-accent')
+    expect(row.querySelector('[data-playing-bars]')).not.toBeNull()
+  })
+
+  it('closes with an icon, not a text ✕', () => {
+    render(<NowPlayingPane state={PLAYING_STATE} open={true} onClose={vi.fn()} onFetchTracks={vi.fn()} albumServiceId={null} />)
+    const close = screen.getByRole('button', { name: 'Close now playing' })
+    expect(close.querySelector('svg')).not.toBeNull()
+    expect(close.textContent).toBe('')
+  })
+
   it('does not mark other tracks as active', async () => {
     const onFetchTracks = vi.fn().mockResolvedValue(TRACKS)
     render(

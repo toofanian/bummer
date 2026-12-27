@@ -1,4 +1,5 @@
 import { TrackRowsSkeleton } from './ui/Skeleton'
+import { XIcon } from 'lucide-react'
 import { albumArt } from '../lib/albumArt'
 import { useEffect, useState } from 'react'
 
@@ -58,6 +59,9 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
  *   albumServiceId  — string | null  service_id of the currently playing album
  *   albumImageUrl   — string | undefined  album art URL for the vinyl label
  */
+// Same mark as the phone player's track list.
+const PlayingBars = () => <svg data-playing-bars width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="1" y="5" width="2.5" height="8" rx="1" /><rect x="5.75" y="1" width="2.5" height="12" rx="1" /><rect x="10.5" y="7" width="2.5" height="6" rx="1" /></svg>
+
 export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
@@ -108,19 +112,20 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
         <span className="text-[15px] font-semibold text-text">Now playing</span>
         <button
           aria-label="Close now playing"
-          className="bg-transparent border-none text-text-dim cursor-pointer py-1 px-1.5 rounded text-base leading-none transition-colors duration-150 hover:text-text"
+          className="tap-target inline-flex items-center bg-transparent border-none text-text-dim cursor-pointer p-1 rounded transition-colors duration-150 hover:text-text"
           onClick={onClose}
         >
-          ✕
+          <XIcon size={18} aria-hidden="true" />
         </button>
       </div>
 
       {/* Album / artist section */}
       {track ? (
-        <div className="px-4 pt-6 pb-4 border-b border-border flex-shrink-0 flex flex-col items-center gap-3">
+        <div className="px-4 pt-6 pb-4 border-b border-border flex-shrink-0 flex flex-col items-center gap-1">
           <div className="flex justify-center">
             <VinylRecord isPlaying={state.is_playing} albumImageUrl={albumImageUrl} size={180} />
           </div>
+          <div className="h-2" aria-hidden="true" />
           {detailsAlbum && onOpenAlbum ? (
             <button
               type="button"
@@ -139,14 +144,14 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           )}
         </div>
       ) : (
-        <div className="p-4 text-sm text-text-dim italic">Nothing playing</div>
+        <div className="p-4 text-sm text-text-dim">Nothing playing.</div>
       )}
 
       {/* Track list */}
       {track && (
         <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain py-2">
           {albumServiceId === null ? (
-            <div className="p-4 text-sm text-text-dim italic">Track list unavailable</div>
+            <div className="p-4 text-sm text-text-dim">Track list unavailable.</div>
           ) : tracksLoading ? (
             <TrackRowsSkeleton className="flex flex-col px-4" />
           ) : (
@@ -157,12 +162,12 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
                 <div
                   key={t.track_number}
                   data-active={isActive ? 'true' : undefined}
-                  className={`now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150${clickable ? ' hover:bg-hover active:bg-selected' : ''}`}
+                  className={`now-playing-track-row flex items-center gap-2.5 py-[7px] px-4 transition-colors duration-150${isActive ? ' text-accent' : ''}${clickable ? ' hover:bg-hover active:bg-selected' : ''}`}
                   style={{ cursor: clickable ? 'pointer' : 'default' }}
                   onClick={onPlayTrack ? () => onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${albumServiceId}`) : undefined}
                 >
-                  <span className="text-xs text-text-dim min-w-[18px] text-right flex-shrink-0">{t.track_number}</span>
-                  <span className={`text-sm flex-1 truncate ${isActive ? 'text-text font-semibold' : 'text-text-dim font-normal'}`}>{t.name}</span>
+                  <span className={`text-xs min-w-[18px] flex justify-end flex-shrink-0 tabular-nums ${isActive ? '' : 'text-text-dim'}`}>{isActive ? <PlayingBars /> : t.track_number}</span>
+                  <span className={`text-sm flex-1 truncate ${isActive ? 'font-semibold' : 'text-text font-normal'}`}>{t.name}</span>
                   <span className="text-xs text-text-dim flex-shrink-0">{t.duration}</span>
                 </div>
               )
