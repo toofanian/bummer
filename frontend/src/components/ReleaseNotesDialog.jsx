@@ -8,12 +8,12 @@ import TabBar from './TabBar'
 
 // Release notes from Settings (#382): the app's bottom sheet on phones
 // (slides up, swipe down to close), a centered panel on desktop. `releases`
-// is null while loading. Two tabs: Releases (open first: what's on beta but not
-// yet released (#458, `beta`, null when none), then every release of the
-// current major version, then one row per older major version that opens to
-// its releases) and Roadmap (open milestones). No tabs without a roadmap.
+// is null while loading. Three tabs (#458): Prod (open first: every release of
+// the current major version, then one row per older major version that opens
+// to its releases), Beta (what's on beta but not yet released, `beta`, null
+// when none) and Roadmap (open milestones).
 export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null, failed, desktop, onClose }) {
-  const [tab, setTab] = useState('releases')
+  const [tab, setTab] = useState('prod')
   let body
   if (releases === null) {
     body = <div className="flex justify-center py-10"><Spinner size={18} label="Loading release notes" /></div>
@@ -21,33 +21,32 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
     body = <p className="py-10 text-center text-sm text-text-dim">Couldn&apos;t load release notes.</p>
   } else {
     const { current, older } = groupByMajor(releases)
-    const releasesBody = (
+    const prod = releases.length === 0 ? (
+      <p className="py-6 text-center text-sm text-text-dim">No releases yet.</p>
+    ) : (
       <div className="flex flex-col gap-3">
-        {beta && (
-          <ol className="m-0 p-0 list-none">
-            <ReleaseCard release={{ ...beta, version: 'Beta', date: null }} />
+        <ol className="m-0 p-0 list-none flex flex-col gap-3">
+          {current.map((r, i) => <ReleaseCard key={r.version} release={r} latest={i === 0} />)}
+        </ol>
+        {older.length > 0 && (
+          <ol className="m-0 mt-1 p-0 list-none rounded-xl bg-surface-2 divide-y divide-border overflow-hidden">
+            {older.map(g => <OlderMajor key={g.major} group={g} />)}
           </ol>
-        )}
-        {releases.length === 0 ? (
-          <p className="py-6 text-center text-sm text-text-dim">No releases yet.</p>
-        ) : (
-          <>
-            <ol className="m-0 p-0 list-none flex flex-col gap-3">
-              {current.map((r, i) => <ReleaseCard key={r.version} release={r} latest={i === 0} />)}
-            </ol>
-            {older.length > 0 && (
-              <ol className="m-0 mt-1 p-0 list-none rounded-xl bg-surface-2 divide-y divide-border overflow-hidden">
-                {older.map(g => <OlderMajor key={g.major} group={g} />)}
-              </ol>
-            )}
-          </>
         )}
       </div>
     )
-    body = roadmap.length === 0 ? releasesBody : (
+    const betaBody = beta ? (
+      <div className="rounded-xl bg-surface-2 px-4 pt-0.5 pb-4"><ReleaseGroups release={beta} /></div>
+    ) : (
+      <p className="py-6 text-center text-sm text-text-dim">Nothing on beta that prod doesn&apos;t have.</p>
+    )
+    const roadmapBody = roadmap.length > 0
+      ? <Roadmap roadmap={roadmap} />
+      : <p className="py-6 text-center text-sm text-text-dim">Nothing planned yet.</p>
+    body = (
       <div className="flex flex-col gap-4">
         <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} ariaLabel="Release notes" />
-        {tab === 'roadmap' ? <Roadmap roadmap={roadmap} /> : releasesBody}
+        {tab === 'beta' ? betaBody : tab === 'roadmap' ? roadmapBody : prod}
       </div>
     )
   }
@@ -62,7 +61,7 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
   return <DesktopPanel title="Release notes" onClose={onClose}>{body}</DesktopPanel>
 }
 
-const TABS = [{ id: 'releases', label: 'Releases' }, { id: 'roadmap', label: 'Roadmap' }]
+const TABS = [{ id: 'prod', label: 'Prod' }, { id: 'beta', label: 'Beta' }, { id: 'roadmap', label: 'Roadmap' }]
 
 // What's coming: open milestones, in order.
 function Roadmap({ roadmap }) {

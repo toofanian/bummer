@@ -437,51 +437,44 @@ describe('SettingsPage', () => {
       restore()
     })
 
-    it('opens on the releases, with the roadmap in its own tab', async () => {
-      answerReleases()
+    async function openNotes() {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
       const dialog = await screen.findByRole('dialog', { name: /release notes/i })
       await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
-      expect(within(dialog).getByRole('tab', { name: 'Releases' })).toHaveAttribute('aria-selected', 'true')
+      return dialog
+    }
+
+    it('has Prod, Beta and Roadmap tabs, opening on Prod (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: ['Tag sheet scroll'] })
+      const dialog = await openNotes()
+      const tabs = within(dialog).getAllByRole('tab')
+      expect(tabs.map(t => t.textContent)).toEqual(['Prod', 'Beta', 'Roadmap'])
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+      expect(dialog).not.toHaveTextContent('Album plays')
       expect(dialog).not.toHaveTextContent('Tags and discovery')
-      fireEvent.click(within(dialog).getByRole('tab', { name: 'Roadmap' }))
+      expect(dialog).toHaveTextContent('Latest')
+
+      fireEvent.click(tabs[1])
+      expect(dialog).toHaveTextContent('Album plays')
+      expect(dialog).toHaveTextContent('Tag sheet scroll')
+      expect(dialog).not.toHaveTextContent('v1.3.0')
+
+      fireEvent.click(tabs[2])
       expect(dialog).toHaveTextContent('Tags and discovery')
       expect(dialog).toHaveTextContent('Search for albums')
       expect(dialog).toHaveTextContent('Apple Music compatibility')
       expect(dialog).not.toHaveTextContent('v1.3.0')
+      expect(dialog).not.toHaveTextContent('Album plays')
     })
 
-    it('has no tabs when there is no roadmap', async () => {
-      answerReleases(RELEASES, [])
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
-      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
-      expect(within(dialog).queryByRole('tab')).toBeNull()
-    })
-
-    it('shows what is on beta above the releases (#458)', async () => {
-      answerReleases(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: ['Tag sheet scroll'] })
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
-      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('Album plays'))
-      expect(within(dialog).getByRole('heading', { name: 'Beta' })).toBeInTheDocument()
-      expect(dialog).toHaveTextContent('Tag sheet scroll')
-      const text = dialog.textContent
-      expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
-      // The newest production release is still the latest one.
-      expect(dialog).toHaveTextContent('Latest')
-    })
-
-    it('has no beta section when beta matches production (#458)', async () => {
-      answerReleases()
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
-      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
-      expect(within(dialog).queryByRole('heading', { name: 'Beta' })).toBeNull()
+    it('keeps the Beta and Roadmap tabs when they are empty (#458)', async () => {
+      answerReleases(RELEASES, [], null)
+      const dialog = await openNotes()
+      fireEvent.click(within(dialog).getByRole('tab', { name: 'Beta' }))
+      expect(dialog).toHaveTextContent('Nothing on beta that prod doesn\'t have.')
+      fireEvent.click(within(dialog).getByRole('tab', { name: 'Roadmap' }))
+      expect(dialog).toHaveTextContent('Nothing planned yet.')
     })
 
     it('opens every release of the current major version and folds older majors', async () => {

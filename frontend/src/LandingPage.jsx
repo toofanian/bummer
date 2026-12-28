@@ -216,7 +216,7 @@ function ReleaseGroups({ release }) {
 
 function ReleaseNotes() {
   const { releases, roadmap, beta, failed } = useReleaseNotes()
-  const [tab, setTab] = useState('releases')
+  const [tab, setTab] = useState('prod')
   if (releases === null) return <p className="lp-lead">Loading…</p>
   if (failed) {
     return (
@@ -227,55 +227,48 @@ function ReleaseNotes() {
     )
   }
   const groups = groupByMajor(releases)
-  const releasesBody = (
-    <>
-      {beta && (
-        <div className="lp-release lp-release--beta">
-          <div className="lp-release-head"><h2 className="lp-h3">Beta</h2></div>
-          <ReleaseGroups release={beta} />
-        </div>
-      )}
-      {releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (
-        <ol className="lp-releases">
-          {groups.current.map(r => <ReleaseEntry key={r.version} release={r} />)}
-          {groups.older.map(g => (
-            <li key={g.major}>
-              <details className="lp-release-older">
-                <summary>
-                  <span className="lp-release-older-version">v{g.major}.x</span>
-                  <span className="lp-release-older-count">{releaseCount(g.releases.length)}</span>
-                </summary>
-                <ol className="lp-releases">
-                  {g.releases.map(r => <ReleaseEntry key={r.version} release={r} />)}
-                </ol>
-              </details>
-            </li>
-          ))}
-        </ol>
-      )}
-    </>
+  const prod = releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (
+    <ol className="lp-releases">
+      {groups.current.map(r => <ReleaseEntry key={r.version} release={r} />)}
+      {groups.older.map(g => (
+        <li key={g.major}>
+          <details className="lp-release-older">
+            <summary>
+              <span className="lp-release-older-version">v{g.major}.x</span>
+              <span className="lp-release-older-count">{releaseCount(g.releases.length)}</span>
+            </summary>
+            <ol className="lp-releases">
+              {g.releases.map(r => <ReleaseEntry key={r.version} release={r} />)}
+            </ol>
+          </details>
+        </li>
+      ))}
+    </ol>
   )
-  if (roadmap.length === 0) return <div className="lp-releases-wrap">{releasesBody}</div>
+  const betaBody = beta
+    ? <div className="lp-release lp-release--beta"><ReleaseGroups release={beta} /></div>
+    : <p className="lp-lead">Nothing on beta that prod doesn&apos;t have.</p>
+  const roadmapBody = roadmap.length === 0 ? <p className="lp-lead">Nothing planned yet.</p> : (
+    <div className="lp-roadmap">
+      {roadmap.map(m => (
+        <div key={m.title} className="lp-roadmap-item">
+          <div className="lp-roadmap-head">
+            {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
+            <h2 className="lp-roadmap-title">{m.title}</h2>
+          </div>
+          {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
+        </div>
+      ))}
+    </div>
+  )
   return (
     <div className="lp-releases-wrap">
       <div role="tablist" aria-label="Release notes" className="lp-show-tabs lp-notes-tabs">
-        {[['releases', 'Releases'], ['roadmap', 'Roadmap']].map(([id, label]) => (
+        {[['prod', 'Prod'], ['beta', 'Beta'], ['roadmap', 'Roadmap']].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
-      {tab === 'roadmap' ? (
-        <div className="lp-roadmap">
-          {roadmap.map(m => (
-            <div key={m.title} className="lp-roadmap-item">
-              <div className="lp-roadmap-head">
-                {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
-                <h2 className="lp-roadmap-title">{m.title}</h2>
-              </div>
-              {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
-            </div>
-          ))}
-        </div>
-      ) : releasesBody}
+      {tab === 'beta' ? betaBody : tab === 'roadmap' ? roadmapBody : prod}
     </div>
   )
 }

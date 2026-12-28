@@ -155,25 +155,21 @@ describe('Release notes page (#382)', () => {
     expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('opens on the releases, with the roadmap in its own tab', async () => {
-    vi.stubGlobal('fetch', fetchOk())
-    render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'v1.3.0' })
-    expect(screen.getByRole('tab', { name: 'Releases' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByText('Tags section')).toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: 'Roadmap' }))
-    expect(screen.getByRole('heading', { name: 'Tags and discovery' })).toBeInTheDocument()
-    expect(screen.getByText('Tags section')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'v1.3.0' })).toBeNull()
-  })
-
-  it('shows what is on beta above the releases (#458)', async () => {
+  it('has Prod, Beta and Roadmap tabs, opening on Prod (#458)', async () => {
     vi.stubGlobal('fetch', fetchOk(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] }))
     render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'Beta' })
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    const tabs = within(screen.getByRole('tablist', { name: /release notes/i })).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Prod', 'Beta', 'Roadmap'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Album plays')).toBeNull()
+    expect(screen.queryByText('Tags section')).toBeNull()
+    fireEvent.click(tabs[1])
     expect(screen.getByText('Album plays')).toBeInTheDocument()
-    const text = document.body.textContent
-    expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
+    expect(screen.queryByRole('heading', { name: 'v1.3.0' })).toBeNull()
+    fireEvent.click(tabs[2])
+    expect(screen.getByRole('heading', { name: 'Tags and discovery' })).toBeInTheDocument()
+    expect(screen.getByText('Tags section')).toBeInTheDocument()
   })
 
   it('opens every release of the current major version and folds older majors', async () => {
