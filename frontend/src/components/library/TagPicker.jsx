@@ -133,7 +133,7 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
             </label>
           )
         })}
-        {!rows.some(r => r.kind === 'tag') && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
+        {q && !rows.some(r => r.kind === 'tag') && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
       </div>
     </div>
   )

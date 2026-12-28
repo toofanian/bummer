@@ -9,7 +9,7 @@ async function addToCollectionFromLibrary(page, albumTitle, collectionName) {
   const row = albumRow(page, albumTitle)
   await row.getByRole('button', { name: /^(Add tag|\d+ tags?)$/ }).click()
   const picker = page.getByRole('dialog', { name: `Tags for ${albumTitle}` })
-  await picker.getByPlaceholder('Find or make a tag').fill(collectionName)
+  await picker.getByPlaceholder('Search tags').fill(collectionName)
   await picker.getByRole('checkbox', { name: collectionName, exact: true }).check()
   // The picker stays open for more tags; a click outside closes it.
   await page.getByTestId('tag-picker-backdrop').click({ position: { x: 10, y: 300 } })
@@ -78,7 +78,7 @@ test('create a new tag from the tag picker', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Search…' }).fill('Bootleg')
   await albumRow(page, 'Bootleg').getByRole('button', { name: 'Add tag' }).click()
   const picker = page.getByRole('dialog', { name: 'Tags for Bootleg' })
-  await picker.getByPlaceholder('Find or make a tag').fill('Late night drives')
+  await picker.getByPlaceholder('Search tags').fill('Late night drives')
   await picker.getByRole('button', { name: 'Create tag “Late night drives”' }).click()
   // The tag is created and the album added to it.
   await expect(albumRow(page, 'Bootleg').getByRole('button', { name: '1 tag' })).toBeVisible()

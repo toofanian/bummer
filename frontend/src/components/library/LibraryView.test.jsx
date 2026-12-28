@@ -181,7 +181,7 @@ describe('LibraryView (desktop)', () => {
 
   it('one field over the tag tree finds tags and makes them (#462)', () => {
     const h = renderView()
-    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
     fireEvent.change(field, { target: { value: 'cal' } })
     const tree = screen.getByRole('tree', { name: 'Tags' })
     // The match shows inside its open folder; the rest are gone.
@@ -204,14 +204,14 @@ describe('LibraryView (desktop)', () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    expect(screen.getByRole('textbox', { name: 'Find or make a tag' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Search tags' })).toHaveFocus()
     expect(screen.queryByPlaceholderText('New tag name')).not.toBeInTheDocument()
   })
 
   it('makes a tag inside the folder that is picked', () => {
     const h = renderView()
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
-    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
     fireEvent.change(field, { target: { value: 'Rainy day' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(h.onCreateTag).toHaveBeenCalledWith('Rainy day', 'f-moods')

@@ -253,7 +253,7 @@ describe('failed saves are reported', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^library( syncing)?$/i }))
     await userEvent.click(await screen.findByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    await userEvent.type(screen.getByPlaceholderText('Find or make a tag'), 'Road trip{Enter}')
+    await userEvent.type(screen.getByPlaceholderText('Search tags'), 'Road trip{Enter}')
     expect(await screen.findByText(/couldn.t create .road trip./i)).toBeInTheDocument()
   })
 

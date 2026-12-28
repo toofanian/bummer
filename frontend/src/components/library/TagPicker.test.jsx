@@ -49,8 +49,8 @@ describe('TagPicker', () => {
 
   it('one field finds a tag and makes one (#462)', () => {
     renderPicker()
-    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
-    expect(field).toHaveAttribute('placeholder', 'Find or make a tag')
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    expect(field).toHaveAttribute('placeholder', 'Search tags')
     expect(field).toHaveAttribute('enterkeyhint', 'done')
     // No second "new tag" box anywhere.
     expect(screen.queryByRole('button', { name: 'New tag' })).not.toBeInTheDocument()
@@ -61,7 +61,7 @@ describe('TagPicker', () => {
 
   it('a visible Create button, right under the field, makes the typed tag', () => {
     const h = renderPicker()
-    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
     fireEvent.change(field, { target: { value: 'Late night' } })
     const create = screen.getByRole('button', { name: 'Create tag “Late night”' })
     // Above the list, so the phone keyboard never covers it.
@@ -71,9 +71,16 @@ describe('TagPicker', () => {
     expect(field).toHaveValue('')
   })
 
+  it('says nothing matches only while searching, not when folders are closed', () => {
+    render(<TagPicker album={album} collections={[{ id: 't3', name: 'Rainy' }]} tree={{ folders: [{ kind: 'folder', id: 'f1', name: 'Moods', children: [{ kind: 'tag', id: 't3', name: 'Rainy' }] }], tags: [] }} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByText('No tags match.')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'zzz' } })
+    expect(screen.getByText('No tags match.')).toBeInTheDocument()
+  })
+
   it('Enter makes the typed tag too', () => {
     const h = renderPicker()
-    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
     fireEvent.change(field, { target: { value: 'Car' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(h.onCreate).toHaveBeenCalledWith('Car')
@@ -81,9 +88,9 @@ describe('TagPicker', () => {
 
   it('no Create button when a tag already has that name: pick it instead', () => {
     const h = renderPicker()
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find or make a tag' }), { target: { value: 'sunday COFFEE' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'sunday COFFEE' } })
     expect(screen.queryByRole('button', { name: /^Create tag/ })).not.toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Find or make a tag' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search tags' }), { key: 'Enter' })
     expect(h.onCreate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sunday coffee' }))
     expect(h.onToggle).toHaveBeenCalledWith('t2', true)
@@ -91,7 +98,7 @@ describe('TagPicker', () => {
 
   it('closes on Escape and on a click outside', () => {
     const h = renderPicker()
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Find or make a tag' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search tags' }), { key: 'Escape' })
     expect(h.onClose).toHaveBeenCalledTimes(1)
     fireEvent.pointerDown(screen.getByTestId('tag-picker-backdrop'))
     expect(h.onClose).toHaveBeenCalledTimes(2)
@@ -144,7 +151,7 @@ describe('TagPicker with the tag tree (#354)', () => {
   it('a new tag shows open under No folder', () => {
     const onCreate = vi.fn()
     const { rerender } = render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={onCreate} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find or make a tag' }), { target: { value: 'Gym' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'Gym' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create tag “Gym”' }))
     expect(onCreate).toHaveBeenCalledWith('Gym')
     const withGym = { ...tree, tags: [...tree.tags, { kind: 'tag', id: 't9', name: 'Gym' }] }
@@ -154,7 +161,7 @@ describe('TagPicker with the tag tree (#354)', () => {
 
   it('search keeps the folders of the tags that match', () => {
     render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find or make a tag' }), { target: { value: 'sun' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'sun' } })
     expect(rows()).toEqual(['Moods', 'Calm', 'Sunday coffee'])
   })
 })

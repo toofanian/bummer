@@ -30,8 +30,8 @@ export default function TagSearch({ value, onChange, exists, onCreate, focusAsk 
         ref={inputRef}
         autoFocus={autoFocus}
         className={`w-full ${big ? '!text-base' : '!text-[13px] !py-1'}`}
-        placeholder="Find or make a tag"
-        aria-label="Find or make a tag"
+        placeholder="Search tags"
+        aria-label="Search tags"
         autoComplete="off"
         enterKeyHint="done"
         value={value}

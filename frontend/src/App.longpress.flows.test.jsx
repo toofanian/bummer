@@ -92,7 +92,7 @@ describe('album tile menu', () => {
     const { user, tile } = await libraryTile('Quarry')
     await openMenu(user, tile)
     await user.click(within(await screen.findByRole('menu', { name: 'Quarry' })).getByRole('menuitem', { name: 'Tags' }))
-    within(await screen.findByRole('dialog', { name: 'Tags for Quarry' })).getByPlaceholderText('Find or make a tag')
+    within(await screen.findByRole('dialog', { name: 'Tags for Quarry' })).getByPlaceholderText('Search tags')
   })
 
   it('sets rotation from a Home tile', async () => {
