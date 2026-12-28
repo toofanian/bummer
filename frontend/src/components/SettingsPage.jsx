@@ -200,7 +200,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
         )}
 
         {notesOpen && (
-          <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
+          <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} beta={notes.beta} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
         )}
 
         {deleteModalOpen && (

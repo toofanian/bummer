@@ -125,7 +125,7 @@ describe('Release notes page (#382)', () => {
     { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
   ]
   const ROADMAP = [{ label: 'Next', title: 'Tags and discovery', items: ['Tags section'] }]
-  const fetchOk = (releases = RELEASES, roadmap = ROADMAP) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap }) })
+  const fetchOk = (releases = RELEASES, roadmap = ROADMAP, beta = null) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap, beta }) })
 
   afterEach(() => vi.unstubAllGlobals())
 
@@ -161,6 +161,16 @@ describe('Release notes page (#382)', () => {
     await screen.findByRole('heading', { name: 'Tags and discovery' })
     expect(screen.getByText('Up next')).toBeInTheDocument()
     expect(screen.getByText('Tags section')).toBeInTheDocument()
+  })
+
+  it('shows what is on beta between the roadmap and the releases (#458)', async () => {
+    vi.stubGlobal('fetch', fetchOk(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] }))
+    render(<LandingPage page="releases" />)
+    await screen.findByRole('heading', { name: 'Beta' })
+    expect(screen.getByText('Album plays')).toBeInTheDocument()
+    const text = document.body.textContent
+    expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('Album plays'))
+    expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
   })
 
   it('opens every release of the current major version and folds older majors', async () => {

@@ -215,7 +215,7 @@ function ReleaseGroups({ release }) {
 }
 
 function ReleaseNotes() {
-  const { releases, roadmap, failed } = useReleaseNotes()
+  const { releases, roadmap, beta, failed } = useReleaseNotes()
   if (releases === null) return <p className="lp-lead">Loading…</p>
   if (failed) {
     return (
@@ -240,6 +240,12 @@ function ReleaseNotes() {
               {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
             </div>
           ))}
+        </div>
+      )}
+      {beta && (
+        <div className="lp-release lp-release--beta">
+          <div className="lp-release-head"><h2 className="lp-h3">Beta</h2></div>
+          <ReleaseGroups release={beta} />
         </div>
       )}
       {releases.length === 0 ? <p className="lp-lead">No releases yet.</p> : (

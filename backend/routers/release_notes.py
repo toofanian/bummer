@@ -5,6 +5,9 @@ every ship to production. This route reads them back for the app's Settings
 and the landing site's /releases page. No sign-in: the notes are public.
 Editing a release's notes on GitHub changes what users see within the cache
 window.
+
+Beta (#458): the prerelease tagged `beta` (Beta notes workflow) lists what
+beta has that production doesn't yet; it is returned as `beta`, or null.
 """
 
 import logging
@@ -22,8 +25,9 @@ router = APIRouter()
 
 REPO = "toofanian/bummer"
 CACHE_SECONDS = 600
-_cache = {"at": 0.0, "releases": None, "roadmap": []}
+_cache = {"at": 0.0, "releases": None, "roadmap": [], "beta": None}
 SKIP_LABEL = "internal"
+BETA_TAG = "beta"
 
 _HEADING = re.compile(r"^#{1,6}\s*(.*)$")
 _BULLET = re.compile(r"^[-*+]\s+(.*)$")
@@ -33,6 +37,7 @@ def clear_cache():
     _cache["at"] = 0.0
     _cache["releases"] = None
     _cache["roadmap"] = []
+    _cache["beta"] = None
 
 
 def _plain(text):
@@ -115,8 +120,19 @@ def _fetch():
     # the latest few in full and the rest as a compact list.
     data = _get(f"https://api.github.com/repos/{REPO}/releases?per_page=100")
     releases = []
+    beta = None
     for r in data:
-        if r.get("draft") or r.get("prerelease"):
+        if r.get("draft"):
+            continue
+        if r.get("prerelease"):
+            if r.get("tag_name") == BETA_TAG and beta is None:
+                new, improved, fixed = parse_body(r.get("body"))
+                beta = {
+                    "date": r.get("published_at"),
+                    "new": new,
+                    "improved": improved,
+                    "fixed": fixed,
+                }
             continue
         new, improved, fixed = parse_body(r.get("body"))
         releases.append(
@@ -128,7 +144,7 @@ def _fetch():
                 "fixed": fixed,
             }
         )
-    return releases
+    return releases, beta
 
 
 @router.get("/release-notes")
@@ -136,7 +152,7 @@ def get_release_notes():
     now = time.time()
     if _cache["releases"] is None or now - _cache["at"] > CACHE_SECONDS:
         try:
-            _cache["releases"] = _fetch()
+            _cache["releases"], _cache["beta"] = _fetch()
             _cache["at"] = now
             try:
                 _cache["roadmap"] = _fetch_roadmap()
@@ -154,7 +170,11 @@ def get_release_notes():
                     },
                 )
     return JSONResponse(
-        content={"releases": _cache["releases"], "roadmap": _cache["roadmap"]},
+        content={
+            "releases": _cache["releases"],
+            "roadmap": _cache["roadmap"],
+            "beta": _cache["beta"],
+        },
         headers={
             "Cache-Control": f"public, max-age=300, s-maxage={CACHE_SECONDS}, stale-while-revalidate=86400"
         },

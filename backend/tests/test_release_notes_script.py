@@ -29,6 +29,14 @@ spec.loader.exec_module(rn)
         ("  #12:   Spaces around  (#13)  ", (12, "Spaces around", [13])),
         ("#368: Landing (#370) (#380)", (368, "Landing", [370, 380])),
         ("Stop deploying main (#358) (#359)", (358, "Stop deploying main", [359])),
+        (
+            "#447, #450, #451: Security round 3 (#448)",
+            (447, "Security round 3", [450, 451, 448]),
+        ),
+        (
+            "#444: Load label logos early (main copy of #445) (#457)",
+            (444, "Load label logos early", [457]),
+        ),
     ],
 )
 def test_parse_subject(subject, expected):
@@ -191,3 +199,52 @@ def test_collect_skips_changes_an_earlier_release_already_shipped():
         released=["#368: Landing page (#370)", "#1: First (#2)"],
     )
     assert out == groups(improved=["Tags tab"])
+
+
+# --- Beta notes (#458): what's on rc but not yet on production ----------------
+
+
+def _fake_git(monkeypatch, commits, prod_subjects, labels=None):
+    calls = {}
+
+    def shipped(base, sha):
+        calls["span"] = (base, sha)
+        return commits
+
+    def git(*args):
+        assert args == ("log", "--format=%s", "origin/production")
+        return "\n".join(prod_subjects) + "\n"
+
+    monkeypatch.setattr(rn, "shipped_commits", shipped)
+    monkeypatch.setattr(rn, "git", git)
+    monkeypatch.setattr(rn, "github_labels", lambda n: (labels or {}).get(n, set()))
+    return calls
+
+
+def test_beta_notes_cover_rc_commits_production_lacks(monkeypatch, tmp_path):
+    calls = _fake_git(
+        monkeypatch,
+        [
+            commit("#9: Album plays (#10)"),
+            commit("#7: Fix the tag sheet scroll (#8)"),
+            commit("#5: Landing page (#6)"),
+        ],
+        ["#5: Landing page (#6)", "#1: First (#2)"],
+        labels={9: {"feature"}},
+    )
+    rn.beta_main("abc123", "origin/production", tmp_path)
+    assert calls["span"] == ("origin/production", "abc123")
+    assert (tmp_path / "notes.md").read_text() == (
+        "### New\n- Album plays\n\n### Fixed\n- Fix the tag sheet scroll\n"
+    )
+    assert not (tmp_path / "tag").exists()
+
+
+def test_beta_notes_write_nothing_when_beta_matches_production(monkeypatch, tmp_path):
+    _fake_git(
+        monkeypatch,
+        [commit("#5: Docs only (#6)", files=["README.md"])],
+        [],
+    )
+    rn.beta_main("abc123", "origin/production", tmp_path)
+    assert not (tmp_path / "notes.md").exists()

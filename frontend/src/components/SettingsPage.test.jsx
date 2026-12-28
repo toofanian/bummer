@@ -402,9 +402,9 @@ describe('SettingsPage', () => {
       { label: 'After', title: 'Apple Music', items: ['Apple Music compatibility'] },
     ]
 
-    function answerReleases(releases = RELEASES, roadmap = ROADMAP) {
+    function answerReleases(releases = RELEASES, roadmap = ROADMAP, beta = null) {
       fetch.mockImplementation(async url => (String(url).endsWith('/release-notes')
-        ? { ok: true, json: async () => ({ releases, roadmap }) }
+        ? { ok: true, json: async () => ({ releases, roadmap, beta }) }
         : { ok: false, status: 404, json: async () => ({}) }))
     }
 
@@ -448,6 +448,30 @@ describe('SettingsPage', () => {
       expect(dialog).toHaveTextContent('Apple Music compatibility')
       const text = dialog.textContent
       expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
+    })
+
+    it('shows what is on beta between the roadmap and the releases (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: ['Tag sheet scroll'] })
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('Album plays'))
+      expect(within(dialog).getByRole('heading', { name: 'Beta' })).toBeInTheDocument()
+      expect(dialog).toHaveTextContent('Tag sheet scroll')
+      const text = dialog.textContent
+      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('Album plays'))
+      expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
+      // The newest production release is still the latest one.
+      expect(dialog).toHaveTextContent('Latest')
+    })
+
+    it('has no beta section when beta matches production (#458)', async () => {
+      answerReleases()
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      expect(within(dialog).queryByRole('heading', { name: 'Beta' })).toBeNull()
     })
 
     it('opens every release of the current major version and folds older majors', async () => {

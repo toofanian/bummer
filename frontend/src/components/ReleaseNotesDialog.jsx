@@ -7,10 +7,11 @@ import { ChevronIcon } from './icons'
 
 // Release notes from Settings (#382): the app's bottom sheet on phones
 // (slides up, swipe down to close), a centered panel on desktop. `releases`
-// is null while loading. The roadmap (open milestones) comes first, then every
+// is null while loading. The roadmap (open milestones) comes first, then what's
+// on beta but not yet released (#458, `beta`, null when none), then every
 // release of the current major version, then one row per older major version
 // that opens to its releases.
-export default function ReleaseNotesDialog({ releases, roadmap = [], failed, desktop, onClose }) {
+export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null, failed, desktop, onClose }) {
   let body
   if (releases === null) {
     body = <div className="flex justify-center py-10"><Spinner size={18} label="Loading release notes" /></div>
@@ -45,11 +46,16 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], failed, des
             ))}
           </section>
         )}
+        {beta && (
+          <ol className="m-0 p-0 list-none">
+            <ReleaseCard release={{ ...beta, version: 'Beta', date: null }} />
+          </ol>
+        )}
         {releases.length === 0 ? (
           <p className="py-6 text-center text-sm text-text-dim">No releases yet.</p>
         ) : (
           <section className="flex flex-col gap-2">
-            {roadmap.length > 0 && <SectionLabel>Released</SectionLabel>}
+            {(roadmap.length > 0 || beta) && <SectionLabel>Released</SectionLabel>}
             <ol className="m-0 p-0 list-none flex flex-col gap-3">
               {current.map((r, i) => <ReleaseCard key={r.version} release={r} latest={i === 0} />)}
             </ol>
