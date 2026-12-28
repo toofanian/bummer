@@ -134,3 +134,34 @@ export function noFolderDrop(drag, target) {
   if (target.id === NO_FOLDER) return [d, { position: 'into', id: null }]
   return [d, { ...target, parentId: real(target.parentId ?? null) }]
 }
+
+// One field finds and makes tags (#462). -----------------------------------
+
+/** The tree cut down to the tags whose name holds `query` and the folders they sit in. */
+export function filterTagTree(tree, query) {
+  const q = (query ?? '').trim().toLowerCase()
+  if (!q) return tree
+  const hit = n => n.name.toLowerCase().includes(q)
+  const prune = nodes => nodes.flatMap(n => {
+    if (n.kind === 'tag') return hit(n) ? [n] : []
+    const children = prune(n.children)
+    return children.length ? [{ ...n, children }] : []
+  })
+  return { folders: prune(tree.folders), tags: tree.tags.filter(hit) }
+}
+
+/** Every folder id in the tree, outer folders first. */
+export function folderIdsOf(tree) {
+  const ids = []
+  const walk = nodes => nodes.forEach(n => { if (n.kind === 'folder') { ids.push(n.id); walk(n.children) } })
+  walk(tree.folders)
+  return ids
+}
+
+/** Whether a tag in the tree has exactly this name, case and edge spaces ignored. */
+export function hasTagNamed(tree, name) {
+  const q = (name ?? '').trim().toLowerCase()
+  if (!q) return false
+  const walk = nodes => nodes.some(n => (n.kind === 'tag' ? n.name.toLowerCase() === q : walk(n.children)))
+  return walk(tree.tags) || walk(tree.folders)
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER, filterTagTree, folderIdsOf, hasTagNamed } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -105,5 +105,36 @@ describe('withNoFolder (#354)', () => {
     expect(noFolderDrop({ kind: 'folder', id: 'f', parentId: null }, { position: 'after', kind: 'folder', id: NO_FOLDER, parentId: null }))
       .toEqual([{ kind: 'folder', id: 'f', parentId: null }, { position: 'into', id: null }])
     expect(noFolderDrop({ kind: 'folder', id: NO_FOLDER, parentId: null }, { position: 'into', id: 'f' })).toBeNull()
+  })
+})
+
+describe('filterTagTree (#462)', () => {
+  const tree = {
+    folders: [
+      { kind: 'folder', id: 'f1', name: 'Moods', children: [
+        { kind: 'folder', id: 'f2', name: 'Calm', children: [{ kind: 'tag', id: 't1', name: 'Sunday drive' }] },
+        { kind: 'tag', id: 't2', name: 'Rainy' },
+      ] },
+    ],
+    tags: [{ kind: 'tag', id: 't3', name: 'Driving' }, { kind: 'tag', id: 't4', name: 'Gym' }],
+  }
+
+  it('keeps the whole tree with no query', () => {
+    expect(filterTagTree(tree, '  ')).toBe(tree)
+  })
+
+  it('keeps matching tags and the folders they sit in, case ignored', () => {
+    expect(filterTagTree(tree, 'DRIV')).toEqual({
+      folders: [{ kind: 'folder', id: 'f1', name: 'Moods', children: [
+        { kind: 'folder', id: 'f2', name: 'Calm', children: [{ kind: 'tag', id: 't1', name: 'Sunday drive' }] },
+      ] }],
+      tags: [{ kind: 'tag', id: 't3', name: 'Driving' }],
+    })
+  })
+
+  it('lists every folder id and finds a tag by its exact name', () => {
+    expect(folderIdsOf(tree)).toEqual(['f1', 'f2'])
+    expect(hasTagNamed(tree, ' driving ')).toBe(true)
+    expect(hasTagNamed(tree, 'driv')).toBe(false)
   })
 })

@@ -179,22 +179,56 @@ describe('LibraryView (desktop)', () => {
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
   })
 
-  it('creates a tag from the filter +, inside the folder that is picked', () => {
+  it('one field over the tag tree finds tags and makes them (#462)', () => {
     const h = renderView()
+    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    fireEvent.change(field, { target: { value: 'cal' } })
+    const tree = screen.getByRole('tree', { name: 'Tags' })
+    // The match shows inside its open folder; the rest are gone.
+    expect(within(tree).getByText('Calm')).toBeInTheDocument()
+    expect(within(tree).queryByText('Everything I love')).not.toBeInTheDocument()
+    // Picking the match filters by it, like any tag.
+    fireEvent.click(within(tree).getByText('Calm'))
+    expect(h.onCreateTag).not.toHaveBeenCalled()
+
+    fireEvent.change(field, { target: { value: 'calm' } })
+    expect(screen.queryByRole('button', { name: /^Create tag/ })).not.toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'Late night' } })
+    expect(screen.getByText('No tags match.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag “Late night”' }))
+    expect(h.onCreateTag).toHaveBeenCalledWith('Late night', null)
+    expect(field).toHaveValue('')
+  })
+
+  it('New tag in the + menu goes to the same field', () => {
+    renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    let input = screen.getByPlaceholderText('New tag name')
-    fireEvent.change(input, { target: { value: 'Late night' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(h.onCreateTag).toHaveBeenCalledWith('Late night', null)
+    expect(screen.getByRole('textbox', { name: 'Find or make a tag' })).toHaveFocus()
+    expect(screen.queryByPlaceholderText('New tag name')).not.toBeInTheDocument()
+  })
 
+  it('makes a tag inside the folder that is picked', () => {
+    const h = renderView()
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
+    const field = screen.getByRole('textbox', { name: 'Find or make a tag' })
+    fireEvent.change(field, { target: { value: 'Rainy day' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(h.onCreateTag).toHaveBeenCalledWith('Rainy day', 'f-moods')
+  })
+
+  it('a new folder has a Create button and survives the keyboard closing', () => {
+    const h = renderView()
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
     fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
-    input = screen.getByPlaceholderText('New folder name')
+    const input = screen.getByPlaceholderText('New folder name')
     fireEvent.change(input, { target: { value: 'Rainy' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.blur(input)
+    expect(screen.getByPlaceholderText('New folder name')).toHaveValue('Rainy')
+    fireEvent.click(screen.getByRole('button', { name: 'Create folder “Rainy”' }))
     expect(h.onCreateFolder).toHaveBeenCalledWith('Rainy', 'f-moods')
+    expect(screen.queryByPlaceholderText('New folder name')).not.toBeInTheDocument()
   })
 
   it('deletes a tag from its menu', () => {
