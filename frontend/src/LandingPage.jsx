@@ -13,7 +13,6 @@ const REPO_URL = 'https://github.com/toofanian/bummer'
 const LINKS = {
   bug: `${REPO_URL}/issues/new?template=bug.yml`,
   idea: `${REPO_URL}/discussions/categories/ideas`,
-  backlog: 'https://github.com/users/toofanian/projects/3',
 }
 
 const NAV = [
@@ -321,9 +320,8 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
             </div>
           </div>
 
-          <section id="tour" className="lp-section lp-section--alt">
+          <section id="tour" aria-label="Tour" className="lp-section lp-section--alt">
             <div className="lp-wrap">
-              <SectionHead label="Tour" title="The main screens." />
               <Tour screen={screen} />
             </div>
           </section>
@@ -385,7 +383,6 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
             <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a>
             <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
-            <a href={LINKS.backlog} target="_blank" rel="noopener noreferrer">Backlog</a>
             <a href={RELEASES_PATH}>Release notes</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>

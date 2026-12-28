@@ -251,7 +251,7 @@
     var(--color-bg); }
 
 /* Tour: slideshow */
-.lp-show { margin-top: 32px; }
+.lp-show { margin-top: 0; }
 .lp-show-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   border-bottom: 1px solid var(--color-border);

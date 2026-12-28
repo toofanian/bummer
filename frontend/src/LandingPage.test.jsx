@@ -36,6 +36,20 @@ describe('LandingPage (#368)', () => {
     expect(within(footer).getByRole('link', { name: /release notes/i })).toHaveAttribute('href', '/releases')
   })
 
+  it('has no backlog link in the footer', () => {
+    render(<LandingPage />)
+    const footer = screen.getByRole('navigation', { name: /links/i })
+    expect(within(footer).queryByRole('link', { name: /backlog/i })).toBeNull()
+  })
+
+  it('opens the tour straight on the slideshow, with no section heading', () => {
+    render(<LandingPage />)
+    const tour = screen.getByRole('region', { name: 'Tour' })
+    expect(tour.id).toBe('tour')
+    expect(within(tour).queryByRole('heading', { level: 2 })).toBeNull()
+    expect(tour).not.toHaveTextContent(/the main screens/i)
+  })
+
   it('renders one slot per screenshot, each pointing at its file', () => {
     render(<LandingPage />)
     for (const s of SCREENS) {
