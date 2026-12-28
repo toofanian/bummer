@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
 import { FILTER_TABS, picksIn, pickOf, togglePick } from '../../lib/libraryFilter'
-import { NO_FOLDER, filterTagTree, folderIdsOf, hasTagNamed, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
+import { NO_FOLDER, hasTagNamed, noFolderDrop, tagMatches, tagsInFolder, withNoFolder } from '../../lib/tagTree'
 import { plural } from '../../lib/libraryGroups'
 import { useScrollPager } from '../../hooks/useScrollPager'
 import { FolderIcon, MoreIcon, PlusIcon, TagIcon } from '../icons'
@@ -11,7 +11,7 @@ import BottomSheet, { SheetTitleActions } from './BottomSheet'
 import { useSheetTitleSlot } from './sheetTitleSlot'
 import TagTree from './TagTree'
 import { Menu, NameInput } from './TagMenus'
-import TagSearch from './TagSearch'
+import TagSearch, { TagPath } from './TagSearch'
 import { RotationSymbol } from './RotationMenu'
 
 
@@ -254,8 +254,9 @@ export default function LibraryFilter({
   const tabIds = tabs.map(t => t.id)
   const activeTab = tabIds.includes(tab) ? tab : 'tags'
   const searching = !!query.trim()
-  const shownTree = useMemo(() => filterTagTree(realTree, query), [realTree, query])
-  const tree = useMemo(() => withNoFolder(shownTree), [shownTree])
+  const tree = useMemo(() => withNoFolder(realTree), [realTree])
+  // Searching lists matches flat, one line each with a folder breadcrumb (#462).
+  const matches = useMemo(() => tagMatches(realTree, query), [realTree, query])
   const hasTags = realTree.folders.length > 0 || realTree.tags.length > 0
   const canEdit = !!onTreeDrop && hasTags
   const isEditing = editing && canEdit && activeTab === 'tags'
@@ -374,18 +375,39 @@ export default function LibraryFilter({
               <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
             )}
           </div>
-        ) : searching && !shownTree.folders.length && !shownTree.tags.length ? (
-          <p className={`m-0 text-text-dim ${dim}`}>No tags match.</p>
+        ) : searching ? (
+          matches.length ? (
+            <ul aria-label="Matching tags" className={`m-0 p-0 list-none ${sheet ? '' : 'flex flex-col gap-px'}`}>
+              {matches.map(m => {
+                const on = pickOf(picks, { kind: 'tag', id: m.id })
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      className={`w-full flex items-center gap-2.5 text-left bg-transparent border-none rounded-none hover:bg-hover active:bg-hover ${
+                        sheet ? 'min-h-12 px-4 text-[15px]' : 'min-h-7 px-1.5 text-[13px] rounded'
+                      } ${on ? 'text-accent font-semibold' : 'text-text'}`}
+                      onClick={() => pick({ kind: 'tag', id: m.id })}
+                    >
+                      <span className="flex-shrink-0 flex text-accent"><TagIcon size={sheet ? 18 : 12} /></span>
+                      <span className={`min-w-0 truncate ${m.path.length ? 'flex-shrink-0 max-w-[60%]' : 'flex-1'}`}>{m.name}</span>
+                      {m.path.length > 0 && <TagPath path={m.path} className={`flex-1 font-normal ${sheet ? 'text-[12px]' : 'text-[11px]'}`} />}
+                      <span className={`flex-shrink-0 tabular-nums text-text-dim font-normal ${sheet ? 'text-[13px]' : 'text-[11px]'}`}>{counts.tags.get(m.id) ?? 0}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className={`m-0 text-text-dim ${dim}`}>No tags match.</p>
         ) : hasTags ? (
           <TagTree
-            // Searching shows every match: its folders all open.
-            key={searching ? `search:${query}` : 'all'}
             tree={tree}
             selected={tagPicks}
             onSelect={f => f && pick(f)}
             variant={sheet ? 'page' : 'sidebar'}
             folderPicks
-            initiallyOpen={searching ? [NO_FOLDER, ...folderIdsOf(shownTree)] : [NO_FOLDER]}
+            initiallyOpen={[NO_FOLDER]}
             rowDetail={rowDetail}
             renderExtra={tagExtra}
             editing={isEditing}

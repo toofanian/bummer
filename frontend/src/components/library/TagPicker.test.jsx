@@ -159,9 +159,16 @@ describe('TagPicker with the tag tree (#354)', () => {
     expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked()
   })
 
-  it('search keeps the folders of the tags that match', () => {
+  it('search shows each match on one line, its folders as a breadcrumb (#462)', () => {
     render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'sun' } })
-    expect(rows()).toEqual(['Moods', 'Calm', 'Sunday coffee'])
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['Sunday coffee'])
+    const row = screen.getAllByTestId('tag-picker-row')[0]
+    expect(within(row).getByTestId('tag-path')).toHaveTextContent('Moods›Calm')
+    // No folder rows while searching; loose tags have no breadcrumb.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'r' } })
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['Run club', 'Rainy'])
+    expect(screen.queryByRole('button', { name: 'Moods' })).toBeNull()
+    expect(within(screen.getAllByTestId('tag-picker-row')[0]).queryByTestId('tag-path')).toBeNull()
   })
 })

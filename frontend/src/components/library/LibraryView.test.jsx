@@ -183,12 +183,15 @@ describe('LibraryView (desktop)', () => {
     const h = renderView()
     const field = screen.getByRole('textbox', { name: 'Search tags' })
     fireEvent.change(field, { target: { value: 'cal' } })
-    const tree = screen.getByRole('tree', { name: 'Tags' })
-    // The match shows inside its open folder; the rest are gone.
-    expect(within(tree).getByText('Calm')).toBeInTheDocument()
-    expect(within(tree).queryByText('Everything I love')).not.toBeInTheDocument()
+    // Matches show flat, one line each, with their folders as a breadcrumb.
+    expect(screen.queryByRole('tree', { name: 'Tags' })).not.toBeInTheDocument()
+    const results = screen.getByRole('list', { name: 'Matching tags' })
+    const calm = within(results).getByRole('button', { name: /^Calm/ })
+    expect(within(calm).getByTestId('tag-path')).toHaveTextContent('Moods')
+    expect(within(results).queryByText('Everything I love')).not.toBeInTheDocument()
     // Picking the match filters by it, like any tag.
-    fireEvent.click(within(tree).getByText('Calm'))
+    fireEvent.click(calm)
+    expect(within(screen.getByRole('list', { name: 'Active filters' })).getByRole('button', { name: 'Remove Calm' })).toBeInTheDocument()
     expect(h.onCreateTag).not.toHaveBeenCalled()
 
     fireEvent.change(field, { target: { value: 'calm' } })

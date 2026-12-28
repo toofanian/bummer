@@ -59,3 +59,21 @@ export default function TagSearch({ value, onChange, exists, onCreate, focusAsk 
     </div>
   )
 }
+
+/**
+ * A tag's folders as a breadcrumb beside its name in search results (#462):
+ * every folder on the way, each name cut short as room runs out.
+ */
+export function TagPath({ path, className = '' }) {
+  if (!path?.length) return null
+  return (
+    <span data-testid="tag-path" className={`flex items-center min-w-0 text-text-dim ${className}`}>
+      {path.map((name, i) => (
+        <span key={i} className="contents">
+          {i > 0 && <span aria-hidden="true" className="flex-shrink-0 px-1">›</span>}
+          <span className="min-w-0 truncate">{name}</span>
+        </span>
+      ))}
+    </span>
+  )
+}

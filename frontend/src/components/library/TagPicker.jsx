@@ -6,8 +6,8 @@ import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
 import { albumSubject, artistNames } from '../../lib/sheetSubject'
 import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
-import { NO_FOLDER, withNoFolder } from '../../lib/tagTree'
-import TagSearch from './TagSearch'
+import { NO_FOLDER, tagMatches, withNoFolder } from '../../lib/tagTree'
+import TagSearch, { TagPath } from './TagSearch'
 
 const WIDTH = 300
 const MAX_H = 420
@@ -53,6 +53,12 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
   })
   const rows = useMemo(() => {
     if (!tree) return shown.map(c => ({ kind: 'tag', key: c.id, depth: 0, c }))
+    // Searching: each match on one line, its folders as a breadcrumb (#462),
+    // so matches deep in folders still show right under the field.
+    if (q) {
+      const byId = new Map(collections.map(c => [c.id, c]))
+      return tagMatches(tree, q).filter(m => byId.has(m.id)).map(m => ({ kind: 'tag', key: m.id, depth: 0, c: byId.get(m.id), path: m.path }))
+    }
     return treeRows(tree, new Map(collections.map(c => [c.id, c])), q, openKeys)
   }, [tree, shown, collections, q, openKeys])
   const indent = depth => ({ paddingLeft: `calc(${isMobile ? '1rem' : '0.75rem'} + ${depth * 16}px)` })
@@ -125,7 +131,8 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
                 onChange={() => onToggle(c.id, !checked)}
                 aria-label={c.name}
               />
-              <span className={`flex-1 min-w-0 truncate ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
+              <span className={`min-w-0 truncate ${row.path?.length ? 'flex-shrink-0 max-w-[65%]' : 'flex-1'} ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
+              {row.path?.length > 0 && <TagPath path={row.path} className="flex-1 text-xs" />}
               {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
               <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
                 {checked && <CheckIcon size={isMobile ? 18 : 14} />}
