@@ -4,14 +4,16 @@ import Spinner from './ui/Spinner'
 import BottomSheet from './library/BottomSheet'
 import DesktopPanel from './DesktopPanel'
 import { ChevronIcon } from './icons'
+import TabBar from './TabBar'
 
 // Release notes from Settings (#382): the app's bottom sheet on phones
 // (slides up, swipe down to close), a centered panel on desktop. `releases`
-// is null while loading. The roadmap (open milestones) comes first, then what's
-// on beta but not yet released (#458, `beta`, null when none), then every
-// release of the current major version, then one row per older major version
-// that opens to its releases.
+// is null while loading. Two tabs: Releases (open first: what's on beta but not
+// yet released (#458, `beta`, null when none), then every release of the
+// current major version, then one row per older major version that opens to
+// its releases) and Roadmap (open milestones). No tabs without a roadmap.
 export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null, failed, desktop, onClose }) {
+  const [tab, setTab] = useState('releases')
   let body
   if (releases === null) {
     body = <div className="flex justify-center py-10"><Spinner size={18} label="Loading release notes" /></div>
@@ -19,33 +21,8 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
     body = <p className="py-10 text-center text-sm text-text-dim">Couldn&apos;t load release notes.</p>
   } else {
     const { current, older } = groupByMajor(releases)
-    body = (
-      <div className="flex flex-col gap-5">
-        {roadmap.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <SectionLabel>Up next</SectionLabel>
-            {roadmap.map(m => (
-              <div key={m.title} className="rounded-xl border border-dashed border-border px-4 pt-3 pb-3.5">
-                <div className="flex items-center gap-2">
-                  {m.label && (
-                    <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-text-dim">{m.label}</span>
-                  )}
-                  <h3 className="m-0 font-display text-[20px] leading-tight font-bold normal-case tracking-[0.01em] text-text">{m.title}</h3>
-                </div>
-                {m.items.length > 0 && (
-                  <ul className="m-0 mt-2 p-0 list-none flex flex-col gap-1">
-                    {m.items.map(item => (
-                      <li key={item} className="relative pl-4 text-[14px] leading-snug text-text-dim">
-                        <span aria-hidden="true" className="absolute left-0.5 top-[0.5em] h-1.5 w-1.5 rounded-full border border-text-dim" />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
+    const releasesBody = (
+      <div className="flex flex-col gap-3">
         {beta && (
           <ol className="m-0 p-0 list-none">
             <ReleaseCard release={{ ...beta, version: 'Beta', date: null }} />
@@ -54,8 +31,7 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
         {releases.length === 0 ? (
           <p className="py-6 text-center text-sm text-text-dim">No releases yet.</p>
         ) : (
-          <section className="flex flex-col gap-2">
-            {(roadmap.length > 0 || beta) && <SectionLabel>Released</SectionLabel>}
+          <>
             <ol className="m-0 p-0 list-none flex flex-col gap-3">
               {current.map((r, i) => <ReleaseCard key={r.version} release={r} latest={i === 0} />)}
             </ol>
@@ -64,8 +40,14 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
                 {older.map(g => <OlderMajor key={g.major} group={g} />)}
               </ol>
             )}
-          </section>
+          </>
         )}
+      </div>
+    )
+    body = roadmap.length === 0 ? releasesBody : (
+      <div className="flex flex-col gap-4">
+        <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} ariaLabel="Release notes" />
+        {tab === 'roadmap' ? <Roadmap roadmap={roadmap} /> : releasesBody}
       </div>
     )
   }
@@ -80,8 +62,34 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
   return <DesktopPanel title="Release notes" onClose={onClose}>{body}</DesktopPanel>
 }
 
-function SectionLabel({ children }) {
-  return <h3 className="m-0 px-1 font-sans text-[13px] font-semibold normal-case tracking-normal text-text-dim">{children}</h3>
+const TABS = [{ id: 'releases', label: 'Releases' }, { id: 'roadmap', label: 'Roadmap' }]
+
+// What's coming: open milestones, in order.
+function Roadmap({ roadmap }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {roadmap.map(m => (
+        <div key={m.title} className="rounded-xl border border-dashed border-border px-4 pt-3 pb-3.5">
+          <div className="flex items-center gap-2">
+            {m.label && (
+              <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-text-dim">{m.label}</span>
+            )}
+            <h3 className="m-0 font-display text-[20px] leading-tight font-bold normal-case tracking-[0.01em] text-text">{m.title}</h3>
+          </div>
+          {m.items.length > 0 && (
+            <ul className="m-0 mt-2 p-0 list-none flex flex-col gap-1">
+              {m.items.map(item => (
+                <li key={item} className="relative pl-4 text-[14px] leading-snug text-text-dim">
+                  <span aria-hidden="true" className="absolute left-0.5 top-[0.5em] h-1.5 w-1.5 rounded-full border border-text-dim" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function ReleaseGroups({ release }) {

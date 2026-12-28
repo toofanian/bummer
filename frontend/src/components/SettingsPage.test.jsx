@@ -437,20 +437,31 @@ describe('SettingsPage', () => {
       restore()
     })
 
-    it('shows what is coming above the releases', async () => {
+    it('opens on the releases, with the roadmap in its own tab', async () => {
       answerReleases()
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
       const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('Tags and discovery'))
-      expect(dialog).toHaveTextContent('Up next')
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      expect(within(dialog).getByRole('tab', { name: 'Releases' })).toHaveAttribute('aria-selected', 'true')
+      expect(dialog).not.toHaveTextContent('Tags and discovery')
+      fireEvent.click(within(dialog).getByRole('tab', { name: 'Roadmap' }))
+      expect(dialog).toHaveTextContent('Tags and discovery')
       expect(dialog).toHaveTextContent('Search for albums')
       expect(dialog).toHaveTextContent('Apple Music compatibility')
-      const text = dialog.textContent
-      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
+      expect(dialog).not.toHaveTextContent('v1.3.0')
     })
 
-    it('shows what is on beta between the roadmap and the releases (#458)', async () => {
+    it('has no tabs when there is no roadmap', async () => {
+      answerReleases(RELEASES, [])
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
+      const dialog = await screen.findByRole('dialog', { name: /release notes/i })
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      expect(within(dialog).queryByRole('tab')).toBeNull()
+    })
+
+    it('shows what is on beta above the releases (#458)', async () => {
       answerReleases(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: ['Tag sheet scroll'] })
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
@@ -459,7 +470,6 @@ describe('SettingsPage', () => {
       expect(within(dialog).getByRole('heading', { name: 'Beta' })).toBeInTheDocument()
       expect(dialog).toHaveTextContent('Tag sheet scroll')
       const text = dialog.textContent
-      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('Album plays'))
       expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
       // The newest production release is still the latest one.
       expect(dialog).toHaveTextContent('Latest')

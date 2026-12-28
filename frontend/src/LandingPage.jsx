@@ -216,6 +216,7 @@ function ReleaseGroups({ release }) {
 
 function ReleaseNotes() {
   const { releases, roadmap, beta, failed } = useReleaseNotes()
+  const [tab, setTab] = useState('releases')
   if (releases === null) return <p className="lp-lead">Loading…</p>
   if (failed) {
     return (
@@ -226,22 +227,8 @@ function ReleaseNotes() {
     )
   }
   const groups = groupByMajor(releases)
-  return (
-    <div className="lp-releases-wrap">
-      {roadmap.length > 0 && (
-        <div className="lp-roadmap">
-          <p className="lp-label">Up next</p>
-          {roadmap.map(m => (
-            <div key={m.title} className="lp-roadmap-item">
-              <div className="lp-roadmap-head">
-                {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
-                <h2 className="lp-roadmap-title">{m.title}</h2>
-              </div>
-              {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
-            </div>
-          ))}
-        </div>
-      )}
+  const releasesBody = (
+    <>
       {beta && (
         <div className="lp-release lp-release--beta">
           <div className="lp-release-head"><h2 className="lp-h3">Beta</h2></div>
@@ -266,6 +253,29 @@ function ReleaseNotes() {
           ))}
         </ol>
       )}
+    </>
+  )
+  if (roadmap.length === 0) return <div className="lp-releases-wrap">{releasesBody}</div>
+  return (
+    <div className="lp-releases-wrap">
+      <div role="tablist" aria-label="Release notes" className="lp-show-tabs lp-notes-tabs">
+        {[['releases', 'Releases'], ['roadmap', 'Roadmap']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
+      {tab === 'roadmap' ? (
+        <div className="lp-roadmap">
+          {roadmap.map(m => (
+            <div key={m.title} className="lp-roadmap-item">
+              <div className="lp-roadmap-head">
+                {m.label && <span className="lp-roadmap-tag">{m.label}</span>}
+                <h2 className="lp-roadmap-title">{m.title}</h2>
+              </div>
+              {m.items.length > 0 && <ul className="lp-roadmap-list">{m.items.map(item => <li key={item}>{item}</li>)}</ul>}
+            </div>
+          ))}
+        </div>
+      ) : releasesBody}
     </div>
   )
 }

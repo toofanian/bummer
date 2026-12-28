@@ -155,21 +155,24 @@ describe('Release notes page (#382)', () => {
     expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('shows the roadmap above the releases', async () => {
+  it('opens on the releases, with the roadmap in its own tab', async () => {
     vi.stubGlobal('fetch', fetchOk())
     render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'Tags and discovery' })
-    expect(screen.getByText('Up next')).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    expect(screen.getByRole('tab', { name: 'Releases' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Tags section')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Roadmap' }))
+    expect(screen.getByRole('heading', { name: 'Tags and discovery' })).toBeInTheDocument()
     expect(screen.getByText('Tags section')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'v1.3.0' })).toBeNull()
   })
 
-  it('shows what is on beta between the roadmap and the releases (#458)', async () => {
+  it('shows what is on beta above the releases (#458)', async () => {
     vi.stubGlobal('fetch', fetchOk(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] }))
     render(<LandingPage page="releases" />)
     await screen.findByRole('heading', { name: 'Beta' })
     expect(screen.getByText('Album plays')).toBeInTheDocument()
     const text = document.body.textContent
-    expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('Album plays'))
     expect(text.indexOf('Album plays')).toBeLessThan(text.indexOf('v1.3.0'))
   })
 
