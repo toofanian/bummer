@@ -18,6 +18,15 @@ MBID = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
 KEY = f"mb:{MBID}"
 
 
+# The columns each table's upserts are keyed on.
+UPSERT_KEYS = {
+    "user_albums": ("user_id", "album_key"),
+    "library_cache": ("id",),
+    "album_metadata": ("user_id", "service_id"),
+    "collection_albums": ("collection_id", "service_id"),
+}
+
+
 class _Result:
     def __init__(self, data):
         self.data = data
@@ -51,16 +60,18 @@ class _Query:
         self.op = "delete"
         return self
 
+    def update(self, payload):
+        self.op, self.payload = "update", payload
+        return self
+
     def execute(self):
         rows = self.db.data.setdefault(self.table, [])
         if self.op == "upsert":
+            cols = UPSERT_KEYS.get(self.table, ("user_id", "album_key"))
             keyed = [
                 r
                 for r in rows
-                if not (
-                    r["user_id"] == self.payload["user_id"]
-                    and r["album_key"] == self.payload["album_key"]
-                )
+                if not all(r.get(c) == self.payload.get(c) for c in cols)
             ]
             self.db.data[self.table] = keyed + [dict(self.payload)]
             return _Result([self.payload])
@@ -72,6 +83,11 @@ class _Query:
             return all(r.get(c) == v for c, v in self.filters)
 
         hit = [dict(r) for r in rows if match(r)]
+        if self.op == "update":
+            for r in rows:
+                if match(r):
+                    r.update(self.payload)
+            return _Result(hit)
         if self.op == "delete":
             self.db.data[self.table] = [r for r in rows if not match(r)]
             return _Result(hit)
@@ -108,10 +124,14 @@ def snapshot(**over):
     return album
 
 
-def _setup(data=None):
+def _setup(data=None, spotify=None):
+    """A fake DB; `spotify` is the user's Spotify client (None: none connected)."""
+    from routers.saved_albums import optional_user_spotify
+
     db = FakeDB(data)
     app.dependency_overrides[get_authed_db] = lambda: db
     app.dependency_overrides[get_current_user] = lambda: USER
+    app.dependency_overrides[optional_user_spotify] = lambda: spotify
     return db
 
 

@@ -2,6 +2,11 @@
 // table (user_albums), not in the synced Spotify library, so a library sync
 // never drops them; the app shows the two together (mergeSaved).
 //
+// With Spotify connected, the server saves an album Spotify has in Spotify
+// too and answers with the Spotify album: it joins the synced library
+// (setSynced) as one copy, and only an album Spotify lacks stays here.
+// Removing a synced album removes it from Spotify (removeAlbum).
+//
 // Save and remove show at once and roll back if the server refuses, with a
 // notice (the person asked for it, so a failure is worth saying).
 
@@ -29,9 +34,11 @@ export function mergeSaved(synced, saved) {
   return extra.length ? [...synced, ...extra] : synced
 }
 
-export function useSavedAlbums({ apiFetch, notify = () => {} }) {
+export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSynced = () => {} }) {
   const [savedAlbums, setSavedAlbums] = useState(readStored)
   const current = useRef(savedAlbums)
+  const syncedRef = useRef(synced)
+  useEffect(() => { syncedRef.current = synced }, [synced])
 
   useEffect(() => {
     current.current = savedAlbums
@@ -41,38 +48,57 @@ export function useSavedAlbums({ apiFetch, notify = () => {} }) {
   const savedIds = useMemo(() => new Set(savedAlbums.map(a => a.service_id)), [savedAlbums])
   const isSaved = useCallback(key => savedIds.has(key), [savedIds])
 
-  const saveAlbum = useCallback(async album => {
+  // hints: { spotifyId, barcode } from MusicBrainz, to find it in Spotify.
+  // Resolves to the id it's kept under (the Spotify album's, after a save in
+  // Spotify), or null if it failed.
+  const saveAlbum = useCallback(async (album, { spotifyId, barcode } = {}) => {
     const key = album.service_id
     setSavedAlbums(list => [{ ...album, added_at: new Date().toISOString() }, ...list.filter(a => a.service_id !== key)])
     try {
       const res = await apiFetch('/library/albums', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ album }),
+        body: JSON.stringify({ album, ...(spotifyId && { spotify_id: spotifyId }), ...(barcode && { barcode }) }),
       })
       if (!res.ok) throw new Error(`save failed: ${res.status}`)
-      const { album: stored } = await res.json()
+      const { album: stored, source } = await res.json()
+      if (source === 'spotify') {
+        setSavedAlbums(list => list.filter(a => a.service_id !== key))
+        const one = flatten(stored)
+        setSynced(list => (list.some(a => a.service_id === one.service_id) ? list : [one, ...list]))
+        return one.service_id
+      }
       setSavedAlbums(list => list.map(a => (a.service_id === key ? stored : a)))
+      return key
     } catch {
       setSavedAlbums(list => list.filter(a => a.service_id !== key))
       notify(`Couldn't add ${album.name} to your library.`, { key: `save-${key}` })
+      return null
     }
-  }, [apiFetch, notify])
+  }, [apiFetch, notify, setSynced])
 
-  const removeSavedAlbum = useCallback(async key => {
-    const removed = current.current.find(a => a.service_id === key) ?? null
-    setSavedAlbums(list => list.filter(a => a.service_id !== key))
+  // A catalogue album leaves Bummer; a synced one leaves Spotify too.
+  const removeAlbum = useCallback(async key => {
+    const savedIndex = current.current.findIndex(a => a.service_id === key)
+    const syncedIndex = savedIndex < 0 ? syncedRef.current.findIndex(a => a.service_id === key) : -1
+    const removed = savedIndex >= 0 ? current.current[savedIndex] : syncedRef.current[syncedIndex] ?? null
+    if (savedIndex >= 0) setSavedAlbums(list => list.filter(a => a.service_id !== key))
+    if (syncedIndex >= 0) setSynced(list => list.filter(a => a.service_id !== key))
     try {
       const res = await apiFetch(`/library/albums/${encodeURIComponent(key)}`, { method: 'DELETE' })
       if (!res.ok) throw new Error(`remove failed: ${res.status}`)
     } catch {
-      if (removed) {
-        const album = removed
-        setSavedAlbums(list => (list.some(a => a.service_id === key) ? list : [album, ...list]))
-        notify(`Couldn't remove ${album.name} from your library.`, { key: `remove-${key}` })
+      if (!removed) return
+      const album = removed
+      if (savedIndex >= 0) setSavedAlbums(list => (list.some(a => a.service_id === key) ? list : [album, ...list]))
+      if (syncedIndex >= 0) {
+        setSynced(list => (list.some(a => a.service_id === key)
+          ? list
+          : [...list.slice(0, syncedIndex), album, ...list.slice(syncedIndex)]))
       }
+      notify(`Couldn't remove ${album.name} from your library.`, { key: `remove-${key}` })
     }
-  }, [apiFetch, notify])
+  }, [apiFetch, notify, setSynced])
 
-  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, removeSavedAlbum }
+  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, removeAlbum }
 }

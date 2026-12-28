@@ -528,17 +528,33 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     ['POST', '/library/sync-complete', () => ok({ total: state.albums.length })],
     // Save from the catalogue / remove (#397), like routers/saved_albums.py.
+    // The demo account has Spotify: an album with a Spotify link is "saved
+    // in Spotify" and joins the synced library; one without stays in Bummer.
     ['POST', '/library/albums', (_, body) => {
       const album = body?.album
       if (typeof album?.service_id !== 'string' || !album.service_id.startsWith('mb:') || !album.name) {
         return error(422, 'Not a catalogue album')
       }
+      const spotifyId = typeof body.spotify_id === 'string' && /^[A-Za-z0-9]{22}$/.test(body.spotify_id) ? body.spotify_id : null
+      if (spotifyId) {
+        const have = state.albums.find(a => a.service_id === spotifyId)
+        const synced = have ?? { ...album, service_id: spotifyId, added_at: iso(now()) }
+        delete synced.source
+        if (!have) state.albums = [synced, ...state.albums]
+        state.savedAlbums = savedAlbums().filter(a => a.service_id !== album.service_id)
+        return ok({ album: synced, source: 'spotify' })
+      }
       const existing = savedAlbums().find(a => a.service_id === album.service_id)
       const saved = { ...album, added_at: existing?.added_at ?? iso(now()), source: 'musicbrainz' }
       state.savedAlbums = [saved, ...savedAlbums().filter(a => a.service_id !== album.service_id)]
-      return ok({ album: saved })
+      return ok({ album: saved, source: 'musicbrainz' })
     }],
     ['DELETE', '/library/albums/:id', ({ id }) => {
+      if (!id.startsWith('mb:')) {
+        const before = state.albums.length
+        state.albums = state.albums.filter(a => a.service_id !== id)
+        return ok({ removed: state.albums.length < before })
+      }
       const before = savedAlbums().length
       state.savedAlbums = savedAlbums().filter(a => a.service_id !== id)
       return ok({ removed: state.savedAlbums.length < before })

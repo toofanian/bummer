@@ -8,17 +8,35 @@ Vercel's shared IPs).
 
 Saving and removing log a library_changes row, like a library sync does, so
 Digest's Changes tab works without a streaming service.
+
+With Spotify connected, Bummer and Spotify stay in step both ways: an album
+Spotify has is saved in Spotify too and becomes the Spotify album in Bummer
+(one copy, one set of tags); only an album Spotify lacks is kept here as a
+catalogue album. Removing an album removes it from Spotify. An album saved in
+Spotify later joins its catalogue copy on the next library sync
+(join_saved_albums). Removing never touches tags, so a removed album that
+comes back gets them back.
 """
 
+import logging
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+import spotipy
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from auth_middleware import get_authed_db, get_current_user
-from db import Client
+from db import Client, get_service_db
+from spotify_client import (
+    SpotifyReauthRequired,
+    forget_spotify_token,
+    get_spotify_for_user,
+)
+from spotify_match import find_spotify_album, title_key
 from validation import MB_ALBUM_KEY_PATTERN, ServiceIdPath
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/library", tags=["library"])
 
@@ -65,6 +83,99 @@ class SavedAlbum(BaseModel):
 
 class SaveRequest(BaseModel):
     album: SavedAlbum
+    # The Spotify album MusicBrainz links this album to, and its barcode:
+    # hints for finding it in Spotify.
+    spotify_id: (
+        Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{22}$")] | None
+    ) = None
+    barcode: Annotated[str, StringConstraints(pattern=r"^\d{6,20}$")] | None = None
+
+
+def optional_user_spotify(
+    request: Request, user: dict = Depends(get_current_user)
+) -> spotipy.Spotify | None:
+    """The user's Spotify client, or None when no streaming service is connected."""
+    db = get_service_db()
+    row = (
+        db.table("music_tokens")
+        .select("user_id")
+        .eq("user_id", user["user_id"])
+        .execute()
+        .data
+    )
+    if not row:
+        return None
+    request.state.spotify_user_id = user["user_id"]
+    return get_spotify_for_user(user["user_id"], db)
+
+
+def _fresh_spotify(user_id: str) -> spotipy.Spotify:
+    forget_spotify_token(user_id)
+    return get_spotify_for_user(user_id, get_service_db())
+
+
+def _write_spotify_library(
+    sp: spotipy.Spotify, user_id: str, method: str, album_id: str
+) -> None:
+    """Save (PUT) or remove (DELETE) one album in the user's Spotify library.
+
+    A token from before the user granted user-library-modify is refused with
+    403: try once with the stored token (they may have just reconnected), then
+    ask them to reconnect.
+    """
+    uri = f"spotify:album:{album_id}"
+    for attempt in range(2):
+        client = sp if attempt == 0 else _fresh_spotify(user_id)
+        call = client._put if method == "PUT" else client._delete
+        try:
+            call("me/library", uris=uri)
+            return
+        except spotipy.exceptions.SpotifyException as exc:
+            if exc.http_status != 403:
+                raise
+    logger.info("Library changes need a new Spotify permission: user=%s", user_id)
+    raise SpotifyReauthRequired(
+        "Spotify needs a new permission to change your library. Reconnect."
+    )
+
+
+def _migrate_to(db: Client, user_id: str, old_key: str, new_id: str) -> None:
+    """Move a catalogue album's tags and rotation to its Spotify album."""
+    from dedup import _migrate_metadata
+
+    _migrate_metadata(db, user_id, old_key, new_id)
+    db.table("user_albums").delete().eq("user_id", user_id).eq(
+        "album_key", old_key
+    ).execute()
+
+
+def join_saved_albums(db: Client, user_id: str, albums: list[dict]) -> set[str]:
+    """Join catalogue albums that are now in the synced library (#397).
+
+    A catalogue album whose title and first artist match a synced album is
+    the same album saved in Spotify: its tags and rotation move to the
+    Spotify album and the catalogue copy goes. Returns the Spotify ids joined.
+    """
+    rows = (
+        db.table("user_albums")
+        .select("album_key, album")
+        .eq("user_id", user_id)
+        .execute()
+        .data
+    )
+    if not rows:
+        return set()
+    by_title = {}
+    for album in albums:
+        by_title.setdefault(title_key(album), album["service_id"])
+    joined = set()
+    for row in rows:
+        album = row.get("album") if isinstance(row.get("album"), dict) else {}
+        spotify_id = by_title.get(title_key(album))
+        if spotify_id:
+            _migrate_to(db, user_id, row["album_key"], spotify_id)
+            joined.add(spotify_id)
+    return joined
 
 
 def saved_album_list(db: Client, user_id: str) -> list[dict]:
@@ -95,8 +206,18 @@ def save_album(
     body: SaveRequest,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
+    sp: spotipy.Spotify | None = Depends(optional_user_spotify),
 ):
     user_id = user["user_id"]
+    if sp is not None:
+        found = find_spotify_album(
+            sp,
+            body.album.model_dump(),
+            spotify_id=body.spotify_id,
+            barcode=body.barcode,
+        )
+        if found:
+            return _save_in_spotify(db, sp, user_id, body.album.service_id, found)
     key = body.album.service_id
     existing = (
         db.table("user_albums")
@@ -114,7 +235,31 @@ def save_album(
     ).execute()
     if not existing:
         _log_change(db, user_id, [key], [])
-    return {"album": album}
+    return {"album": album, "source": "musicbrainz"}
+
+
+def _save_in_spotify(
+    db: Client, sp: spotipy.Spotify, user_id: str, key: str, found: dict
+) -> dict:
+    """Save the album in Spotify and add it to the synced library, as one copy."""
+    from routers.library import add_to_library_cache, normalize_spotify_album
+
+    _write_spotify_library(sp, user_id, "PUT", found["id"])
+    album = normalize_spotify_album(found, datetime.now(UTC).isoformat())
+    stored, added = add_to_library_cache(db, user_id, album)
+    # A catalogue copy of it (saved before) joins it, tags and all.
+    if (
+        db.table("user_albums")
+        .select("album_key")
+        .eq("user_id", user_id)
+        .eq("album_key", key)
+        .execute()
+        .data
+    ):
+        _migrate_to(db, user_id, key, stored["service_id"])
+    if added:
+        _log_change(db, user_id, [stored["service_id"]], [])
+    return {"album": stored, "source": "spotify"}
 
 
 @router.delete("/albums/{album_key}")
@@ -122,8 +267,11 @@ def remove_saved_album(
     album_key: ServiceIdPath,
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
+    sp: spotipy.Spotify | None = Depends(optional_user_spotify),
 ):
     user_id = user["user_id"]
+    if not album_key.startswith("mb:"):
+        return _remove_synced(db, sp, user_id, album_key)
     removed = (
         db.table("user_albums")
         .delete()
@@ -135,3 +283,17 @@ def remove_saved_album(
     if removed:
         _log_change(db, user_id, [], [album_key])
     return {"removed": bool(removed)}
+
+
+def _remove_synced(
+    db: Client, sp: spotipy.Spotify | None, user_id: str, album_id: str
+) -> dict:
+    """Remove a Spotify album from Spotify and the synced library; tags stay."""
+    from routers.library import remove_from_library_cache
+
+    if sp is not None:
+        _write_spotify_library(sp, user_id, "DELETE", album_id)
+    removed = remove_from_library_cache(db, user_id, album_id)
+    if removed:
+        _log_change(db, user_id, [], [album_id])
+    return {"removed": removed}

@@ -244,4 +244,19 @@ describe('AlbumContextMenu', () => {
       await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Joni Mitchell' })).toHaveFocus())
     })
   })
+
+  it('removes from the library after naming it, so a stray tap does nothing (#397)', () => {
+    const onRemove = vi.fn()
+    setup({ onRemove })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from library' }))
+    expect(onRemove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from library' }))
+    expect(onRemove).toHaveBeenCalledWith(album)
+  })
+
+  it('leaves Remove out without a handler (#397)', () => {
+    setup()
+    expect(items()).not.toContain('Remove from library')
+  })
 })
+

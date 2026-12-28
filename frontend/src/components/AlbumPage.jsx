@@ -119,6 +119,24 @@ function SectionTitle({ children }) {
  * in the main content area; playback starts from its Play button or a track.
  * tracks / stats are null while they load.
  */
+// A quiet text button; the first tap swaps it for Remove and Keep in place.
+function RemoveFromLibrary({ onRemove }) {
+  const [asking, setAsking] = useState(false)
+  const quiet = 'min-h-11 px-0 bg-transparent border-none text-sm cursor-pointer'
+  return (
+    <div className="mt-4 flex items-center gap-5">
+      {asking ? (
+        <>
+          <button type="button" className={`${quiet} text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 font-semibold`} onClick={onRemove}>Remove</button>
+          <button type="button" className={`${quiet} text-text-dim`} onClick={() => setAsking(false)}>Keep</button>
+        </>
+      ) : (
+        <button type="button" className={`${quiet} text-text-dim hover:text-text`} onClick={() => setAsking(true)}>Remove from library</button>
+      )}
+    </div>
+  )
+}
+
 export default function AlbumPage({
   album,
   tracks,
@@ -141,6 +159,8 @@ export default function AlbumPage({
   inLibrary = true,
   onAddToLibrary,
   adding = false,
+  // Takes the album out of the library, and out of Spotify (#397).
+  onRemoveFromLibrary,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -323,6 +343,7 @@ export default function AlbumPage({
                     </Row>
                   )}
                 </dl>
+                {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
               </section>}
             </div>
           </aside>

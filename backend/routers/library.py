@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import date
 
@@ -13,6 +14,8 @@ from auth_middleware import get_authed_db, get_current_user, rate_limit_key
 from db import Client
 from spotify_client import get_user_spotify
 from validation import MAX_LIBRARY_ALBUMS, ServiceId, ServiceIdPath
+
+logger = logging.getLogger(__name__)
 
 limiter = Limiter(key_func=rate_limit_key)
 
@@ -32,6 +35,10 @@ class SyncedAlbum(BaseModel):
 
 class SyncCompleteRequest(BaseModel):
     albums: list[SyncedAlbum] = Field(..., max_length=MAX_LIBRARY_ALBUMS)
+    # How many albums Spotify said the library holds. A sync that came back
+    # with fewer (a page lost, or shifted by a change mid-sync) keeps the
+    # albums it didn't see instead of reading them as removals.
+    expected_total: int | None = Field(None, ge=0)
 
 
 def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
@@ -83,6 +90,38 @@ def _first_copyright(copyrights: list | None) -> str | None:
     if not copyrights:
         return None
     return copyrights[0].get("text") or None
+
+
+def normalize_spotify_album(album: dict, added_at: str | None) -> dict:
+    """A Spotify album object in the library's album shape."""
+    return _normalize_album({"album": album, "added_at": added_at})
+
+
+def add_to_library_cache(db: Client, user_id: str, album: dict) -> tuple[dict, bool]:
+    """Put an album at the top of the synced library (newest first, like Spotify).
+
+    Returns (the cached album, whether it was added); an album already there
+    is left as it is.
+    """
+    row = _get_supabase_cache(db, user_id=user_id, columns="albums") or {}
+    albums = row.get("albums") or []
+    for cached in albums:
+        if cached.get("service_id") == album["service_id"]:
+            return cached, False
+    albums = [album, *albums]
+    _save_supabase_cache(db, albums, len(albums), user_id)
+    return album, True
+
+
+def remove_from_library_cache(db: Client, user_id: str, album_id: str) -> bool:
+    """Take an album out of the synced library. True if it was there."""
+    row = _get_supabase_cache(db, user_id=user_id, columns="albums") or {}
+    albums = row.get("albums") or []
+    kept = [a for a in albums if a.get("service_id") != album_id]
+    if len(kept) == len(albums):
+        return False
+    _save_supabase_cache(db, kept, len(kept), user_id)
+    return True
 
 
 def _normalize_album(item: dict) -> dict:
@@ -198,12 +237,38 @@ def sync_complete(
     suppressed_ids = {r["old_service_id"] for r in suppressed.data}
     albums = [a.model_dump() for a in body.albums if a.service_id not in suppressed_ids]
 
+    # Repeats come from pages that shifted while the sync ran: keep one.
+    seen = set()
+    albums = [
+        a for a in albums if not (a["service_id"] in seen or seen.add(a["service_id"]))
+    ]
+
     # Read current cache to compute diff
     existing = _get_supabase_cache(db, user_id=user_id, columns="albums")
-    if existing and existing.get("albums"):
-        old_ids = {a["service_id"] for a in existing["albums"]}
+    old_albums = (existing or {}).get("albums") or []
+    if body.expected_total is not None and len(albums) < body.expected_total:
+        # Short of what Spotify reported: what's missing wasn't seen, not
+        # removed. Keep it until a complete sync says otherwise.
         new_ids = {a["service_id"] for a in albums}
-        added = list(new_ids - old_ids)
+        missing = [a for a in old_albums if a["service_id"] not in new_ids]
+        logger.warning(
+            "Library sync short: user=%s got=%d expected=%d kept=%d",
+            user_id,
+            len(albums),
+            body.expected_total,
+            len(missing),
+        )
+        albums = albums + missing
+
+    # Catalogue albums now saved in Spotify join their Spotify copy (#397).
+    from routers.saved_albums import join_saved_albums
+
+    joined = join_saved_albums(db, user_id, albums)
+
+    if old_albums:
+        old_ids = {a["service_id"] for a in old_albums}
+        new_ids = {a["service_id"] for a in albums}
+        added = [i for i in new_ids - old_ids if i not in joined]
         removed = list(old_ids - new_ids)
         if added or removed:
             db.table("library_changes").insert(

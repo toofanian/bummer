@@ -114,6 +114,12 @@ const LINK_SERVICES = [
   ['deezer.com', 'deezer'],
 ]
 
+// The Spotify album id in an album's links, or null.
+export function spotifyIdFromLinks(links) {
+  const url = (links || []).find(l => l.service === 'spotify')?.url
+  return url?.match(/open\.spotify\.com\/album\/([A-Za-z0-9]{22})/)?.[1] ?? null
+}
+
 function linksFromRelations(relations) {
   const out = []
   for (const r of relations || []) {
@@ -256,6 +262,8 @@ export function createMusicBrainz({
         album: albumFromReleaseGroup(rg, { label, totalTracks: release ? tracks.length : null }),
         tracks,
         links: linksFromRelations(rg.relations),
+        // With the Spotify link, how the server finds it in Spotify (#397).
+        barcode: release?.barcode || null,
       }
       writeStored(mbid, value)
       return value

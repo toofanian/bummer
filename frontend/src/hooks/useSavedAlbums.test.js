@@ -63,13 +63,49 @@ describe('useSavedAlbums', () => {
     const apiFetch = vi.fn(async () => (ok ? res({ removed: true }) : res({}, 500)))
     const { result } = renderHook(() => useSavedAlbums({ apiFetch, notify }))
     act(() => result.current.setSavedAlbums([ALBUM]))
-    await act(async () => { await result.current.removeSavedAlbum('mb:1') })
+    await act(async () => { await result.current.removeAlbum('mb:1') })
     expect(apiFetch).toHaveBeenCalledWith('/library/albums/mb%3A1', expect.objectContaining({ method: 'DELETE' }))
     expect(result.current.savedAlbums).toEqual([])
     act(() => result.current.setSavedAlbums([ALBUM]))
     ok = false
-    await act(async () => { await result.current.removeSavedAlbum('mb:1') })
+    await act(async () => { await result.current.removeAlbum('mb:1') })
     await waitFor(() => expect(result.current.savedAlbums).toEqual([ALBUM]))
+    expect(notify).toHaveBeenCalledWith("Couldn't remove Blue Train from your library.", expect.anything())
+  })
+
+  // With Spotify connected, an album Spotify has is saved there and comes
+  // back as the Spotify album: it joins the synced library, as one copy.
+  it('sends the Spotify link and barcode, and moves a Spotify save into the synced library', async () => {
+    const spotifyAlbum = { service_id: 'sp1', name: 'Blue Train', artists: [{ name: 'John Coltrane', id: 'a' }], added_at: '2026-12-28T00:00:00Z' }
+    const apiFetch = vi.fn(async () => res({ album: spotifyAlbum, source: 'spotify' }))
+    let synced = [{ service_id: 'old', name: 'Old', artists: ['X'] }]
+    const setSynced = vi.fn(fn => { synced = fn(synced) })
+    const { result } = renderHook(() => useSavedAlbums({ apiFetch, synced, setSynced }))
+    let keptAs
+    await act(async () => { keptAs = await result.current.saveAlbum(ALBUM, { spotifyId: 'sp1', barcode: '123456' }) })
+    expect(keptAs).toBe('sp1')
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ album: ALBUM, spotify_id: 'sp1', barcode: '123456' })
+    expect(result.current.isSaved('mb:1')).toBe(false)
+    expect(synced.map(a => a.service_id)).toEqual(['sp1', 'old'])
+    expect(synced[0].artists).toEqual(['John Coltrane'])
+  })
+
+  it('removes a synced album at once, and puts it back in its place if the server refuses', async () => {
+    const notify = vi.fn()
+    let ok = true
+    const apiFetch = vi.fn(async () => (ok ? res({ removed: true }) : res({}, 500)))
+    const start = [{ service_id: 'a', name: 'A', artists: [] }, { service_id: 'sp1', name: 'Blue Train', artists: [] }, { service_id: 'c', name: 'C', artists: [] }]
+    let synced = start
+    const setSynced = vi.fn(fn => { synced = fn(synced) })
+    const { result, rerender } = renderHook(() => useSavedAlbums({ apiFetch, notify, synced, setSynced }))
+    await act(async () => { await result.current.removeAlbum('sp1') })
+    expect(apiFetch).toHaveBeenCalledWith('/library/albums/sp1', expect.objectContaining({ method: 'DELETE' }))
+    expect(synced.map(a => a.service_id)).toEqual(['a', 'c'])
+    synced = start
+    rerender()
+    ok = false
+    await act(async () => { await result.current.removeAlbum('sp1') })
+    expect(synced.map(a => a.service_id)).toEqual(['a', 'sp1', 'c'])
     expect(notify).toHaveBeenCalledWith("Couldn't remove Blue Train from your library.", expect.anything())
   })
 })

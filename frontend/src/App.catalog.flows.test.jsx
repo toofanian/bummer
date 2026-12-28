@@ -126,3 +126,46 @@ it('shows a library artist’s other albums from the catalogue', async () => {
   expect(mb.client.searchArtists).toHaveBeenCalledWith('Lila Moreau')
   expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333')
 })
+
+// With Spotify connected (#397): an album Spotify has is saved there too and
+// becomes the Spotify album, one copy; Remove takes it out of Spotify again.
+it('saves an album Spotify has in Spotify, as one copy, and removes it again', async () => {
+  const SPOTIFY_ID = '7xYzSpotifyAlbumId0001'
+  mb.client.getAlbum.mockImplementation(async mbid => {
+    const a = mb.albums.find(x => x.service_id === `mb:${mbid}`)
+    return {
+      album: { ...a, label: 'Hinterland', total_tracks: 2 },
+      tracks: [],
+      links: [{ service: 'spotify', url: `https://open.spotify.com/album/${SPOTIFY_ID}` }],
+      barcode: '123456789012',
+    }
+  })
+  render(<App />)
+  const user = userEvent.setup()
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  await user.click(screen.getByRole('radio', { name: 'All music' }))
+  await user.click(await screen.findByRole('button', { name: /Moreau & Fils.*Artist$/ }))
+  const artistPage = await screen.findByTestId('spotify-group-page')
+  const tile = (await within(artistPage).findAllByTestId(/^spotify-album-/))[0]
+  await user.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }).parentElement)
+  const albumPage = await screen.findByTestId('album-page')
+  await within(albumPage).findByText('Hinterland')
+  await user.click(within(albumPage).getByRole('button', { name: 'Add to library' }))
+
+  await waitFor(() => expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true))
+  // The page follows the album to its Spotify id.
+  await waitFor(() => expect(screen.getByTestId('album-page')).toHaveTextContent('Your library'))
+  const save = harness.calls.find(c => c.method === 'POST' && c.path === '/library/albums')
+  expect(save.body).toMatchObject({ spotify_id: SPOTIFY_ID, barcode: '123456789012' })
+  // One copy: the Spotify album in the synced library, nothing kept aside.
+  expect(demo.backend.state.albums[0].service_id).toBe(SPOTIFY_ID)
+  expect(demo.backend.state.savedAlbums ?? []).toEqual([])
+
+  const savedPage = screen.getByTestId('album-page')
+  await user.click(within(savedPage).getByRole('button', { name: 'Remove from library' }))
+  await user.click(within(savedPage).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(harness.calls.some(c => c.method === 'DELETE' && c.path === `/library/albums/${SPOTIFY_ID}`)).toBe(true))
+  expect(demo.backend.state.albums.some(a => a.service_id === SPOTIFY_ID)).toBe(false)
+})

@@ -10,6 +10,7 @@ import {
   mbKey,
   mbidFromKey,
   pickRelease,
+  spotifyIdFromLinks,
   tracksFromRelease,
 } from './musicbrainz'
 
@@ -66,6 +67,7 @@ const RG_LOOKUP = {
 }
 
 const RELEASE_LOOKUP = {
+  barcode: '724349532725',
   id: 'original',
   title: 'Blue Train',
   'label-info': [{ 'catalog-number': 'BLP 1577', label: { id: 'l1', name: 'Blue Note' } }],
@@ -283,6 +285,9 @@ describe('createMusicBrainz', () => {
     expect(new URL(calls[1].url).searchParams.get('inc')).toBe('recordings+labels+artist-credits')
     expect(res.album).toMatchObject({ name: 'Blue Train', label: 'Blue Note', total_tracks: 3, genres: ['jazz', 'hard bop'] })
     expect(res.tracks).toHaveLength(3)
+    // Hints for finding it in Spotify (#397).
+    expect(res.barcode).toBe('724349532725')
+    expect(spotifyIdFromLinks(res.links)).toBe('1lZahjeu4AhPkg9JARZr5F')
     expect(res.links).toEqual([
       { service: 'spotify', url: 'https://open.spotify.com/album/1lZahjeu4AhPkg9JARZr5F' },
       { service: 'youtube', url: 'https://www.youtube.com/playlist?list=x' },

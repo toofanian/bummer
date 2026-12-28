@@ -487,4 +487,30 @@ describe('AlbumPage — album not in the library (#365)', () => {
     renderPage({ onAddToLibrary: vi.fn() })
     expect(screen.queryByRole('button', { name: 'Add to library' })).not.toBeInTheDocument()
   })
+
+  describe('Remove from library (#397)', () => {
+    it('asks once more in place, then removes', async () => {
+      const onRemoveFromLibrary = vi.fn()
+      renderPage({ onRemoveFromLibrary })
+      await userEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+      expect(onRemoveFromLibrary).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      expect(onRemoveFromLibrary).toHaveBeenCalledWith(ALBUM)
+    })
+
+    it('Keep takes the question back', async () => {
+      const onRemoveFromLibrary = vi.fn()
+      renderPage({ onRemoveFromLibrary })
+      await userEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
+      expect(onRemoveFromLibrary).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Remove from library' })).toBeInTheDocument()
+    })
+
+    it('is not offered for an album that is not in the library, or without a handler', () => {
+      renderPage({ onRemoveFromLibrary: vi.fn(), inLibrary: false, onAddToLibrary: vi.fn() })
+      expect(screen.queryByRole('button', { name: 'Remove from library' })).toBeNull()
+    })
+  })
 })
+

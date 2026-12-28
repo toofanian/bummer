@@ -91,7 +91,7 @@ import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
-import { isMbKey, mbidFromKey, musicbrainz } from './lib/musicbrainz'
+import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
 import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
 const CACHE_KEY = 'bsi_albums_cache'
@@ -117,8 +117,7 @@ async function catalogTracks(key) {
 async function linkedSpotifyId(key) {
   try {
     const { links } = await musicbrainz.getAlbum(mbidFromKey(key))
-    const url = links.find(l => l.service === 'spotify')?.url
-    return url?.match(/open\.spotify\.com\/album\/([A-Za-z0-9]+)/)?.[1] ?? null
+    return spotifyIdFromLinks(links)
   } catch { return null }
 }
 
@@ -199,7 +198,20 @@ export default function App() {
   const sessionRef = useRef(session)
   sessionRef.current = session
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
-  const { savedAlbums, setSavedAlbums, saveAlbum } = useSavedAlbums({ apiFetch: savedApiFetch, notify })
+  // A save that went to Spotify, or a removal, changes the synced library:
+  // kept on this device too, so the next open doesn't show the old list.
+  const updateSyncedAlbums = useCallback(fn => setAlbums(prev => {
+    const next = fn(prev)
+    if (next !== prev) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: next, total: next.length, cachedAt: new Date().toISOString() }))
+      } catch { /* storage full or unavailable */ }
+    }
+    return next
+  }), [])
+  const { savedAlbums, setSavedAlbums, saveAlbum, removeAlbum } = useSavedAlbums({
+    apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums,
+  })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
   const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(session)
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
@@ -890,20 +902,38 @@ export default function App() {
     else setLibraryPage({ kind: 'spotify-artist', key: id, name })
   }
 
-  // Add a catalogue album to the library (#397): saved in Bummer
-  // (user_albums), shown at once; useSavedAlbums says so if it fails.
+  // Add a catalogue album to the library (#397), shown at once. With Spotify
+  // connected and the album in Spotify, it's saved there too and becomes the
+  // Spotify album; otherwise it's kept in Bummer (user_albums).
+  // useSavedAlbums says so if it fails.
   const [savingIds, setSavingIds] = useState(() => new Set())
   async function handleAddToLibrary(album) {
     const id = album.service_id
     setSavingIds(prev => new Set(prev).add(id))
     try {
-      // The full album (label, track count, genres); usually cached already.
+      // The full album (label, track count, genres) and the hints for
+      // finding it in Spotify; usually cached already.
       let full = { ...album, artists: (album.artists ?? []).map(a => (typeof a === 'string' ? { name: a } : a)) }
-      try { full = { ...full, ...(await catalog.album(id)).album } } catch { /* save what we have */ }
-      await saveAlbum(full)
+      let hints = {}
+      try {
+        const detail = await catalog.album(id)
+        full = { ...full, ...detail.album }
+        hints = { spotifyId: spotifyIdFromLinks(detail.links), barcode: detail.barcode }
+      } catch { /* save what we have */ }
+      const keptAs = await saveAlbum(full, hints)
+      // Saved in Spotify: an open album page follows it to the Spotify album.
+      if (keptAs && keptAs !== id && detailsAlbumIdRef.current === id) setDetailsAlbumId(keptAs)
     } finally {
       setSavingIds(prev => { const next = new Set(prev); next.delete(id); return next })
     }
+  }
+
+  // Remove from library (#397): out of Bummer, and out of Spotify for a
+  // Spotify album; its tags are kept for if it comes back. From the album
+  // page, the page closes.
+  function handleRemoveFromLibrary(album) {
+    if (detailsAlbumIdRef.current === album.service_id) albumBack()
+    removeAlbum(album.service_id)
   }
 
   // A tag link anywhere (album page) opens the Library's Albums filtered to
@@ -1439,6 +1469,7 @@ export default function App() {
         onSetRotation={setRotation}
         onCopyLink={copyAlbumLink}
         onEditTags={onEditTags}
+        onRemoveFromLibrary={catalogEnabled ? handleRemoveFromLibrary : undefined}
       />
     )
   }
@@ -1619,6 +1650,7 @@ export default function App() {
             onArtist={name => onArtistClick(name)}
             onLabel={(label, album) => onLabelClick(label, album)}
             onCopyLink={copyAlbumLink}
+            onRemove={catalogEnabled && albums.some(a => a.service_id === albumMenu.album.service_id) ? handleRemoveFromLibrary : undefined}
           />
         )}
         {menuRotation && (
@@ -1760,6 +1792,7 @@ export default function App() {
           onArtist={name => onArtistClick(name)}
           onLabel={(label, album) => onLabelClick(label, album)}
           onCopyLink={copyAlbumLink}
+          onRemove={catalogEnabled && albums.some(a => a.service_id === albumMenu.album.service_id) ? handleRemoveFromLibrary : undefined}
         />
       )}
       {menuRotation && (
