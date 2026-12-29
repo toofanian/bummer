@@ -412,18 +412,35 @@ describe('album page Play opens Now Playing on the phone (#465)', () => {
     sheetClosed()
   })
 
-  it('Play on the album that is playing pauses it and leaves Now Playing closed', async () => {
+  it('Play again on the album that is playing opens Now Playing again, without pausing (#467)', async () => {
     render(<App />)
     const { user, page } = await openOnPhone('Brass Republic')
     await user.click(bigPlay(page))
     await waitFor(sheetOpen)
+    await waitFor(() => expect(state().playback.is_playing).toBe(true))
+    const plays = playCalls().length
     await user.click(within(sheet()).getByRole('button', { name: 'Close now playing' }))
     await waitFor(sheetClosed)
-    await waitFor(() => expect(state().playback.is_playing).toBe(true))
     await user.click(bigPlay(page))
+    await waitFor(sheetOpen)
+    expect(state().playback.is_playing).toBe(true)
+    expect(harness.callsTo('PUT', '/playback/pause')).toHaveLength(0)
+    expect(playCalls()).toHaveLength(plays)
+  })
+
+  it('Play on the album after pausing it resumes and opens Now Playing', async () => {
+    render(<App />)
+    const { user, page } = await openOnPhone('Brass Republic')
+    await user.click(bigPlay(page))
+    await waitFor(sheetOpen)
+    await waitFor(() => expect(state().playback.is_playing).toBe(true))
+    await user.click(within(sheet()).getAllByRole('button', { name: 'Pause' })[0])
     await waitFor(() => expect(state().playback.is_playing).toBe(false))
-    await act(async () => {})
-    sheetClosed()
+    await user.click(within(sheet()).getByRole('button', { name: 'Close now playing' }))
+    await waitFor(sheetClosed)
+    await user.click(bigPlay(page))
+    await waitFor(sheetOpen)
+    await waitFor(() => expect(state().playback.is_playing).toBe(true))
   })
 
   it('with no device, opens once the play starts on the picked device', async () => {

@@ -709,10 +709,17 @@ export default function App() {
   // The album page's big Play (and its copy in the pinned header) ends the
   // browsing: on the phone, once the album starts, Now Playing opens (#465).
   // Track taps and Play anywhere else leave the screen alone.
+  // On the phone, Play on the album that is already playing just opens Now
+  // Playing: pausing there instead read as the button ignoring every other
+  // tap (#467).
   const handleAlbumPagePlay = useCallback(async (albumId) => {
-    const pausing = playingIdRef.current === albumId && isPlayingRef.current
+    const phone = isMobile && serviceType === 'spotify'
+    if (phone && playingIdRef.current === albumId && isPlayingRef.current) {
+      setNowPlayingOpen(true)
+      return null
+    }
     const err = await handlePlay(albumId)
-    if (!isMobile || pausing || serviceType !== 'spotify') return err
+    if (!phone) return err
     if (!err) setNowPlayingOpen(true)
     else if (err === 'no_device') setPendingPlayIntent(i => (i ? { ...i, openNowPlaying: true } : i))
     return err
