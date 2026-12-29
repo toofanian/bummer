@@ -706,6 +706,17 @@ export default function App() {
   }, [play, pause, serviceType, albums])
 
   const handlePlayRef = useRef(handlePlay)
+  // The album page's big Play (and its copy in the pinned header) ends the
+  // browsing: on the phone, once the album starts, Now Playing opens (#465).
+  // Track taps and Play anywhere else leave the screen alone.
+  const handleAlbumPagePlay = useCallback(async (albumId) => {
+    const pausing = playingIdRef.current === albumId && isPlayingRef.current
+    const err = await handlePlay(albumId)
+    if (!isMobile || pausing || serviceType !== 'spotify') return err
+    if (!err) setNowPlayingOpen(true)
+    else if (err === 'no_device') setPendingPlayIntent(i => (i ? { ...i, openNowPlaying: true } : i))
+    return err
+  }, [handlePlay, isMobile, serviceType])
   // Skip/pause/seek/volume failures: say so instead of silently doing nothing.
   const guardedPause = useCallback(async () => {
     const err = await pause()
@@ -776,6 +787,7 @@ export default function App() {
       setDevicePickerOpen(true)
     } else {
       // Success
+      if (intent.openNowPlaying) setNowPlayingOpen(true)
       setDevicePickerOpen(false)
       setPendingPlayIntent(null)
       setPickerRestrictedDevice(false)
@@ -1315,7 +1327,7 @@ export default function App() {
         playingTrack={nowPlayingServiceId === detailsAlbumId ? playback.track : null}
         backLabel={backLabelFor(nav.top, albumBackLabel(view))}
         onBack={albumBack}
-        onPlay={handlePlay}
+        onPlay={handleAlbumPagePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => { closeAlbum(); handleArtistClick(name) }}
         onLabelClick={(label) => { closeAlbum(); handleLabelClick(label, detailsAlbum) }}
