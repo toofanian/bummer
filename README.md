@@ -82,4 +82,4 @@ More detail for contributors and agents is in [CLAUDE.md](CLAUDE.md). What's nex
 
 - **Found a bug?** [File an issue](https://github.com/toofanian/bummer/issues/new?template=bug.yml)
 - **Have an idea?** [Start a discussion](https://github.com/toofanian/bummer/discussions/categories/ideas)
-- **Backlog:** [Project board](https://github.com/users/toofanian/projects/3)
+- **What's next:** [Roadmap](ROADMAP.md)
