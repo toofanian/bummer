@@ -24,7 +24,11 @@ from fastapi.responses import JSONResponse
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, run_concurrently
 from routers.folders import folder_rows
-from routers.library import library_and_label_logos, listen_count_map
+from routers.library import (
+    library_and_label_logos,
+    listen_count_map,
+    trim_for_startup,
+)
 from routers.metadata import (
     add_index_covers,
     album_index_ids,
@@ -113,7 +117,7 @@ def startup(
     # JSONResponse skips jsonable_encoder: it is PostgREST JSON already (#234).
     return JSONResponse(
         {
-            "library": library,
+            "library": trim_for_startup(library),
             "collections": collections,
             "album_index": album_index,
             "collection_folders": collection_folders,

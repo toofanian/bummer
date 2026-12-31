@@ -66,6 +66,18 @@ describe('library sync', () => {
     expect(harness.callsTo('POST', '/library/sync-complete')[0].body.albums).toHaveLength(total)
   })
 
+  it('reads a library too big for /startup in pages (#544)', async () => {
+    demo.backend.limits.startupMaxAlbums = 3
+    render(<App />)
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
+    // Read before the sync started, not only by its re-read afterwards.
+    const firstSync = harness.calls.findIndex(c => c.path === '/library/sync')
+    const firstRead = harness.calls.findIndex(c => c.method === 'GET' && c.path === '/library/albums')
+    expect(firstRead).toBeGreaterThan(-1)
+    expect(firstRead).toBeLessThan(firstSync)
+  })
+
   it('loads everything it needs on open in one request (#317)', async () => {
     render(<App />)
     await openLibrary()

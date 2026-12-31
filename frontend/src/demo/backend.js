@@ -113,6 +113,9 @@ const DEMO_ROADMAP = [
 ]
 
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {
+  // Size limits the real backend has (#544); tests lower them.
+  const limits = { startupMaxAlbums: 4000 }
+  const syncChunks = new Map()
   let state = load()
 
   function load() {
@@ -512,8 +515,14 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         const res = handle('GET', path)
         return res.status === 200 ? pick(res.body) : null
       }
+      // Like routers/library.py trim_for_startup: a big library is read in
+      // pages instead (#544).
+      const lib = part('/library/albums')
+      const library = lib && lib.albums.length > limits.startupMaxAlbums
+        ? { albums: null, total: lib.total, last_synced: lib.last_synced, paged: true }
+        : lib
       return ok({
-        library: part('/library/albums'),
+        library,
         collections: part('/collections'),
         album_index: part('/collections/album-index', b => b.collections),
         collection_folders: part('/collection-folders'),
@@ -529,7 +538,18 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         services: state.spotifyConnected === false ? [] : ['spotify'],
       })
     }],
-    ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
+    ['GET', '/library/albums', (_, __, query) => {
+      const offset = Number(query.get('offset') ?? 0)
+      const albums = query.has('limit')
+        ? state.albums.slice(offset, offset + Number(query.get('limit')))
+        : state.albums
+      return ok({ albums, total: state.albums.length, last_synced: iso(now() - 3600000) })
+    }],
+    // A sync sent in chunks (#544): staged until sync-complete finds them all.
+    ['POST', '/library/sync-chunk', (_, body) => {
+      syncChunks.set(`${body?.sync_id}:${body?.index}`, body?.albums ?? [])
+      return ok({ ok: true })
+    }],
     ['POST', '/library/sync', (_, body) => {
       const offset = body?.offset
       if (!Number.isInteger(offset) || offset < 0 || offset % 50 !== 0) {
@@ -546,7 +566,14 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     // Like routers/library.py: saved albums now in the synced library (same
     // title and first artist) join it, tags and rotation with them (#397).
-    ['POST', '/library/sync-complete', () => {
+    ['POST', '/library/sync-complete', (_, body) => {
+      if (body?.sync_id) {
+        const keys = Array.from({ length: body.chunks ?? 0 }, (_, i) => `${body.sync_id}:${i}`)
+        if (!keys.length || keys.some(k => !syncChunks.has(k))) {
+          return error(409, { code: 'sync_incomplete', message: 'Library sync incomplete.' })
+        }
+        keys.forEach(k => syncChunks.delete(k))
+      }
       const plain = t => (t ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
         .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).join(' ')
         .replace(/ (\d{4} )?remaster(ed)?( \d{4})?$/, '')
@@ -896,6 +923,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   function reset() {
     try { storage?.removeItem(DEMO_STORAGE_KEY) } catch { /* ignore */ }
     state = createSeed(new Date(now()))
+    limits.startupMaxAlbums = 4000
+    syncChunks.clear()
   }
 
   // Show the onboarding wizard: forget the Spotify connection and progress.
@@ -934,6 +963,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   return {
     handle,
     reset,
+    limits,
     startOnboarding,
     startNew,
     simulateListen,

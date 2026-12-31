@@ -121,6 +121,34 @@ describe('library', () => {
     expect(call('POST', '/library/sync-complete', { albums: all }).body).toEqual({ total, joined: [] })
   })
 
+  it('reads the library in pages (#544)', () => {
+    const all = call('GET', '/library/albums').body
+    const page = call('GET', '/library/albums?offset=2&limit=3').body
+    expect(page.albums.map(a => a.service_id)).toEqual(all.albums.slice(2, 5).map(a => a.service_id))
+    expect(page.total).toBe(all.total)
+  })
+
+  it('leaves a big library out of /startup (#544)', () => {
+    backend.limits.startupMaxAlbums = 3
+    const lib = call('GET', '/startup').body.library
+    expect(lib.albums).toBeNull()
+    expect(lib.paged).toBe(true)
+    expect(lib.total).toBe(call('GET', '/library/albums').body.total)
+  })
+
+  it('commits a sync sent in chunks only when every chunk arrived (#544)', () => {
+    const all = call('GET', '/library/albums').body.albums
+    const id = 'sync-1'
+    expect(call('POST', '/library/sync-chunk', { sync_id: id, index: 0, albums: all.slice(0, 50) }).status).toBe(200)
+    expect(call('POST', '/library/sync-complete', { sync_id: id, chunks: 2 }).status).toBe(409)
+    call('POST', '/library/sync-chunk', { sync_id: id, index: 1, albums: all.slice(50) })
+    const res = call('POST', '/library/sync-complete', { sync_id: id, chunks: 2, expected_total: all.length })
+    expect(res.status).toBe(200)
+    expect(res.body.total).toBe(all.length)
+    // The staged chunks are used up.
+    expect(call('POST', '/library/sync-complete', { sync_id: id, chunks: 2 }).status).toBe(409)
+  })
+
   it('lists album tracks', () => {
     const album = call('GET', '/library/albums').body.albums[0]
     const res = call('GET', `/library/albums/${album.service_id}/tracks`)
