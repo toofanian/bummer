@@ -46,9 +46,13 @@ describe('Digest library changes', () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click((await screen.findAllByRole('button', { name: 'Digest' }))[0])
-    const title = (await screen.findAllByText(album.name))[0]
-    const row = title.closest('[data-curation]')
-    await waitFor(() => expect(row.querySelector('[data-mark="rotation"]').dataset.on).toBe('true'))
+    // The name can also show outside Digest's rows (a slow CI run picked
+    // one of those and found no row): look for the row that holds it.
+    let row
+    await waitFor(() => {
+      row = screen.getAllByText(album.name).map(t => t.closest('[data-curation]')).find(Boolean)
+      expect(row?.querySelector('[data-mark="rotation"]')?.dataset.on).toBe('true')
+    })
     expect(row.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
   })
 })
