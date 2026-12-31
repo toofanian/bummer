@@ -14,7 +14,7 @@ function fakeMusicBrainz(url) {
 }
 
 export const test = base.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, provide) => {
     await page.route('https://musicbrainz.org/**', route => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -26,7 +26,7 @@ export const test = base.extend({
       contentType: 'image/png',
       body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
     }))
-    await use(page)
+    await provide(page)
   },
   errors: [async ({ page }, use) => {
     const errors = []
