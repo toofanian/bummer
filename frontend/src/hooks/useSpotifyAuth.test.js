@@ -65,6 +65,16 @@ describe('useSpotifyAuth', () => {
     expect(scope).toContain('user-read-recently-played')
   })
 
+  it('asks to change the library, so saves and removals reach Spotify (#397)', async () => {
+    const assignMock = vi.fn()
+    Object.defineProperty(window, 'location', { value: { assign: assignMock }, writable: true })
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+    const { result } = renderHook(() => useSpotifyAuth())
+    await act(async () => { await result.current.initiateLogin() })
+    const scope = new URL(assignMock.mock.calls[0][0]).searchParams.get('scope').split(' ')
+    expect(scope).toContain('user-library-modify')
+  })
+
   it('handleCallback exchanges code for tokens', async () => {
     localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
     localStorage.setItem('spotify_oauth_state', 'state-1')

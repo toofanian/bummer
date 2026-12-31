@@ -5,6 +5,8 @@ const IS_PREVIEW = import.meta.env.VITE_VERCEL_ENV === 'preview'
 
 const SCOPES = [
   'user-library-read',
+  // Saving and removing albums in Bummer does it in Spotify too (#397).
+  'user-library-modify',
   'user-read-playback-state',
   'user-modify-playback-state',
   'user-read-currently-playing',

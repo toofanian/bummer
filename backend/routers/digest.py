@@ -80,7 +80,12 @@ def _resolve_album_metadata(
     Albums that can't be resolved get None for name, artists and image_url.
     """
     lookup = {a["service_id"]: a for a in album_cache}
-    missing = list(dict.fromkeys(aid for aid in album_ids if aid not in lookup))
+    # Catalogue albums (mb: keys, #397) are unknown to Spotify: never ask.
+    missing = list(
+        dict.fromkeys(
+            aid for aid in album_ids if aid not in lookup and not aid.startswith("mb:")
+        )
+    )
     fetched = _fetch_albums(missing, sp) if missing else {}
     resolved = []
     for aid in album_ids:

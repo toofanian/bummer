@@ -936,8 +936,9 @@ def test_get_album_cache_fetches_only_albums():
     from routers.library import get_album_cache
 
     db = mock_db_with_cache([{"service_id": "abc"}], 1)
-    assert get_album_cache(db, user_id="u1") == [{"service_id": "abc"}]
-    assert _selected_columns(db) == ["albums"]
+    assert get_album_cache(db, user_id="u1")[0] == {"service_id": "abc"}
+    # library_cache albums, then the saved catalogue albums (#397).
+    assert _selected_columns(db) == ["albums", "album, saved_at"]
 
 
 def test_no_library_cache_read_selects_every_column():

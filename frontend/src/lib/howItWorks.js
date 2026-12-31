@@ -88,6 +88,15 @@ export const HOW_IT_WORKS = [
     sources: ['frontend/src/librarySync.js', 'backend/routers/library.py'],
   },
   {
+    id: 'saving',
+    question: 'What happens when I add or remove an album?',
+    answer: [
+      'With a music service connected, adding an album saves it there too, and removing one removes it there. Your tags and rotation stay with the album.',
+      'An album your service doesn\u2019t have, or any album when none is connected, is kept in Bummer.',
+    ],
+    sources: ['backend/routers/saved_albums.py'],
+  },
+  {
     id: 'duplicates',
     question: 'Why did an album disappear?',
     answer: [

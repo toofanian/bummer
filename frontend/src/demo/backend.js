@@ -7,6 +7,7 @@
 // Nothing here talks to Supabase or Spotify.
 
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
+import { createDemoCatalog } from './catalog'
 
 const ROTATIONS = ['core', 'high', 'low', 'situational']
 
@@ -128,7 +129,11 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   // Saved demo states from before #312 have no rotations: seed them then.
   const rotations = () => (state.rotations ||= seedRotations(state.albums))
 
-  const albumById = id => state.albums.find(a => a.service_id === id)
+  // Albums saved from the catalogue (#397); saved states from before have none.
+  const savedAlbums = () => (state.savedAlbums ||= [])
+  // The fake Spotify catalogue (#397), built from the library as it is now.
+  const catalog = createDemoCatalog(() => state.albums)
+  const albumById = id => state.albums.find(a => a.service_id === id) || savedAlbums().find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
   const collectionById = id => state.collections.find(c => c.id === id)
   const tagById = id => state.tags.find(t => t.id === id)
@@ -512,6 +517,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         listen_counts: part('/library/listen-counts', b => b.counts),
         // Label logos already looked up, as the server's cache sends them.
         label_logos: { ...state.labelLogos },
+        // Albums saved from the catalogue (#397), newest first.
+        saved_albums: [...savedAlbums()],
         label_logos_stale: [],
       })
     }],
@@ -531,8 +538,58 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       })
     }],
     ['POST', '/library/sync-complete', () => ok({ total: state.albums.length })],
+    // Save from the catalogue / remove (#397), like routers/saved_albums.py.
+    // The demo account has Spotify: an album with a Spotify link is "saved
+    // in Spotify" and joins the synced library; one without stays in Bummer.
+    ['POST', '/library/albums', (_, body) => {
+      const album = body?.album
+      if (typeof album?.service_id !== 'string' || !album.service_id.startsWith('mb:') || !album.name) {
+        return error(422, 'Not a catalogue album')
+      }
+      const spotifyId = typeof body.spotify_id === 'string' && /^[A-Za-z0-9]{22}$/.test(body.spotify_id) ? body.spotify_id : null
+      if (spotifyId) {
+        const have = state.albums.find(a => a.service_id === spotifyId)
+        const synced = have ?? { ...album, service_id: spotifyId, added_at: iso(now()) }
+        delete synced.source
+        if (!have) state.albums = [synced, ...state.albums]
+        state.savedAlbums = savedAlbums().filter(a => a.service_id !== album.service_id)
+        return ok({ album: synced, source: 'spotify' })
+      }
+      const existing = savedAlbums().find(a => a.service_id === album.service_id)
+      const saved = { ...album, added_at: existing?.added_at ?? iso(now()), source: 'musicbrainz' }
+      state.savedAlbums = [saved, ...savedAlbums().filter(a => a.service_id !== album.service_id)]
+      return ok({ album: saved, source: 'musicbrainz' })
+    }],
+    ['DELETE', '/library/albums/:id', ({ id }) => {
+      if (!id.startsWith('mb:')) {
+        const before = state.albums.length
+        state.albums = state.albums.filter(a => a.service_id !== id)
+        return ok({ removed: state.albums.length < before })
+      }
+      const before = savedAlbums().length
+      state.savedAlbums = savedAlbums().filter(a => a.service_id !== id)
+      return ok({ removed: state.savedAlbums.length < before })
+    }],
+    // "More on Spotify" in Library search (#397), like routers/saved_albums.py.
+    ['GET', '/library/spotify-search', (_, __, query) => {
+      const q = (query.get('q') ?? '').trim()
+      const type = query.get('type')
+      if (!q || !['album', 'artist'].includes(type)) return error(422, 'Bad search')
+      if (state.spotifyConnected === false) return error(409, { code: 'no_service' })
+      const found = catalog.search(q)
+      return ok(type === 'artist' ? { artists: found.artists } : { albums: found.albums })
+    }],
+    ['POST', '/library/spotify-albums/:id', ({ id }) => {
+      const have = state.albums.find(a => a.service_id === id)
+      if (have) return ok({ album: have, source: 'spotify' })
+      const album = catalog.album(id)
+      if (!album) return error(404, 'Album not found')
+      const synced = { ...album, added_at: iso(now()) }
+      state.albums = [synced, ...state.albums]
+      return ok({ album: synced, source: 'spotify' })
+    }],
     ['GET', '/library/albums/:id/tracks', ({ id }) => {
-      const album = albumById(id)
+      const album = albumById(id) || catalog.album(id)
       if (!album) return error(404, 'Album not found')
       return ok({
         tracks: tracksFor(album).map(t => ({
@@ -769,7 +826,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       const match = path.match(r.re)
       if (!match) continue
       const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(match[i + 1])]))
-      const res = r.fn(params, body)
+      const res = r.fn(params, body, new URLSearchParams(rawPath.split('?')[1] ?? ''))
       if (m !== 'GET') save()
       return res
     }

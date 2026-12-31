@@ -93,4 +93,17 @@ BEGIN
     pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, alice)), 'ok:1');
   PERFORM pg_temp.expect('history_gaps insert for other user',
     pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, bob)), 'denied');
+
+  -- user_albums (#397)
+  INSERT INTO public.user_albums(user_id, album_key, album) VALUES (bob, 'mb:b', '{}');
+  PERFORM pg_temp.expect('user_albums insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.user_albums(user_id, album_key, album) VALUES (%L, 'mb:a', '{}')$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('user_albums insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.user_albums(user_id, album_key, album) VALUES (%L, 'mb:x', '{}')$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('user_albums read other user',
+    pg_temp.try_as(alice, format($q$SELECT * FROM public.user_albums WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('user_albums delete other user',
+    pg_temp.try_as(alice, format($q$DELETE FROM public.user_albums WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('user_albums reassign to other user',
+    pg_temp.try_as(alice, format($q$UPDATE public.user_albums SET user_id = %L$q$, bob)), 'denied');
 END $$;

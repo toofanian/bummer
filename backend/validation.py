@@ -8,7 +8,10 @@ from pydantic import Field, StringConstraints
 # Spotify ids are 22 base62 characters; Apple Music catalog/library ids are
 # digits or "l.<base62>". Allow a little room but no slashes, spaces or
 # query characters, so an id can never change which upstream URL is called.
-SERVICE_ID_PATTERN = r"^[A-Za-z0-9._-]+$"
+# Albums saved from the catalogue are "mb:<release-group MBID>" (#397).
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+MB_ALBUM_KEY_PATTERN = rf"^mb:{_UUID}$"
+SERVICE_ID_PATTERN = rf"^(?:[A-Za-z0-9._-]+|mb:{_UUID})$"
 SERVICE_ID_MAX = 64
 
 ServiceId = Annotated[

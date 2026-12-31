@@ -60,7 +60,7 @@ describe('album tile menu', () => {
     const { user, tile } = await libraryTile('Quarry')
     await openMenu(user, tile)
     const menu = await screen.findByRole('menu', { name: 'Quarry' })
-    expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label', 'Copy link'])
+    expect(menuItems(menu)).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label', 'Copy link', 'Remove from library'])
     expect(screen.queryByTestId('album-page')).toBeNull()
     await user.click(within(menu).getByRole('menuitem', { name: 'Go to label' }))
     await screen.findByRole('heading', { name: album.label, level: 2 })
