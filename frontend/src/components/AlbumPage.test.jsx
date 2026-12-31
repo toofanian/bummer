@@ -87,8 +87,6 @@ describe('AlbumPage', () => {
     renderPage()
     expect(screen.getByText('Jun 16, 1997')).toBeInTheDocument()
     expect(screen.getByText('Parlophone')).toBeInTheDocument()
-    expect(screen.getByText('Album')).toBeInTheDocument()
-    expect(screen.getByText('(C) 1997 Parlophone')).toBeInTheDocument()
   })
 
   it('formats release date to the given precision', () => {
@@ -110,74 +108,6 @@ describe('AlbumPage', () => {
     expect(screen.queryByText('Type')).not.toBeInTheDocument()
     expect(screen.queryByText('Released')).not.toBeInTheDocument()
     expect(screen.queryByTestId('album-copyright')).not.toBeInTheDocument()
-  })
-
-  it('shows track count and summed total length', () => {
-    renderPage()
-    // 284000 + 383000 ms = 11:07 → 11 min
-    expect(screen.getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 11 min')
-  })
-
-  it('shows track count alone while tracks are loading', () => {
-    renderPage({ tracks: null })
-    expect(screen.getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks')
-    expect(screen.getByTestId('tracks-loading')).toBeInTheDocument()
-    expect(screen.queryByText(/loading/i)).toBeNull()
-  })
-
-  it('shows added date and play stats', () => {
-    renderPage()
-    expect(screen.getByText('Mar 4, 2021')).toBeInTheDocument()
-    expect(screen.getByTestId('album-plays')).toHaveTextContent('7 · last Dec 10, 2026')
-  })
-
-  it('shows zero plays without a last-played date', () => {
-    renderPage({ stats: { play_count: 0, last_played_at: null } })
-    expect(screen.getByTestId('album-plays')).toHaveTextContent(/^0$/)
-  })
-
-  it('hides plays while stats are loading', () => {
-    renderPage({ stats: null })
-    expect(screen.queryByTestId('album-plays')).not.toBeInTheDocument()
-  })
-
-  it('shows only tag chips, no folders (#283); a tag chip opens it', async () => {
-    const { onOpenCollection } = renderPage({ folders: [{ id: 'f1', name: 'Moods' }] })
-    expect(screen.queryByText('Moods')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Rainy days' }))
-    expect(onOpenCollection).toHaveBeenCalledWith('c1')
-  })
-
-  it('hides the Tags row when the album has no tags and tags cannot be added', () => {
-    renderPage({ collections: [] })
-    expect(screen.queryByText('Tags')).not.toBeInTheDocument()
-  })
-
-  it('labels the tag row Tags (#407)', () => {
-    renderPage()
-    expect(screen.getByText('Tags')).toBeInTheDocument()
-    expect(screen.queryByText('In')).not.toBeInTheDocument()
-  })
-
-  it('an add button beside the tags opens the tag sheet for this album (#407)', async () => {
-    const onEditTags = vi.fn()
-    renderPage({ onEditTags })
-    const add = screen.getByRole('button', { name: 'Add tags' })
-    await userEvent.click(add)
-    expect(onEditTags).toHaveBeenCalledWith(ALBUM, add)
-  })
-
-  it('shows the Tags row with only the add button when the album has no tags (#407)', async () => {
-    const onEditTags = vi.fn()
-    renderPage({ collections: [], onEditTags })
-    expect(screen.getByText('Tags')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Add tags' }))
-    expect(onEditTags).toHaveBeenCalledTimes(1)
-  })
-
-  it('has no add button without onEditTags', () => {
-    renderPage()
-    expect(screen.queryByRole('button', { name: 'Add tags' })).not.toBeInTheDocument()
   })
 
   it('tapping a track plays it', async () => {
@@ -293,7 +223,7 @@ describe('AlbumPage', () => {
       screen.getByRole('img', { name: 'OK Computer' }),
       screen.getByRole('heading', { name: 'OK Computer' }),
       screen.getByRole('button', { name: 'Play' }),
-      screen.getByTestId('album-plays'),
+      screen.getByTestId('album-released'),
     ]) expect(side).toContainElement(el)
     const tracks = screen.getByTestId('album-page-tracks')
     expect(tracks).toHaveClass('md:col-start-2', 'md:overflow-y-auto')
@@ -345,42 +275,6 @@ describe('AlbumPage — label link (#279)', () => {
     renderPage({ onArtistClick, album: { ...ALBUM, artists: ['Jay-Z', 'Kanye West'] } })
     await userEvent.click(screen.getByTestId('artist-link-Kanye West'))
     expect(onArtistClick).toHaveBeenCalledWith('Kanye West')
-  })
-
-  it('sets the rotation from a four-way switch in Your library (#312)', async () => {
-    const onSetRotation = vi.fn()
-    renderPage({ rotation: null, onSetRotation })
-    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
-    const options = within(group).getAllByRole('radio')
-    expect(options.map(o => o.textContent)).toEqual(['Core', 'High', 'Low', 'Niche'])
-    expect(options.every(o => o.getAttribute('aria-checked') === 'false')).toBe(true)
-    expect(options.map(o => o.querySelector('[data-rotation-symbol]')?.dataset.rotationSymbol))
-      .toEqual(['core', 'high', 'low', 'situational'])
-    await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
-    expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
-  })
-
-  it('rotation switch fits the narrow desktop side column instead of running past it', () => {
-    renderPage({ rotation: null, onSetRotation: vi.fn() })
-    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
-    // Fills the row and shares it out evenly, rather than sizing to its text
-    // (which ran past the 340px desktop column and cut off "Niche").
-    expect(group).toHaveClass('flex', 'w-full', 'max-w-max')
-    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('flex-1', 'min-w-0')
-  })
-
-  it('tapping the chosen rotation clears it (#312)', async () => {
-    const onSetRotation = vi.fn()
-    renderPage({ rotation: 'core', onSetRotation })
-    const core = screen.getByRole('radio', { name: 'Core' })
-    expect(core).toHaveAttribute('aria-checked', 'true')
-    await userEvent.click(core)
-    expect(onSetRotation).toHaveBeenCalledWith('alb1', null)
-  })
-
-  it('hides the rotation switch when it cannot be set', () => {
-    renderPage()
-    expect(screen.queryByRole('radiogroup', { name: 'Rotation' })).not.toBeInTheDocument()
   })
 })
 
@@ -437,6 +331,15 @@ describe('AlbumPage — pinned compact header (#406)', () => {
     act(() => scrollTo(420, 30))
     await userEvent.click(within(screen.getByTestId('album-compact-header')).getByRole('button', { name: 'Play' }))
     expect(h.onPlay).toHaveBeenCalledWith('alb1')
+  })
+
+  it('its Play button says Play, like the big one, so it reads apart from the playback bar (#505)', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    const play = within(screen.getByTestId('album-compact-header')).getByRole('button', { name: 'Play' })
+    expect(play).toHaveTextContent('Play')
+    expect(play.querySelector('svg')).not.toBeNull()
   })
 
   it('hides again when scrolled back up', async () => {
@@ -507,14 +410,20 @@ describe('AlbumPage — album not in the library (#365)', () => {
       expect(onRemoveFromLibrary).toHaveBeenCalledWith(ALBUM)
     })
 
-    it('is an outlined pill like Add to library; the confirm splits it into a red Remove and Keep', async () => {
+    it('sits at the end of the Added row; the confirm swaps it for a red Remove and Keep there (#498)', async () => {
       renderPage({ onRemoveFromLibrary: vi.fn() })
-      const btn = screen.getByRole('button', { name: 'Remove from library' })
-      expect(btn.className).toMatch(/rounded-full/)
-      expect(btn.className).toMatch(/border-solid/)
+      const added = screen.getByTestId('album-added')
+      const btn = within(added).getByRole('button', { name: 'Remove from library' })
+      expect(btn).toHaveTextContent('Remove')
+      expect(added).toHaveTextContent('Mar 4, 2021')
       await userEvent.click(btn)
-      expect(screen.getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
-      expect(screen.getByRole('button', { name: 'Keep' }).className).toMatch(/rounded-full/)
+      expect(within(added).getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
+      expect(within(added).getByRole('button', { name: 'Keep' })).toBeInTheDocument()
+    })
+
+    it('keeps the Added row for the button when the added date is unknown', () => {
+      renderPage({ onRemoveFromLibrary: vi.fn(), album: { ...ALBUM, added_at: null } })
+      expect(within(screen.getByTestId('album-added')).getByRole('button', { name: 'Remove from library' })).toBeInTheDocument()
     })
 
     it('Keep takes the question back', async () => {
@@ -585,6 +494,11 @@ describe('AlbumPage — curation marks beside Play (#472)', () => {
     expect(rot.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
   })
 
+  it('orders the marks play, rotation, tag (#498)', () => {
+    renderPage({ rotation: 'core', onSetRotation: vi.fn(), onEditTags: vi.fn() })
+    expect([...header().querySelectorAll('[data-mark]')].map(m => m.dataset.mark)).toEqual(['played', 'rotation', 'tagged'])
+  })
+
   it('leaves the check off what is not done', () => {
     renderPage({ stats: { play_count: 0 }, collections: [], rotation: null, onSetRotation: vi.fn(), onEditTags: vi.fn() })
     const h = within(header())
@@ -625,10 +539,31 @@ describe('AlbumPage — curation marks beside Play (#472)', () => {
   })
 })
 
-describe('AlbumPage — no plus for tags (#472)', () => {
-  it('the Your library add-tags button is a faint tag icon, not a plus', () => {
-    renderPage({ onEditTags: vi.fn() })
-    const add = screen.getByRole('button', { name: 'Add tags' })
-    expect(add.querySelector('[data-placeholder="tag"]')).not.toBeNull()
+describe('AlbumPage — one short About section (#498)', () => {
+  const rows = () => [...screen.getByTestId('album-page-details').querySelectorAll('dt')].map(d => d.textContent)
+
+  it('lists only released, label, genre and added; the decade sits beside the date', () => {
+    renderPage({ onSetRotation: vi.fn(), onEditTags: vi.fn(), genres: ['Art Rock', 'Alternative Rock'], decade: 1990 })
+    expect(rows()).toEqual(['Released', 'Label', 'Genre', 'Added'])
+    expect(screen.getByTestId('album-released')).toHaveTextContent('Jun 16, 1997 · 1990s')
+    expect(screen.getByTestId('album-genres')).toHaveTextContent('Art Rock, Alternative Rock')
+    expect(screen.getByTestId('album-added')).toHaveTextContent('Mar 4, 2021')
+  })
+
+  it('has no type, track summary, copyright line, or library and history sections', () => {
+    renderPage({ onSetRotation: vi.fn(), onEditTags: vi.fn() })
+    expect(screen.queryByText('Type')).toBeNull()
+    expect(screen.queryByTestId('album-tracks-summary')).toBeNull()
+    expect(screen.queryByText('(C) 1997 Parlophone')).toBeNull()
+    for (const name of ['Your library', 'History']) expect(screen.queryByRole('heading', { name })).toBeNull()
+    expect(screen.queryByRole('radiogroup', { name: 'Rotation' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Rainy days' })).toBeNull()
+  })
+
+  it('leaves out genre, decade and added for an album outside the library', () => {
+    renderPage({ inLibrary: false, onAddToLibrary: vi.fn(), genres: ['Art Rock'], decade: 1990 })
+    expect(rows()).toEqual(['Released', 'Label'])
+    expect(screen.queryByTestId('album-decade')).toBeNull()
   })
 })
+
