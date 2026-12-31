@@ -110,11 +110,11 @@ function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
       </div>
       <button
         type="button"
-        aria-label="Play"
         onClick={() => onPlay(album.service_id)}
-        className="flex-shrink-0 flex items-center justify-center w-10 h-10 p-0 rounded-full border-none bg-accent text-on-accent cursor-pointer hover:brightness-110 active:scale-95 transition"
+        className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
       >
-        <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+        <PlayIcon size={14} fill="currentColor" aria-hidden="true" />
+        Play
       </button>
       </>)}
     </div>

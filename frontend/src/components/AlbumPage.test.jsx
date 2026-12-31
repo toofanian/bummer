@@ -439,6 +439,15 @@ describe('AlbumPage — pinned compact header (#406)', () => {
     expect(h.onPlay).toHaveBeenCalledWith('alb1')
   })
 
+  it('its Play button says Play, like the big one, so it reads apart from the playback bar (#505)', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    const play = within(screen.getByTestId('album-compact-header')).getByRole('button', { name: 'Play' })
+    expect(play).toHaveTextContent('Play')
+    expect(play.querySelector('svg')).not.toBeNull()
+  })
+
   it('hides again when scrolled back up', async () => {
     renderPage()
     const { act } = await import('react')
