@@ -106,4 +106,13 @@ BEGIN
     pg_temp.try_as(alice, format($q$DELETE FROM public.user_albums WHERE user_id = %L$q$, bob)), 'ok:0');
   PERFORM pg_temp.expect('user_albums reassign to other user',
     pg_temp.try_as(alice, format($q$UPDATE public.user_albums SET user_id = %L$q$, bob)), 'denied');
+
+  -- feedback (#512)
+  INSERT INTO public.feedback(user_id, message) VALUES (bob, 'bob says');
+  PERFORM pg_temp.expect('feedback insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.feedback(user_id, message) VALUES (%L, 'hi')$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('feedback insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.feedback(user_id, message) VALUES (%L, 'hi')$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('feedback read other user',
+    pg_temp.try_as(alice, format($q$SELECT * FROM public.feedback WHERE user_id = %L$q$, bob)), 'ok:0');
 END $$;

@@ -9,7 +9,8 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
+import FeedbackSheet from './FeedbackSheet'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -96,6 +97,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   const [deleteError, setDeleteError] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const closeExport = useCallback(() => setExportOpen(false), [])
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const closeFeedback = useCallback(() => setFeedbackOpen(false), [])
   const [notesOpen, setNotesOpen] = useState(false)
   const notes = useReleaseNotes(notesOpen)
   const closeNotes = useCallback(() => setNotesOpen(false), [])
@@ -230,9 +233,10 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
               <SettingsRow
                 icon={<ChatIcon />}
                 title="Send feedback"
-                subtitle="Ideas and bugs, on GitHub"
-                trailing={<ExternalIcon />}
-                href="https://github.com/toofanian/bummer/discussions"
+                action="Write"
+                subtitle="Problems, ideas, anything"
+                trailing={<Chevron />}
+                onClick={() => setFeedbackOpen(true)}
               />
             </SettingsSection>
 
@@ -273,6 +277,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
         )}
 
         {howOpen && <HowItWorksDialog desktop={desktop} onClose={closeHow} />}
+
+        {feedbackOpen && <FeedbackSheet session={session} desktop={desktop} onClose={closeFeedback} />}
 
         {deleteModalOpen && (
           <div

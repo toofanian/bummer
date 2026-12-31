@@ -166,6 +166,7 @@ _USER_DATA_TABLES = (
     "history_sync",
     "history_gaps",
     "user_albums",
+    "feedback",
 )
 
 
