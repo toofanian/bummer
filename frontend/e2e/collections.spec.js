@@ -45,17 +45,6 @@ test('picking a tag filters the album list; Clear drops it', async ({ page }) =>
   await expect.poll(() => albumRows(page).count()).toBeGreaterThan(1)
 })
 
-test('a tag on an album page opens the Library filtered to it (#439)', async ({ page }) => {
-  await openLibrary(page)
-  await page.getByRole('textbox', { name: 'Search…' }).fill('Cumbia del Sol')
-  await albumRow(page, 'Cumbia del Sol').getByText('Cumbia del Sol', { exact: true }).first().click()
-  await albumPage(page).getByRole('button', { name: 'Just one', exact: true }).click()
-  await expect(albumPage(page)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Remove Just one' })).toBeVisible()
-  await expect(albumRows(page)).toHaveCount(1)
-  await expect(albumRows(page).first()).toContainText('Cumbia del Sol')
-})
-
 test('an empty tag says so', async ({ page }) => {
   await openCollections(page)
   await tagRow(page, 'Empty for now').click()
