@@ -623,7 +623,8 @@ export default function App() {
   }
 
   // Album rotation levels (#312), set by hand: loaded once the Library or an
-  // album page is open; a change shows at once and is put back if it fails.
+  // album page is open, or Digest, which marks changed albums by it (#469);
+  // a change shows at once and is put back if it fails.
   const fetchRotation = useCallback(() => apiFetch('/metadata/all', {}, sessionRef.current).then(jsonOrThrow), [])
   const saveRotation = useCallback(async (albumId, level) => {
     const res = level
@@ -632,7 +633,7 @@ export default function App() {
     if (!res.ok) throw await errorFromResponse(res)
   }, [])
   const { rotationMap, setRotation } = useRotation({
-    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId || !!albumMenu),
+    enabled: albums.length > 0 && (view === 'library' || view === 'digest' || !!detailsAlbumId || !!albumMenu),
     fetchAll: fetchRotation,
     save: saveRotation,
   })
@@ -1471,7 +1472,7 @@ export default function App() {
               {renderLibrary(true)}
             </TabPane>
             <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
-              <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+              <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
               <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
@@ -1609,7 +1610,7 @@ export default function App() {
             {renderLibrary(false)}
           </TabPane>
           <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
-            <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+            <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
             <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
