@@ -143,11 +143,11 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
   const gaps = data?.gaps ?? EMPTY
   const allPlays = useMemo(() => buildTimeline(days, gaps), [days, gaps])
 
-  // A gap spanning midnight names the day it started on.
-  function formatGapStart(gap) {
-    if (localDay(gap.start) === localDay(gap.end)) return formatTime(gap.start)
-    const weekday = new Date(gap.start).toLocaleDateString('en-US', { weekday: 'short' })
-    return `${weekday} ${formatTime(gap.start)}`
+  // A gap spanning midnight names the day on both ends: "Mon 4:01 PM – Tue 10:35 AM".
+  function formatGapSpan(gap) {
+    if (localDay(gap.start) === localDay(gap.end)) return `${formatTime(gap.start)} – ${formatTime(gap.end)}`
+    const withDay = iso => `${new Date(iso).toLocaleDateString('en-US', { weekday: 'short' })} ${formatTime(iso)}`
+    return `${withDay(gap.start)} – ${withDay(gap.end)}`
   }
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
@@ -172,7 +172,7 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
               {dateHeading}
               <div data-testid="history-gap" className="flex items-center gap-2 px-4 py-2.5">
                 <div className="flex-1 border-t border-dashed border-hover-border" />
-                <span className="text-xs text-text-dim tabular-nums flex-shrink-0">{formatGapStart(play)} – {formatTime(play.end)}</span>
+                <span className="text-xs text-text-dim tabular-nums flex-shrink-0">{formatGapSpan(play)}</span>
                 <div className="flex-1 border-t border-dashed border-hover-border" />
               </div>
             </div>
