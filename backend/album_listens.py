@@ -11,6 +11,8 @@ only makes that gap longer, a skip makes it shorter. The oldest entry has
 nothing before it, so it can't be shown to have played through.
 """
 
+# Explained to users in Settings → How it works (frontend/src/lib/howItWorks.js):
+# change that entry when this rule changes.
 from datetime import datetime, timedelta
 
 TRACKS_IN_A_ROW = 3

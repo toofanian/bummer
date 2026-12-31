@@ -179,6 +179,8 @@ def get_home(
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
+    # Home's sections are explained to users in Settings → How it works
+    # (frontend/src/lib/howItWorks.js): change that entry when they change.
     # Cache and play history only: no Spotify token lookup needed (#232).
     # The three reads are independent, so they run concurrently (#234).
     sixty_days_ago = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()

@@ -391,6 +391,15 @@ describe('SettingsPage', () => {
   })
 
 
+  it('opens How it works from its row (#446)', async () => {
+    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+    expect(screen.queryByRole('dialog', { name: /how it works/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /how it works/i }))
+    const dialog = await screen.findByRole('dialog', { name: /how it works/i })
+    expect(dialog).toHaveTextContent(/what counts as a play/i)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   describe('release notes (#382)', () => {
     const RELEASES = [
       { version: 'v1.3.0', date: '2026-12-20T18:00:00Z', new: ['Rotation levels'], improved: ['Tags tab'], fixed: ['Mini player stutter'] },
