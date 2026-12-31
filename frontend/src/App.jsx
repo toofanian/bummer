@@ -1344,6 +1344,7 @@ export default function App() {
         onSetRotation={setRotation}
         onCopyLink={copyAlbumLink}
         onEditTags={onEditTags}
+        listenCount={listenCounts?.[detailsAlbumId] ?? null}
       />
     )
   }
