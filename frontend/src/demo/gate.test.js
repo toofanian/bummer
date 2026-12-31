@@ -89,6 +89,12 @@ describe('resolveDemoActive', () => {
     resolveDemoActive({ built: true, hostname: host, search: '?demo=off', storage })
     expect(resolveDemoActive({ built: true, hostname: host, search: '?demo=onboarding', storage })).toBe(true)
   })
+
+  it('?demo=new (a brand-new account, #397) turns demo mode back on too', () => {
+    const storage = memoryStorage()
+    resolveDemoActive({ built: true, hostname: host, search: '?demo=off', storage })
+    expect(resolveDemoActive({ built: true, hostname: host, search: '?demo=new', storage })).toBe(true)
+  })
 })
 
 describe('demoBuildEnabled fails closed (#238)', () => {

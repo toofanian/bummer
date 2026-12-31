@@ -27,7 +27,7 @@ function flattenArtists(albums) {
 }
 
 import PlaybackBar from './components/PlaybackBar'
-import { syncLibrary, QUIET_RETRY_DELAYS_MS } from './librarySync'
+import { syncLibrary, QUIET_RETRY_DELAYS_MS, SYNC_FINGERPRINT_KEY } from './librarySync'
 import { cachedTracks, peekTracks } from './trackCache'
 import { skipGuess } from './lib/skipGuess'
 import {
@@ -64,10 +64,11 @@ import { buildTagTree } from './lib/tagTree'
 import { asPicks } from './lib/libraryFilter'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
+import AddToSpotifySheet from './components/AddToSpotifySheet'
 import { copyAlbumLink } from './lib/albumLink'
 import { RotationChooser } from './components/library/RotationMenu'
 import { rectOf } from './lib/rect'
-import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
+import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT, NO_SERVICE_EVENT } from './api'
 import { ApiError, errorFromResponse, errorKind, jsonOrThrow } from './errors'
 import { notify } from './notices'
 import { useSavedAlbums, mergeSaved } from './hooks/useSavedAlbums'
@@ -89,7 +90,7 @@ import { useDemoMenu } from './demo/secretMenu'
 import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
-import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
+import { clearTourPending, markTourAfterConnect, markTourSeen, pendingTour, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
 import { createSpotifySearch } from './lib/spotifySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
@@ -102,8 +103,14 @@ const SPOTIFY_DOWN_BANNER_MS = 30_000
 const SAVE_FAILED = 'Try again in a moment.'
 
 const CONTROL_FAILED = "Couldn't reach Spotify. Try again."
-const LIBRARY_EMPTY = "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here after the next sync."
 const EMPTY_OBJECT = {}
+const EMPTY_LINKS = []
+// The album Play was pressed on before connecting a service (#397): opened
+// again when the app comes back from the setup.
+const CONNECT_RETURN_KEY = 'bummer_connect_return' 
+// Set when Spotify was just connected (#397): once the app opens again, it
+// asks once whether to add the albums saved without it to Spotify too.
+const OFFER_SPOTIFY_ADD_KEY = 'bummer_offer_spotify_add'
 
 const twoDigits = n => String(n).padStart(2, '0')
 const formatTrackDuration = ms => (ms == null ? '' : `${Math.floor(ms / 60000)}:${twoDigits(Math.floor(ms / 1000) % 60)}`)
@@ -155,6 +162,8 @@ export default function App() {
   } = useCollectionMembership({})
   const [albumsLoading, setAlbumsLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  // A library sync with Spotify finished this session (#397).
+  const [librarySynced, setLibrarySynced] = useState(false)
   const [error, setError] = useState(null)
   const [collectionsError, setCollectionsError] = useState(null)
   const [search, setSearch] = useState('')
@@ -210,11 +219,58 @@ export default function App() {
     }
     return next
   }), [])
-  const { savedAlbums, setSavedAlbums, saveAlbum, saveSpotifyAlbum, removeAlbum } = useSavedAlbums({
-    apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums,
+  // A saved album that became its synced copy (#397): its tags and rotation
+  // follow it on screen (the server has moved them already).
+  const moveRotationRef = useRef(null)
+  const moveAlbumMeta = useCallback((fromId, toId) => {
+    setAlbumCollectionMap(prev => {
+      if (!prev[fromId]) return prev
+      const next = { ...prev }
+      next[toId] = [...new Set([...(next[toId] ?? []), ...next[fromId]])]
+      delete next[fromId]
+      return next
+    })
+    moveRotationRef.current?.(fromId, toId)
+  }, [setAlbumCollectionMap])
+  const { savedAlbums, setSavedAlbums, saveAlbum, saveSpotifyAlbum, removeAlbum, addSavedToSpotify } = useSavedAlbums({
+    apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums, onMoved: moveAlbumMeta,
   })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
-  const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(session)
+  const savedAlbumsRef = useRef(savedAlbums)
+  useEffect(() => { savedAlbumsRef.current = savedAlbums }, [savedAlbums])
+  const albumsRef = useRef(albums)
+  albumsRef.current = albums
+  // A streaming service connected (#397). None is a normal state: playback
+  // and Spotify calls stop, and the player invites connecting one.
+  const [serviceConnected, setServiceConnected] = useState(() =>
+    !!localStorage.getItem('spotify_client_id') || localStorage.getItem('music_service_type') === 'apple_music')
+  const serviceConnectedRef = useRef(serviceConnected)
+  serviceConnectedRef.current = serviceConnected
+  // The Spotify setup opened from the app (Play, the player): Cancel returns.
+  const [connecting, setConnecting] = useState(false)
+  const startConnect = useCallback((albumId = null) => {
+    try {
+      if (albumId) sessionStorage.setItem(CONNECT_RETURN_KEY, albumId)
+      else sessionStorage.removeItem(CONNECT_RETURN_KEY)
+    } catch { /* storage blocked */ }
+    setConnecting(true)
+  }, [])
+  const connectFromSettings = useCallback(() => startConnect(), [startConnect])
+  // Settings → Streaming service → Disconnect (#433): the backend forgets the
+  // Spotify tokens; the library, tags and rotation stay. The app reopens with
+  // no service connected.
+  const disconnectService = useCallback(async () => {
+    const res = await apiFetch('/auth/spotify-token', { method: 'DELETE' }, sessionRef.current)
+    if (!res.ok) {
+      notify("Couldn't disconnect Spotify. Try again.", { key: 'disconnect' })
+      return
+    }
+    for (const key of ['spotify_client_id', 'spotify_access_token', 'spotify_expires_at', 'spotify_pending_client_id', 'music_service_type', SYNC_FINGERPRINT_KEY]) {
+      try { localStorage.removeItem(key) } catch { /* storage blocked */ }
+    }
+    window.location.reload()
+  }, [])
+  const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(serviceConnected ? session : null)
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
   // Shape: null | { type: 'album'|'track', contextUri?, trackUri?, albumId? }
   const [devicePickerOpen, setDevicePickerOpen] = useState(false)
@@ -333,6 +389,8 @@ export default function App() {
       })
 
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
+      const noService = Array.isArray(startup.services) && startup.services.length === 0
+      if (Array.isArray(startup.services)) setServiceConnected(!noService)
       if (Array.isArray(startup.saved_albums)) setSavedAlbums(startup.saved_albums)
       if (Array.isArray(startup.label_logos_stale)) setLabelLogoRefresh(startup.label_logos_stale)
       if (Array.isArray(startup.folders)) setFolders(startup.folders)
@@ -382,12 +440,20 @@ export default function App() {
       }
 
       // 3. Sync with Spotify. Skipped after one request when the library is
-      // unchanged since the last full sync on this device (#232).
+      // unchanged since the last full sync on this device (#232), and with
+      // no streaming service connected (#397).
+      if (noService || !serviceConnectedRef.current) return
       setSyncing(true)
-      const { albums: syncedAlbums } = await syncLibrary(
+      const { albums: syncedAlbums, joined } = await syncLibrary(
         (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
       )
+      // Saved albums found in the Spotify library joined it (#397): one copy.
+      if (joined?.length) {
+        const gone = new Set(joined.map(j => j.key))
+        setSavedAlbums(list => list.filter(a => !gone.has(a.service_id)))
+        for (const j of joined) moveAlbumMeta(j.key, j.album_id)
+      }
       const freshAlbums = syncedAlbums ? flattenArtists(syncedAlbums) : []
       if (freshAlbums.length > 0) {
         setAlbums(freshAlbums)
@@ -400,6 +466,7 @@ export default function App() {
         } catch { /* storage full or unavailable */ }
       }
       setSyncing(false)
+      setLibrarySynced(true)
     } catch (err) {
       // If we had cached data, keep it visible and swallow the error — a
       // failed background sync shouldn't wipe a warm UI. On cold start the
@@ -434,7 +501,7 @@ export default function App() {
       setAlbumsLoading(false)
       setSyncing(false)
     }
-  }, [setAlbumCollectionMap, setSavedAlbums])
+  }, [setAlbumCollectionMap, setSavedAlbums, moveAlbumMeta])
   const loadDataRef = useRef(loadData)
   loadDataRef.current = loadData
   const retryLoadData = useCallback(() => loadData({ userInitiated: true }), [loadData])
@@ -447,14 +514,14 @@ export default function App() {
   // backend caches them; this is one request per session.
   const artistImagesFetched = useRef(false)
   useEffect(() => {
-    if (albums.length > 0 && !artistImagesFetched.current) {
+    if (serviceConnected && albums.length > 0 && !artistImagesFetched.current) {
       artistImagesFetched.current = true
       apiFetch('/library/artist-images', { background: true }, sessionRef.current)
         .then(jsonOrThrow)
         .then(data => setArtistImages(data.artist_images || {}))
         .catch(() => { artistImagesFetched.current = false })
     }
-  }, [albums.length])
+  }, [albums.length, serviceConnected])
 
   // Real label logos (#277) for the Labels tab and label pages: the backend
   // looks labels up a few at a time, so the hook asks until all are answered.
@@ -482,6 +549,7 @@ export default function App() {
   const artistGenresFetchedFor = useRef(null)
   useEffect(() => {
     if (view !== 'library' || albums.length === 0) return
+    if (!serviceConnected) return
     if (artistGenresFetchedFor.current === albums.length) return
     artistGenresFetchedFor.current = albums.length
     apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
@@ -491,7 +559,7 @@ export default function App() {
         artistGenresFetchedFor.current = null
         setArtistGenres(prev => prev ?? {})
       })
-  }, [view, albums.length])
+  }, [view, albums.length, serviceConnected])
 
 
   async function handleCreateCollection(name) {
@@ -676,11 +744,13 @@ export default function App() {
       : await apiFetch(`/metadata/${albumId}/rotation`, { method: 'DELETE' }, sessionRef.current)
     if (!res.ok) throw await errorFromResponse(res)
   }, [])
-  const { rotationMap, setRotation } = useRotation({
+  const { rotationMap, setRotation, moveRotation } = useRotation({
     enabled: albums.length > 0 && (view === 'library' || view === 'digest' || !!detailsAlbumId || !!albumMenu),
     fetchAll: fetchRotation,
     save: saveRotation,
   })
+
+  useEffect(() => { moveRotationRef.current = moveRotation }, [moveRotation])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the previous album before fetching the new one
@@ -713,7 +783,7 @@ export default function App() {
       .then(data => { if (data?.counts) setListenCounts(data.counts) })
       .catch(() => {})
   }, [])
-  useHistorySync({ session: serviceType === 'spotify' ? session : null, trackId: playback.track?.service_id ?? null, onLogged: refreshListenCounts })
+  useHistorySync({ session: serviceType === 'spotify' && serviceConnected ? session : null, trackId: playback.track?.service_id ?? null, onLogged: refreshListenCounts })
   // Album search beyond the library (#365, #397): the MusicBrainz catalogue,
   // searched from the browser. Works with any service, or none.
   const catalogEnabled = true
@@ -721,7 +791,7 @@ export default function App() {
   // Library search's "More on Spotify" (#397): Spotify's own catalogue when
   // it's connected; MusicBrainz ("More music") otherwise.
   const spotifySearch = useMemo(() => createSpotifySearch({ apiFetch: savedApiFetch }), [savedApiFetch])
-  const searchMore = serviceType === 'spotify' ? spotifySearch : catalog.more
+  const searchMore = serviceConnected && serviceType === 'spotify' ? spotifySearch : catalog.more
   const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
   const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
 
@@ -741,7 +811,25 @@ export default function App() {
     return () => { cancelled = true }
   }, [catalogEnabled, catalog, detailsAlbumId, detailsFallback, albums])
 
+  // Where a catalogue album can be heard (#397): Open in links on its page.
+  const [albumLinks, setAlbumLinks] = useState({ id: null, links: [] })
+  useEffect(() => {
+    if (!detailsAlbumId || !isMbKey(detailsAlbumId)) return
+    let cancelled = false
+    catalog.album(detailsAlbumId).then(
+      res => { if (!cancelled) setAlbumLinks({ id: detailsAlbumId, links: res?.links ?? [] }) },
+      () => {},
+    )
+    return () => { cancelled = true }
+  }, [catalog, detailsAlbumId])
+
   const handlePlay = useCallback(async (albumId) => {
+    // No streaming service (#397): Play opens the setup, and the app comes
+    // back to this album afterwards.
+    if (!serviceConnectedRef.current) {
+      startConnect(albumId)
+      return 'no_service'
+    }
     // Catalogue albums (#397) play through the Spotify album MusicBrainz
     // links to, when there is one.
     let spotifyId = albumId
@@ -784,7 +872,7 @@ export default function App() {
       }
       return err
     }
-  }, [play, pause, serviceType, albums])
+  }, [play, pause, serviceType, albums, startConnect])
 
   const handlePlayRef = useRef(handlePlay)
   // The album page's big Play (and its copy in the pinned header) ends the
@@ -883,6 +971,10 @@ export default function App() {
   }, [pendingPlayIntent, transferPlayback, play, playTrack])
 
   const handlePlayTrack = useCallback(async (trackUri, contextUri = null) => {
+    if (!serviceConnectedRef.current) {
+      startConnect(contextUri?.startsWith('spotify:album:') ? contextUri.slice('spotify:album:'.length) : null)
+      return 'no_service'
+    }
     // A catalogue album's tracks aren't Spotify tracks: play the album.
     if (trackUri.startsWith('spotify:track:mb:') && contextUri) return handlePlayRef.current(contextUri.replace('spotify:album:', ''))
     const err = await playTrack(trackUri, contextUri)
@@ -891,7 +983,7 @@ export default function App() {
       setDevicePickerOpen(true)
     }
     return err
-  }, [playTrack])
+  }, [playTrack, startConnect])
 
   // An artist link anywhere opens that artist's page in the Library.
   function handleArtistClick(artistName) {
@@ -1215,9 +1307,13 @@ export default function App() {
           // dead, the backend answers spotify_reauth_required and the
           // reconnect flow below takes over.
           localStorage.setItem('spotify_client_id', data.client_id)
+          setServiceConnected(true)
           setOnboardingCheckState('ready')
         } else {
-          setOnboardingCheckState('needs_onboarding')
+          // No service connected (#397): straight into the app. Setup runs
+          // when the person chooses to connect one.
+          setServiceConnected(false)
+          setOnboardingCheckState('ready')
         }
       } catch (err) {
         if (cancelled) return
@@ -1242,6 +1338,17 @@ export default function App() {
     }
     window.addEventListener(SPOTIFY_REAUTH_EVENT, onReauthRequired)
     return () => window.removeEventListener(SPOTIFY_REAUTH_EVENT, onReauthRequired)
+  }, [])
+
+  // Backend says no service is connected after all (#397): stop calling
+  // Spotify-backed routes, quietly.
+  useEffect(() => {
+    const onNoService = () => {
+      localStorage.removeItem('spotify_client_id')
+      setServiceConnected(false)
+    }
+    window.addEventListener(NO_SERVICE_EVENT, onNoService)
+    return () => window.removeEventListener(NO_SERVICE_EVENT, onNoService)
   }, [])
 
   // Backend says Spotify is rate-limiting us (quota exhausted or burst limit):
@@ -1353,7 +1460,13 @@ export default function App() {
     if (tab === 'library') setLibraryPage(null)
     setSearch('')
   }, [closeAlbum, navClear])
-  const tourStepList = useMemo(() => tourSteps({ isMobile }), [isMobile])
+  // Just the Playback step after connecting a service, for someone who took
+  // the tour without one (#397).
+  const [tourOnlyPlayback, setTourOnlyPlayback] = useState(() => pendingTour() === 'playback' && tourSeen())
+  const tourStepList = useMemo(() => {
+    const steps = tourSteps({ isMobile, serviceConnected })
+    return tourOnlyPlayback ? steps.filter(s => s.id === 'player') : steps
+  }, [isMobile, serviceConnected, tourOnlyPlayback])
   const showTourStep = useCallback(step => {
     if (!step.view) return
     setTagPicker(null)
@@ -1365,17 +1478,69 @@ export default function App() {
     clearTourPending()
     markTourSeen()
     setTourOpen(false)
+    setTourOnlyPlayback(false)
     setTagPicker(null)
     switchTab('home')
   }, [switchTab])
   const onStartTour = useCallback(() => setTourOpen(true), [])
   const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
+
+  // Back from connecting a service (#397): open the album Play was pressed on.
+  useEffect(() => {
+    if (!appReady || !serviceConnected) return
+    const timer = setTimeout(() => {
+      let id = null
+      try {
+        id = sessionStorage.getItem(CONNECT_RETURN_KEY)
+        sessionStorage.removeItem(CONNECT_RETURN_KEY)
+      } catch { /* storage blocked */ }
+      if (id) openAlbum(id, albumsRef.current.find(a => a.service_id === id) ?? null)
+    })
+    return () => clearTimeout(timer)
+  }, [appReady, serviceConnected, openAlbum])
+
+  // Just connected Spotify, with albums saved without it (#397): ask once
+  // whether to add them there too.
+  const [offerSpotifyAdd, setOfferSpotifyAdd] = useState(false)
+  // Asked after the first sync, so saved albums already in the Spotify
+  // library have joined it and aren't counted; the flag waits until then.
+  useEffect(() => {
+    if (!appReady || !serviceConnected || !librarySynced) return
+    let flagged = false
+    try {
+      flagged = !!localStorage.getItem(OFFER_SPOTIFY_ADD_KEY)
+      localStorage.removeItem(OFFER_SPOTIFY_ADD_KEY)
+    } catch { /* storage blocked */ }
+    // The starter album (#397) isn't counted: the person didn't pick it.
+    if (flagged && savedAlbumsRef.current.some(a => !a.starter)) setOfferSpotifyAdd(true)
+  }, [appReady, serviceConnected, librarySynced])
+  async function handleAddSavedToSpotify() {
+    const outcome = await addSavedToSpotify()
+    if (!outcome) notify("Couldn't add your saved albums to Spotify.", { key: 'to-spotify' })
+  }
+  const addToSpotifySheet = offerSpotifyAdd && !tourOpen && (
+    <AddToSpotifySheet
+      count={savedAlbums.filter(a => !a.starter).length}
+      desktop={!isMobile}
+      onAdd={handleAddSavedToSpotify}
+      onClose={() => setOfferSpotifyAdd(false)}
+    />
+  )
+
+  // The player with no service shows the album opened last (#397).
+  const [lastOpenedAlbum, setLastOpenedAlbum] = useState(null)
+  const openedAlbum = detailsAlbumId ? (albums.find(a => a.service_id === detailsAlbumId) ?? (detailsFallback?.service_id === detailsAlbumId ? detailsFallback : null)) : null
+  if (openedAlbum && openedAlbum !== lastOpenedAlbum) setLastOpenedAlbum(openedAlbum)
+  const playerInvite = useMemo(
+    () => (serviceConnected ? null : { album: lastOpenedAlbum, onConnect: () => startConnect(lastOpenedAlbum?.service_id ?? null) }),
+    [serviceConnected, lastOpenedAlbum, startConnect],
+  )
   useEffect(() => {
     // Once for anyone who hasn't seen it (#391), and after the setup wizard.
     // Demo previews only show it after the demo setup wizard, not on every Reset.
     const unseen = !tourSeen() && !(__DEMO_MODE__ && demoActive())
     // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up
-    if (appReady && (tourPending() || unseen)) setTourOpen(true)
+    if (appReady && (pendingTour() || unseen)) setTourOpen(true)
   }, [appReady])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
@@ -1442,14 +1607,19 @@ export default function App() {
     )
   }
 
-  if (onboardingCheckState === 'needs_onboarding' || isSpotifyCallback) {
+  if (onboardingCheckState === 'needs_onboarding' || isSpotifyCallback || connecting) {
+    const cancellable = connecting && onboardingCheckState === 'ready' && !isSpotifyCallback
     return (
       <OnboardingWizard
         session={session}
         reauth={spotifyReauth}
+        onCancel={cancellable ? () => setConnecting(false) : null}
         onComplete={() => {
           // A new user gets the walkthrough once the app opens (#355).
-          if (!spotifyReauth) markTourPending()
+          if (!spotifyReauth) markTourAfterConnect()
+          if (!spotifyReauth) {
+            try { localStorage.setItem(OFFER_SPOTIFY_ADD_KEY, '1') } catch { /* storage blocked */ }
+          }
           window.location.reload()
         }}
       />
@@ -1501,6 +1671,7 @@ export default function App() {
         onCopyLink={copyAlbumLink}
         onEditTags={onEditTags}
         onRemoveFromLibrary={catalogEnabled ? handleRemoveFromLibrary : undefined}
+        links={albumLinks.id === detailsAlbumId ? albumLinks.links : EMPTY_LINKS}
         listenCount={listenCounts?.[detailsAlbumId] ?? null}
       />
     )
@@ -1596,7 +1767,7 @@ export default function App() {
         onSetRotation={setRotation}
         search={search}
         onSearchChange={setSearch}
-        emptyMessage={LIBRARY_EMPTY}
+        emptyMessage=""
         playingId={indicatorAlbumId}
         playbackPaused={!playback.is_playing}
         onAlbumMenu={onAlbumMenu}
@@ -1649,7 +1820,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
               {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
@@ -1738,6 +1909,7 @@ export default function App() {
           onExpandDrag={expandDrag}
           onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
+          invite={playerInvite}
         />
 
         <BottomTabBar
@@ -1759,6 +1931,7 @@ export default function App() {
         )}
         <Notices bottom="calc(120px + var(--tab-bar-inset))" />
         {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
+        {addToSpotifySheet}
       </div>
       </CatalogProvider>
     )
@@ -1790,7 +1963,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
             {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (
@@ -1859,6 +2032,7 @@ export default function App() {
         albumServiceId={nowPlayingServiceId}
         albumImageUrl={nowPlayingImageUrl}
         onPlayTrack={handlePlayTrack}
+        onConnect={playerInvite?.onConnect ?? null}
       />
       <PlaybackBar
         state={playback}
@@ -1875,6 +2049,7 @@ export default function App() {
         nowPlayingServiceId={nowPlayingServiceId}
         onFocusAlbum={(id) => openAlbum(id, nowPlayingDetailsAlbum)}
         onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
+        invite={playerInvite}
       />
       {(devicePickerOpen || pendingPlayIntent) && (
         <DevicePicker
@@ -1887,6 +2062,7 @@ export default function App() {
       )}
       <Notices bottom="88px" />
       {tourOpen && appReady && <Tour steps={tourStepList} onShowStep={showTourStep} onClose={closeTour} />}
+      {addToSpotifySheet}
     </div>
     </CatalogProvider>
   )

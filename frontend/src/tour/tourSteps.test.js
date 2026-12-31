@@ -6,7 +6,7 @@ const ids = steps => steps.map(s => s.id)
 describe('tourSteps (#355)', () => {
   it('walks the app in order on the phone', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags',
+      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'search', 'filter', 'rotation', 'tags',
       'digest-section', 'digest', 'settings-section', 'settings',
     ])
   })
@@ -114,5 +114,32 @@ describe('tourSteps purpose (#355)', () => {
   it('says what each Filter choice is for, not just its name', () => {
     const filter = tourSteps({ isMobile: false }).find(s => s.id === 'filter')
     for (const p of filter.points) expect(p).toMatch(/\*\*.+?\*\*.*:\s\S/)
+  })
+
+  it('points at search, which finds any album to save (#397)', () => {
+    for (const isMobile of [true, false]) {
+      const steps = tourSteps({ isMobile })
+      const search = steps.find(s => s.id === 'search')
+      expect(search.target).toBe('[data-tour="library-search"]')
+      expect(search.view).toBe('library')
+      expect(`${search.body} ${search.points.join(' ')}`).toMatch(/\*\*More\*\*/)
+      expect(steps.findIndex(s => s.id === 'search')).toBe(steps.findIndex(s => s.id === 'library-section') + 1)
+    }
+  })
+
+  it('with no streaming service, says playback needs one and the rest works without (#397)', () => {
+    const player = tourSteps({ isMobile: true, serviceConnected: false }).find(s => s.id === 'player')
+    const text = `${player.body} ${player.points.join(' ')}`
+    expect(player.body).toBe('Bummer plays through a streaming service. Connect one when you want to listen.')
+    expect(player.points[0]).toBe('Press **Play** on an album, or go to **Settings**, to connect one')
+    expect(text).toMatch(/without one/i)
+    expect(text).not.toMatch(/connects one/)
+    expect(text).not.toMatch(/Spotify/)
+    expect(player.target).toBe('[data-tour="player"]')
+  })
+
+  it('with a service connected, keeps the playback step as it was', () => {
+    const player = tourSteps({ isMobile: true, serviceConnected: true }).find(s => s.id === 'player')
+    expect(player.body).toMatch(/runs the Spotify player/)
   })
 })

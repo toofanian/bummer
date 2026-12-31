@@ -337,7 +337,7 @@ function LibraryView({
   function renderList(id) {
     const own = renderOwnList(id)
     if (!searchingMore) return own
-    const hasOwn = !emptyFor(id)
+    const hasOwn = albums.length > 0 && !emptyFor(id)
     return (
       <>
         {hasOwn && <SearchHeading>Your library</SearchHeading>}
@@ -480,6 +480,7 @@ function LibraryView({
                 type="button"
                 aria-label="Search"
                 title="Search"
+                data-tour="library-search"
                 onClick={() => setSearchOpen(true)}
                 className="w-9 h-9 -mr-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none text-text-dim hover:bg-transparent hover:text-text"
               >
@@ -543,6 +544,7 @@ function LibraryView({
               <input
                 aria-label="Search…"
                 placeholder="Search…"
+                data-tour="library-search"
                 value={search}
                 onChange={e => onSearchChange(e.target.value)}
                 className="w-48 bg-surface text-text border border-border rounded px-2.5 py-1 text-sm"

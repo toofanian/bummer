@@ -268,7 +268,8 @@ def sync_complete(
     if old_albums:
         old_ids = {a["service_id"] for a in old_albums}
         new_ids = {a["service_id"] for a in albums}
-        added = [i for i in new_ids - old_ids if i not in joined]
+        joined_ids = set(joined.values())
+        added = [i for i in new_ids - old_ids if i not in joined_ids]
         removed = list(old_ids - new_ids)
         if added or removed:
             db.table("library_changes").insert(
@@ -289,7 +290,11 @@ def sync_complete(
         # Re-save cache with losers removed
         _save_supabase_cache(db, deduped_albums, len(deduped_albums), user_id)
 
-    return {"total": len(deduped_albums)}
+    # The client moves those albums' tags and rotation on screen too.
+    return {
+        "total": len(deduped_albums),
+        "joined": [{"key": k, "album_id": v} for k, v in joined.items()],
+    }
 
 
 def _format_duration(ms: int) -> str:

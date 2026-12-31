@@ -1,7 +1,7 @@
 import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, Chevron } from './SettingsList'
+import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, DesktopRow, Chevron } from './SettingsList'
 import SettingsHeader from './SettingsHeader'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
@@ -9,7 +9,7 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -38,7 +38,58 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders }) {
+// Streaming service (#433): connect one, or disconnect Spotify (asked twice;
+// the library and tags stay).
+function ServiceRow({ connected, onConnect, onDisconnect }) {
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  if (!connected) {
+    return (
+      <SettingsRow
+        icon={<SpeakerIcon />}
+        title="Streaming service"
+        subtitle="Not connected"
+        action="Connect"
+        trailing={<Chevron />}
+        onClick={onConnect}
+      />
+    )
+  }
+  if (confirming) {
+    return (
+      <DesktopRow icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => { setBusy(true); try { await onDisconnect() } finally { setBusy(false) } }}
+          className="min-h-9 px-3 rounded-lg border-none bg-surface-2 text-sm font-semibold text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 cursor-pointer disabled:opacity-60"
+        >
+          Disconnect
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setConfirming(false)}
+          className="min-h-9 px-3 rounded-lg border-none bg-transparent text-sm font-semibold text-text cursor-pointer"
+        >
+          Keep
+        </button>
+      </DesktopRow>
+    )
+  }
+  return (
+    <SettingsRow
+      icon={<SpeakerIcon />}
+      title="Streaming service"
+      subtitle="Spotify"
+      action="Disconnect"
+      trailing={<Chevron />}
+      onClick={() => setConfirming(true)}
+    />
+  )
+}
+
+function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders, serviceConnected, onConnectService, onDisconnectService }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -123,6 +174,12 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
           >
 
             {install && <SettingsSection>{install}</SettingsSection>}
+
+            {(serviceConnected ? onDisconnectService : onConnectService) && (
+              <SettingsSection>
+                <ServiceRow connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
+              </SettingsSection>
+            )}
 
             <SettingsSection>
               <SettingsRow

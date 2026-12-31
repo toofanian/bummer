@@ -6,6 +6,7 @@ function actions(overrides = {}) {
   return {
     reset: vi.fn(),
     onboarding: vi.fn(),
+    newAccount: vi.fn(),
     realLogin: vi.fn(),
     simulation: 'none',
     setSimulation: vi.fn(),
@@ -32,6 +33,13 @@ describe('DemoSettings (#281)', () => {
     expect(a.reset).toHaveBeenCalled()
     expect(a.onboarding).toHaveBeenCalled()
     expect(a.realLogin).toHaveBeenCalled()
+  })
+
+  it('starts a brand-new account (#397)', () => {
+    const a = actions()
+    render(<DemoSettings actions={a} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New account' }))
+    expect(a.newAccount).toHaveBeenCalled()
   })
 
   it('picks a simulated failure', () => {

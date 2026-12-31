@@ -29,6 +29,7 @@ from routers import (
     startup,
 )
 from spotify_client import (
+    NoServiceConnected,
     SpotifyReauthRequired,
     forget_spotify_token,
     is_spotify_rate_limit,
@@ -164,6 +165,7 @@ def _spotify_rate_limited_response(request, exc):
     )
 
 
+@app.exception_handler(NoServiceConnected)
 @app.exception_handler(SpotifyReauthRequired)
 async def spotify_reauth_required_handler(request, exc):
     return JSONResponse(

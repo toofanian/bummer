@@ -65,6 +65,19 @@ class SpotifyReauthRequired(HTTPException):
         super().__init__(status_code=401, detail=detail)
 
 
+class NoServiceConnected(HTTPException):
+    """The user has connected no streaming service (#397).
+
+    A normal state, not an error: the frontend doesn't call Spotify-backed
+    routes then, and quietly ignores this 409 if one slips through.
+    """
+
+    code = "no_service"
+
+    def __init__(self, detail: str = "No streaming service connected."):
+        super().__init__(status_code=409, detail=detail)
+
+
 def _get_refresh_lock(user_id: str) -> threading.Lock:
     with _locks_lock:
         if user_id not in _refresh_locks:
@@ -172,9 +185,7 @@ def get_spotify_for_user(user_id: str, db: Client) -> spotipy.Spotify:
         db.table("music_tokens").select(_TOKEN_COLUMNS).eq("user_id", user_id).execute()
     )
     if not result.data:
-        raise SpotifyReauthRequired(
-            "No Spotify credentials found. Complete onboarding first."
-        )
+        raise NoServiceConnected()
     token_data = result.data[0]
 
     # The refresh token is only decrypted when a refresh is due (below), so a
@@ -306,6 +317,18 @@ def get_user_spotify(
     request.state.spotify_user_id = user["user_id"]
     db = get_service_db()
     return get_spotify_for_user(user["user_id"], db)
+
+
+def get_optional_user_spotify(
+    request: Request,
+    user: dict = Depends(get_current_user),
+) -> spotipy.Spotify | None:
+    """Like get_user_spotify, but None when no service is connected (#397),
+    for routes that work without one and only use Spotify to fill gaps."""
+    try:
+        return get_user_spotify(request, user)
+    except NoServiceConnected:
+        return None
 
 
 # Keep get_spotify as an alias so existing routers/tests continue to work during migration

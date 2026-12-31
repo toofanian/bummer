@@ -34,7 +34,7 @@ export function mergeSaved(synced, saved) {
   return extra.length ? [...synced, ...extra] : synced
 }
 
-export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSynced = () => {} }) {
+export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSynced = () => {}, onMoved = () => {} }) {
   const [savedAlbums, setSavedAlbums] = useState(readStored)
   const current = useRef(savedAlbums)
   const syncedRef = useRef(synced)
@@ -120,5 +120,45 @@ export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSy
     }
   }, [apiFetch, notify, setSynced])
 
-  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, saveSpotifyAlbum, removeAlbum }
+
+  // After connecting Spotify, when the person says yes (#397): each saved
+  // album Spotify has is saved there and moves into the synced library; the
+  // rest stay here. Resolves to { added, kept }, or null if it failed (what
+  // was added by then stays added).
+  const addSavedToSpotify = useCallback(async () => {
+    let after = null
+    let added = 0
+    let kept = 0
+    try {
+      do {
+        const res = await apiFetch('/library/albums/to-spotify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(after ? { after } : {}),
+        })
+        if (!res.ok) throw new Error(`to-spotify failed: ${res.status}`)
+        const page = await res.json()
+        const moved = page.added ?? []
+        if (moved.length) {
+          const keys = new Set(moved.map(m => m.key))
+          for (const m of moved) onMoved(m.key, m.album.service_id)
+          setSavedAlbums(list => list.filter(a => !keys.has(a.service_id)))
+          const albums = moved.map(m => flatten(m.album))
+          setSynced(list => {
+            const have = new Set(list.map(a => a.service_id))
+            const fresh = albums.filter(a => !have.has(a.service_id))
+            return fresh.length ? [...fresh, ...list] : list
+          })
+        }
+        added += moved.length
+        kept += page.kept ?? 0
+        after = page.next ?? null
+      } while (after)
+      return { added, kept }
+    } catch {
+      return null
+    }
+  }, [apiFetch, setSynced, onMoved])
+
+  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, saveSpotifyAlbum, removeAlbum, addSavedToSpotify }
 }

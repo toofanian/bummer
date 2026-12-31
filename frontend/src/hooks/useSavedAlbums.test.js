@@ -133,4 +133,37 @@ describe('useSavedAlbums', () => {
     expect(synced.map(a => a.service_id)).toEqual(['a', 'sp1', 'c'])
     expect(notify).toHaveBeenCalledWith("Couldn't remove Blue Train from your library.", expect.anything())
   })
+
+  // After connecting Spotify (#397): the saved albums Spotify has move into
+  // the synced library, in batches; the rest stay saved here.
+  it('adds saved albums to Spotify in batches and reports how many stayed', async () => {
+    const B = { service_id: 'mb:2', name: 'B', artists: [] }
+    localStorage.setItem(SAVED_ALBUMS_KEY, JSON.stringify([ALBUM, B]))
+    const answers = [
+      { added: [{ key: 'mb:1', album: { service_id: 'sp1', name: 'Blue Train', artists: [{ name: 'John Coltrane' }] } }], kept: 0, next: 't1' },
+      { added: [], kept: 1, next: null },
+    ]
+    const apiFetch = vi.fn(async () => res(answers.shift()))
+    let synced = []
+    const setSynced = vi.fn(fn => { synced = fn(synced) })
+    const onMoved = vi.fn()
+    const { result } = renderHook(() => useSavedAlbums({ apiFetch, synced, setSynced, onMoved }))
+    let outcome
+    await act(async () => { outcome = await result.current.addSavedToSpotify() })
+    expect(apiFetch.mock.calls.map(c => JSON.parse(c[1].body))).toEqual([{}, { after: 't1' }])
+    // Its tags and rotation follow it on screen too.
+    expect(onMoved).toHaveBeenCalledWith('mb:1', 'sp1')
+    expect(outcome).toEqual({ added: 1, kept: 1 })
+    expect(result.current.savedAlbums.map(a => a.service_id)).toEqual(['mb:2'])
+    expect(synced.map(a => a.service_id)).toEqual(['sp1'])
+    expect(synced[0].artists).toEqual(['John Coltrane'])
+  })
+
+  it('stops and returns null when adding to Spotify fails', async () => {
+    const apiFetch = vi.fn(async () => res({}, 500))
+    const { result } = renderHook(() => useSavedAlbums({ apiFetch }))
+    let outcome
+    await act(async () => { outcome = await result.current.addSavedToSpotify() })
+    expect(outcome).toBeNull()
+  })
 })

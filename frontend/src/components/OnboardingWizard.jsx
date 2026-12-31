@@ -72,13 +72,20 @@ function useVisibleHeight() {
   return height
 }
 
+// Set when the wizard is opened from the app to connect a service (#397):
+// the header then has a Cancel back to the app.
+const CancelContext = createContext(null)
+
 function Shell({ step, children, banner }) {
+  const onCancel = useContext(CancelContext)
   const index = NUMBERED.indexOf(step)
   const [footer, setFooter] = useState(null)
   const middle = useRef(null)
   const height = useVisibleHeight()
   useEffect(() => { if (middle.current) middle.current.scrollTop = 0 }, [step])
   return (
+    // Buttons sit right under the content (#433); the middle scrolls when
+    // the content is taller than the screen, keeping them in view.
     <div className="flex flex-col overflow-hidden" style={{ height: height ? `${height}px` : '100dvh' }}>
       <header
         data-testid="wizard-header"
@@ -87,7 +94,14 @@ function Shell({ step, children, banner }) {
         <div className="w-full max-w-md mx-auto px-5 pb-3 flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3 text-[13px] font-semibold">
             <span className="text-text-dim">{step === null ? 'Bummer' : 'Spotify setup'}</span>
-            {index >= 0 && <span className="text-text">Step {index + 1} of {NUMBERED.length}</span>}
+            <span className="flex items-baseline gap-4">
+              {index >= 0 && <span className="text-text">Step {index + 1} of {NUMBERED.length}</span>}
+              {onCancel && (
+                <button type="button" onClick={onCancel} className="bg-transparent border-0 p-0 text-[13px] font-semibold text-accent cursor-pointer tap-target">
+                  Cancel
+                </button>
+              )}
+            </span>
           </div>
           {index >= 0 && (
             <div className="flex gap-1" aria-hidden="true">
@@ -98,23 +112,24 @@ function Shell({ step, children, banner }) {
           )}
         </div>
       </header>
-      <div ref={middle} data-testid="wizard-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div className="w-full max-w-md mx-auto px-5 py-5 sm:py-10 flex flex-col gap-4">
+      <div ref={middle} data-testid="wizard-scroll" className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain">
+        <div className="w-full max-w-md mx-auto px-5 pt-6 pb-2 sm:pt-10 flex flex-col gap-4">
           {banner}
           <FooterSlot.Provider value={footer}>{children}</FooterSlot.Provider>
         </div>
       </div>
-      <div ref={setFooter} data-testid="wizard-footer" className="shrink-0 border-t border-border empty:hidden" />
+      <div ref={setFooter} data-testid="wizard-footer" className="shrink-0 empty:hidden" />
+      <div className="flex-1" aria-hidden="true" />
     </div>
   )
 }
 
 function Title({ children }) {
-  return <h1 className="font-display font-normal text-[26px] sm:text-[30px] uppercase tracking-[0.02em] leading-[1.05]">{children}</h1>
+  return <h1 className="m-0 font-sans text-[24px] font-bold leading-tight text-text">{children}</h1>
 }
 
 function Text({ children, className = '' }) {
-  return <p className={`text-sm text-text-dim leading-relaxed ${className}`}>{children}</p>
+  return <p className={`m-0 text-[15px] text-text leading-relaxed ${className}`}>{children}</p>
 }
 
 function Strong({ children }) {
@@ -148,46 +163,30 @@ function Callout({ children, tone = 'plain', role }) {
   )
 }
 
-function Stuck({ children }) {
+// One quiet fold of help per step (#433), in place of the "Stuck?" and
+// "Don't know your Spotify login?" boxes.
+function NeedHelp({ children }) {
   return (
-    <details className="group border-t border-border pt-4">
-      <summary className="cursor-pointer list-none text-sm font-semibold text-text-dim hover:text-text">
-        <span className="group-open:hidden">+ </span><span className="hidden group-open:inline">− </span>Stuck?
+    <details className="group">
+      <summary className="cursor-pointer list-none text-sm text-text-dim hover:text-text">
+        Need help?
       </summary>
-      <ul className="mt-3 flex flex-col gap-2 text-sm text-text-dim list-disc pl-5">{children}</ul>
+      <ul className="mt-3 mb-0 flex flex-col gap-2 text-sm text-text-dim list-disc pl-5">{children}</ul>
     </details>
   )
 }
 
 // For people who never typed a Spotify email or password (#395): they signed
 // up with Google/Apple/Facebook or a phone number, or only use the phone app.
-function FindLogin() {
-  return (
-    <details className="group border border-border rounded-[3px] bg-surface px-4 py-3">
-      <summary className="cursor-pointer list-none text-sm font-semibold text-text">
-        <span className="group-open:hidden">+ </span><span className="hidden group-open:inline">− </span>Don't know your Spotify login?
-      </summary>
-      <ul className="mt-3 flex flex-col gap-2.5 text-sm text-text-dim list-disc pl-5">
-        <li>
-          <Strong>Look it up in the Spotify app.</Strong> On your phone, tap your profile picture, then{' '}
-          <Strong>Settings and privacy</Strong> › <Strong>Account</Strong>: your email is there. On a computer,
-          click your profile picture, then <Strong>Account</Strong>.
-        </li>
-        <li>
-          <Strong>No password needed.</Strong> Enter that email on Spotify's login page and it sends you a code.
-        </li>
-        <li>
-          <Strong>Signed up with Google, Apple, Facebook or a phone number?</Strong> Pick that same option on the
-          login page.
-        </li>
-        <li>
-          <Strong>Still not sure?</Strong> Search your inbox for an email from Spotify. The address it went to is
-          your login.
-        </li>
-      </ul>
-    </details>
-  )
-}
+const LOGIN_HELP = [
+  <li key="find">
+    <Strong>Don't know your login?</Strong> In the Spotify app, tap your profile picture, then{' '}
+    <Strong>Settings and privacy</Strong> › <Strong>Account</Strong>: your email is there. Spotify's login page
+    emails you a code, so no password is needed.
+  </li>,
+  <li key="social">Signed up with Google, Apple, Facebook or a phone number? Pick that same option.</li>,
+  <li key="inbox">Still not sure? Search your inbox for an email from Spotify: the address it went to is your login.</li>,
+]
 
 function CopyField({ label, value, copyLabel }) {
   const [status, setStatus] = useState('idle') // idle | copied | failed
@@ -248,71 +247,6 @@ function Nav({ onBack, secondary, children }) {
 }
 
 // ---------------------------------------------------------------------------
-// Service choice (Spotify / Apple Music)
-// ---------------------------------------------------------------------------
-
-function ServiceButton({ onClick, color, icon, name, note }) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-4 bg-surface-2 border border-border rounded-[3px] px-5 py-4 text-left hover:bg-hover transition-colors duration-150"
-    >
-      <div className="w-10 h-10 rounded-[3px] flex items-center justify-center flex-shrink-0" style={{ background: color }}>
-        {icon}
-      </div>
-      <div>
-        <div className="text-text font-semibold">{name}</div>
-        <div className="text-text-dim text-sm">{note}</div>
-      </div>
-    </button>
-  )
-}
-
-function ServiceSelector({ onSelect }) {
-  return (
-    <Shell step={null}>
-      <Title>Choose your music service</Title>
-      <Text>Bummer works with your existing music library. Pick the service you use.</Text>
-      <div className="flex flex-col gap-3">
-        <ServiceButton
-          onClick={() => onSelect('spotify')}
-          color="#1DB954"
-          name="Spotify"
-          note="Premium required"
-          icon={
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="white" aria-hidden="true">
-              <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/>
-            </svg>
-          }
-        />
-        <ServiceButton
-          onClick={() => onSelect('apple_music')}
-          color="#FA243C"
-          name="Apple Music"
-          note="Coming later"
-          icon={
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="white" aria-hidden="true">
-              <path d="M16.95 16.562c0 .383-.072.72-.217 1.012a2.002 2.002 0 01-.592.723 2.372 2.372 0 01-.882.41 4.592 4.592 0 01-1.098.196c-.383.024-.724-.036-1.023-.18a1.584 1.584 0 01-.687-.61c-.168-.277-.24-.61-.216-1 .024-.383.126-.7.307-.952.18-.253.42-.46.72-.622.297-.16.63-.28.997-.359.365-.08.725-.147 1.08-.2.252-.04.462-.1.63-.18.168-.084.253-.21.253-.383V11.14a.452.452 0 00-.084-.27.327.327 0 00-.216-.133.944.944 0 00-.312-.012l-4.344.67a.551.551 0 00-.325.15.413.413 0 00-.107.297v6.162c0 .383-.072.72-.217 1.012a2.002 2.002 0 01-.592.723 2.372 2.372 0 01-.882.41 4.592 4.592 0 01-1.098.196c-.383.024-.724-.036-1.023-.18a1.584 1.584 0 01-.687-.61c-.168-.277-.24-.61-.216-1 .024-.383.126-.7.307-.952.18-.253.42-.46.72-.622.297-.16.63-.28.997-.359.365-.08.725-.147 1.08-.2.252-.04.462-.1.63-.18.168-.084.253-.21.253-.383V8.25c0-.253.06-.462.18-.625a.983.983 0 01.468-.36 2.47 2.47 0 01.672-.164l4.812-.738c.18-.024.348-.024.504 0a.663.663 0 01.384.18c.096.096.144.24.144.432v9.588z"/>
-            </svg>
-          }
-        />
-      </div>
-    </Shell>
-  )
-}
-
-function AppleMusicSetup({ onBack }) {
-  return (
-    <Shell step={null}>
-      <Title>Apple Music</Title>
-      <Text>Apple Music support is coming soon.</Text>
-      <Text>If you also have a Spotify account, you can connect that instead.</Text>
-      <Nav onBack={onBack} />
-    </Shell>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Spotify steps
 // ---------------------------------------------------------------------------
 
@@ -352,21 +286,10 @@ function PhoneHandoff() {
 
 function WhyStep({ onNext }) {
   return (
-    <div data-testid="step-why" className="flex flex-col gap-4 sm:gap-6">
+    <div data-testid="step-why" className="flex flex-col gap-4">
       <Title>Connect Spotify</Title>
-      <Text>
-        Bummer reads your library through a small app that <Strong>you</Strong> create on Spotify's developer site.
-        It's free, takes about three minutes and needs Spotify <Strong>Premium</Strong>.
-      </Text>
-      <Section label="Why your own app?">
-        <Text>
-          Spotify lets each developer app serve only its owner and five other people, so every listener brings their
-          own. That's Spotify's rule, not ours.
-        </Text>
-      </Section>
-      <Section label="What Bummer gets">
-        <Text>Only your app's Client ID. Never your Spotify password or the Client secret.</Text>
-      </Section>
+      <Text>Bummer connects through a small app you make on Spotify's developer site. It's free, takes a few minutes and needs Premium.</Text>
+      <Text>Bummer only gets that app's Client ID, never your password.</Text>
       {isPhone() && <PhoneHandoff />}
       <Nav>
         <button type="button" onClick={onNext} className={PRIMARY}>Let's go</button>
@@ -377,23 +300,15 @@ function WhyStep({ onNext }) {
 
 function LoginStep({ onNext, onBack }) {
   return (
-    <div data-testid="step-login" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Sign in to Spotify for Developers</Title>
+    <div data-testid="step-login" className="flex flex-col gap-4">
+      <Title>Sign in on Spotify's developer site</Title>
+      <Text>Use the account you listen on, and accept Spotify's terms if it asks.</Text>
       <ExternalLink href={DASHBOARD_URL}>Open Spotify developer dashboard</ExternalLink>
-      <Text>
-        Log in with the <Strong>same Spotify account you listen on</Strong>. Your app only works for the account that
-        owns it.
-      </Text>
-      <FindLogin />
-      <Text>
-        First time there? Spotify asks you to accept the developer terms and may ask you to verify your email. Do
-        that, then come back to this tab.
-      </Text>
-      <Stuck>
-        <li>No "Create app" button? Check your inbox for Spotify's verification email and click the link.</li>
-        <li>Spotify says you need Premium? Developer apps need a Premium account; Bummer can't work without one.</li>
-        <li>Signed in with the wrong account? Log out at the top right of the dashboard and log in again.</li>
-      </Stuck>
+      <NeedHelp>
+        {LOGIN_HELP}
+        <li>No "Create app" button? Open Spotify's verification email and click the link.</li>
+        <li>Spotify says you need Premium? Its developer apps only work with Premium.</li>
+      </NeedHelp>
       <Nav onBack={onBack}>
         <button type="button" onClick={onNext} className={PRIMARY}>I'm signed in</button>
       </Nav>
@@ -401,64 +316,22 @@ function LoginStep({ onNext, onBack }) {
   )
 }
 
-function DetailsStep({ onNext, onBack }) {
+// Spotify's create-app form on one screen (#433), its fields in its order.
+function CreateStep({ onNext, onBack }) {
   return (
-    <div data-testid="step-details" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Create an app</Title>
+    <div data-testid="step-create" className="flex flex-col gap-4">
+      <Title>Create the app</Title>
       <ExternalLink href={CREATE_APP_URL}>Open the create app form</ExternalLink>
-      <Text>
-        Or click <Strong>Create app</Strong> on the dashboard. Spotify requires a name and a description, but any
-        text works: copy this and paste it into both.
-      </Text>
-      <CopyField value={APP_NAME} copyLabel="Copy app name" />
-      <Text>Leave <Strong>Website</Strong> empty. Don't save yet: the redirect URI comes next.</Text>
-      <Stuck>
-        <li>The link shows the dashboard instead of a form? Click <Strong>Create app</Strong> at the top right.</li>
-        <li>Any name and description work. You'll see the name when you approve Bummer.</li>
-      </Stuck>
-      <Nav onBack={onBack}>
-        <button type="button" onClick={onNext} className={PRIMARY}>Next: redirect URI</button>
-      </Nav>
-    </div>
-  )
-}
-
-function RedirectStep({ onNext, onBack }) {
-  return (
-    <div data-testid="step-redirect" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Add the redirect URI</Title>
-      <Text>In the same form, find <Strong>Redirect URIs</Strong>. Paste this, then click <Strong>Add</Strong>.</Text>
-      <CopyField value={REDIRECT_URI} copyLabel="Copy redirect URI" />
-      <Callout>
-        <div>It has to match exactly, with no space or slash at the end. This is where most setups go wrong, so use the
-        copy button rather than typing it.</div>
-      </Callout>
-      <Stuck>
-        <li>Pasted it but nothing appeared in the list? Click <Strong>Add</Strong> next to the box.</li>
-        <li>Already saved the app without it? Open your app, go to <Strong>Settings</Strong>, click <Strong>Edit</Strong>, add it under Redirect URIs, then <Strong>Save</Strong>.</li>
-        <li>"Not secure" warning? It shouldn't appear for this address; check you didn't change https to http.</li>
-      </Stuck>
-      <Nav onBack={onBack}>
-        <button type="button" onClick={onNext} className={PRIMARY}>It's added</button>
-      </Nav>
-    </div>
-  )
-}
-
-function SaveStep({ onNext, onBack }) {
-  return (
-    <div data-testid="step-save" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Save the app</Title>
-      <ol className="text-sm text-text-dim list-decimal pl-5 flex flex-col gap-2">
-        <li>If the form asks which APIs you'll use, tick <Strong>Web API</Strong>.</li>
-        <li>Tick the box to accept the <Strong>Developer Terms</Strong>.</li>
-        <li>Click <Strong>Save</Strong>. Spotify opens your new app's page.</li>
-      </ol>
-      <Stuck>
-        <li>Save does nothing? Every field needs a value, the redirect URI must be in the list (not just in the box), and the terms box must be ticked.</li>
-        <li>"Invalid redirect URI"? Go back one step and copy it again.</li>
-        <li>Hit an app limit? You can reuse an app you already made: open it and add the redirect URI from the previous step.</li>
-      </Stuck>
+      <CopyField label="App name" value={APP_NAME} copyLabel="Copy app name" />
+      <CopyField label="App description" value={APP_NAME} copyLabel="Copy app description" />
+      <CopyField label="Redirect URI" value={REDIRECT_URI} copyLabel="Copy redirect URI" />
+      <Text>Click Add next to the redirect URI, tick Web API and the terms, then Save.</Text>
+      <NeedHelp>
+        <li>The link shows the dashboard? Click <Strong>Create app</Strong> at the top right.</li>
+        <li>Save does nothing? The redirect URI must be in the list, not just in the box, and the terms ticked.</li>
+        <li>Saved without the redirect URI? Open the app, <Strong>Settings</Strong> › <Strong>Edit</Strong>, add it, then <Strong>Save</Strong>.</li>
+        <li>Hit an app limit? Reuse an app you made before: add the redirect URI to it.</li>
+      </NeedHelp>
       <Nav onBack={onBack}>
         <button type="button" onClick={onNext} className={PRIMARY}>It's saved</button>
       </Nav>
@@ -496,18 +369,9 @@ function ClientIdStep({ session, initialClientId, onDone, onBack }) {
   }
 
   return (
-    <div data-testid="step-client_id" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Paste your Client ID</Title>
-      <Text>
-        On your app's page, under <Strong>Basic Information</Strong>, copy the <Strong>Client ID</Strong>. You can
-        also paste the address of that page.
-      </Text>
-      <Callout>
-        <div>
-          Copy the Client ID, <span className="font-semibold">not the Client secret</span>. Bummer never needs the
-          secret.
-        </div>
-      </Callout>
+    <div data-testid="step-client_id" className="flex flex-col gap-4">
+      <Title>Paste the Client ID</Title>
+      <Text>It's on your new app's page, not the Client secret.</Text>
       <form
         id="client-id-form"
         className="flex flex-col gap-2"
@@ -545,26 +409,19 @@ function ClientIdStep({ session, initialClientId, onDone, onBack }) {
         {result === 'invalid_client' && (
           <Callout tone="error" role="alert">
             <div className="font-semibold">Spotify doesn't recognize this Client ID.</div>
-            <div className="text-text-dim">
-              Copy it again from your app's page with the copy button next to it. Make sure it's the Client ID, not
-              the Client secret.
-            </div>
+            <div className="text-text-dim">Copy it again from your app's page.</div>
           </Callout>
         )}
         {result === 'redirect_mismatch' && (
           <Callout tone="error" role="alert">
             <div className="font-semibold">Spotify found your app, but the redirect URI isn't on it yet.</div>
-            <div className="text-text-dim">
-              On your app's page, open <Strong>Settings</Strong>, click <Strong>Edit</Strong>, paste this under Redirect
-              URIs, click <Strong>Add</Strong>, then <Strong>Save</Strong>.
-            </div>
+            <div className="text-text-dim">Add it in the app's <Strong>Settings</Strong> › <Strong>Edit</Strong>, then Save.</div>
             <CopyField value={REDIRECT_URI} copyLabel="Copy redirect URI" />
           </Callout>
         )}
         {result === 'unverified' && (
           <Callout role="alert">
             <div className="font-semibold">Couldn't reach Spotify to check this.</div>
-            <div className="text-text-dim">The Client ID looks right, so you can carry on.</div>
             <button type="button" onClick={() => onDone(parsed.value)} className={SECONDARY + ' w-full'}>
               Continue anyway
             </button>
@@ -577,20 +434,13 @@ function ClientIdStep({ session, initialClientId, onDone, onBack }) {
           {checking ? 'Checking…' : result === 'redirect_mismatch' ? 'Check again' : 'Check with Spotify'}
         </button>
       </Nav>
-      <Stuck>
+      <NeedHelp>
         <li>Can't find it? Open the <a className="underline" href={DASHBOARD_URL} target="_blank" rel="noopener noreferrer">dashboard</a>, click your app, then <Strong>Settings</Strong>.</li>
-        <li>On a phone, long-press the Client ID to copy it, or use the copy icon next to it.</li>
-      </Stuck>
+        <li>You can also paste the address of the app's page.</li>
+      </NeedHelp>
     </div>
   )
 }
-
-const PERMISSIONS = [
-  'See your saved albums and tracks',
-  "See what's playing and on which device",
-  'Control playback: play, pause, skip, pick a device',
-  "See what you've listened to recently",
-]
 
 function ConnectStep({ session, clientId, error, onBack, onChangeClientId }) {
   const { initiateLogin } = useSpotifyAuth()
@@ -611,25 +461,15 @@ function ConnectStep({ session, clientId, error, onBack, onChangeClientId }) {
 
   const message = startError || error
   return (
-    <div data-testid="step-connect" className="flex flex-col gap-4 sm:gap-6">
+    <div data-testid="step-connect" className="flex flex-col gap-4">
       <Title>Approve Bummer</Title>
-      <Text>
-        Last stop on Spotify. You'll see your app's name asking for permission. Approve it to let Bummer:
-      </Text>
-      <ul className="flex flex-col gap-2">
-        {PERMISSIONS.map(p => (
-          <li key={p} className="flex gap-3 text-sm text-text">
-            <span aria-hidden="true" className="text-text-dim">—</span>{p}
-          </li>
-        ))}
-      </ul>
-      <Text>Bummer can't see your password, change your account, or post anything.</Text>
+      <Text>Spotify shows what your app can do. Bummer can't see your password or post anything.</Text>
       {message && (
         <Callout tone="error" role="alert"><div>{message}</div></Callout>
       )}
       <Nav onBack={onBack}>
         <button type="button" onClick={connect} disabled={starting} className={PRIMARY}>
-          {starting ? 'Opening Spotify…' : message ? 'Try again: connect Spotify' : 'Connect Spotify'}
+          {starting ? 'Opening Spotify…' : 'Connect Spotify'}
         </button>
       </Nav>
       <div>
@@ -641,107 +481,65 @@ function ConnectStep({ session, clientId, error, onBack, onChangeClientId }) {
   )
 }
 
-function TestStep({ session, ready, clientId, onFinish }) {
+// Back from Spotify (#433: no Test screen). The connection is checked at
+// once: a good one, or one Spotify couldn't answer for, opens the library; a
+// Spotify account other than the app's owner gets one line and Reconnect.
+function FinishStep({ session, ready, clientId, onFinish }) {
   const { initiateLogin } = useSpotifyAuth()
-  const [state, setState] = useState({ phase: 'running' })
-  const [attempt, setAttempt] = useState(0)
+  const [wrongAccount, setWrongAccount] = useState(false)
+  const finish = useRef(onFinish)
+  useEffect(() => { finish.current = onFinish }, [onFinish])
 
   useEffect(() => {
     if (!ready) return
     let cancelled = false
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- restarts the connection test on retry
-    setState({ phase: 'running' })
     ;(async () => {
-      let next = { phase: 'error' }
+      let notAllowed = false
       try {
         const res = await fetch(`${API}/onboarding/test-connection`, {
           headers: { Authorization: `Bearer ${session?.access_token}` },
         })
         if (res.ok) {
           const data = await res.json()
-          next = data.ok ? { phase: 'ok', ...data } : { phase: data.code === 'account_not_allowed' ? 'not_allowed' : 'error' }
+          notAllowed = !data.ok && data.code === 'account_not_allowed'
         }
-      } catch { /* network: error */ }
-      if (!cancelled) setState(next)
+      } catch { /* network: connected anyway */ }
+      if (cancelled) return
+      if (notAllowed) setWrongAccount(true)
+      else finish.current()
     })()
     return () => { cancelled = true }
-  }, [ready, attempt, session])
+  }, [ready, session])
 
   async function reconnect() {
     await initiateLogin(session?.access_token, { clientId: clientId ?? localStorage.getItem('spotify_client_id') })
   }
 
+  if (!wrongAccount) {
+    return (
+      <div data-testid="step-finishing" className="flex flex-col gap-4">
+        <Title>Connecting…</Title>
+      </div>
+    )
+  }
   return (
-    <div data-testid="step-test" className="flex flex-col gap-4 sm:gap-6">
-      <Title>Test the connection</Title>
-      {!ready && <Text>Finishing sign-in…</Text>}
-      {ready && state.phase === 'running' && <Text>Checking with Spotify…</Text>}
-
-      {state.phase === 'ok' && (
-        <>
-          <Callout tone="ok">
-            <div className="font-semibold">✓ Connected as {state.display_name}</div>
-            <div className="text-text-dim">
-              {state.saved_albums > 0
-                ? `${Number(state.saved_albums).toLocaleString('en-US')} saved albums found. Your library is ready.`
-                : "Your Spotify library has no saved albums yet. Save some in Spotify and they'll show up here."}
-            </div>
-          </Callout>
-          <Nav>
-            <button type="button" onClick={onFinish} className={PRIMARY}>Open my library</button>
-          </Nav>
-        </>
-      )}
-
-      {state.phase === 'not_allowed' && (
-        <>
-          <Callout tone="error" role="alert">
-            <div className="font-semibold">Spotify connected, but won't share your library.</div>
-            <div className="text-text-dim">
-              This almost always means you approved with a different Spotify account than the one that owns the app,
-              or that account doesn't have Premium.
-            </div>
-          </Callout>
-          <ol className="text-sm text-text-dim list-decimal pl-5 flex flex-col gap-2">
-            <li>
-              <a href={SPOTIFY_LOGOUT_URL} target="_blank" rel="noopener noreferrer" className="underline text-text">
-                Sign out of Spotify
-              </a>{' '}
-              in this browser.
-            </li>
-            <li>Reconnect, and sign in with the account you used on the developer dashboard.</li>
-          </ol>
-          <FindLogin />
-          <Text>
-            Want to keep this account? Add it under <Strong>User Management</Strong> on your app's{' '}
-            <a className="underline" href={DASHBOARD_URL} target="_blank" rel="noopener noreferrer">dashboard page</a>,
-            then test again.
-          </Text>
-          <Nav
-            secondary={
-              <button type="button" onClick={() => setAttempt(a => a + 1)} className={SECONDARY + ' w-full'}>Test again</button>
-            }
-          >
-            <button type="button" onClick={reconnect} className={PRIMARY}>Reconnect</button>
-          </Nav>
-        </>
-      )}
-
-      {state.phase === 'error' && (
-        <>
-          <Callout tone="error" role="alert">
-            <div className="font-semibold">Couldn't reach Spotify to test the connection.</div>
-            <div className="text-text-dim">Your account is connected. Spotify may just be slow right now.</div>
-          </Callout>
-          <Nav
-            secondary={
-              <button type="button" onClick={onFinish} className={SECONDARY + ' w-full'}>Skip and open my library</button>
-            }
-          >
-            <button type="button" onClick={() => setAttempt(a => a + 1)} className={PRIMARY}>Try again</button>
-          </Nav>
-        </>
-      )}
+    <div data-testid="step-wrong-account" className="flex flex-col gap-4">
+      <Title>Wrong Spotify account</Title>
+      <Text>Sign in with the account that made the app, then reconnect.</Text>
+      <NeedHelp>
+        <li>
+          <a href={SPOTIFY_LOGOUT_URL} target="_blank" rel="noopener noreferrer" className="underline text-text">Sign out of Spotify</a>{' '}
+          in this browser first.
+        </li>
+        {LOGIN_HELP}
+        <li>
+          To keep this account, add it under <Strong>User Management</Strong> on your app's{' '}
+          <a className="underline" href={DASHBOARD_URL} target="_blank" rel="noopener noreferrer">dashboard page</a>.
+        </li>
+      </NeedHelp>
+      <Nav>
+        <button type="button" onClick={reconnect} className={PRIMARY}>Reconnect</button>
+      </Nav>
     </div>
   )
 }
@@ -762,12 +560,9 @@ function ReconnectScreen({ session, clientId, onSwitch }) {
   }
   return (
     <Shell step={null}>
-      <div data-testid="reconnect" className="flex flex-col gap-4 sm:gap-6">
+      <div data-testid="reconnect" className="flex flex-col gap-4">
         <Title>Reconnect Spotify</Title>
-        <Text>
-          Your Spotify connection expired. Spotify asks you to approve Bummer again from time to time; it takes one
-          tap. Your library, tags and collections are all still here.
-        </Text>
+        <Text>Your Spotify connection expired. Your library and tags are all still here.</Text>
         {error && <Callout tone="error" role="alert"><div>{error}</div></Callout>}
         <Nav>
           <button type="button" onClick={reconnect} disabled={busy} className={PRIMARY}>
@@ -805,7 +600,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
   const callback = initialCallback
   const [step, setStep] = useState(() => {
     if (callback?.type === 'error') return 'connect'
-    if (callback) return 'test'
+    if (callback) return 'finish'
     return initialProgress?.step ?? 'why'
   })
   const [clientId, setClientId] = useState(
@@ -822,7 +617,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
   const callbackHandled = useRef(false)
 
   const saveProgress = useCallback((nextStep, nextClientId) => {
-    if (nextStep === 'test') return
+    if (nextStep === 'finish') return
     saveLocalProgress({ step: nextStep, clientId: nextClientId })
     fetch(`${API}/onboarding/progress`, {
       method: 'PUT',
@@ -898,7 +693,6 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
         const server = await res.json()
         const best = pickNewerProgress(initialProgress, server)
         if (!best || cancelled || navigated.current || best === initialProgress) return
-        if (best.step === 'test') return
         setStep(best.step)
         setClientId(best.clientId)
         setResumed(best.step !== 'why')
@@ -948,7 +742,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
       <span>Welcome back: picking up where you left off.</span>
       <button type="button" onClick={() => goTo('why', null)} className={QUIET + ' text-xs'}>Start over</button>
     </div>
-  ) : reauth && step !== 'test' ? (
+  ) : reauth && step !== 'finish' ? (
     <div role="status" className="text-xs text-text-dim border border-border rounded-[3px] px-3 py-2">
       Your Spotify connection expired. Reconnect to continue.
     </div>
@@ -958,9 +752,7 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
     <Shell step={step} banner={banner}>
       {step === 'why' && <WhyStep onNext={forward} />}
       {step === 'login' && <LoginStep onNext={forward} onBack={back} />}
-      {step === 'details' && <DetailsStep onNext={forward} onBack={back} />}
-      {step === 'redirect' && <RedirectStep onNext={forward} onBack={back} />}
-      {step === 'save' && <SaveStep onNext={forward} onBack={back} />}
+      {step === 'create' && <CreateStep onNext={forward} onBack={back} />}
       {step === 'client_id' && (
         <ClientIdStep
           session={session}
@@ -978,33 +770,26 @@ function SpotifySetup({ session, onComplete, reauth, initialCallback, initialPro
           onChangeClientId={() => goTo('client_id')}
         />
       )}
-      {step === 'test' && (
-        <TestStep session={session} ready={connectionReady} clientId={clientId} onFinish={onComplete} />
+      {step === 'finish' && (
+        <FinishStep session={session} ready={connectionReady} clientId={clientId} onFinish={onComplete} />
       )}
     </Shell>
   )
 }
 
-export default function OnboardingWizard({ session, onComplete, reauth = false }) {
+export default function OnboardingWizard({ onCancel = null, ...props }) {
+  return (
+    <CancelContext.Provider value={onCancel}>
+      <Wizard {...props} />
+    </CancelContext.Provider>
+  )
+}
+
+// Spotify is the one service that works today, so the setup opens on it
+// (#433: no list with an Apple Music "coming soon").
+function Wizard({ session, onComplete, reauth = false }) {
   const [callback] = useState(readCallback)
   const [progress] = useState(loadLocalProgress)
-
-  const [selectedService, setSelectedService] = useState(() => {
-    if (callback || progress || reauth) return 'spotify'
-    if (localStorage.getItem('spotify_client_id')) return 'spotify'
-    const stored = localStorage.getItem('music_service_type')
-    if (stored === 'apple_music' || stored === 'spotify') return stored
-    return null
-  })
-
-  if (!selectedService) {
-    return <ServiceSelector onSelect={setSelectedService} />
-  }
-
-  if (selectedService === 'apple_music') {
-    return <AppleMusicSetup onBack={() => setSelectedService(null)} />
-  }
-
   return (
     <SpotifySetup
       session={session}

@@ -10,7 +10,24 @@ export function markTourPending(storage = globalThis.localStorage) {
 }
 
 export function tourPending(storage = globalThis.localStorage) {
-  try { return storage?.getItem(TOUR_PENDING_KEY) === '1' } catch { return false }
+  return pendingTour(storage) !== null
+}
+
+// Which tour is due: 'all', 'playback' (only the Playback step) or null.
+export function pendingTour(storage = globalThis.localStorage) {
+  let value = null
+  try { value = storage?.getItem(TOUR_PENDING_KEY) ?? null } catch { return null }
+  if (value === '1') return 'all'
+  if (value === 'playback') return 'playback'
+  return null
+}
+
+// After connecting a streaming service (#397): the whole tour for someone
+// new; someone who took it without a service gets only the Playback step,
+// which is the part that changed.
+export function markTourAfterConnect(storage = globalThis.localStorage) {
+  if (!tourSeen(storage)) return markTourPending(storage)
+  try { storage?.setItem(TOUR_PENDING_KEY, 'playback') } catch { /* storage blocked: no tour */ }
 }
 
 export function clearTourPending(storage = globalThis.localStorage) {

@@ -7,7 +7,7 @@
 // and `points` an optional bulleted list; **Name** sets a name in bold. An `optional` step is left out
 // when its part of the app isn't there.
 
-export function tourSteps({ isMobile }) {
+export function tourSteps({ isMobile, serviceConnected = true }) {
   const steps = [
     {
       id: 'welcome',
@@ -18,7 +18,7 @@ export function tourSteps({ isMobile }) {
       ],
       view: 'home',
     },
-    {
+    serviceConnected ? {
       id: 'player',
       title: 'Playback',
       body: 'Bummer doesn’t play music itself. It runs the Spotify player on your phone, computer or speaker.',
@@ -26,6 +26,18 @@ export function tourSteps({ isMobile }) {
         'The **speaker** button picks which one plays',
         ...(isMobile ? ['**Swipe** the bar sideways to skip a track'] : []),
         '**On iPhone**: start any track in the Spotify app first, so Bummer can find it',
+      ],
+      target: '[data-tour="player"]',
+      view: 'home',
+    } : {
+      // No service yet (#397): the library, search and tags all work; only
+      // playing needs one.
+      id: 'player',
+      title: 'Playback',
+      body: 'Bummer plays through a streaming service. Connect one when you want to listen.',
+      points: [
+        'Press **Play** on an album, or go to **Settings**, to connect one',
+        'Search, saving and tags work without one',
       ],
       target: '[data-tour="player"]',
       view: 'home',
@@ -66,6 +78,17 @@ export function tourSteps({ isMobile }) {
       title: 'Library',
       body: 'Your whole collection, for when you know what you’re after or want to dig.',
       target: '[data-tour="nav-library"]',
+      view: 'library',
+    },
+    {
+      id: 'search',
+      title: 'Search',
+      body: 'Find any album and save it to your library.',
+      points: [
+        '**Your library**: what you’ve saved',
+        '**More**: albums you don’t have yet, to discover new ones',
+      ],
+      target: '[data-tour="library-search"]',
       view: 'library',
     },
     {

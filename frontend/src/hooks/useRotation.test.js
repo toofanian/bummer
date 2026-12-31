@@ -23,6 +23,14 @@ describe('useRotation (#312)', () => {
     await waitFor(() => expect(result.current.rotationMap).toEqual({ a: 'low' }))
   })
 
+  it('moves a level to the album that took over its id, keeping one set there (#397)', async () => {
+    const fetchAll = vi.fn().mockResolvedValue({ 'mb:1': { rotation: 'core' }, 'mb:2': { rotation: 'low' }, sp2: { rotation: 'high' } })
+    const { result } = renderHook(() => useRotation({ enabled: true, fetchAll, save: vi.fn() }))
+    await waitFor(() => expect(result.current.rotationMap['mb:1']).toBe('core'))
+    act(() => { result.current.moveRotation('mb:1', 'sp1'); result.current.moveRotation('mb:2', 'sp2') })
+    expect(result.current.rotationMap).toEqual({ sp1: 'core', sp2: 'high' })
+  })
+
   it('shows a new level at once and saves it', async () => {
     const save = vi.fn().mockResolvedValue()
     const { result } = renderHook(() => useRotation({ enabled: true, fetchAll: () => Promise.resolve({}), save }))

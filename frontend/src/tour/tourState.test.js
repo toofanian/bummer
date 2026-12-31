@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('../supabaseClient', () => ({ default: { auth: {} } }))
 vi.unmock('./tourState')
-import { markTourPending, tourPending, clearTourPending, tourRequestedInUrl, TOUR_PENDING_KEY, markTourSeen, tourSeen, TOUR_SEEN_KEY } from './tourState'
+import { markTourPending, markTourAfterConnect, pendingTour, tourPending, clearTourPending, tourRequestedInUrl, TOUR_PENDING_KEY, markTourSeen, tourSeen, TOUR_SEEN_KEY } from './tourState'
 import { USER_DATA_KEYS } from '../hooks/useAuth'
 
 describe('tourState (#355)', () => {
@@ -14,6 +14,19 @@ describe('tourState (#355)', () => {
     expect(tourPending()).toBe(true)
     clearTourPending()
     expect(tourPending()).toBe(false)
+  })
+
+  it('after connecting a service: the whole tour if not seen yet, else only Playback (#397)', () => {
+    expect(pendingTour()).toBeNull()
+    markTourAfterConnect()
+    expect(pendingTour()).toBe('all')
+    clearTourPending()
+    markTourSeen()
+    markTourAfterConnect()
+    expect(pendingTour()).toBe('playback')
+    expect(tourPending()).toBe(true)
+    clearTourPending()
+    expect(pendingTour()).toBeNull()
   })
 
   it('is cleared on sign-out with the other per-user keys', () => {

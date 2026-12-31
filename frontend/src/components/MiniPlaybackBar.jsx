@@ -12,7 +12,7 @@ import ProgressLine from './ui/ProgressLine'
 // Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
 export default function MiniPlaybackBar({
   state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker,
-  onNext, onPrevious, onExpandDrag, onExpandEnd,
+  onNext, onPrevious, onExpandDrag, onExpandEnd, invite = null,
 }) {
   const { is_playing, track, device } = state
   const barRef = useRef(null)
@@ -20,6 +20,36 @@ export default function MiniPlaybackBar({
   useTrackSwipe(barRef, {
     contentRef, onNext, onPrevious, onUpDrag: onExpandDrag, onUpEnd: onExpandEnd, enabled: !!track,
   })
+
+  // No streaming service connected (#397): the player stays, as an
+  // invitation. It shows the album last opened, and opens the connect screen.
+  if (invite) {
+    const album = invite.album
+    return (
+      <div
+        data-testid="mini-playback-bar"
+        data-tour="player"
+        className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer"
+        style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
+        onClick={invite.onConnect}
+      >
+        {album?.image_url
+          ? <img {...albumArtProps(album.image_url, 40)} alt="" className="w-10 h-10 rounded object-cover flex-shrink-0" />
+          : <div className="w-10 h-10 rounded bg-surface-2 flex items-center justify-center flex-shrink-0 text-text-dim"><SpeakerIcon size={20} /></div>}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <span className="text-sm font-semibold text-text truncate">{album?.name ?? 'Not playing'}</span>
+          <span className="text-xs text-text-dim truncate">Connect a streaming service to play</span>
+        </div>
+        <button
+          aria-label="Play"
+          className="tap-target w-[30px] h-[30px] flex items-center justify-center flex-shrink-0 bg-accent border-none text-on-accent p-0 rounded-full transition-[filter] duration-150 hover:bg-accent hover:brightness-110"
+          onClick={e => { e.stopPropagation(); invite.onConnect() }}
+        >
+          <PlayIcon size={15} />
+        </button>
+      </div>
+    )
+  }
 
   // Nothing playing and no device: a quiet player that opens the device picker.
   if (!track && !device && !is_playing) {

@@ -764,16 +764,16 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     ...over,
   })
 
-  async function renderWithCatalog({ mobile = false, tab = 'albums', more = spotify(), onOpenArtist = vi.fn(), onOpenLabel = vi.fn() } = {}) {
+  async function renderWithCatalog({ mobile = false, tab = 'albums', more = spotify(), onOpenArtist = vi.fn(), onOpenLabel = vi.fn(), list = albums } = {}) {
     setMobile(mobile)
     const { CatalogProvider } = await import('../catalog/CatalogContext')
     const { libraryIndex } = await import('../../lib/catalog')
-    const ctx = { catalog: {}, more, index: libraryIndex(albums), savingIds: new Set(), libraryArtists: new Set(albums.flatMap(a => a.artists)), onSave: vi.fn(), onOpenAlbum: vi.fn(), onOpenArtist, onOpenLabel }
+    const ctx = { catalog: {}, more, index: libraryIndex(list), savingIds: new Set(), libraryArtists: new Set(list.flatMap(a => a.artists)), onSave: vi.fn(), onOpenAlbum: vi.fn(), onOpenArtist, onOpenLabel }
     function Harness() {
       const [text, setText] = useState('')
       return (
         <CatalogProvider value={ctx}>
-          <LibraryView tab={tab} albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} search={text} onSearchChange={setText} onTabChange={() => {}} />
+          <LibraryView tab={tab} albums={list} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} search={text} onSearchChange={setText} onTabChange={() => {}} />
         </CatalogProvider>
       )
     }
@@ -882,6 +882,14 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
     expect(await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })).toBeInTheDocument()
     expect(more.artists).not.toHaveBeenCalled()
+  })
+
+  it('with nothing in the library (new account), a search shows only more music (#397)', async () => {
+    await renderWithCatalog({ mobile: true, list: [] })
+    type('quar')
+    expect(screen.queryByRole('heading', { name: 'Your library' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+    expect(await screen.findByTestId('spotify-album-sp-q', {}, { timeout: 2000 })).toBeInTheDocument()
   })
 
   it('has no more section without the catalog', () => {

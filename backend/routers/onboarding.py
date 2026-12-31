@@ -55,7 +55,17 @@ _REDIRECT_URI_RE = re.compile(
 _DUMMY_CHALLENGE = "A" * 43
 
 Step = Literal[
-    "why", "login", "details", "redirect", "save", "client_id", "connect", "test"
+    # "create" replaced details/redirect/save and "test" went (#433); the old
+    # names stay for clients that have not updated yet.
+    "why",
+    "login",
+    "create",
+    "details",
+    "redirect",
+    "save",
+    "client_id",
+    "connect",
+    "test",
 ]
 
 

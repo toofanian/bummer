@@ -95,6 +95,10 @@ DATA = {
         {"user_id": "user-1", "raw_key": "warp", "canonical": "Warp Records"},
         {"user_id": "user-2", "raw_key": "xl", "canonical": "XL"},
     ],
+    "music_tokens": [
+        {"user_id": "user-1", "service_type": "spotify"},
+        {"user_id": "user-2", "service_type": "apple_music"},
+    ],
     "play_history": [
         {"user_id": "user-1", "album_id": "a0"},
         {"user_id": "user-1", "album_id": "a0"},
@@ -145,6 +149,15 @@ def test_returns_everything_the_app_loads_on_open():
     assert [f["id"] for f in body["folders"]] == ["f1"]
     assert body["label_aliases"] == {"warp": "Warp Records"}
     assert body["listen_counts"] == {"a0": 2, "a1": 1}
+
+
+def test_says_which_streaming_services_are_connected():
+    """#397: no service connected is a normal state, not an error."""
+    _setup()
+    assert client.get("/startup").json()["services"] == ["spotify"]
+
+    _setup({**DATA, "music_tokens": []})
+    assert client.get("/startup").json()["services"] == []
 
 
 def test_reads_the_library_cache_once():

@@ -114,7 +114,7 @@ def test_missing_credentials_are_not_cached():
     db = MagicMock()
     db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
     for _ in range(2):
-        with pytest.raises(spotify_client.SpotifyReauthRequired):
+        with pytest.raises(spotify_client.NoServiceConnected):
             spotify_client.get_spotify_for_user("u1", db)
     assert _token_queries(db) == 2
 

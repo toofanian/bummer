@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, get_service_db
 from spotify_client import (
+    NoServiceConnected,
     SpotifyReauthRequired,
     forget_spotify_token,
     get_spotify_for_user,
@@ -149,12 +150,13 @@ def _migrate_to(db: Client, user_id: str, old_key: str, new_id: str) -> None:
     ).execute()
 
 
-def join_saved_albums(db: Client, user_id: str, albums: list[dict]) -> set[str]:
+def join_saved_albums(db: Client, user_id: str, albums: list[dict]) -> dict[str, str]:
     """Join catalogue albums that are now in the synced library (#397).
 
     A catalogue album whose title and first artist match a synced album is
     the same album saved in Spotify: its tags and rotation move to the
-    Spotify album and the catalogue copy goes. Returns the Spotify ids joined.
+    Spotify album and the catalogue copy goes. Returns {catalogue key:
+    Spotify id} for each one joined.
     """
     rows = (
         db.table("user_albums")
@@ -164,17 +166,17 @@ def join_saved_albums(db: Client, user_id: str, albums: list[dict]) -> set[str]:
         .data
     )
     if not rows:
-        return set()
+        return {}
     by_title = {}
     for album in albums:
         by_title.setdefault(title_key(album), album["service_id"])
-    joined = set()
+    joined = {}
     for row in rows:
         album = row.get("album") if isinstance(row.get("album"), dict) else {}
         spotify_id = by_title.get(title_key(album))
         if spotify_id:
             _migrate_to(db, user_id, row["album_key"], spotify_id)
-            joined.add(spotify_id)
+            joined[row["album_key"]] = spotify_id
     return joined
 
 
@@ -229,6 +231,11 @@ def save_album(
     )
     saved_at = existing[0]["saved_at"] if existing else datetime.now(UTC).isoformat()
     album = {**body.album.model_dump(), "added_at": saved_at, "source": "musicbrainz"}
+    # Kept for finding it in Spotify if one is connected later.
+    if body.spotify_id:
+        album["spotify_id"] = body.spotify_id
+    if body.barcode:
+        album["barcode"] = body.barcode
     db.table("user_albums").upsert(
         {"user_id": user_id, "album_key": key, "album": album, "saved_at": saved_at},
         on_conflict="user_id,album_key",
@@ -334,6 +341,80 @@ def save_spotify_album(
     """Save an album found on Spotify: in Spotify and in the library, one copy."""
     sp = _need_spotify(sp)
     return _save_in_spotify(db, sp, user["user_id"], album_id, sp.album(album_id))
+
+
+# Saved albums looked up per /library/albums/to-spotify call; the client
+# calls again with `after` until `next` is null.
+TO_SPOTIFY_BATCH = 20
+
+
+class ToSpotifyRequest(BaseModel):
+    after: Annotated[str, StringConstraints(max_length=40)] | None = None
+
+
+@router.post("/albums/to-spotify")
+def add_saved_albums_to_spotify(
+    body: ToSpotifyRequest,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+    sp: spotipy.Spotify | None = Depends(optional_user_spotify),
+):
+    """After connecting Spotify, add the albums saved without it (#397).
+
+    The person said yes when asked, once, right after connecting. Each album
+    Spotify has is saved there and becomes the Spotify album in the library,
+    tags and all; the rest stay in Bummer. Oldest first, in batches.
+    """
+    if sp is None:
+        raise NoServiceConnected()
+    user_id = user["user_id"]
+    rows = (
+        db.table("user_albums")
+        .select("album_key, album, saved_at")
+        .eq("user_id", user_id)
+        .order("saved_at")
+        .execute()
+        .data
+    )
+    # The starter album (#397) wasn't the person's pick: it stays here.
+    rows = [
+        r
+        for r in rows
+        if (body.after is None or (r.get("saved_at") or "") > body.after)
+        and not (isinstance(r.get("album"), dict) and r["album"].get("starter"))
+    ]
+    batch = rows[:TO_SPOTIFY_BATCH]
+    from routers.library import (
+        _get_supabase_cache,
+        add_to_library_cache,
+        normalize_spotify_album,
+    )
+
+    cache = _get_supabase_cache(db, user_id=user_id, columns="albums") or {}
+    in_library = {a.get("service_id") for a in cache.get("albums") or []}
+    added, kept = [], 0
+    for row in batch:
+        album = row.get("album") if isinstance(row.get("album"), dict) else {}
+        found = find_spotify_album(
+            sp, album, spotify_id=album.get("spotify_id"), barcode=album.get("barcode")
+        )
+        if not found:
+            kept += 1
+            continue
+        # Already saved in Spotify (another title for it): just join it.
+        if found["id"] not in in_library:
+            _write_spotify_library(sp, user_id, "PUT", found["id"])
+        stored, _ = add_to_library_cache(
+            db, user_id, normalize_spotify_album(found, album.get("added_at"))
+        )
+        _migrate_to(db, user_id, row["album_key"], stored["service_id"])
+        added.append({"key": row["album_key"], "album": stored})
+    more = len(rows) > len(batch)
+    return {
+        "added": added,
+        "kept": kept,
+        "next": batch[-1].get("saved_at") if more and batch else None,
+    }
 
 
 @router.delete("/albums/{album_key}")

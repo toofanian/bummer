@@ -7,7 +7,8 @@ sign-in check instead of seven, and one cold start when the deployment is cold.
 The queries run at the same time, and the library cache (the biggest row) is
 read once instead of twice. It also carries the cached label logos, so the
 Labels tab doesn't wait on POST /library/label-logos to show them, and the
-albums saved from the catalogue (#397).
+albums saved from the catalogue and the connected streaming services
+(#397).
 
 Each part is answered the way its own route answers it. A part whose query
 fails comes back as null, so one failing table never blanks the rest; the app
@@ -32,10 +33,23 @@ from routers.metadata import (
     label_alias_map,
 )
 from routers.saved_albums import saved_album_list
+from starter_album import seed_starter_album
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["startup"])
+
+
+def connected_services(db: Client, user_id: str) -> list[str]:
+    """The streaming services this user has connected (#397); [] for none."""
+    rows = (
+        db.table("music_tokens")
+        .select("service_type")
+        .eq("user_id", user_id)
+        .execute()
+        .data
+    )
+    return sorted({r.get("service_type") or "spotify" for r in rows or []})
 
 
 def _part(name: str, load):
@@ -66,6 +80,7 @@ def startup(
         label_aliases,
         listen_counts,
         saved_albums,
+        services,
     ) = run_concurrently(
         _part("library", lambda: library_and_label_logos(db, user_id)),
         _part("collections", lambda: collections_with_counts(db)),
@@ -75,10 +90,24 @@ def startup(
         _part("label_aliases", lambda: label_alias_map(db, user_id)),
         _part("listen_counts", lambda: listen_count_map(db, user_id)),
         _part("saved_albums", lambda: saved_album_list(db, user_id)),
+        _part("services", lambda: connected_services(db, user_id)),
     )
     library, label_logos, label_logos_stale = (
         cache if cache is not None else (None, None, None)
     )
+    # A brand-new account (nothing saved, no streaming library) starts with
+    # one album (#397).
+    if (
+        saved_albums == []
+        and library is not None
+        and library.get("last_synced") is None
+    ):
+        try:
+            starter = seed_starter_album(db, user_id)
+            if starter:
+                saved_albums = [starter]
+        except Exception:  # noqa: BLE001 - never fail opening the app over it
+            logger.exception("GET /startup: starter album failed")
     if album_index is not None:
         add_index_covers(album_index, library["albums"] if library else [])
     # JSONResponse skips jsonable_encoder: it is PostgREST JSON already (#234).
@@ -94,5 +123,6 @@ def startup(
             "label_logos": label_logos,
             "saved_albums": saved_albums,
             "label_logos_stale": label_logos_stale,
+            "services": services,
         }
     )

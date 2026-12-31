@@ -86,6 +86,23 @@ describe('apiFetch spotify re-auth signal', () => {
     expect(await res.json()).toEqual({ detail: 'expired', code: 'spotify_reauth_required' })
   })
 
+  it('dispatches the no-service event, not re-auth, on 409 no_service (#397)', async () => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(409, { detail: 'none', code: 'no_service' })))
+    const { apiFetch, SPOTIFY_REAUTH_EVENT, NO_SERVICE_EVENT } = await import('./api')
+    const reauth = vi.fn()
+    const none = vi.fn()
+    window.addEventListener(SPOTIFY_REAUTH_EVENT, reauth)
+    window.addEventListener(NO_SERVICE_EVENT, none)
+    const res = await apiFetch('/playback/state')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    window.removeEventListener(SPOTIFY_REAUTH_EVENT, reauth)
+    window.removeEventListener(NO_SERVICE_EVENT, none)
+    expect(none).toHaveBeenCalledTimes(1)
+    expect(reauth).not.toHaveBeenCalled()
+    expect(res.status).toBe(409)
+  })
+
   it('ignores a 401 without the re-auth code', async () => {
     const { listener } = await callWith(jsonResponse(401, { detail: 'Invalid token' }))
     expect(listener).not.toHaveBeenCalled()

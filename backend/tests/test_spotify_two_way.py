@@ -358,3 +358,145 @@ def test_repeated_albums_from_a_shifting_page_do_not_count_as_complete():
     # Two items came back, but one is a repeat: "b" was skipped, not removed.
     _sync(db, [_synced("a"), _synced("a")], expected_total=2)
     assert sorted(cached_ids(db)) == ["a", "b"]
+
+
+# --- Connecting Spotify later -------------------------------------------
+
+
+def _row(key, name, saved_at, **album):
+    return {
+        "user_id": "user-1",
+        "album_key": key,
+        "album": snapshot(service_id=key, name=name, **album),
+        "saved_at": saved_at,
+    }
+
+
+KEY2 = "mb:00000000-0000-4000-8000-000000000002"
+
+
+def test_saving_with_no_service_keeps_the_spotify_hints_for_later():
+    db = _setup(spotify=None)
+    client.post(
+        "/library/albums",
+        json={"album": snapshot(), "spotify_id": SP_ID, "barcode": "724349532725"},
+    )
+    stored = db.data["user_albums"][0]["album"]
+    assert stored["spotify_id"] == SP_ID
+    assert stored["barcode"] == "724349532725"
+
+
+def test_after_connecting_saved_albums_go_to_spotify_as_one_copy():
+    sp = FakeSpotify(albums=[spotify_album()], search=[])
+    db = _setup(
+        {
+            "user_albums": [
+                _row(KEY, "Blue Train", "2026-12-01", spotify_id=SP_ID),
+                _row(KEY2, "Not On Spotify", "2026-12-02"),
+            ],
+            "collection_albums": [
+                {
+                    "collection_id": "t",
+                    "service_id": KEY,
+                    "user_id": "user-1",
+                    "position": 0,
+                },
+            ],
+        },
+        spotify=sp,
+    )
+    res = client.post("/library/albums/to-spotify", json={})
+    assert res.status_code == 200
+    body = res.json()
+    assert [(a["key"], a["album"]["service_id"]) for a in body["added"]] == [
+        (KEY, SP_ID)
+    ]
+    assert body["kept"] == 1
+    assert body["next"] is None
+    assert writes(sp) == [("PUT", "me/library", f"spotify:album:{SP_ID}")]
+    assert cached_ids(db) == [SP_ID]
+    # The one Spotify lacks stays in Bummer; tags moved with the other.
+    assert [r["album_key"] for r in db.data["user_albums"]] == [KEY2]
+    assert db.data["collection_albums"][0]["service_id"] == SP_ID
+    # Already in the library, so not logged as a new album.
+    assert db.data.get("library_changes", []) == []
+
+
+def test_adding_to_spotify_goes_in_batches_with_a_cursor(monkeypatch):
+    import routers.saved_albums as saved_albums
+
+    monkeypatch.setattr(saved_albums, "TO_SPOTIFY_BATCH", 1)
+    sp = FakeSpotify()
+    _setup(
+        {
+            "user_albums": [
+                _row(KEY, "A", "2026-12-01"),
+                _row(KEY2, "B", "2026-12-02"),
+            ]
+        },
+        spotify=sp,
+    )
+    first = client.post("/library/albums/to-spotify", json={}).json()
+    assert first["kept"] == 1 and first["next"] == "2026-12-01"
+    second = client.post(
+        "/library/albums/to-spotify", json={"after": first["next"]}
+    ).json()
+    assert second["kept"] == 1 and second["next"] is None
+
+
+def test_adding_to_spotify_needs_a_service():
+    _setup(spotify=None)
+    res = client.post("/library/albums/to-spotify", json={})
+    assert res.status_code == 409
+
+
+# --- Starting with no service, connecting later (review 2026-12-31) ----------
+
+
+def test_sync_says_which_saved_albums_joined_their_spotify_copy():
+    db = _setup(
+        {"user_albums": [{"user_id": "user-1", "album_key": KEY, "album": snapshot()}]}
+    )
+    res = _sync(db, [_synced(SP_ID, "Blue Train", "John Coltrane")], expected_total=1)
+    assert res.json()["joined"] == [{"key": KEY, "album_id": SP_ID}]
+
+
+def test_a_remastered_spotify_copy_joins_the_saved_album():
+    db = _setup(
+        {"user_albums": [{"user_id": "user-1", "album_key": KEY, "album": snapshot()}]}
+    )
+    _sync(
+        db,
+        [_synced(SP_ID, "Blue Train (Remastered 2003)", "John Coltrane")],
+        expected_total=1,
+    )
+    assert db.data["user_albums"] == []
+
+
+def test_a_deluxe_edition_is_still_another_album():
+    db = _setup(
+        {"user_albums": [{"user_id": "user-1", "album_key": KEY, "album": snapshot()}]}
+    )
+    _sync(
+        db,
+        [_synced(SP_ID, "Blue Train (Deluxe Edition)", "John Coltrane")],
+        expected_total=1,
+    )
+    assert [r["album_key"] for r in db.data["user_albums"]] == [KEY]
+
+
+def test_adding_to_spotify_skips_the_save_for_an_album_already_in_the_library():
+    sp = FakeSpotify(albums=[spotify_album()], search=[])
+    db = _setup(
+        {
+            "library_cache": [
+                {"id": "user-1", "albums": [_synced(SP_ID, "Blue Train (2003)", "J")]}
+            ],
+            "user_albums": [_row(KEY, "Blue Train", "2026-12-01", spotify_id=SP_ID)],
+        },
+        spotify=sp,
+    )
+    body = client.post("/library/albums/to-spotify", json={}).json()
+    assert [a["key"] for a in body["added"]] == [KEY]
+    assert writes(sp) == []
+    assert db.data["user_albums"] == []

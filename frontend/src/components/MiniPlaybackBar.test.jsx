@@ -321,3 +321,25 @@ describe('MiniPlaybackBar progress line', () => {
     expect(screen.queryByTestId('mini-progress-line')).toBeNull()
   })
 })
+
+describe('MiniPlaybackBar with no streaming service (#397)', () => {
+  const idle = { is_playing: false, track: null, device: null }
+
+  it('invites connecting, and the bar and play button open the connect screen', async () => {
+    const onConnect = vi.fn()
+    render(<MiniPlaybackBar state={idle} invite={{ album: null, onConnect }} onPlayPause={vi.fn()} onExpand={vi.fn()} />)
+    expect(screen.getByText('Not playing')).toBeInTheDocument()
+    expect(screen.getByText('Connect a streaming service to play')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }))
+    expect(onConnect).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByTestId('mini-playback-bar'))
+    expect(onConnect).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the album last opened', () => {
+    const album = { service_id: 'a1', name: 'Minuit', artists: ['Lila Moreau'], image_url: null }
+    render(<MiniPlaybackBar state={idle} invite={{ album, onConnect: vi.fn() }} onPlayPause={vi.fn()} onExpand={vi.fn()} />)
+    expect(screen.getByText('Minuit')).toBeInTheDocument()
+    expect(screen.getByText('Connect a streaming service to play')).toBeInTheDocument()
+  })
+})

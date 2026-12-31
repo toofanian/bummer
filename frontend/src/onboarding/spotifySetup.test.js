@@ -14,7 +14,7 @@ const ID = '0123456789abcdef0123456789abcdef'
 
 describe('STEPS', () => {
   it('lists the wizard steps in order, matching the backend', () => {
-    expect(STEPS).toEqual(['why', 'login', 'details', 'redirect', 'save', 'client_id', 'connect', 'test'])
+    expect(STEPS).toEqual(['why', 'login', 'create', 'client_id', 'connect'])
   })
 })
 
@@ -91,8 +91,17 @@ describe('local progress', () => {
   beforeEach(() => localStorage.clear())
 
   it('round-trips step and client id with a timestamp', () => {
-    saveLocalProgress({ step: 'redirect', clientId: ID }, 1000)
-    expect(loadLocalProgress()).toEqual({ step: 'redirect', clientId: ID, updatedAt: 1000 })
+    saveLocalProgress({ step: 'create', clientId: ID }, 1000)
+    expect(loadLocalProgress()).toEqual({ step: 'create', clientId: ID, updatedAt: 1000 })
+  })
+
+  it('reads a step saved before the form steps were merged (#433) as the form step', () => {
+    for (const old of ['details', 'redirect', 'save']) {
+      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: old, updatedAt: 1 }))
+      expect(loadLocalProgress().step).toBe('create')
+    }
+    localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'test', updatedAt: 1 }))
+    expect(loadLocalProgress()).toBeNull()
   })
 
   it('ignores garbage and unknown steps', () => {
@@ -110,7 +119,7 @@ describe('local progress', () => {
 })
 
 describe('pickNewerProgress', () => {
-  const local = { step: 'details', clientId: null, updatedAt: Date.parse('2026-12-14T07:00:00Z') }
+  const local = { step: 'create', clientId: null, updatedAt: Date.parse('2026-12-14T07:00:00Z') }
 
   it('prefers the server when it is newer (another device moved ahead)', () => {
     const server = { step: 'client_id', client_id: ID, updated_at: '2026-12-14T08:00:00+00:00' }
@@ -125,7 +134,7 @@ describe('pickNewerProgress', () => {
   it('handles either side missing', () => {
     expect(pickNewerProgress(null, { step: null })).toBeNull()
     expect(pickNewerProgress(local, null)).toBe(local)
-    expect(pickNewerProgress(null, { step: 'save', client_id: null, updated_at: '2026-12-14T06:00:00Z' }).step).toBe('save')
+    expect(pickNewerProgress(null, { step: 'save', client_id: null, updated_at: '2026-12-14T06:00:00Z' }).step).toBe('create')
   })
 
   it('ignores an unknown server step', () => {

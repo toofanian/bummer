@@ -30,6 +30,16 @@ const ids = n => Array.from({ length: n }, (_, i) => `id${i}`)
 beforeEach(() => localStorage.clear())
 
 describe('syncLibrary', () => {
+  it('passes on which saved albums the server joined to their synced copy (#397)', async () => {
+    const { api } = makeApi(ids(3))
+    const base = api.getMockImplementation()
+    api.mockImplementation(async (path, options) => (path === '/library/sync-complete'
+      ? { ok: true, json: async () => ({ total: 3, joined: [{ key: 'mb:1', album_id: 'id0' }] }) }
+      : base(path, options)))
+    const result = await syncLibrary(api, { userId: 'u1', hasServerCache: false, now: NOW })
+    expect(result.joined).toEqual([{ key: 'mb:1', album_id: 'id0' }])
+  })
+
   it('pages through the whole library, commits it and returns the fresh list', async () => {
     const { api, calls } = makeApi(ids(120))
     const result = await syncLibrary(api, { userId: 'u1', hasServerCache: true, now: NOW })

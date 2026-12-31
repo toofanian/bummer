@@ -207,15 +207,16 @@ describe('HomePage', () => {
     })
   })
 
-  it('shows global empty state when all sections are empty', async () => {
+  it('keeps the usual columns when every section is empty, as for a new account (#397)', async () => {
     const empty = { recently_played: [], recently_added: [], rediscover: [], recommended: [] }
     global.fetch.mockImplementation(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve(empty) })
     )
+    useIsMobile.mockReturnValue(false)
     render(<HomePage onPlay={() => {}} />)
-    await waitFor(() => {
-      expect(screen.getByText(/start playing albums/i)).toBeInTheDocument()
-    })
+    await waitFor(() => expect(screen.getByText('Recently Added')).toBeInTheDocument())
+    expect(screen.getByText('Lost')).toBeInTheDocument()
+    expect(screen.queryByText(/start playing albums/i)).toBeNull()
   })
 
   it('renders every album at once, so tiles never pop in while scrolling (#338)', async () => {

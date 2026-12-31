@@ -432,3 +432,13 @@ describe('NowPlayingPane', () => {
     expect(row.className).not.toContain('active:')
   })
 })
+
+describe('NowPlayingPane with no streaming service (#397)', () => {
+  it('shows one line and a Connect button', async () => {
+    const onConnect = vi.fn()
+    render(<NowPlayingPane state={{ is_playing: false, track: null, device: null }} open onClose={vi.fn()} onFetchTracks={vi.fn()} onConnect={onConnect} />)
+    expect(screen.getByText('Connect a streaming service to play')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(onConnect).toHaveBeenCalled()
+  })
+})

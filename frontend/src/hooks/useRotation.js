@@ -54,5 +54,18 @@ export function useRotation({ enabled, fetchAll, save }) {
     }
   }, [save])
 
-  return { rotationMap, setRotation }
+  // An album now under another id (#397: a saved album joined to its synced
+  // copy): its level goes with it, unless the new id already has one. The
+  // server has moved it already.
+  const moveRotation = useCallback((fromId, toId) => {
+    setRotationMap(prev => {
+      if (!(fromId in prev)) return prev
+      const next = { ...prev }
+      if (!next[toId]) next[toId] = next[fromId]
+      delete next[fromId]
+      return next
+    })
+  }, [])
+
+  return { rotationMap, setRotation, moveRotation }
 }

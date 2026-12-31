@@ -115,7 +115,7 @@ function HomePage({ onPlay, onAlbumMenu, session, onOpenAlbum, playingId = null,
         </div>
       )
   }
-  // A failed load is not an empty history: don't tell the user to start playing.
+  // A failed load is not an empty history: say so, with a retry.
   if (error && !data) return <ErrorState error={error} onRetry={() => setAttempt(a => a + 1)} fullScreen={false} />
 
   const sections = data ? {
@@ -125,15 +125,7 @@ function HomePage({ onPlay, onAlbumMenu, session, onOpenAlbum, playingId = null,
     rediscover: data.rediscover ?? [],
   } : { played: [], added: [], recommended: [], rediscover: [] }
 
-  const isEmpty = Object.values(sections).every(s => s.length === 0)
-
-  if (!data || isEmpty) {
-    return (
-      <div className="flex items-center justify-center min-h-[40vh] text-text-dim text-base">
-        <p>Start playing albums to see your listening history here.</p>
-      </div>
-    )
-  }
+  // Every section empty (a new account, #397) keeps the usual layout.
 
   if (isMobile) {
     return (

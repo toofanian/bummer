@@ -1042,3 +1042,17 @@ describe('PlaybackBar long names (#344)', () => {
     expect(screen.getByText('Love Deluxe').closest('[data-marquee-box]')).not.toBeNull()
   })
 })
+
+describe('PlaybackBar with no streaming service (#397)', () => {
+  it('invites connecting; Play and the line open the connect screen', async () => {
+    const onConnect = vi.fn()
+    const onPlay = vi.fn()
+    render(<PlaybackBar state={{ is_playing: false, track: null, device: null }} invite={{ album: null, onConnect }} onPlay={onPlay} onPause={vi.fn()} paneOpen={false} onTogglePane={vi.fn()} onOpenDevicePicker={vi.fn()} />)
+    expect(screen.getByText('Connect a streaming service to play')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Play' }))
+    await userEvent.click(screen.getByRole('button', { name: /Connect a streaming service/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Select playback device' }))
+    expect(onConnect).toHaveBeenCalledTimes(3)
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+})

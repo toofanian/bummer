@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from auth_middleware import get_authed_db, get_current_user
 from db import get_db
 from main import app
-from spotify_client import get_user_spotify
+from spotify_client import get_optional_user_spotify, get_user_spotify
 
 client = TestClient(app)
 
@@ -33,6 +33,7 @@ def setup_overrides(db=None, sp=None):
     app.dependency_overrides[get_authed_db] = lambda: _db
     app.dependency_overrides[get_db] = lambda: _db
     app.dependency_overrides[get_user_spotify] = lambda: _sp
+    app.dependency_overrides[get_optional_user_spotify] = lambda: _sp
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
 
 
@@ -322,6 +323,50 @@ def test_history_returns_plays_grouped_by_day():
         assert len(days[1]["plays"]) == 1
     finally:
         clear_overrides()
+
+
+def test_history_works_with_no_streaming_service():
+    """#397: with no service connected Digest still answers; albums not in the
+    library cache come back without details instead of failing."""
+    plays = [{"album_id": "zz", "played_at": "2026-04-18T15:30:00+00:00"}]
+    db = MagicMock()
+
+    def table_router(table_name):
+        mock_table = MagicMock()
+        if table_name == "play_history":
+            mock_table.select.return_value.gte.return_value.order.return_value.execute.return_value = MagicMock(
+                data=plays
+            )
+        elif table_name == "library_cache":
+            mock_table.select.return_value.eq.return_value.execute.return_value = (
+                MagicMock(data=[{"albums": ALBUM_CACHE}])
+            )
+        return mock_table
+
+    db.table.side_effect = table_router
+    setup_overrides(db=db)
+    app.dependency_overrides[get_optional_user_spotify] = lambda: None
+    try:
+        res = client.get("/digest/history")
+        assert res.status_code == 200
+        album = res.json()["days"][0]["plays"][0]["album"]
+        assert album["service_id"] == "zz"
+        assert album["name"] is None
+    finally:
+        clear_overrides()
+
+
+def test_optional_spotify_is_none_with_no_service(monkeypatch):
+    import spotify_client
+    from spotify_client import NoServiceConnected
+
+    def no_service(*_a, **_k):
+        raise NoServiceConnected()
+
+    monkeypatch.setattr(spotify_client, "get_spotify_for_user", no_service)
+    monkeypatch.setattr(spotify_client, "get_service_db", lambda: MagicMock())
+    request = MagicMock()
+    assert spotify_client.get_optional_user_spotify(request, FAKE_USER) is None
 
 
 def test_history_empty_when_no_plays():

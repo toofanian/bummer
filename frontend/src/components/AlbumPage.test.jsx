@@ -533,6 +533,25 @@ describe('AlbumPage — album not in the library (#365)', () => {
   })
 })
 
+describe('AlbumPage — Open in links (#397)', () => {
+  it('lists where the album can be heard, from MusicBrainz', () => {
+    renderPage({ links: [
+      { service: 'spotify', url: 'https://open.spotify.com/album/x' },
+      { service: 'bandcamp', url: 'https://artist.bandcamp.com/album/y' },
+    ] })
+    const spotify = screen.getByRole('link', { name: 'Spotify' })
+    expect(spotify).toHaveAttribute('href', 'https://open.spotify.com/album/x')
+    expect(spotify).toHaveAttribute('target', '_blank')
+    expect(screen.getByRole('link', { name: 'Bandcamp' })).toHaveAttribute('href', 'https://artist.bandcamp.com/album/y')
+    expect(screen.getByText('Open in')).toBeInTheDocument()
+  })
+
+  it('has no Open in row without links', () => {
+    renderPage()
+    expect(screen.queryByText('Open in')).toBeNull()
+  })
+})
+
 describe('AlbumPage — curation marks beside Play (#472)', () => {
   function header() { return screen.getByTestId('album-page-header') }
 
