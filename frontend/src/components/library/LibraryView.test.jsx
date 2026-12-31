@@ -592,6 +592,19 @@ describe('LibraryView (phone)', () => {
     expect(rowNames().sort()).toEqual(['a1', 'a2', 'a3'])
   })
 
+  it('sets Cancel in the same type as the search text, and the filter icon at the search icon size (#488)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    // 16px: iOS zooms the page into a field set any smaller.
+    expect(box).toHaveClass('text-base')
+    expect(cancel).toHaveClass('text-base', 'font-normal')
+    expect(cancel).not.toHaveClass('text-sm')
+    const icon = screen.getByRole('button', { name: /^Filter:/ }).querySelector('svg')
+    expect(icon).toHaveAttribute('width', '18')
+  })
+
   it('Escape closes the search bar and clears it (#292)', () => {
     render(<SearchHarness tab="albums" />)
     fireEvent.click(screen.getByRole('button', { name: 'Search' }))
