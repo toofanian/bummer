@@ -93,6 +93,7 @@ import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourAfterConnect, markTourSeen, pendingTour, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
 import { createSpotifySearch } from './lib/spotifySearch'
+import { createPrimarySearch } from './lib/primarySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
 import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
@@ -788,10 +789,15 @@ export default function App() {
   // searched from the browser. Works with any service, or none.
   const catalogEnabled = true
   const catalog = useMemo(() => createCatalog({ client: musicbrainz }), [])
-  // Library search's "More on Spotify" (#397): Spotify's own catalogue when
-  // it's connected; MusicBrainz ("More music") otherwise.
+  // Library search's "More music" (#551): MusicBrainz for everyone. With
+  // Spotify connected, Spotify's catalogue only stands in when MusicBrainz is
+  // busy, slow or finds nothing (lib/primarySearch.js).
   const spotifySearch = useMemo(() => createSpotifySearch({ apiFetch: savedApiFetch }), [savedApiFetch])
-  const searchMore = serviceConnected && serviceType === 'spotify' ? spotifySearch : catalog.more
+  const spotifyFallback = serviceConnected && serviceType === 'spotify'
+  const searchMore = useMemo(
+    () => createPrimarySearch({ primary: catalog.more, fallback: spotifyFallback ? spotifySearch : null }),
+    [catalog, spotifyFallback, spotifySearch],
+  )
   const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
   const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
 

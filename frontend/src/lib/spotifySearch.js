@@ -1,6 +1,6 @@
-// Library search's section after your own matches (#397), with Spotify
-// connected: "More on Spotify", albums and artists from Spotify's catalogue
-// (backend /library/spotify-search). Spotify has no label search.
+// Spotify's catalogue for Library search (#397), now only the fallback when
+// MusicBrainz is busy, slow or finds nothing (lib/primarySearch.js, #551):
+// albums and artists via backend /library/spotify-search. No label search.
 
 const norm = s => String(s ?? '').trim().toLowerCase()
 
