@@ -281,6 +281,28 @@ def test_module_prefetches_jwks_at_import():
     assert "\nprefetch_jwks()\n" in inspect.getsource(auth_middleware)
 
 
+def test_get_current_user_refuses_connected_app_tokens():
+    """Tokens Supabase's OAuth server issues to connected apps (#453) carry a
+    client_id. They work only on the MCP endpoint, not the app's API."""
+    import asyncio
+
+    from fastapi import HTTPException
+
+    payload = {
+        "sub": "user-123",
+        "exp": int(time.time()) + 3600,
+        "aud": "authenticated",
+        "client_id": "9a0c2f4e-0000-0000-0000-000000000000",
+    }
+    token = pyjwt.encode(payload, _private_key, algorithm="ES256")
+    with patch("auth_middleware._get_jwks_client", return_value=_mock_jwks_client()):
+        from auth_middleware import get_current_user
+
+        with pytest.raises(HTTPException) as exc_info:
+            asyncio.run(get_current_user(authorization=f"Bearer {token}"))
+    assert exc_info.value.status_code == 401
+
+
 # --- rate_limit_key: which client a limit counts against (#318 open question) ---
 
 

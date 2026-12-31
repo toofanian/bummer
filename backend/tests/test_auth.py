@@ -387,7 +387,7 @@ def test_delete_account_covers_every_table_with_user_id():
     import re
     from pathlib import Path
 
-    from routers.auth import _USER_DATA_TABLES
+    from routers.auth import _OPTIONAL_USER_DATA_TABLES, _USER_DATA_TABLES
 
     migrations = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
     tables = set()
@@ -399,5 +399,31 @@ def test_delete_account_covers_every_table_with_user_id():
             if re.search(r"^\s*user_id\s", body, flags=re.M):
                 tables.add(name)
     assert {"library_changes", "deduped_albums", "tags"} <= tables
-    missing = tables - set(_USER_DATA_TABLES)
+    missing = tables - set(_USER_DATA_TABLES) - set(_OPTIONAL_USER_DATA_TABLES)
     assert not missing, f"delete_account does not wipe {sorted(missing)}"
+
+
+def test_delete_account_skips_optional_tables_not_created_yet():
+    """mcp_changes (#453) may not exist until MCP is switched on."""
+    from routers.auth import limiter as _auth_limiter
+    from tests.fake_db import FakeDb
+
+    _auth_limiter.reset()
+    db = FakeDb(
+        {"collections": [{"id": "c", "user_id": "u1", "name": "x"}]},
+        missing={"mcp_changes"},
+    )
+    admin = MagicMock()
+    app.dependency_overrides[get_current_user] = lambda: {"user_id": "u1", "token": "t"}
+    try:
+        with (
+            patch("routers.auth.get_service_db", return_value=db),
+            patch("routers.auth.get_auth_admin", return_value=admin),
+        ):
+            res = client.delete("/auth/account")
+    finally:
+        app.dependency_overrides.clear()
+        _auth_limiter.reset()
+    assert res.status_code == 200
+    assert db.rows("collections") == []
+    admin.delete_user.assert_called_once_with("u1")

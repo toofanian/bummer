@@ -104,6 +104,11 @@ async def get_current_user(
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(status_code=401, detail="Token missing subject")
+    # Tokens issued to connected apps (Supabase's OAuth 2.1 server, #453)
+    # carry the app's client_id. They work only on the MCP endpoint, never on
+    # the app's own API.
+    if payload.get("client_id"):
+        raise HTTPException(status_code=401, detail="Token is for connected apps only")
 
     if request is not None:
         request.state.user_id = user_id

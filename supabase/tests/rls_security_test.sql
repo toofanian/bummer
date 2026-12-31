@@ -93,4 +93,16 @@ BEGIN
     pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, alice)), 'ok:1');
   PERFORM pg_temp.expect('history_gaps insert for other user',
     pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, bob)), 'denied');
+  -- mcp_changes (#453): the undo log for connected AI apps
+  INSERT INTO public.mcp_changes(user_id, tool, summary) VALUES (bob, 'tag_albums', 'bob change');
+  PERFORM pg_temp.expect('mcp_changes insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.mcp_changes(user_id, tool, summary) VALUES (%L, 't', 's')$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('mcp_changes insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.mcp_changes(user_id, tool, summary) VALUES (%L, 't', 's')$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('mcp_changes read other user',
+    pg_temp.try_as(alice, format($q$SELECT * FROM public.mcp_changes WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('mcp_changes edit other user undo',
+    pg_temp.try_as(alice, format($q$UPDATE public.mcp_changes SET undo = '[]' WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('mcp_changes reassign to other user',
+    pg_temp.try_as(alice, format($q$UPDATE public.mcp_changes SET user_id = %L WHERE user_id = %L$q$, bob, alice)), 'denied');
 END $$;

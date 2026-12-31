@@ -7,8 +7,10 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
+import ConnectedAppsDialog from './connect/ConnectedAppsDialog'
+import { connectedAppsEnabled } from '../lib/connectedApps'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, SignOutIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, PlugIcon, SignOutIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -37,7 +39,7 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders }) {
+function SettingsPage({ onLogout, session, onStartTour, onLibraryChanged, albums, collections, folders }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -47,6 +49,9 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
   const [notesOpen, setNotesOpen] = useState(false)
   const notes = useReleaseNotes(notesOpen)
   const closeNotes = useCallback(() => setNotesOpen(false), [])
+  const [appsOpen, setAppsOpen] = useState(false)
+  const closeApps = useCallback(() => setAppsOpen(false), [])
+  const showConnectedApps = connectedAppsEnabled()
 
   async function handleDeleteConfirm() {
     setDeleting(true)
@@ -132,6 +137,19 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
               />
             </SettingsSection>
 
+            {showConnectedApps && (
+              <SettingsSection>
+                <SettingsRow
+                  icon={<PlugIcon />}
+                  title="Connected apps"
+                  action="Manage"
+                  subtitle="Claude and other AI apps"
+                  trailing={<Chevron />}
+                  onClick={() => setAppsOpen(true)}
+                />
+              </SettingsSection>
+            )}
+
             {onStartTour && (
               <SettingsSection>
                 <SettingsRow
@@ -202,6 +220,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
         {notesOpen && (
           <ReleaseNotesDialog releases={notes.releases} roadmap={notes.roadmap} failed={notes.failed} desktop={desktop} onClose={closeNotes} />
         )}
+
+        {appsOpen && <ConnectedAppsDialog session={session} desktop={desktop} onClose={closeApps} onLibraryChanged={onLibraryChanged} />}
 
         {deleteModalOpen && (
           <div

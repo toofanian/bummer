@@ -107,6 +107,14 @@ export function createDemoSupabase({ backend, reload = defaultReload }) {
       getUser: () => result({ user: DEMO_SESSION.user }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       signInWithOAuth: () => result({}),
+      // Connected apps (#453): the OAuth server's consent and grants API.
+      oauth: {
+        getAuthorizationDetails: id => result(backend.oauth.getAuthorizationDetails(id)),
+        approveAuthorization: () => result(backend.oauth.approveAuthorization()),
+        denyAuthorization: () => result(backend.oauth.denyAuthorization()),
+        listGrants: () => result(backend.oauth.listGrants()),
+        revokeGrant: opts => result(backend.oauth.revokeGrant(opts)),
+      },
       // "Sign out" in the demo starts over with fresh seed data.
       signOut: async () => {
         resetAndReload(backend, reload)
@@ -204,6 +212,8 @@ export function demoActions() {
       },
       reset: () => resetAndReload(getBackend(), defaultReload),
       onboarding: () => window.location.assign('/?demo=onboarding'),
+      // Connected apps (#453): the consent screen an AI app sends you to.
+      connectApp: () => window.location.assign('?authorization_id=demo-claude'),
       simulation: currentSimulation(),
       setSimulation,
     }
@@ -211,6 +221,7 @@ export function demoActions() {
   return {
     reset: () => resetAndReload(getBackend(), defaultReload),
     onboarding: () => window.location.assign('/?demo=onboarding'),
+    connectApp: () => window.location.assign('?authorization_id=demo-claude'),
     realLogin: () => { window.location.search = '?demo=off' },
     simulation: currentSimulation(),
     setSimulation,

@@ -518,3 +518,18 @@ describe('SettingsPage', () => {
     })
   })
 })
+
+describe('SettingsPage connected apps (#453)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('has no Connected apps row while the feature is off', () => {
+    render(<SettingsPage onLogout={vi.fn()} session={null} />)
+    expect(screen.queryByText('Connected apps')).not.toBeInTheDocument()
+  })
+
+  it('shows the row when the build switches it on', () => {
+    vi.stubEnv('VITE_MCP_ENABLED', 'true')
+    render(<SettingsPage onLogout={vi.fn()} session={null} />)
+    expect(screen.getByText('Connected apps')).toBeInTheDocument()
+  })
+})
