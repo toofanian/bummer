@@ -36,6 +36,33 @@ describe('LandingPage (#368)', () => {
     expect(within(footer).getByRole('link', { name: /release notes/i })).toHaveAttribute('href', '/releases')
   })
 
+  it('opens the FAQ by saying Bummer is not a streaming service', () => {
+    render(<LandingPage />)
+    const first = document.querySelector('.lp-faq details')
+    expect(first.querySelector('summary')).toHaveTextContent('Is Bummer a streaming service?')
+    expect(first.querySelector('p')).toHaveTextContent('No. Bummer uses your streaming service to play your music.')
+  })
+
+  it('sizes phone screens inside the bezel, so screenshots are not cropped (#468)', () => {
+    const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8')
+    const rule = css.match(/\.lp-frame--phone \{[^}]*\}/)[0]
+    expect(rule).toMatch(/box-sizing:\s*content-box/)
+  })
+
+  it('has no backlog link in the footer', () => {
+    render(<LandingPage />)
+    const footer = screen.getByRole('navigation', { name: /links/i })
+    expect(within(footer).queryByRole('link', { name: /backlog/i })).toBeNull()
+  })
+
+  it('heads the tour with an album-first title, not a generic one', () => {
+    render(<LandingPage />)
+    const tour = screen.getByRole('region', { name: 'Built around the album.' })
+    expect(tour.id).toBe('tour')
+    expect(within(tour).getByRole('heading', { level: 2 })).toHaveTextContent('Built around the album.')
+    expect(tour).not.toHaveTextContent(/the main screens/i)
+  })
+
   it('renders one slot per screenshot, each pointing at its file', () => {
     render(<LandingPage />)
     for (const s of SCREENS) {
@@ -70,29 +97,141 @@ describe('LandingPage (#368)', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
     const tabs = within(tour).getAllByRole('tab')
-    expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Album', 'Digest'])
+    expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Digest'])
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
-    const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hidden)
+    const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hasAttribute('inert'))
     expect(visible()).toHaveLength(1)
-    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'home')
+    expect(visible()[0].querySelector('[data-screen]:not([hidden])')).toHaveAttribute('data-screen', 'home-desktop')
 
     fireEvent.click(tabs[2])
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
-    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'tags')
+    expect(visible()[0].querySelector('[data-screen]:not([hidden])')).toHaveAttribute('data-screen', 'tags')
+  })
+
+  it('lays the slides side by side in a swipeable scroller, and the tabs follow a swipe', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const panels = within(tour).getAllByRole('tabpanel')
+    const track = panels[0].parentElement
+    expect(track).toHaveClass('lp-show-track')
+    for (const p of panels) expect(p.parentElement).toBe(track)
+    // Off-screen slides stay out of reach of focus and screen readers.
+    expect(panels.filter(p => !p.hasAttribute('inert'))).toHaveLength(1)
+
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollLeft = 820
+    fireEvent.scroll(track)
+    const tabs = within(tour).getAllByRole('tab')
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
+    expect(panels[2]).not.toHaveAttribute('inert')
+    expect(panels[0]).toHaveAttribute('inert')
+  })
+
+  it('scrolls the track to the picked slide', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const track = tour.querySelector('.lp-show-track')
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollTo = vi.fn()
+    fireEvent.click(within(tour).getAllByRole('tab')[3])
+    expect(track.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 1200 }))
   })
 
   it('steps the slideshow with next/previous buttons and arrow keys, wrapping around', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hidden).querySelector('[data-screen]').dataset.screen
+    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hasAttribute('inert')).querySelector('[data-screen]:not([hidden])').dataset.screen
     fireEvent.click(within(tour).getByRole('button', { name: /previous/i }))
     expect(current()).toBe('digest')
     fireEvent.click(within(tour).getByRole('button', { name: /next/i }))
-    expect(current()).toBe('home')
+    expect(current()).toBe('home-desktop')
     fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowRight' })
     expect(current()).toBe('library')
     fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowLeft' })
-    expect(current()).toBe('home')
+    expect(current()).toBe('home-desktop')
+  })
+
+  it('switches every tour slide between mobile and desktop screens', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const picker = within(tour.querySelector('.lp-show-bar')).getByRole('radiogroup', { name: 'Device' })
+    const mobile = within(picker).getByRole('radio', { name: 'Mobile' })
+    const desktop = within(picker).getByRole('radio', { name: 'Desktop' })
+    const shown = () => within(tour).getAllByRole('tabpanel').map(p => p.querySelector('[data-screen]:not([hidden])').dataset.screen)
+    expect(desktop).toHaveAttribute('aria-checked', 'true')
+    expect(shown()).toEqual(['home-desktop', 'library', 'tags', 'digest'])
+    fireEvent.click(mobile)
+    expect(mobile).toHaveAttribute('aria-checked', 'true')
+    expect(desktop).toHaveAttribute('aria-checked', 'false')
+    expect(shown()).toEqual(['home', 'library-phone', 'tags-phone', 'digest-phone'])
+  })
+
+  it('slides only the screenshots; the text and switch sit outside the track and swap in place', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const track = tour.querySelector('.lp-show-track')
+    expect(track.querySelector('h3')).toBeNull()
+    expect(track.querySelector('[role="radiogroup"]')).toBeNull()
+    const text = tour.querySelector('.lp-show-text')
+    expect(track.contains(text)).toBe(false)
+    expect(text).toHaveTextContent('Four lists of your albums')
+    expect(text).toHaveTextContent('1 / 4')
+
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollLeft = 1200
+    fireEvent.scroll(track)
+    expect(text).toHaveTextContent('What changed in your library')
+    expect(text).toHaveTextContent('4 / 4')
+
+    const row = text.querySelector('.lp-slide-count-row')
+    fireEvent.click(within(row).getByRole('radio', { name: 'Mobile' }))
+    expect(within(tour.querySelector('.lp-show-bar')).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(tour).getAllByRole('tabpanel')[1].querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('library-phone')
+  })
+
+  it('keeps the phone switch above the swipe area so taps reach it', () => {
+    const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8')
+    expect(css).toMatch(/\.lp-show-text\s*\{[^}]*position:\s*relative[^}]*z-index:\s*1/)
+  })
+
+  it('opens a tapped screenshot large, and closes it with the button or Escape', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const panel = within(tour).getAllByRole('tabpanel')[0]
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enlarge screenshot' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.querySelector('img').getAttribute('src')).toContain('home-desktop')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enlarge screenshot' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('starts on mobile screens on a phone', () => {
+    const original = window.matchMedia
+    window.matchMedia = q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })
+    try {
+      render(<LandingPage />)
+      const tour = document.querySelector('#tour')
+      expect(within(tour.querySelector('.lp-show-bar')).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
+      const first = within(tour).getAllByRole('tabpanel')[0]
+      expect(first.querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('home')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
+  it('says Home brings up recent and related albums, and the Digest leads with adds and removals', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const text = tour.querySelector('.lp-show-text')
+    expect(text).toHaveTextContent(/recent/i)
+    expect(text).toHaveTextContent(/related/i)
+    expect(text).not.toHaveTextContent('Added, Played, Related and Lost.')
+    fireEvent.click(within(tour).getByRole('tab', { name: 'Digest' }))
+    expect(text).toHaveTextContent(/added and removed/i)
   })
 
   it('does not advance the slideshow on its own', () => {
@@ -125,7 +264,7 @@ describe('Release notes page (#382)', () => {
     { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
   ]
   const ROADMAP = [{ label: 'Next', title: 'Tags and discovery', items: ['Tags section'] }]
-  const fetchOk = (releases = RELEASES, roadmap = ROADMAP) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap }) })
+  const fetchOk = (releases = RELEASES, roadmap = ROADMAP, beta = null) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap, beta }) })
 
   afterEach(() => vi.unstubAllGlobals())
 
@@ -155,11 +294,20 @@ describe('Release notes page (#382)', () => {
     expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('shows the roadmap above the releases', async () => {
-    vi.stubGlobal('fetch', fetchOk())
+  it('has Prod, Beta and Roadmap tabs, opening on Prod (#458)', async () => {
+    vi.stubGlobal('fetch', fetchOk(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] }))
     render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'Tags and discovery' })
-    expect(screen.getByText('Up next')).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    const tabs = within(screen.getByRole('tablist', { name: /release notes/i })).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Prod', 'Beta', 'Roadmap'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Album plays')).toBeNull()
+    expect(screen.queryByText('Tags section')).toBeNull()
+    fireEvent.click(tabs[1])
+    expect(screen.getByText('Album plays')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'v1.3.0' })).toBeNull()
+    fireEvent.click(tabs[2])
+    expect(screen.getByRole('heading', { name: 'Tags and discovery' })).toBeInTheDocument()
     expect(screen.getByText('Tags section')).toBeInTheDocument()
   })
 

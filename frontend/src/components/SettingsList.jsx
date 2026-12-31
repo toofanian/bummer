@@ -36,14 +36,14 @@ function RowText({ icon, title, subtitle, danger }) {
   return (
     <>
       {icon && (
-        <span data-settings-icon className={`flex flex-shrink-0 w-7 justify-center ${danger ? 'text-red-400' : 'text-accent'} [&_svg]:w-6 [&_svg]:h-6`}>
+        <span data-settings-icon className={`flex flex-shrink-0 w-7 justify-center ${danger ? 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' : 'text-accent'} [&_svg]:w-6 [&_svg]:h-6`}>
           {icon}
         </span>
       )}
       <span className="flex-1 min-w-0 flex flex-col">
         <span
           data-settings-title
-          className={`font-display font-semibold text-[22px] leading-tight uppercase tracking-[0.03em] truncate ${danger ? 'text-red-400' : 'text-text'}`}
+          className={`font-display font-semibold text-[22px] leading-tight uppercase tracking-[0.03em] truncate ${danger ? 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' : 'text-text'}`}
         >
           {title}
         </span>

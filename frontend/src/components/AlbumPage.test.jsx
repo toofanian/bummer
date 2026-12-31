@@ -290,7 +290,7 @@ describe('AlbumPage', () => {
     const side = screen.getByTestId('album-page-side')
     expect(side).toHaveClass('md:col-start-1', 'md:overflow-y-auto', 'md:border-r')
     for (const el of [
-      screen.getByRole('img'),
+      screen.getByRole('img', { name: 'OK Computer' }),
       screen.getByRole('heading', { name: 'OK Computer' }),
       screen.getByRole('button', { name: 'Play' }),
       screen.getByTestId('album-plays'),
@@ -303,7 +303,7 @@ describe('AlbumPage', () => {
 
   it('desktop art fills the sidebar width; phone art is a large centred cover', () => {
     renderPage()
-    expect(screen.getByRole('img')).toHaveClass('w-56', 'mx-auto', 'md:w-full', 'md:aspect-square')
+    expect(screen.getByRole('img', { name: 'OK Computer' })).toHaveClass('w-56', 'mx-auto', 'md:w-full', 'md:aspect-square')
   })
 
   it('phone: header, then tracks, then About / Your library', () => {
@@ -358,6 +358,15 @@ describe('AlbumPage — label link (#279)', () => {
       .toEqual(['core', 'high', 'low', 'situational'])
     await userEvent.click(within(group).getByRole('radio', { name: 'High' }))
     expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
+  })
+
+  it('rotation switch fits the narrow desktop side column instead of running past it', () => {
+    renderPage({ rotation: null, onSetRotation: vi.fn() })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    // Fills the row and shares it out evenly, rather than sizing to its text
+    // (which ran past the 340px desktop column and cut off "Niche").
+    expect(group).toHaveClass('flex', 'w-full', 'max-w-max')
+    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('flex-1', 'min-w-0')
   })
 
   it('tapping the chosen rotation clears it (#312)', async () => {
@@ -524,3 +533,66 @@ describe('AlbumPage — album not in the library (#365)', () => {
   })
 })
 
+describe('AlbumPage — curation marks beside Play (#472)', () => {
+  function header() { return screen.getByTestId('album-page-header') }
+
+  it('shows played, tagged and rotation circles next to Play, a check on each one done', () => {
+    renderPage({ rotation: 'core', onSetRotation: vi.fn(), onEditTags: vi.fn() })
+    const h = within(header())
+    const played = h.getByRole('img', { name: '7 plays' })
+    const tagged = h.getByRole('button', { name: '1 tag' })
+    const rot = h.getByRole('button', { name: 'Rotation: Core' })
+    for (const el of [played, tagged, rot]) {
+      expect(el.dataset.on).toBe('true')
+      expect(within(el).getByTestId('mark-check')).toBeInTheDocument()
+    }
+    expect(rot.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
+  })
+
+  it('leaves the check off what is not done', () => {
+    renderPage({ stats: { play_count: 0 }, collections: [], rotation: null, onSetRotation: vi.fn(), onEditTags: vi.fn() })
+    const h = within(header())
+    for (const el of [h.getByRole('img', { name: 'Not played' }), h.getByRole('button', { name: 'No tags' }), h.getByRole('button', { name: 'No rotation' })]) {
+      expect(el.dataset.on).toBe('false')
+      expect(within(el).queryByTestId('mark-check')).toBeNull()
+    }
+  })
+
+  it('counts plays from the listen count before the stats load', () => {
+    renderPage({ stats: null, listenCount: 2 })
+    expect(within(header()).getByRole('img', { name: '2 plays' })).toBeInTheDocument()
+  })
+
+  it('the tag circle opens the tag sheet', async () => {
+    const onEditTags = vi.fn()
+    renderPage({ onEditTags })
+    const b = within(header()).getByRole('button', { name: '1 tag' })
+    await userEvent.click(b)
+    expect(onEditTags).toHaveBeenCalledWith(ALBUM, b)
+  })
+
+  it('the rotation circle opens the rotation picker and sets it', async () => {
+    const onSetRotation = vi.fn()
+    renderPage({ rotation: null, onSetRotation })
+    await userEvent.click(within(header()).getByRole('button', { name: 'No rotation' }))
+    const menu = screen.getByRole('menu', { name: 'Rotation' })
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: /High/ }))
+    expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
+  })
+
+  it('tag and rotation circles are not buttons when they cannot be set', () => {
+    renderPage({ rotation: null })
+    const h = within(header())
+    expect(h.queryByRole('button', { name: '1 tag' })).toBeNull()
+    expect(h.getByRole('img', { name: '1 tag' })).toBeInTheDocument()
+    expect(h.getByRole('img', { name: 'No rotation' })).toBeInTheDocument()
+  })
+})
+
+describe('AlbumPage — no plus for tags (#472)', () => {
+  it('the Your library add-tags button is a faint tag icon, not a plus', () => {
+    renderPage({ onEditTags: vi.fn() })
+    const add = screen.getByRole('button', { name: 'Add tags' })
+    expect(add.querySelector('[data-placeholder="tag"]')).not.toBeNull()
+  })
+})

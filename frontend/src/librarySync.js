@@ -7,6 +7,9 @@
 // so an added album changes page 0 and a removed one changes the total. If
 // both match, and that sync is under a day old (to pick up metadata changes
 // such as labels or covers), the cached library is current and we stop there.
+//
+// Explained to users in Settings → How it works (lib/howItWorks.js): change
+// that entry when this changes.
 
 import { jsonOrThrow } from './errors'
 

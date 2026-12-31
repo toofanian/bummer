@@ -51,6 +51,15 @@ export function RotationSymbol({ level, size = 16 }) {
   )
 }
 
+/** Faint chevrons for an album with no level yet (#469, #472); the caller dims it. */
+export function NoRotationSymbol({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" data-rotation-symbol="none">
+      {CHEVRON_Y.map(y => <path key={y} d={`M2 ${y} 8 ${y - 4.5} 14 ${y} 14 ${y - 2.4} 8 ${y - 6.9} 2 ${y - 2.4}Z`} fill="currentColor" />)}
+    </svg>
+  )
+}
+
 /** Core / High / Low / Niche / No rotation (#312), the current one checked. */
 export function RotationOptions({ value, onPick, sheet = false }) {
   const items = [...ROTATION_LEVELS, { value: null, label: 'No rotation' }]

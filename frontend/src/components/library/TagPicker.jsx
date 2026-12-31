@@ -6,7 +6,8 @@ import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
 import { albumSubject, artistNames } from '../../lib/sheetSubject'
 import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
-import { NO_FOLDER, withNoFolder } from '../../lib/tagTree'
+import { NO_FOLDER, tagMatches, withNoFolder } from '../../lib/tagTree'
+import TagSearch, { TagPath } from './TagSearch'
 
 const WIDTH = 300
 const MAX_H = 420
@@ -37,8 +38,6 @@ function treeRows(tree, byId, q, openKeys) {
 
 function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFocus, isMobile }) {
   const [query, setQuery] = useState('')
-  const [naming, setNaming] = useState(false)
-  const [newName, setNewName] = useState('')
   const q = query.trim().toLowerCase()
   const shown = useMemo(
     () => (q ? collections.filter(c => c.name.toLowerCase().includes(q)) : collections),
@@ -54,6 +53,12 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
   })
   const rows = useMemo(() => {
     if (!tree) return shown.map(c => ({ kind: 'tag', key: c.id, depth: 0, c }))
+    // Searching: each match on one line, its folders as a breadcrumb (#462),
+    // so matches deep in folders still show right under the field.
+    if (q) {
+      const byId = new Map(collections.map(c => [c.id, c]))
+      return tagMatches(tree, q).filter(m => byId.has(m.id)).map(m => ({ kind: 'tag', key: m.id, depth: 0, c: byId.get(m.id), path: m.path }))
+    }
     return treeRows(tree, new Map(collections.map(c => [c.id, c])), q, openKeys)
   }, [tree, shown, collections, q, openKeys])
   const indent = depth => ({ paddingLeft: `calc(${isMobile ? '1rem' : '0.75rem'} + ${depth * 16}px)` })
@@ -62,13 +67,9 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
   const px = isMobile ? 'px-4' : 'px-3'
 
   function create(name) {
-    if (!name.trim()) return
-    onCreate(name.trim())
+    onCreate(name)
     // A new tag has no folder: open No folder so it shows, checked.
     setOpenKeys(prev => new Set(prev).add(`/${NO_FOLDER}`))
-    setQuery('')
-    setNewName('')
-    setNaming(false)
   }
 
   return (
@@ -83,19 +84,15 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
           <div className="text-xs text-text-dim">{plural(memberIds.size, 'tag')}</div>
         </div>
       </div>}
-      <div className={`${px} pt-3 pb-2 flex-shrink-0`}>
-        <input
-          autoFocus={autoFocus}
-          className={`w-full ${isMobile ? '!text-base' : ''}`}
-          placeholder="Find a tag…"
-          aria-label="Find a tag"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter' && q && !exact) create(query)
-          }}
-        />
-      </div>
+      <TagSearch
+        className={`${px} pt-3 pb-2 flex-shrink-0`}
+        value={query}
+        onChange={setQuery}
+        exists={!!exact}
+        onCreate={create}
+        autoFocus={autoFocus}
+        big={isMobile}
+      />
       <div data-testid="tag-picker-list" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
         {rows.map(row => {
           if (row.kind === 'folder') {
@@ -134,7 +131,8 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
                 onChange={() => onToggle(c.id, !checked)}
                 aria-label={c.name}
               />
-              <span className={`flex-1 min-w-0 truncate ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
+              <span className={`min-w-0 truncate ${row.path?.length ? 'flex-shrink-0 max-w-[65%]' : 'flex-1'} ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
+              {row.path?.length > 0 && <TagPath path={row.path} className="flex-1 text-xs" />}
               {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
               <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
                 {checked && <CheckIcon size={isMobile ? 18 : 14} />}
@@ -142,40 +140,7 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
             </label>
           )
         })}
-        {!rows.some(r => r.kind === 'tag') && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
-      </div>
-      <div className={`border-t border-border ${px} ${isMobile ? 'py-3' : 'py-2'} flex-shrink-0`}>
-        {naming ? (
-          <input
-            autoFocus
-            className={`w-full ${isMobile ? '!text-base' : ''}`}
-            placeholder="New tag name"
-            value={newName}
-            onChange={e => setNewName(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') create(newName)
-              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNaming(false) }
-            }}
-          />
-        ) : q && !exact ? (
-          <button
-            type="button"
-            aria-label={`New tag “${query.trim()}”`}
-            className={`bg-transparent border-none p-0 text-accent font-semibold truncate max-w-full hover:bg-transparent ${text}`}
-            onClick={() => create(query)}
-          >
-            + New tag “{query.trim()}”
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-label="New tag"
-            className={`bg-transparent border-none p-0 text-accent font-semibold hover:bg-transparent ${text}`}
-            onClick={() => setNaming(true)}
-          >
-            + New tag
-          </button>
-        )}
+        {q && !rows.some(r => r.kind === 'tag') && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
       </div>
     </div>
   )
@@ -183,7 +148,7 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
 
 /**
  * Per-album tag picker (#263): check a tag to add the album to it, uncheck to
- * take it out, search, or make a new tag. A dropdown by the badge on desktop,
+ * take it out; one field finds a tag or makes a new one (#462). A dropdown by the badge on desktop,
  * a bottom sheet on phone.
  */
 export default function TagPicker({ album, collections, tree = null, albumCollectionMap = {}, anchorEl = null, onToggle, onCreate, onClose }) {

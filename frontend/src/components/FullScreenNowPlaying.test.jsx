@@ -30,7 +30,9 @@ describe('FullScreenNowPlaying', () => {
 
   it('renders album art and track info when open', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
-    expect(screen.getByRole('heading', { name: 'Test Track' })).toBeInTheDocument()
+    // Album as the title, "track · artist" under it.
+    expect(screen.getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('now-playing-scroll')).getByText('Test Track')).toBeInTheDocument()
     expect(within(screen.getByTestId('now-playing-scroll')).getByText('Artist 1')).toBeInTheDocument()
     expect(screen.getByAltText('Album art')).toBeInTheDocument()
   })

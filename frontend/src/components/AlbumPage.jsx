@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
-import { LinkIcon, PlusIcon } from './icons'
+import { LinkIcon, CheckIcon, PlayIcon as PlayMark, PlusIcon, TagIcon } from './icons'
+import { useIsMobile } from '../hooks/useIsMobile'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
 import { ROTATION_LEVELS } from '../lib/rotation'
-import { RotationSymbol } from './library/RotationMenu'
+import { RotationSymbol, RotationChooser, NoRotationSymbol } from './library/RotationMenu'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -31,7 +32,7 @@ function Row({ label, children, testId }) {
 // Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
-    <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
+    <div role="radiogroup" aria-label="Rotation" className="flex w-full max-w-max rounded border border-border overflow-hidden">
       {ROTATION_LEVELS.map((l, i) => {
         const on = value === l.value
         return (
@@ -40,7 +41,7 @@ function RotationSwitch({ value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            className={`min-h-7 px-2 py-1 inline-flex items-center gap-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+            className={`flex-1 min-w-0 min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
               on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
             }`}
             onClick={() => onChange(on ? null : l.value)}
@@ -110,6 +111,32 @@ function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
   )
 }
 
+// One round mark beside Play (#472). Done: full colour with a small check
+// bubble at its bottom right. Not done: faint, no bubble.
+function Mark({ name, on, label, onClick, children }) {
+  const cls = `relative flex-shrink-0 w-11 h-11 p-0 rounded-full flex items-center justify-center border border-border ${
+    on ? 'bg-surface-2 text-text' : 'bg-transparent text-text-dim [&>svg]:opacity-35'
+  }`
+  const check = on && (
+    <span data-testid="mark-check" aria-hidden="true"
+      className="absolute -right-0.5 -bottom-0.5 w-4 h-4 rounded-full bg-accent text-on-accent flex items-center justify-center ring-2 ring-bg">
+      <CheckIcon size={9} />
+    </span>
+  )
+  if (!onClick) {
+    return <span role="img" aria-label={label} data-mark={name} data-on={on ? 'true' : 'false'} className={cls}>{children}{check}</span>
+  }
+  return (
+    <button type="button" aria-label={label} title={label} data-mark={name} data-on={on ? 'true' : 'false'}
+      onClick={e => onClick(e.currentTarget)}
+      className={`${cls} cursor-pointer hover:border-accent active:scale-90 active:text-accent active:[&>svg]:opacity-100 transition-transform`}>
+      {children}{check}
+    </button>
+  )
+}
+
+const LEVEL_WORD = Object.fromEntries(ROTATION_LEVELS.map(l => [l.value, l.label]))
+
 function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
@@ -171,6 +198,7 @@ export default function AlbumPage({
   adding = false,
   // Takes the album out of the library, and out of Spotify (#397).
   onRemoveFromLibrary,
+  listenCount = null,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -179,6 +207,10 @@ export default function AlbumPage({
   const length = formatTotalLength(totalDurationMs(tracks))
   const added = formatDay(album.added_at)
   const lastPlayed = formatDay(stats?.last_played_at)
+  const plays = stats?.play_count ?? listenCount ?? 0
+  const tagCount = collections.length
+  const isMobile = useIsMobile()
+  const [rotationAnchor, setRotationAnchor] = useState(null)
 
   // The tapped track stays marked until Spotify reports it, so the row
   // doesn't flicker off while playback starts (#308). Dropped if the play
@@ -262,27 +294,40 @@ export default function AlbumPage({
                 <p className="text-base text-text-dim mt-1">
                   <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
                 </p>
-                <div className="mt-4 flex gap-2 justify-center md:justify-start">
+                <div className="mt-4 flex items-center gap-2">
+                <button
+                  ref={playRef}
+                  type="button"
+                  onClick={() => onPlay(album.service_id)}
+                  className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
+                >
+                  <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+                  Play
+                </button>
+                {!inLibrary && onAddToLibrary && (
                   <button
-                    ref={playRef}
                     type="button"
-                    onClick={() => onPlay(album.service_id)}
-                    className={`${inLibrary ? 'w-full md:w-auto' : 'flex-1 md:flex-none'} inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition`}
+                    disabled={adding}
+                    onClick={() => onAddToLibrary(album)}
+                    className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full border border-solid border-border bg-transparent text-text font-semibold text-sm cursor-pointer hover:bg-hover active:scale-95 transition disabled:opacity-60 disabled:cursor-default"
                   >
-                    <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
-                    Play
+                    <PlusIcon size={16} aria-hidden="true" />
+                    {adding ? 'Adding…' : 'Add to library'}
                   </button>
-                  {!inLibrary && onAddToLibrary && (
-                    <button
-                      type="button"
-                      disabled={adding}
-                      onClick={() => onAddToLibrary(album)}
-                      className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full border border-solid border-border bg-transparent text-text font-semibold text-sm cursor-pointer hover:bg-hover active:scale-95 transition disabled:opacity-60 disabled:cursor-default"
-                    >
-                      <PlusIcon size={16} aria-hidden="true" />
-                      {adding ? 'Adding…' : 'Add to library'}
-                    </button>
-                  )}
+                )}
+                {inLibrary && (<>
+                <Mark name="played" on={plays > 0} label={plays > 0 ? `${plays} ${plays === 1 ? 'play' : 'plays'}` : 'Not played'}>
+                  <PlayMark size={15} />
+                </Mark>
+                <Mark name="tagged" on={tagCount > 0} label={tagCount > 0 ? `${tagCount} ${tagCount === 1 ? 'tag' : 'tags'}` : 'No tags'}
+                  onClick={onEditTags ? el => onEditTags(album, el) : undefined}>
+                  <TagIcon size={17} />
+                </Mark>
+                <Mark name="rotation" on={!!rotation} label={rotation ? `Rotation: ${LEVEL_WORD[rotation] ?? rotation}` : 'No rotation'}
+                  onClick={onSetRotation ? el => setRotationAnchor(el.getBoundingClientRect()) : undefined}>
+                  {rotation ? <RotationSymbol level={rotation} size={18} /> : <NoRotationSymbol size={18} />}
+                </Mark>
+                </>)}
                 </div>
               </div>
             </div>
@@ -343,10 +388,10 @@ export default function AlbumPage({
                             type="button"
                             aria-label="Add tags"
                             title="Add tags"
-                            className="inline-flex items-center justify-center w-7 min-h-[26px] p-0 rounded-full bg-transparent border border-dashed border-border text-text-dim cursor-pointer hover:border-accent hover:text-text"
+                            className="tap-target inline-flex items-center justify-center w-7 min-h-[26px] p-0 bg-transparent border-none text-text-dim cursor-pointer hover:bg-transparent hover:text-text"
                             onClick={e => onEditTags(album, e.currentTarget)}
                           >
-                            <PlusIcon size={12} />
+                            <span data-placeholder="tag" className="flex opacity-40"><TagIcon size={16} /></span>
                           </button>
                         )}
                       </div>
@@ -367,6 +412,10 @@ export default function AlbumPage({
         </div>
       </div>
       </div>
+      {rotationAnchor && (
+        <RotationChooser isMobile={isMobile} album={album} anchor={rotationAnchor} value={rotation}
+          onPick={level => onSetRotation(album.service_id, level)} onClose={() => setRotationAnchor(null)} />
+      )}
     </div>
   )
 }

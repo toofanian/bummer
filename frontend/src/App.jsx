@@ -667,7 +667,8 @@ export default function App() {
   }
 
   // Album rotation levels (#312), set by hand: loaded once the Library or an
-  // album page is open; a change shows at once and is put back if it fails.
+  // album page is open, or Digest, which marks changed albums by it (#469);
+  // a change shows at once and is put back if it fails.
   const fetchRotation = useCallback(() => apiFetch('/metadata/all', {}, sessionRef.current).then(jsonOrThrow), [])
   const saveRotation = useCallback(async (albumId, level) => {
     const res = level
@@ -676,7 +677,7 @@ export default function App() {
     if (!res.ok) throw await errorFromResponse(res)
   }, [])
   const { rotationMap, setRotation } = useRotation({
-    enabled: albums.length > 0 && (view === 'library' || !!detailsAlbumId || !!albumMenu),
+    enabled: albums.length > 0 && (view === 'library' || view === 'digest' || !!detailsAlbumId || !!albumMenu),
     fetchAll: fetchRotation,
     save: saveRotation,
   })
@@ -786,6 +787,24 @@ export default function App() {
   }, [play, pause, serviceType, albums])
 
   const handlePlayRef = useRef(handlePlay)
+  // The album page's big Play (and its copy in the pinned header) ends the
+  // browsing: on the phone, once the album starts, Now Playing opens (#465).
+  // Track taps and Play anywhere else leave the screen alone.
+  // On the phone, Play on the album that is already playing just opens Now
+  // Playing: pausing there instead read as the button ignoring every other
+  // tap (#467).
+  const handleAlbumPagePlay = useCallback(async (albumId) => {
+    const phone = isMobile && serviceType === 'spotify'
+    if (phone && playingIdRef.current === albumId && isPlayingRef.current) {
+      setNowPlayingOpen(true)
+      return null
+    }
+    const err = await handlePlay(albumId)
+    if (!phone) return err
+    if (!err) setNowPlayingOpen(true)
+    else if (err === 'no_device') setPendingPlayIntent(i => (i ? { ...i, openNowPlaying: true } : i))
+    return err
+  }, [handlePlay, isMobile, serviceType])
   // Skip/pause/seek/volume failures: say so instead of silently doing nothing.
   const guardedPause = useCallback(async () => {
     const err = await pause()
@@ -856,6 +875,7 @@ export default function App() {
       setDevicePickerOpen(true)
     } else {
       // Success
+      if (intent.openNowPlaying) setNowPlayingOpen(true)
       setDevicePickerOpen(false)
       setPendingPlayIntent(null)
       setPickerRestrictedDevice(false)
@@ -1463,7 +1483,7 @@ export default function App() {
         playingTrack={nowPlayingServiceId === detailsAlbumId ? playback.track : null}
         backLabel={backLabelFor(nav.top, albumBackLabel(view))}
         onBack={albumBack}
-        onPlay={handlePlay}
+        onPlay={handleAlbumPagePlay}
         onPlayTrack={handlePlayTrack}
         onArtistClick={(name) => {
           closeAlbum()
@@ -1481,6 +1501,7 @@ export default function App() {
         onCopyLink={copyAlbumLink}
         onEditTags={onEditTags}
         onRemoveFromLibrary={catalogEnabled ? handleRemoveFromLibrary : undefined}
+        listenCount={listenCounts?.[detailsAlbumId] ?? null}
       />
     )
   }
@@ -1625,7 +1646,7 @@ export default function App() {
               {renderLibrary(true)}
             </TabPane>
             <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
-              <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+              <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
               <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
@@ -1766,7 +1787,7 @@ export default function App() {
             {renderLibrary(false)}
           </TabPane>
           <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
-            <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
+            <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
             <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />

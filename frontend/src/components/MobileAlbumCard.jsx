@@ -30,7 +30,7 @@ const MobileAlbumCard = memo(function MobileAlbumCard({ album, isHighlighted, is
         {...press}
         id={`row-album-${album.service_id}`}
         data-testid={`album-card-${album.service_id}`}
-        className={`album-card flex items-center gap-3 select-none [-webkit-touch-callout:none] px-4 py-2.5 border-b border-border cursor-pointer transition-colors duration-100 min-h-16 active:bg-selected${isPlaying ? ' now-playing bg-now-playing shadow-[inset_3px_0_0_var(--color-accent)]' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
+        className={`album-card flex items-center gap-3 select-none [-webkit-touch-callout:none] px-4 py-2.5 border-b border-border cursor-pointer transition-colors duration-100 min-h-16 [&:active:not(:has(button:active))]:bg-selected${isPlaying ? ' now-playing bg-now-playing shadow-[inset_3px_0_0_var(--color-accent)]' : ''}${isHighlighted ? ' focus-highlight' : ''}`}
         onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else if (onPlay) onPlay(album.service_id) }}
       >
         <div data-tile-cover className={`relative flex-shrink-0 w-11 h-11 rounded${isPlaying ? ' now-playing-art' : ''}`}>

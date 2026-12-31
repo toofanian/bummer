@@ -35,7 +35,7 @@ describe.each([['desktop', false], ['phone', true]])('Library press feedback (%s
 
   it('tints an album row while pressed', () => {
     renderView()
-    expect(screen.getByTestId('library-row-a1').className).toContain('active:bg-selected')
+    expect(screen.getByTestId('library-row-a1').className).toContain('[&:active:not(:has(button:active))]:bg-selected')
   })
 
   it('tints an artist and a label row while pressed', () => {

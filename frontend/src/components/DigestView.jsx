@@ -12,10 +12,35 @@ import TabBar from './TabBar'
 import { TabStack, TabPane } from './TabPanes'
 import { useScrollPager } from '../hooks/useScrollPager'
 import { buildTimeline, localDay } from '../lib/historyTimeline'
-// A Digest album row: tap opens the album page.
-function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
+import { PlayIcon, TagIcon } from './icons'
+import { RotationSymbol, NoRotationSymbol } from './library/RotationMenu'
+
+// What the user did with a changed album (#469): played it, tagged it, gave
+// it a rotation level. Lit when done, faint when not, so albums added and
+// never touched stand out.
+function Mark({ name, on, children }) {
   return (
-    <div onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
+    <span data-mark={name} data-on={on ? 'true' : 'false'}
+      className={`w-4 h-4 flex items-center justify-center ${on ? 'text-text' : 'text-text-dim opacity-30'}`}>
+      {children}
+    </span>
+  )
+}
+
+function CurationMarks({ played, tagged, rotation }) {
+  const label = `${played ? 'Played' : 'Not played'}, ${tagged ? 'tagged' : 'not tagged'}, ${rotation ? 'in rotation' : 'no rotation'}`
+  return (
+    <span role="img" aria-label={label} className="flex items-center gap-1.5 flex-shrink-0">
+      <Mark name="played" on={played}><PlayIcon size={11} /></Mark>
+      <Mark name="tagged" on={tagged}><TagIcon size={13} /></Mark>
+      <Mark name="rotation" on={!!rotation}>{rotation ? <RotationSymbol level={rotation} size={14} /> : <NoRotationSymbol size={14} />}</Mark>
+    </span>
+  )
+}
+// A Digest album row: tap opens the album page.
+function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, curation, children }) {
+  return (
+    <div data-curation={curation ? '' : undefined} onClick={() => { if (onOpenAlbum) onOpenAlbum(album.service_id, album); else onPlay(album.service_id) }}
       className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer transition-colors duration-150 hover:bg-hover active:bg-selected"
       style={style}>
       {children}
@@ -70,14 +95,9 @@ function useDigestData(path, session, active) {
 
 const EMPTY = []
 
-function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
+function ChangesSection({ onPlay, session, onOpenAlbum, active = true, listenCounts, albumCollectionMap, rotationMap }) {
   const { data, loading, error, retry } = useDigestData('/digest/changelog', session, active)
   const days = data?.days ?? EMPTY
-
-  function formatTime(isoString) {
-    const d = new Date(isoString)
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  }
 
   const allEvents = useMemo(() => {
     const flat = []
@@ -91,11 +111,11 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
+  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No changes recorded yet.</div>
 
   const badgeMap = {
-    added: { symbol: '+', color: 'text-green-400' },
-    removed: { symbol: '\u2212', color: 'text-red-400' },
+    added: { symbol: '+', color: 'text-green-400 [@media(prefers-color-scheme:light)]:text-green-700' },
+    removed: { symbol: '\u2212', color: 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' },
     // ± for removed and added back: a plain glyph (↕ shows as an emoji on iOS).
     bounced: { symbol: '\u00b1', color: 'text-accent' },
   }
@@ -110,19 +130,24 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
       renderItem={event => {
         const badge = badgeMap[event.type] || badgeMap.added
         const dimStyle = event.type === 'removed' ? { opacity: 0.5 } : {}
+        const id = event.album.service_id
         return (
           <div>
             {event._showDate && (
               <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(event._date)}</div>
             )}
-            <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle}>
+            <DigestAlbumRow album={event.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum} style={dimStyle} curation>
               <span aria-hidden="true" className={`${badge.color} w-3 text-center text-xs font-bold flex-shrink-0`}>{badge.symbol}</span>
               {event.album.image_url ? <img ref={decodeAhead} {...albumArtProps(event.album.image_url, 36, 300)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium text-text truncate">{event.album.name ?? 'Unknown album'}</div>
                 <div className="text-xs text-text-dim truncate">{event.album.artists?.join(', ') ?? 'Unknown artist'}</div>
               </div>
-              <span className="text-xs text-text-dim flex-shrink-0">{formatTime(event.changed_at)}</span>
+              <CurationMarks
+                played={(listenCounts?.[id] ?? 0) > 0}
+                tagged={(albumCollectionMap?.[id]?.length ?? 0) > 0}
+                rotation={rotationMap?.[id] ?? null}
+              />
             </DigestAlbumRow>
           </div>
         )
@@ -152,7 +177,7 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (allPlays.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
+  if (allPlays.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No listening history yet.</div>
 
   // Only the plays near the viewport are rendered (#248).
   return (
@@ -253,7 +278,8 @@ const SUB_TABS = [
 ]
 const SUB_TAB_IDS = SUB_TABS.map(t => t.id)
 
-function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
+function DigestView({ onPlay, session, onOpenAlbum, active = true, listenCounts, albumCollectionMap, rotationMap }) {
+  const curation = { listenCounts, albumCollectionMap, rotationMap }
   const isMobile = useIsMobile()
   const [activeTab, setActiveTab] = useState('changes')
   // Phone: swipe left/right for the next/previous sub-tab (#326).
@@ -269,7 +295,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
         </div>
         <div className="flex flex-1 min-h-0">
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
-            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
+            <ChangesSection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} {...curation} />
           </div>
           <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain pb-20 prompt-row-scroll">
             <HistorySection onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
@@ -298,7 +324,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
       <TabStack ref={swipeRef} paged className="flex-1">
         {SUB_TABS.map(({ id, Section }) => (
           <TabPane key={id} tabId={id} paged active={activeTab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain">
-            <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} />
+            <Section onPlay={onPlay} session={session} onOpenAlbum={onOpenAlbum} active={active} {...curation} />
           </TabPane>
         ))}
       </TabStack>

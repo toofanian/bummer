@@ -6,14 +6,15 @@ import { formatAddedShort, activeColumnFor } from '../../lib/organize'
 import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
 import { rotationLabel } from '../../lib/rotation'
-import { RotationSymbol } from './RotationMenu'
+import { RotationSymbol, NoRotationSymbol } from './RotationMenu'
+import { TagIcon } from '../icons'
 import { useLongPress } from '../../hooks/useLongPress'
 
 // Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
 // (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
 const columnsFor = (isMobile, rotation) => (isMobile
   ? `40px minmax(0,1fr) 40px ${rotation ? '28px ' : ''}36px`
-  : `40px minmax(0,1fr) 52px 72px 48px ${rotation ? '72px ' : ''}64px`)
+  : `40px minmax(0,1fr) 52px 92px 48px ${rotation ? '72px ' : ''}64px`)
 const ROTATION_COLUMN = { key: 'rotation', label: 'Rotation', align: 'text-center' }
 const COLUMN_NAMES = [
   { key: 'year', label: 'Year', align: 'text-left' },
@@ -67,14 +68,14 @@ export function TagBadge({ album, count, onEditTags, className = '' }) {
       aria-label={count > 0 ? plural(count, 'tag') : 'Add tag'}
       data-tour="tags"
       title={count > 0 ? plural(count, 'tag') : 'Add tag'}
-      className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 rounded-[3px] text-[11px] font-semibold leading-none ${
+      className={`group tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 rounded-[3px] text-[11px] font-semibold leading-none ${
         count > 0
-          ? 'bg-transparent border border-accent text-accent hover:bg-accent/15 hover:border-accent'
-          : 'bg-transparent border border-transparent text-text-dim hover:text-text hover:bg-transparent hover:border-border'
+          ? 'bg-transparent border border-accent text-accent hover:bg-accent/15 hover:border-accent active:bg-transparent active:scale-90'
+          : 'bg-transparent border border-transparent text-text-dim hover:text-text hover:bg-transparent hover:border-border active:text-accent active:scale-90'
       } ${className}`}
       onClick={e => { e.stopPropagation(); onEditTags?.(album, e.currentTarget) }}
     >
-      {count > 0 ? count : '+'}
+      {count > 0 ? count : <span data-placeholder="tag" className="flex opacity-40 group-active:opacity-100"><TagIcon size={14} /></span>}
     </button>
   )
 }
@@ -129,12 +130,12 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
         data-tour="rotation"
         aria-haspopup="menu"
         title={label ? `Rotation: ${label}` : 'Set rotation'}
-        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent ${
+        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent active:text-accent active:scale-90 transition-transform group ${
           isMobile ? 'text-[13px]' : 'text-xs'
         } ${label ? 'text-text' : 'text-text-dim'}`}
         onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
       >
-        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : '—'}
+        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : <span className="flex opacity-30 group-active:opacity-100"><NoRotationSymbol size={isMobile ? 17 : 16} /></span>}
       </button>
     </div>
   )
@@ -150,7 +151,7 @@ const AlbumListRow = memo(function AlbumListRow({ album, isMobile, tagCount, pla
       id={`row-album-${album.service_id}`}
       data-testid={`library-row-${album.service_id}`}
       tabIndex={0}
-      className={`album-row grid items-center gap-3 select-none [-webkit-touch-callout:none] border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover active:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
+      className={`album-row grid items-center gap-3 select-none [-webkit-touch-callout:none] border-b border-border cursor-pointer transition-colors duration-100 hover:bg-hover [&:active:not(:has(button:active))]:bg-selected focus:outline-none focus-visible:bg-selected ${isMobile ? 'h-[52px] px-0' : 'h-[50px] px-1'}${isPlaying ? ' now-playing' : ''}`}
       style={{ gridTemplateColumns: columnsFor(isMobile, showRotation) }}
       onClick={() => onOpenAlbum?.(album.service_id, album)}
       onKeyDown={e => {

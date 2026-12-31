@@ -68,9 +68,9 @@ const FADE_PX = 160
  *
  * `subject` ({ image, title, subtitle }, #348) is what the sheet acts on, such
  * as an album. It floats above the sheet, cover and caption, in the room left
- * there. Only when the contents don't fit, pulling the drag bar up folds it
- * into a compact row under the title, and with `grow` the sheet takes the room
- * it left; pulling down floats it again. With no room above, it starts folded.
+ * there. When the contents don't fit, or always with `grow`, pulling the drag
+ * bar up folds it into a compact row under the title, and with `grow` the sheet
+ * takes the room it left; pulling down floats it again. With no room above, it starts folded.
  */
 // Whether `el`, or a list inside it that scrolls on its own, has more than it shows.
 function overflows(el) {
@@ -235,7 +235,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, t
   }, [])
 
   function onPointerDown(e) {
-    canFold.current = !!subject && (expanded || overflows(bodyRef.current))
+    // A sheet that grows (the Tags sheet, #464) always pulls up to full height.
+    canFold.current = !!subject && (expanded || grow || overflows(bodyRef.current))
     startRef.current = e.clientY
     samplesRef.current = [{ y: e.clientY, t: performance.now() }]
     setDragging(true)

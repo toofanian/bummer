@@ -7,6 +7,9 @@ import NowPlayingBadge from './NowPlayingBadge'
 import { albumArtProps, decodeAhead } from '../lib/albumArt'
 import { TagBadge } from './library/LibraryAlbumList'
 import { useLongPress } from '../hooks/useLongPress'
+import { ChevronIcon } from './icons'
+import NoCover from './ui/NoCover'
+import Spinner from './ui/Spinner'
 
 const EMPTY_ARRAY = []
 const DEFAULT_SORT = { key: 'added_at', dir: 'desc' }
@@ -15,8 +18,9 @@ const COLUMNS = [
   { key: 'name',        label: 'Album'      },
   { key: 'artists',     label: 'Artist'     },
   { key: 'release_date',label: 'Year',       width: 64  },
-  { key: 'added_at',    label: 'Date Added', width: 110 },
-  { key: 'listens',     label: 'Listens',    width: 80  },
+  // Same names as the Library list's columns.
+  { key: 'added_at',    label: 'Added',      width: 110 },
+  { key: 'listens',     label: 'Plays',      width: 80  },
 ]
 
 function formatYear(dateStr) {
@@ -111,17 +115,16 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         <button
           aria-label={isExpanded ? 'Collapse' : 'Expand'}
           onClick={(e) => { e.stopPropagation(); onExpand(album.service_id) }}
-          className="expand-btn bg-transparent border-none text-text-dim cursor-pointer p-0 transition-colors duration-150 hover:text-text"
-          style={{ fontSize: 20 }}
+          className="expand-btn tap-target bg-transparent border-none text-text-dim cursor-pointer p-0 transition-colors duration-150 hover:text-text inline-flex items-center"
         >
-          <span className={`expand-chevron${isExpanded ? ' expanded' : ''}`}>▸</span>
+          <span className={`expand-chevron inline-flex${isExpanded ? ' expanded' : ''}`}><ChevronIcon size={14} /></span>
         </button>
       </td>
       <td className="px-2 py-1.5 align-middle">
         <div data-tile-cover className={`relative w-10 h-10 rounded-sm${isPlaying ? ' now-playing-art' : ''}`}>
           {album.image_url
             ? <img ref={decodeAhead} {...albumArtProps(album.image_url, 40, 300)} alt={album.name} width={40} height={40} className="bg-surface-2 w-10 h-10 rounded-sm object-cover block" />
-            : <img src={null} alt="No cover" width={40} height={40} className="w-10 h-10 rounded-sm object-cover block" style={{ background: '#333' }} />
+            : <NoCover className="w-10 h-10 rounded-sm" />
           }
           {isPlaying && <NowPlayingBadge paused={playbackPaused} className="absolute bottom-0.5 right-0.5 scale-75 origin-bottom-right" />}
         </div>
@@ -146,6 +149,7 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
         loading={expandedEntry.loading}
         onPlayTrack={onPlayTrack}
         albumUri={`spotify:album:${album.service_id}`}
+        albumArtists={album.artists}
         playingTrackId={playingTrackId}
         playingTrackName={playingTrackName}
         playbackPaused={playbackPaused}
@@ -159,25 +163,17 @@ const DesktopAlbumRow = memo(function DesktopAlbumRow({ album, isHighlighted, is
   ]
 })
 
-function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum }) {
+function TrackList({ tracks, loading, onPlayTrack, albumUri, albumArtists, playingTrackId, playingTrackName, playbackPaused, navigateRow, onCollapseToAlbum }) {
   const totalColumns = 8
   if (loading) return (
     <tr>
-      <td colSpan={totalColumns} className="px-2 py-2 text-text-dim" style={{ paddingLeft: 60 }}>Loading tracks…</td>
+      <td colSpan={totalColumns} className="px-2 py-3 border-b border-border" style={{ paddingLeft: 60 }}><Spinner size={16} /></td>
     </tr>
   )
-  return [
-    <tr key="track-header" className="text-xs text-text-dim border-b border-border">
-            <td></td>
-      <td className="text-xs text-text-dim text-center">#</td>
-      <td>Name</td>
-      <td>Artists</td>
-      <td></td>
-      <td className="text-text-dim">Duration</td>
-      <td></td>
-      <td></td>
-    </tr>,
-    ...tracks.map(t => {
+  // Tracks line up under the album's own columns; no second header row.
+  // A track's artists show only where they differ from the album's.
+  const albumArtistKey = (albumArtists || []).join(', ')
+  return tracks.map(t => {
       const isPlaying = playingTrackId === t.service_id
       const isTrackPlaying = playingTrackName && t.name === playingTrackName
 
@@ -214,16 +210,17 @@ function TrackList({ tracks, loading, onPlayTrack, albumUri, playingTrackId, pla
               <NowPlayingBadge paused={playbackPaused} className="scale-75" />
             ) : t.track_number}
           </td>
-          <td>{t.name}</td>
-          <td className="text-text-dim text-xs">{t.artists?.join(', ')}</td>
+          <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis">{t.name}</td>
+          <td className="px-2 py-1.5 whitespace-nowrap overflow-hidden text-ellipsis text-text-dim text-xs">
+            {t.artists?.length && t.artists.join(', ') !== albumArtistKey ? t.artists.join(', ') : null}
+          </td>
           <td></td>
-          <td className="text-text-dim">{t.duration}</td>
+          <td className="px-2 py-1.5 text-text-dim tabular-nums">{t.duration}</td>
           <td></td>
           <td></td>
         </tr>
       )
-    }),
-  ]
+  })
 }
 
 // Height guesses for rows not rendered yet; rendered rows are measured.
@@ -237,7 +234,7 @@ function estimateAlbumHeight(entry, isMobile) {
   if (!entry) return base
   if (entry.loading) return base + 41
   const tracks = entry.tracks?.length ?? 0
-  return isMobile ? base + tracks * MOBILE_TRACK : base + 30 + tracks * DESKTOP_TRACK
+  return isMobile ? base + tracks * MOBILE_TRACK : base + tracks * DESKTOP_TRACK
 }
 
 // Absolutely placed at its real offset, so it is off screen and out of the flow.
@@ -420,7 +417,7 @@ export default function AlbumTable({
     return () => clearTimeout(timer)
   }, [highlight])
 
-  if (loading) return <p>Loading...</p>
+  if (loading) return <div className="flex justify-center py-10"><Spinner /></div>
   if (!albums.length) return <p className="px-4 py-6 text-sm text-text-dim">{emptyMessage}</p>
 
   // Keyboard focus: keep the focused row mounted while it is scrolled away.
@@ -525,7 +522,7 @@ export default function AlbumTable({
           {COLUMNS.map(col => (
             <th
               key={col.key}
-              className={`sticky top-0 z-[2] bg-bg px-2 py-2.5 text-left text-xs font-semibold tracking-wider uppercase text-text-dim border-b border-border select-none whitespace-nowrap cursor-pointer`}
+              className={`sticky top-0 z-[2] bg-bg px-2 py-2.5 ${col.key === 'listens' ? 'text-center' : 'text-left'} text-xs font-semibold tracking-wider uppercase text-text-dim border-b border-border select-none whitespace-nowrap cursor-pointer`}
               style={col.width ? { width: col.width } : undefined}
               onClick={() => handleHeaderClick(col.key)}
             >

@@ -69,7 +69,7 @@ export async function tagMenu(page, name, item) {
 export async function newFromFilter(page, kind, name) {
   await page.getByRole('button', { name: 'Add tag or folder' }).click()
   await page.getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }).click()
-  const input = page.getByPlaceholder(kind === 'folder' ? 'New folder name' : 'New tag name')
+  const input = page.getByPlaceholder(kind === 'folder' ? 'New folder name' : 'Search tags')
   await input.fill(name)
   await input.press('Enter')
 }

@@ -203,7 +203,7 @@ describe('HomePage', () => {
     useIsMobile.mockReturnValue(true)
     render(<HomePage onPlay={() => {}} />)
     await waitFor(() => {
-      expect(screen.getByText(/nothing yet/i)).toBeInTheDocument()
+      expect(screen.getByText(/nothing here yet/i)).toBeInTheDocument()
     })
   })
 

@@ -92,10 +92,10 @@ describe('LibraryView (desktop)', () => {
     renderView()
     const row = screen.getByTestId('library-row-a1')
     expect(row).toHaveTextContent('2018')
-    expect(row).toHaveTextContent('12/14/26')
+    expect(row).toHaveTextContent('Dec 14, 2026')
     expect(row).toHaveTextContent('3')
     expect(within(row).getByRole('button', { name: '2 tags' })).toHaveTextContent('2')
-    expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' })).toHaveTextContent('+')
+    expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' }).querySelector('[data-placeholder="tag"]')).not.toBeNull()
   })
 
   it('links the artist and the label separately', () => {
@@ -181,22 +181,59 @@ describe('LibraryView (desktop)', () => {
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
   })
 
-  it('creates a tag from the filter +, inside the folder that is picked', () => {
+  it('one field over the tag tree finds tags and makes them (#462)', () => {
     const h = renderView()
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    fireEvent.change(field, { target: { value: 'cal' } })
+    // Matches show flat, one line each, with their folders as a breadcrumb.
+    expect(screen.queryByRole('tree', { name: 'Tags' })).not.toBeInTheDocument()
+    const results = screen.getByRole('list', { name: 'Matching tags' })
+    const calm = within(results).getByRole('button', { name: /^Calm/ })
+    expect(within(calm).getByTestId('tag-path')).toHaveTextContent('Moods')
+    expect(within(results).queryByText('Everything I love')).not.toBeInTheDocument()
+    // Picking the match filters by it, like any tag.
+    fireEvent.click(calm)
+    expect(within(screen.getByRole('list', { name: 'Active filters' })).getByRole('button', { name: 'Remove Calm' })).toBeInTheDocument()
+    expect(h.onCreateTag).not.toHaveBeenCalled()
+
+    fireEvent.change(field, { target: { value: 'calm' } })
+    expect(screen.queryByRole('button', { name: /^Create tag/ })).not.toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'Late night' } })
+    expect(screen.getByText('No tags match.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag “Late night”' }))
+    expect(h.onCreateTag).toHaveBeenCalledWith('Late night', null)
+    expect(field).toHaveValue('')
+  })
+
+  it('New tag in the + menu goes to the same field', () => {
+    renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    let input = screen.getByPlaceholderText('New tag name')
-    fireEvent.change(input, { target: { value: 'Late night' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(h.onCreateTag).toHaveBeenCalledWith('Late night', null)
+    expect(screen.getByRole('textbox', { name: 'Search tags' })).toHaveFocus()
+    expect(screen.queryByPlaceholderText('New tag name')).not.toBeInTheDocument()
+  })
 
+  it('makes a tag inside the folder that is picked', () => {
+    const h = renderView()
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    fireEvent.change(field, { target: { value: 'Rainy day' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(h.onCreateTag).toHaveBeenCalledWith('Rainy day', 'f-moods')
+  })
+
+  it('a new folder has a Create button and survives the keyboard closing', () => {
+    const h = renderView()
     fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Moods'))
     fireEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'New folder' }))
-    input = screen.getByPlaceholderText('New folder name')
+    const input = screen.getByPlaceholderText('New folder name')
     fireEvent.change(input, { target: { value: 'Rainy' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.blur(input)
+    expect(screen.getByPlaceholderText('New folder name')).toHaveValue('Rainy')
+    fireEvent.click(screen.getByRole('button', { name: 'Create folder “Rainy”' }))
     expect(h.onCreateFolder).toHaveBeenCalledWith('Rainy', 'f-moods')
+    expect(screen.queryByPlaceholderText('New folder name')).not.toBeInTheDocument()
   })
 
   it('deletes a tag from its menu', () => {
@@ -250,7 +287,10 @@ describe('LibraryView (desktop)', () => {
     expect(cell).not.toHaveTextContent('Core')
     expect(cell.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
     expect(cell.parentElement.nextElementSibling).toContainElement(within(row).getByRole('button', { name: '2 tags' }))
-    expect(within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })).toBeInTheDocument()
+    const none = within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })
+    // A faint rotation symbol, not a dash (#472).
+    expect(none).not.toHaveTextContent('—')
+    expect(none.querySelector('[data-rotation-symbol="none"]')).not.toBeNull()
     fireEvent.click(cell)
     // Opening the menu doesn't open the album.
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
@@ -497,6 +537,20 @@ describe('LibraryView (desktop)', () => {
 
 describe('LibraryView (phone)', () => {
   beforeEach(() => setMobile(true))
+
+  it('pressing the tag or rotation button in a row lights the button, not the whole row (#472)', () => {
+    renderView({ rotationMap: { a1: 'core' }, onSetRotation: vi.fn() })
+    const row = screen.getByTestId('library-row-a1')
+    // The row's pressed colour is skipped while one of its buttons is the one pressed.
+    expect(row.className).not.toMatch(/(^|\s)active:bg-selected/)
+    expect(row.className).toContain('[&:active:not(:has(button:active))]:bg-selected')
+    for (const name of [/^Rotation:/, /tags?$/]) {
+      // The icon itself flashes (amber, a little smaller); no box behind it.
+      const cls = within(row).getByRole('button', { name }).className
+      expect(cls).toContain('active:scale-90')
+      expect(cls).not.toMatch(/active:bg-(?!transparent)/)
+    }
+  })
 
   it('shows full-width tabs, then the filter button and Organize by in one row, no sidebar', () => {
     renderView()
