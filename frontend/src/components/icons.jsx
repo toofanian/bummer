@@ -221,6 +221,14 @@ export function NotesIcon({ size = 18 }) {
   )
 }
 
+export function QuestionIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.3-2.5 3.8M12 17.2v.1" />
+    </svg>
+  )
+}
+
 export function ChatIcon({ size = 18 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">

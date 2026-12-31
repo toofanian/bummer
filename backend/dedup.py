@@ -1,3 +1,6 @@
+# Explained to users in Settings → How it works (frontend/src/lib/howItWorks.js):
+# change that entry when this rule changes.
+
 from collections import defaultdict
 
 from db import Client
