@@ -204,7 +204,7 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
       {!failed && !fresh && !stale && (
         <div data-testid="search-more-loading" data-view={viewMode}>
           {grid
-            ? <CoverGridSkeleton count={6} className="grid px-1" style={tiles} />
+            ? <CoverGridSkeleton count={6} className="grid" style={tiles} />
             : <RowsSkeleton count={4} cover={kind === 'albums' ? 40 : 44} className="px-1 py-2 flex flex-col gap-3" />}
         </div>
       )}
@@ -213,9 +213,9 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
           data-testid={stale ? 'search-more-stale' : 'search-more-results'}
           data-view={viewMode}
           aria-busy={stale ? 'true' : undefined}
-          className={`px-1 transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`}
+          className={`${grid ? '' : 'px-1'} transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`}
         >
-          {fresh && items.length === 0 && <p className="py-3 text-sm text-text-dim m-0">Nothing more for “{text}”.</p>}
+          {fresh && items.length === 0 && <p className="px-1 py-3 text-sm text-text-dim m-0">Nothing more for “{text}”.</p>}
           {kind === 'albums' && items.length > 0 && (grid ? <SpotifyAlbumGrid albums={items} showArtist gridStyle={tiles} /> : <AlbumRows albums={items} />)}
           {kind !== 'albums' && items.length > 0 && grid && <NameTiles items={items} kind={kind} onOpen={open} style={tiles} />}
           {kind !== 'albums' && items.length > 0 && !grid && (
