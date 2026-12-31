@@ -411,9 +411,9 @@ describe('SettingsPage', () => {
       { label: 'After', title: 'Apple Music', items: ['Apple Music compatibility'] },
     ]
 
-    function answerReleases(releases = RELEASES, roadmap = ROADMAP) {
+    function answerReleases(releases = RELEASES, roadmap = ROADMAP, beta = null) {
       fetch.mockImplementation(async url => (String(url).endsWith('/release-notes')
-        ? { ok: true, json: async () => ({ releases, roadmap }) }
+        ? { ok: true, json: async () => ({ releases, roadmap, beta }) }
         : { ok: false, status: 404, json: async () => ({}) }))
     }
 
@@ -446,17 +446,81 @@ describe('SettingsPage', () => {
       restore()
     })
 
-    it('shows what is coming above the releases', async () => {
-      answerReleases()
+    async function openNotes() {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       fireEvent.click(screen.getByRole('button', { name: /release notes/i }))
       const dialog = await screen.findByRole('dialog', { name: /release notes/i })
-      await waitFor(() => expect(dialog).toHaveTextContent('Tags and discovery'))
-      expect(dialog).toHaveTextContent('Up next')
-      expect(dialog).toHaveTextContent('Search for albums')
-      expect(dialog).toHaveTextContent('Apple Music compatibility')
-      const text = dialog.textContent
-      expect(text.indexOf('Tags and discovery')).toBeLessThan(text.indexOf('v1.3.0'))
+      await waitFor(() => expect(dialog).toHaveTextContent('v1.3.0'))
+      return dialog
+    }
+
+    const pane = (dialog, id) => dialog.querySelector(`[data-tab="${id}"]`)
+    const BETA = { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: ['Tag sheet scroll'] }
+
+    it('has Prod, Beta and Roadmap tabs, opening on Prod (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, BETA)
+      const dialog = await openNotes()
+      const tabs = within(dialog).getAllByRole('tab')
+      expect(tabs.map(t => t.textContent)).toEqual(['Prod', 'Beta', 'Roadmap'])
+      expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+      expect(pane(dialog, 'prod')).toHaveTextContent('Latest')
+      expect(pane(dialog, 'prod')).not.toHaveAttribute('aria-hidden')
+      expect(pane(dialog, 'beta')).toHaveAttribute('aria-hidden', 'true')
+      expect(pane(dialog, 'roadmap')).toHaveAttribute('aria-hidden', 'true')
+
+      fireEvent.click(tabs[1])
+      expect(tabs[1]).toHaveAttribute('aria-selected', 'true')
+      expect(pane(dialog, 'beta')).not.toHaveAttribute('aria-hidden')
+      expect(pane(dialog, 'beta')).toHaveTextContent('Album plays')
+      expect(pane(dialog, 'beta')).toHaveTextContent('Tag sheet scroll')
+      expect(pane(dialog, 'beta')).not.toHaveTextContent('v1.3.0')
+
+      fireEvent.click(tabs[2])
+      expect(pane(dialog, 'roadmap')).not.toHaveAttribute('aria-hidden')
+      expect(pane(dialog, 'roadmap')).toHaveTextContent('Tags and discovery')
+      expect(pane(dialog, 'roadmap')).toHaveTextContent('Search for albums')
+      expect(pane(dialog, 'roadmap')).toHaveTextContent('Apple Music compatibility')
+    })
+
+    it('swipes between the tabs (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, BETA)
+      const restore = asPhone()
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 400 } })
+      try {
+        const dialog = await openNotes()
+        const stack = pane(dialog, 'prod').parentElement
+        expect(stack.className).toMatch(/snap-x/)
+        stack.scrollLeft = 400
+        fireEvent.scroll(stack)
+        fireEvent(stack, new Event('scrollend'))
+        await waitFor(() => expect(within(dialog).getByRole('tab', { name: 'Beta' })).toHaveAttribute('aria-selected', 'true'))
+      } finally {
+        delete HTMLElement.prototype.clientWidth
+        restore()
+      }
+    })
+
+    it('keeps one height on every tab (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, BETA)
+      const restore = asPhone()
+      const dialog = await openNotes()
+      // Phone: a sheet anchored from near the top to the bottom, not sized to its contents.
+      expect(dialog.style.top).not.toBe('')
+      expect(dialog.style.bottom).toBe('0px')
+      restore()
+    })
+
+    it('keeps one height on every tab on desktop too (#458)', async () => {
+      answerReleases(RELEASES, ROADMAP, BETA)
+      const dialog = await openNotes()
+      expect(within(dialog).getByTestId('release-notes-body').className).toMatch(/\bh-\[/)
+    })
+
+    it('keeps the Beta and Roadmap tabs when they are empty (#458)', async () => {
+      answerReleases(RELEASES, [], null)
+      const dialog = await openNotes()
+      expect(pane(dialog, 'beta')).toHaveTextContent('Nothing on beta that prod doesn\'t have.')
+      expect(pane(dialog, 'roadmap')).toHaveTextContent('Nothing planned yet.')
     })
 
     it('opens every release of the current major version and folds older majors', async () => {
