@@ -18,10 +18,22 @@ export const SCREENS = [
     alt: 'Bummer on iPhone: the now playing screen',
     shoot: 'Now playing, full screen, iPhone',
   },
+  // Tour slides: each screen has a phone and a desktop shot, picked by the
+  // tour's Mobile / Desktop switch.
   {
     id: 'home', file: 'home-phone.jpg', ...PHONE,
     alt: 'Bummer Home on iPhone, on the Played tab',
     shoot: 'Home on iPhone, Played tab',
+  },
+  {
+    id: 'home-desktop', file: 'home-desktop.jpg', ...DESKTOP,
+    alt: 'Bummer Home on a Mac: Added, Played, Related and Lost side by side',
+    shoot: 'Home, desktop, dark mode',
+  },
+  {
+    id: 'library-phone', file: 'library-phone.jpg', ...PHONE,
+    alt: 'The Library on iPhone, as a grid of album covers',
+    shoot: 'Library on iPhone, grid view',
   },
   {
     id: 'library', file: 'library.jpg', ...DESKTOP,
@@ -29,14 +41,19 @@ export const SCREENS = [
     shoot: 'Library list, sorted by Added',
   },
   {
+    id: 'tags-phone', file: 'tags-phone.jpg', ...PHONE,
+    alt: 'The Library filter on iPhone with one tag picked',
+    shoot: 'Library filter sheet on iPhone, one tag picked',
+  },
+  {
     id: 'tags', file: 'tags.jpg', ...DESKTOP,
     alt: 'The Library filtered to one tag',
     shoot: 'Library filtered to a tag, filter panel open',
   },
   {
-    id: 'album', file: 'album.jpg', ...DESKTOP,
-    alt: 'An album page with its tracklist, label and credits',
-    shoot: 'An album page',
+    id: 'digest-phone', file: 'digest-phone.jpg', ...PHONE,
+    alt: 'The Digest on iPhone: albums added and removed, day by day',
+    shoot: 'Digest on iPhone, Changes',
   },
   {
     id: 'digest', file: 'digest.jpg', ...DESKTOP,
