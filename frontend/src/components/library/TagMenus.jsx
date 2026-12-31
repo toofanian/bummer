@@ -29,7 +29,7 @@ export function Menu({ label, items, onClose, align = 'right' }) {
           key={item.label}
           type="button"
           role="menuitem"
-          className={`w-full block text-left px-3 py-2 text-[13px] bg-transparent border-none rounded-none hover:bg-hover ${item.danger ? 'text-red-400' : 'text-text'}`}
+          className={`w-full block text-left px-3 py-2 text-[13px] bg-transparent border-none rounded-none hover:bg-hover ${item.danger ? 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' : 'text-text'}`}
           onClick={() => {
             if (item.confirm && confirming !== item.label) { setConfirming(item.label); return }
             onClose()
@@ -43,22 +43,46 @@ export function Menu({ label, items, onClose, align = 'right' }) {
   )
 }
 
-export function NameInput({ placeholder, onSubmit, onDone }) {
+// A box for a new name, with a Create button beside it (#462): Enter or the
+// button makes it. Leaving the box (closing the phone keyboard) keeps a typed
+// name; only an empty box goes away. Escape cancels.
+export function NameInput({ placeholder, what = 'item', onSubmit, onDone, big = false }) {
   const [name, setName] = useState('')
+  const trimmed = name.trim()
+  function submit() {
+    if (!trimmed) return
+    onSubmit(trimmed)
+    onDone()
+  }
   return (
-    <input
-      autoFocus
-      className="w-full !text-[13px] !py-1 my-1"
-      placeholder={placeholder}
-      aria-label={placeholder}
-      value={name}
-      onChange={e => setName(e.target.value)}
-      onBlur={onDone}
-      onKeyDown={e => {
-        if (e.key === 'Enter' && name.trim()) { onSubmit(name.trim()); onDone() }
-        else if (e.key === 'Escape') { e.stopPropagation(); onDone() }
-      }}
-    />
+    <div className="flex items-center gap-2 my-1">
+      <input
+        autoFocus
+        className={`flex-1 min-w-0 ${big ? '!text-base' : '!text-[13px] !py-1'}`}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        autoComplete="off"
+        enterKeyHint="done"
+        value={name}
+        onChange={e => setName(e.target.value)}
+        onBlur={() => { if (!trimmed) onDone() }}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { e.preventDefault(); submit() }
+          else if (e.key === 'Escape') { e.stopPropagation(); onDone() }
+        }}
+      />
+      {trimmed && (
+        <button
+          type="button"
+          aria-label={`Create ${what} “${trimmed}”`}
+          onPointerDown={e => e.preventDefault()}
+          onMouseDown={e => e.preventDefault()}
+          onClick={submit}
+          className={`flex-shrink-0 rounded border border-accent bg-transparent text-accent font-semibold hover:bg-hover active:bg-selected ${big ? 'min-h-11 px-3 text-[15px]' : 'min-h-7 px-2.5 text-[12px]'}`}
+        >
+          Create
+        </button>
+      )}
+    </div>
   )
 }
-

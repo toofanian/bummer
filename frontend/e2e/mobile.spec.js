@@ -14,9 +14,7 @@ test('the bottom tab bar switches between every view', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Played' })).toBeVisible()
   await tab(page, 'Library')
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
-  await expect(tabBar(page).getByRole('button')).toHaveCount(5)
-  await tab(page, 'Tags')
-  await expect(page.getByRole('tree', { name: 'Tags' })).toBeVisible()
+  await expect(tabBar(page).getByRole('button')).toHaveCount(4)
   await tab(page, 'Digest')
   await expect(page.getByText('Library Changes', { exact: true }).or(page.getByRole('tab', { name: 'Changes' })).first()).toBeVisible()
   await tab(page, 'Settings')
@@ -83,7 +81,7 @@ test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
   const picker = page.getByRole('dialog', { name: 'Tags' })
   await expect(picker).toBeVisible()
   // Folders start closed (#354); a search opens the one holding Car.
-  await picker.getByPlaceholder('Find a tag…').fill('Car')
+  await picker.getByPlaceholder('Search tags').fill('Car')
   await picker.getByRole('checkbox', { name: 'Car', exact: true }).tap()
   await expect(card(page, 'Bootleg').getByRole('button', { name: '1 tag' })).toBeVisible()
   await page.getByTestId('sheet-scrim').tap({ position: { x: 20, y: 20 } })
@@ -95,21 +93,80 @@ test('tag an album with the bottom-sheet tag picker', async ({ page }) => {
   })
 })
 
-test('the filter button filters the library from a sheet', async ({ page }) => {
+test('the filter button filters the library from a sheet (#439)', async ({ page }) => {
   await openApp(page)
   await tab(page, 'Library')
   await page.getByRole('button', { name: 'Filter: All albums' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Filter' })
   await expect(sheet).toBeVisible()
-  await expect(sheet.getByRole('group', { name: 'Decades' })).toBeVisible()
-  // A folder opens and keeps the sheet up, so a tag inside it can be picked.
+  await expect(sheet.getByRole('tab', { name: 'Tags', selected: true })).toBeVisible()
+  // A folder opens and is picked; the sheet stays up for more picks.
   await sheet.getByText('Moods', { exact: true }).tap()
   await expect(page.getByRole('button', { name: 'Filter: Moods' })).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Collapse Moods' })).toBeVisible()
+  // Just one sits in No folder, which starts open. Picks add up; the button
+  // shows the count once there is more than one, the tab shows it too.
   await sheet.getByText('Just one', { exact: true }).tap()
-  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Filter: 2 filters' })).toBeVisible()
+  await expect(sheet.getByRole('tab', { name: 'Tags (2)' })).toBeVisible()
+  const pills = sheet.getByRole('list', { name: 'Active filters' })
+  await expect(pills.locator('[data-pick-icon="folder"]')).toHaveCount(1)
+  await expect(pills.locator('[data-pick-icon="tag"]')).toHaveCount(1)
+  await sheet.getByRole('button', { name: 'Remove Moods' }).tap()
   await expect(page.getByRole('button', { name: 'Filter: Just one' })).toBeVisible()
+  await sheet.getByRole('button', { name: 'Show 1 album' }).tap()
+  await expect(sheet).toHaveCount(0)
   await expect(page.locator('[data-testid^="library-row-"]')).toHaveCount(1)
+})
+
+test('the Filter sheet swipes between Tags, Rotation, Genres and Decades, and stacks picks (#439)', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await expect(sheet.getByRole('tree', { name: 'Tags' })).toBeVisible()
+  await page.waitForTimeout(400)
+  // A real sideways swipe across the tag list.
+  const box = await sheet.getByRole('tree', { name: 'Tags' }).boundingBox()
+  const y = box.y + 40
+  const cdp = await page.context().newCDPSession(page)
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  await touch('touchStart', box.x + box.width - 30)
+  for (let i = 1; i <= 8; i++) await touch('touchMove', box.x + box.width - 30 - i * 35)
+  await touch('touchEnd', 0)
+  await expect(sheet.getByRole('tab', { name: 'Rotation', selected: true })).toBeVisible()
+  await sheet.getByRole('tab', { name: 'Decades' }).tap()
+  const decades = sheet.getByRole('group', { name: 'Decades' })
+  await decades.getByRole('button').first().tap()
+  await sheet.getByRole('tab', { name: 'Tags' }).tap()
+  await sheet.getByText('Everything I love', { exact: true }).tap()
+  await expect(sheet.getByRole('list', { name: 'Active filters' }).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: 'Filter: 2 filters' })).toBeVisible()
+  await expect(sheet.getByRole('tab', { name: 'Decades (1)' })).toBeVisible()
+  // Two decades at once.
+  await sheet.getByRole('tab', { name: 'Decades (1)' }).tap()
+  await decades.getByRole('button').nth(1).tap()
+  await expect(sheet.getByRole('tab', { name: 'Decades (2)' })).toBeVisible()
+  await expect(sheet.getByRole('list', { name: 'Active filters' }).getByRole('listitem')).toHaveCount(3)
+  await sheet.getByRole('button', { name: 'Clear filters' }).tap()
+  await expect(page.getByRole('button', { name: 'Filter: All albums' })).toBeVisible()
+})
+
+test('a tag made in the Filter sheet is saved and survives a reload (#439)', async ({ page }) => {
+  await openApp(page)
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await sheet.getByRole('button', { name: 'Add tag or folder' }).tap()
+  await page.getByRole('dialog', { name: 'New' }).getByRole('menuitem', { name: 'New tag' }).tap()
+  await sheet.getByPlaceholder('Search tags').fill('Road trip')
+  await sheet.getByPlaceholder('Search tags').press('Enter')
+  await expect(sheet.getByText('Road trip', { exact: true })).toBeVisible()
+  await waitForSaved(page, s => s.collections.some(c => c.name === 'Road trip'))
+  await page.reload()
+  await tab(page, 'Library')
+  await page.getByRole('button', { name: 'Filter: All albums' }).tap()
+  await expect(page.getByRole('dialog', { name: 'Filter' }).getByText('Road trip', { exact: true })).toBeVisible()
 })
 
 test('Organize by sorts the library from a sheet, with no groups', async ({ page }) => {
@@ -233,8 +290,8 @@ test('the filter icon in the search bar filters while searching', async ({ page 
 
   await page.getByRole('button', { name: 'Filter: All albums' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Filter' })
-  await sheet.getByText('Moods', { exact: true }).tap()
   await sheet.getByText('Just one', { exact: true }).tap()
+  await sheet.getByRole('button', { name: /^Show / }).tap()
   await expect(sheet).toHaveCount(0)
 
   // Still searching, now inside the tag too.
@@ -358,20 +415,6 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
   await page.getByRole('button', { name: 'Back', exact: true }).tap()
   await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
   await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBe(scrolled)
-})
-
-test('Tags tab: a tag opens as its own page and Back returns to the tree (#354)', async ({ page }) => {
-  await openApp(page)
-  await tab(page, 'Tags')
-  const tree = page.getByRole('tree', { name: 'Tags' })
-  await tree.getByRole('treeitem').filter({ hasText: 'No folder' }).tap()
-  await tree.getByRole('treeitem').filter({ hasText: 'Everything I love' }).tap()
-  const pane = page.getByTestId('tag-albums')
-  await expect(pane.getByRole('heading', { name: 'Everything I love' })).toBeVisible()
-  await expect(pane.locator('[data-testid^="library-tile-"]').first()).toBeVisible()
-  await page.getByTestId('page-bar').getByRole('button', { name: 'Back' }).tap()
-  await expect(tree).toBeVisible()
-  await expect(pane).toHaveCount(0)
 })
 
 // Long press (#348): hold a finger still on the element's middle.

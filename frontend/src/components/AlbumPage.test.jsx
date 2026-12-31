@@ -360,6 +360,15 @@ describe('AlbumPage — label link (#279)', () => {
     expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
   })
 
+  it('rotation switch fits the narrow desktop side column instead of running past it', () => {
+    renderPage({ rotation: null, onSetRotation: vi.fn() })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    // Fills the row and shares it out evenly, rather than sizing to its text
+    // (which ran past the 340px desktop column and cut off "Niche").
+    expect(group).toHaveClass('flex', 'w-full', 'max-w-max')
+    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('flex-1', 'min-w-0')
+  })
+
   it('tapping the chosen rotation clears it (#312)', async () => {
     const onSetRotation = vi.fn()
     renderPage({ rotation: 'core', onSetRotation })

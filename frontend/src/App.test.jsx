@@ -426,7 +426,7 @@ describe('App — Home nav integration', () => {
     clearLocalStorageCache()
   })
 
-  it('renders Home, Library and Tags nav buttons (#354)', async () => {
+  it('renders two nav buttons: Home and Library (tags live in the Library filter)', async () => {
     seedLocalStorageCache()
     setupSuccessfulFetch()
 
@@ -434,8 +434,7 @@ describe('App — Home nav integration', () => {
 
     expect(await screen.findByRole('button', { name: /home/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^library( syncing)?$/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^tags$/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^collections$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(tags|collections)$/i })).not.toBeInTheDocument()
 
     clearLocalStorageCache()
   })
@@ -2088,7 +2087,7 @@ describe('App — Library filter "+" menu (tags and folders)', () => {
     await openLibraryTab()
     await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Enter}')
+    await userEvent.type(screen.getByPlaceholderText('Search tags'), 'Road trip{Enter}')
     await waitFor(() => expect(createCollectionCalls()).toHaveLength(1))
     expect(JSON.parse(createCollectionCalls()[0][1].body)).toEqual({ name: 'Road trip' })
     const folderPuts = global.fetch.mock.calls.filter(([url, o]) => url.endsWith('/new-col/folders') && o?.method === 'PUT')
@@ -2103,8 +2102,8 @@ describe('App — Library filter "+" menu (tags and folders)', () => {
     await openLibraryTab()
     await userEvent.click(screen.getByRole('button', { name: 'Add tag or folder' }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    await userEvent.type(screen.getByPlaceholderText(/tag name/i), 'Road trip{Escape}')
-    expect(screen.queryByPlaceholderText(/tag name/i)).not.toBeInTheDocument()
+    await userEvent.type(screen.getByPlaceholderText('Search tags'), 'Road trip{Escape}')
+    expect(screen.getByPlaceholderText('Search tags')).toHaveValue('')
     expect(createCollectionCalls()).toHaveLength(0)
     clearLocalStorageCache()
   })

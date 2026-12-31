@@ -84,8 +84,8 @@ describe('tag picker', () => {
     const { user, row } = await openLibraryAndFind('Bootleg')
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
-    await user.type(within(picker).getByPlaceholderText('Find a tag…'), 'Late night drives')
-    await user.click(within(picker).getByRole('button', { name: 'New tag “Late night drives”' }))
+    await user.type(within(picker).getByPlaceholderText('Search tags'), 'Late night drives')
+    await user.click(within(picker).getByRole('button', { name: 'Create tag “Late night drives”' }))
 
     await waitFor(() => expect(collectionNamed('Late night drives')).toBeTruthy())
     await waitFor(() => expect(membersOf('Late night drives')).toEqual([albumNamed('Bootleg').service_id]))
@@ -98,7 +98,7 @@ async function newFromMenu(user, kind, name) {
   await user.click(filter().getByRole('menuitem', { name: kind === 'folder' ? 'New folder' : 'New tag' }))
   // Pasted, not typed key by key: each key re-renders the whole App, which
   // took this past the timeout on busy CI runners.
-  await user.click(filter().getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'New tag name'))
+  await user.click(filter().getByPlaceholderText(kind === 'folder' ? 'New folder name' : 'Search tags'))
   await user.paste(name)
   await user.keyboard('{Enter}')
 }
@@ -176,69 +176,40 @@ describe('renaming a tag (#283)', () => {
   })
 })
 
-describe('tag links (#283, #354)', () => {
-  it('a tag on the album page opens that tag in the Tags section', async () => {
+describe('tag links (#283, #439)', () => {
+  it('a tag on the album page opens the Library filtered to that tag', async () => {
     render(<App />)
     const { user, row } = await openLibraryAndFind('Cumbia del Sol')
     row.focus()
     await user.keyboard('{Enter}')
     const page = await screen.findByTestId('album-page')
     await user.click(within(page).getByRole('button', { name: 'Just one' }))
+    // Back on the Library's Albums tab, with the tag picked in the filter.
     await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    expect(nav().getByRole('button', { name: 'Tags' }).className).toContain('text-accent')
-    const pane = await screen.findByTestId('tag-albums')
-    expect(within(pane).getByRole('heading', { name: 'Just one' })).toBeInTheDocument()
-    expect(within(pane).getByText('1 album')).toBeInTheDocument()
+    const tabs = within(document.querySelector('[role="tablist"][aria-label="Library view"]'))
+    expect(tabs.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
+    await waitFor(() => expect(card('Just one')).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.getByRole('button', { name: 'Remove Just one' })).toBeInTheDocument()
     expect(harness.callsTo('GET', '/collections/[^/]+/albums')).toHaveLength(0)
   })
 })
 
-describe('Tags section (#354)', () => {
-  const tagsTree = () => screen.getByRole('tree', { name: 'Tags' })
-  const tagRowIn = name => within(tagsTree()).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
-
-  it('the Tags tab shows the tag tree; a tag opens as its own page', async () => {
+describe('no Tags tab (#439)', () => {
+  it('the nav has Home, Library and Digest, and tags live in the Library filter', async () => {
     render(<App />)
-    const user = await goTo('Tags')
-    await screen.findByRole('heading', { name: 'Tags' })
-    await waitFor(() => expect(tagRowIn('No folder')).toBeTruthy())
-    await user.click(tagRowIn('No folder'))
-    await user.click(tagRowIn('Everything I love'))
-    const pane = screen.getByTestId('tag-albums')
-    expect(screen.queryByRole('tree', { name: 'Tags' })).toBeNull()
-    expect(within(pane).getByRole('heading', { name: 'Everything I love' })).toBeInTheDocument()
-    expect(within(pane).getByText(`${membersOf('Everything I love').length} albums`)).toBeInTheDocument()
+    await goTo('Library')
+    expect(nav().queryByRole('button', { name: 'Tags' })).toBeNull()
+    expect(within(screen.getByRole('tablist', { name: 'Filter by' })).getByRole('tab', { name: 'Tags', selected: true })).toBeInTheDocument()
   })
 
-  it('Back from an album opened in a tag returns to that tag', async () => {
+  it('a new tag made from the filter is saved and listed under No folder', async () => {
     render(<App />)
-    const user = await goTo('Tags')
-    await waitFor(() => expect(tagRowIn('No folder')).toBeTruthy())
-    await user.click(tagRowIn('No folder'))
-    await user.click(tagRowIn('Car'))
-    const pane = screen.getByTestId('tag-albums')
-    const tile = await waitFor(() => {
-      const el = pane.querySelector('[data-testid^="library-tile-"]')
-      expect(el).toBeTruthy()
-      return el
-    })
-    await user.click(tile)
-    const page = await screen.findByTestId('album-page')
-    await user.click(within(page).getByRole('button', { name: 'Back' }))
-    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    expect(within(screen.getByTestId('tag-albums')).getByRole('heading', { name: 'Car' })).toBeInTheDocument()
-  })
-
-  it('a new tag made in the Tags section is saved and listed', async () => {
-    render(<App />)
-    const user = await goTo('Tags')
-    await screen.findByRole('heading', { name: 'Tags' })
-    await user.click(screen.getByRole('button', { name: 'Add tag or folder' }))
+    const user = await goTo('Library')
+    await user.click(filter().getByRole('button', { name: 'Add tag or folder' }))
     await user.click(screen.getByRole('menuitem', { name: 'New tag' }))
-    await user.type(screen.getByPlaceholderText('New tag name'), 'Road trip{Enter}')
+    await user.type(screen.getByPlaceholderText('Search tags'), 'Road trip{Enter}')
     await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
-    await user.click(tagRowIn('No folder'))
-    await waitFor(() => expect(tagRowIn('Road trip')).toBeTruthy())
+    await waitFor(() => expect(filter().getByText('Road trip')).toBeInTheDocument())
   })
 })
 
@@ -277,7 +248,7 @@ describe('adding albums', () => {
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
     // Folders start closed (#354); a search opens the one holding Car.
-    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
+    await user.type(within(picker).getByRole('textbox', { name: 'Search tags' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).toContain(albumNamed('Bootleg').service_id))
     expect(within(row).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
@@ -295,7 +266,7 @@ describe('adding albums', () => {
     await user.click(badge)
     const picker = await screen.findByRole('dialog', { name: `Tags for ${name}` })
     // Folders start closed (#354); a search opens the one holding Car.
-    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
+    await user.type(within(picker).getByRole('textbox', { name: 'Search tags' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).not.toContain(id))
     expect(car).toBeTruthy()
@@ -309,7 +280,7 @@ describe('adding albums', () => {
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
     // Folders start closed (#354); a search opens the one holding Car.
-    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
+    await user.type(within(picker).getByRole('textbox', { name: 'Search tags' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums')).toHaveLength(1))
     expect(membersOf('Car')).not.toContain(albumNamed('Bootleg').service_id)
@@ -400,7 +371,7 @@ describe('tags on the album page (#407)', () => {
     const page = await screen.findByTestId('album-page')
     expect(within(page).queryByRole('button', { name: tag.name })).toBeNull()
     await user.click(within(page).getByRole('button', { name: 'Add tags' }))
-    const find = await screen.findByPlaceholderText('Find a tag…')
+    const find = within(await screen.findByRole('dialog', { name: /^Tags for/ })).getByPlaceholderText('Search tags')
     // Folders start closed (#354); a search opens the one holding the tag.
     await user.type(find, tag.name)
     await user.click(screen.getByRole('checkbox', { name: tag.name }))

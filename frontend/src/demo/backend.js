@@ -96,7 +96,7 @@ const DEMO_RELEASES = [
 ]
 
 const DEMO_ROADMAP = [
-  { label: 'Next', title: 'Tags', items: ['Browse and organize your tags and folders'] },
+  { label: 'Next', title: 'Tags', items: ['Tags in the Library filter, combined with genres, decades and rotation'] },
   { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
   { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
   { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
@@ -504,6 +504,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         listen_counts: part('/library/listen-counts', b => b.counts),
         // Label logos already looked up, as the server's cache sends them.
         label_logos: { ...state.labelLogos },
+        label_logos_stale: [],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],

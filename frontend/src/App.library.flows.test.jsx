@@ -194,7 +194,6 @@ describe('phone Library search', () => {
     await user.type(screen.getByRole('textbox', { name: 'Search…' }), 'a')
     await user.click(libraryBar().getByRole('button', { name: 'Filter: All albums' }))
     const sheet = await screen.findByRole('dialog', { name: 'Filter' })
-    await user.click(within(sheet).getByText('Moods'))
     await user.click(await within(sheet).findByText('Just one'))
     expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('a')
     expect(libraryBar().getByRole('button', { name: 'Filter: Just one' })).toBeInTheDocument()

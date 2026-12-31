@@ -53,6 +53,28 @@ describe('BottomSheet', () => {
     expect(move.defaultPrevented).toBe(true)
   })
 
+  it('lets a sideways drag through to a row that scrolls sideways, like the filter tabs (#439)', () => {
+    render(
+      <BottomSheet title="Filter" onClose={() => {}}>
+        <div data-testid="pager" style={{ overflowX: 'auto' }}><p>page</p></div>
+      </BottomSheet>
+    )
+    const pager = screen.getByTestId('pager')
+    Object.defineProperty(pager, 'scrollWidth', { configurable: true, value: 1600 })
+    Object.defineProperty(pager, 'clientWidth', { configurable: true, value: 400 })
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('page').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(false)
+  })
+
+  it('a tall sheet runs from its top to the bottom and slides up from off screen (#439)', () => {
+    render(<BottomSheet title="Filter" tall top="12px" onClose={() => {}}>x</BottomSheet>)
+    const sheet = screen.getByRole('dialog')
+    expect(sheet).toHaveStyle({ top: '12px', bottom: '0px' })
+    expect(sheet.style.transform).toBe('translateY(100%)')
+    expect(sheet.style.opacity).not.toBe('0')
+  })
+
   it('closes on a tap outside', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)
@@ -274,6 +296,12 @@ describe('BottomSheet', () => {
       drag(400, 250)
       expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'false')
       expect(screen.getByTestId('sheet-subject')).toHaveAttribute('aria-hidden', 'false')
+    })
+
+    it('a sheet that grows (the Tags sheet) pulls up even when its list fits (#464)', () => {
+      render(<BottomSheet title="Tags" subject={subject} grow onClose={() => {}}><div style={{ overflowY: 'auto' }}>x</div></BottomSheet>)
+      drag(400, 250)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'true')
     })
 
     it('folds when a list inside the sheet scrolls on its own, like the Tags list', () => {

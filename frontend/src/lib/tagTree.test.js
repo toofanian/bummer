@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER, hasTagNamed, tagMatches } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -105,5 +105,31 @@ describe('withNoFolder (#354)', () => {
     expect(noFolderDrop({ kind: 'folder', id: 'f', parentId: null }, { position: 'after', kind: 'folder', id: NO_FOLDER, parentId: null }))
       .toEqual([{ kind: 'folder', id: 'f', parentId: null }, { position: 'into', id: null }])
     expect(noFolderDrop({ kind: 'folder', id: NO_FOLDER, parentId: null }, { position: 'into', id: 'f' })).toBeNull()
+  })
+})
+
+describe('tag search (#462)', () => {
+  const tree = {
+    folders: [
+      { kind: 'folder', id: 'f1', name: 'Moods', children: [
+        { kind: 'folder', id: 'f2', name: 'Calm', children: [{ kind: 'tag', id: 't1', name: 'Sunday drive' }] },
+        { kind: 'tag', id: 't2', name: 'Rainy' },
+      ] },
+    ],
+    tags: [{ kind: 'tag', id: 't3', name: 'Driving' }, { kind: 'tag', id: 't4', name: 'Gym' }],
+  }
+
+  it('lists matches flat with their folder path, names starting with the query first, each tag once', () => {
+    const t = { ...tree, folders: [...tree.folders, { kind: 'folder', id: 'f3', name: 'Road', children: [{ kind: 'tag', id: 't3', name: 'Driving' }] }] }
+    expect(tagMatches(t, 'driv')).toEqual([
+      { id: 't3', name: 'Driving', path: [] },
+      { id: 't1', name: 'Sunday drive', path: ['Moods', 'Calm'] },
+    ])
+    expect(tagMatches(t, '')).toEqual([])
+  })
+
+  it('finds a tag by its exact name', () => {
+    expect(hasTagNamed(tree, ' driving ')).toBe(true)
+    expect(hasTagNamed(tree, 'driv')).toBe(false)
   })
 })

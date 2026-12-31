@@ -6,7 +6,7 @@ const ids = steps => steps.map(s => s.id)
 describe('tourSteps (#355)', () => {
   it('walks the app in order on the phone', () => {
     expect(ids(tourSteps({ isMobile: true }))).toEqual([
-      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags', 'tags-tab',
+      'welcome', 'player', 'home-section', 'home', 'album', 'library-section', 'filter', 'rotation', 'tags',
       'digest-section', 'digest', 'settings-section', 'settings',
     ])
   })
@@ -61,9 +61,8 @@ describe('tourSteps (#355)', () => {
     expect(ids(tourSteps({ isMobile: false }))).not.toContain('library')
   })
 
-  it('only shows the Tags tab step when the app has that tab', () => {
-    const step = tourSteps({ isMobile: true }).find(s => s.id === 'tags-tab')
-    expect(step.optional).toBe(true)
+  it('has no Tags tab step: tags live in the Library filter (#439)', () => {
+    expect(ids(tourSteps({ isMobile: true }))).not.toContain('tags-tab')
   })
 })
 

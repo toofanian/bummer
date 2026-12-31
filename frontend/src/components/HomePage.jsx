@@ -41,7 +41,7 @@ const HomeTile = memo(function HomeTile({ album, isPlaying, playbackPaused, onPl
 // them in batches made a block of tiles pop in at the bottom mid-scroll (#338).
 function AlbumList({ albums, onPlay, onOpenAlbum, onAlbumMenu, playingId, playbackPaused }) {
   if (!albums || albums.length === 0) {
-    return <div className="px-4 py-6 text-text-dim text-sm italic">Nothing yet</div>
+    return <div className="px-4 py-6 text-text-dim text-sm">Nothing here yet.</div>
   }
 
   return (

@@ -159,6 +159,13 @@ describe('DigestView', () => {
     expect(screen.getByText('Top Artists')).toBeInTheDocument()
   })
 
+  it('uses darker green and red for the badges in light mode, so they read on grey', async () => {
+    render(<DigestView onPlay={() => {}} />)
+    const plus = await screen.findByText('+')
+    expect(plus.className).toContain('[@media(prefers-color-scheme:light)]:text-green-700')
+    expect(screen.getByText('\u2212').className).toContain('[@media(prefers-color-scheme:light)]:text-red-700')
+  })
+
   it('renders change events grouped by date with type badges', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {

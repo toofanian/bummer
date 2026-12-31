@@ -354,9 +354,7 @@ export default function FolderManagerPage({
       )}
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         {allFolders.length === 0 ? (
-          <p className="p-4 text-sm text-text-dim italic">
-            No folders yet — create one to organize collections.
-          </p>
+          <p className="p-4 text-sm text-text-dim">No folders yet.</p>
         ) : (
           <FolderBranch
             nodes={tree}

@@ -91,11 +91,11 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
+  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No changes recorded yet.</div>
 
   const badgeMap = {
-    added: { symbol: '+', color: 'text-green-400' },
-    removed: { symbol: '\u2212', color: 'text-red-400' },
+    added: { symbol: '+', color: 'text-green-400 [@media(prefers-color-scheme:light)]:text-green-700' },
+    removed: { symbol: '\u2212', color: 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' },
     // ± for removed and added back: a plain glyph (↕ shows as an emoji on iOS).
     bounced: { symbol: '\u00b1', color: 'text-accent' },
   }
@@ -152,7 +152,7 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (allPlays.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
+  if (allPlays.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No listening history yet.</div>
 
   // Only the plays near the viewport are rendered (#248).
   return (

@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react'
+import { useContext, useEffect, useRef, useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { albumArtProps } from '../../lib/albumArt'
+import { TitleSlot } from './sheetTitleSlot'
 
 // How far the sheet must be dragged down before it closes.
 const DISMISS_PX = 100
+
+
+/**
+ * Controls for the two ends of the enclosing sheet's title row (#439), such
+ * as the Filter sheet's + New and Edit. Null outside a sheet.
+ */
+export function SheetTitleActions({ children }) {
+  const slot = useContext(TitleSlot)
+  return slot ? createPortal(children, slot) : null
+}
+
 // A quick flick closes it too: at least this far, at this speed (px per ms).
 const FLICK_PX = 20
 const FLICK_SPEED = 0.5
@@ -47,7 +59,7 @@ const FADE_PX = 160
  * the sheet down first and calls onClose once it is out of sight.
  *
  * `top` (px from the top of the screen) makes it start there and run to the
- * bottom. Without it the sheet is as tall as its contents, up to most of the
+ * bottom; with `tall` it slides in from off screen as well. Without it the sheet is as tall as its contents, up to most of the
  * screen. Either way a dimmed layer covers the whole page behind it: a tap
  * there only closes the sheet, and nothing behind it scrolls.
  *
@@ -56,9 +68,9 @@ const FADE_PX = 160
  *
  * `subject` ({ image, title, subtitle }, #348) is what the sheet acts on, such
  * as an album. It floats above the sheet, cover and caption, in the room left
- * there. Only when the contents don't fit, pulling the drag bar up folds it
- * into a compact row under the title, and with `grow` the sheet takes the room
- * it left; pulling down floats it again. With no room above, it starts folded.
+ * there. When the contents don't fit, or always with `grow`, pulling the drag
+ * bar up folds it into a compact row under the title, and with `grow` the sheet
+ * takes the room it left; pulling down floats it again. With no room above, it starts folded.
  */
 // Whether `el`, or a list inside it that scrolls on its own, has more than it shows.
 function overflows(el) {
@@ -77,8 +89,9 @@ function currentY(el) {
   return y ? parseFloat(y[1]) : 0
 }
 
-export default function BottomSheet({ title, onClose, open = true, top = null, subject = null, grow = false, children, className = '' }) {
+export default function BottomSheet({ title, onClose, open = true, top = null, tall = false, subject = null, grow = false, children, className = '' }) {
   const [drag, setDrag] = useState(0)
+  const [titleSlot, setTitleSlot] = useState(null)
   const [shown, setShown] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [outMs, setOutMs] = useState(OUT_MS)
@@ -147,6 +160,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
       if (!body || !body.contains(target)) return false
       for (let el = target; el; el = el.parentElement) {
         if (el.scrollHeight > el.clientHeight + 1 && (el === body || /auto|scroll/.test(getComputedStyle(el).overflowY))) return true
+        // A row that scrolls sideways (the Filter sheet's tabs, #439).
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
         if (el === body) return false
       }
       return false
@@ -163,7 +178,9 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
     }
   }, [])
 
-  const anchored = top != null
+  // tall (#439): runs from `top` to the bottom like an anchored sheet, but
+  // slides in from off screen like one sized to its contents.
+  const anchored = top != null && !tall
 
   // The floating subject takes the room above the sheet, up to COVER_MAX.
   useLayoutEffect(() => {
@@ -218,7 +235,8 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
   }, [])
 
   function onPointerDown(e) {
-    canFold.current = !!subject && (expanded || overflows(bodyRef.current))
+    // A sheet that grows (the Tags sheet, #464) always pulls up to full height.
+    canFold.current = !!subject && (expanded || grow || overflows(bodyRef.current))
     startRef.current = e.clientY
     samplesRef.current = [{ y: e.clientY, t: performance.now() }]
     setDragging(true)
@@ -274,7 +292,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
   const shrink = leaving ? 0.5 : Number((1 - Math.min(1, hold / SHRINK_PX) * 0.6).toFixed(3))
   const growBy = grow && baseH ? Math.max(0, Math.min(cover + CAPTION_H, window.innerHeight - baseH - TOP_CLEAR)) : 0
   const sheetStyle = {
-    ...(anchored ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
+    ...(anchored || tall ? { top, bottom: 0 } : { bottom: 0, maxHeight: subject ? '90dvh' : '80dvh' }),
     ...(growBy ? { height: baseH + fold * growBy } : {}),
     // In: an anchored sheet rises from just below with a fade; one sized to its
     // contents slides up from off screen, no fade. Out: slide all the way down.
@@ -344,7 +362,15 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
           <div className="flex justify-center pt-2 pb-2.5">
             <span data-testid="sheet-grabber" className="block w-9 h-[5px] rounded-full bg-text-dim/50" />
           </div>
-          <div className="text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">{title}</div>
+          <div className="relative text-center text-[15px] font-semibold text-text pb-2.5 border-b border-border">
+            {title}
+            {/* SheetTitleActions land here; a tap on them is not a drag. */}
+            <div
+              ref={setTitleSlot}
+              className="absolute left-3 right-3 top-0 bottom-2.5 flex items-center text-left font-normal pointer-events-none [&>*]:pointer-events-auto"
+              onPointerDown={e => { if (e.target !== e.currentTarget) e.stopPropagation() }}
+            />
+          </div>
         </div>
         {subject && (
           <div
@@ -365,7 +391,7 @@ export default function BottomSheet({ title, onClose, open = true, top = null, s
           </div>
         )}
         <div ref={bodyRef} data-testid="sheet-body" className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom,0px)]">
-          {children}
+          <TitleSlot.Provider value={titleSlot}>{children}</TitleSlot.Provider>
         </div>
       </div>
     </>,

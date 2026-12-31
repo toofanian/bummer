@@ -1,5 +1,7 @@
 // FullScreenNowPlaying.jsx
 import { albumArt as fullSizeArt } from '../lib/albumArt'
+import PlayerSubtitle from './PlayerSubtitle'
+import { playerLines } from '../lib/playerTitles'
 import { useState, useEffect, useRef, useImperativeHandle } from 'react'
 import { TrackRowsSkeleton } from './ui/Skeleton'
 import { DeviceTypeIcon } from './DevicePicker'
@@ -358,8 +360,8 @@ export default function FullScreenNowPlaying({
 
           {/* Track info */}
           <div className="w-full mt-7 text-center">
-            <h2 className="font-display font-extrabold text-[28px] leading-[1.1] tracking-normal normal-case text-text truncate">{track?.name ?? 'Nothing playing'}</h2>
-            <div className="text-[15px] text-text-dim truncate mt-1">{track?.artists?.join(', ') ?? ''}</div>
+            <h2 data-player-title className="font-display font-extrabold text-[28px] leading-[1.1] tracking-normal normal-case text-text truncate">{track ? playerLines(track).title : 'Nothing playing'}</h2>
+            {track && <PlayerSubtitle track={track} className="block text-[15px] text-text-dim mt-1" />}
           </div>
 
           {/* Progress */}
@@ -422,7 +424,6 @@ export default function FullScreenNowPlaying({
             <div className="w-full mt-6 mb-8 border-t border-border pt-5">
               <div className="flex items-baseline justify-between mb-2">
                 <span className="text-[15px] font-semibold text-text">Tracks</span>
-                {detailsAlbum?.name && <span className="text-xs text-text-dim truncate ml-4">{detailsAlbum.name}</span>}
               </div>
               {tracksLoading ? (
                 <TrackRowsSkeleton />
