@@ -42,7 +42,7 @@ function Row({ label, children, testId }) {
 // Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
-    <div role="radiogroup" aria-label="Rotation" className="flex w-full max-w-max rounded border border-border overflow-hidden">
+    <div role="radiogroup" aria-label="Rotation" className="flex w-full md:max-w-max rounded border border-border overflow-hidden">
       {ROTATION_LEVELS.map((l, i) => {
         const on = value === l.value
         return (
@@ -51,7 +51,7 @@ function RotationSwitch({ value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            className={`flex-1 min-w-0 min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+            className={`flex-1 min-w-0 min-h-9 md:min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
               on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
             }`}
             onClick={() => onChange(on ? null : l.value)}
@@ -147,8 +147,8 @@ function Mark({ name, on, label, onClick, children }) {
 
 const LEVEL_WORD = Object.fromEntries(ROTATION_LEVELS.map(l => [l.value, l.label]))
 
-function SectionTitle({ children }) {
-  return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
+function SectionTitle({ id, children }) {
+  return <h3 id={id} className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
 // An outlined pill, the same shape as Play and Add to library; the first tap
@@ -211,6 +211,9 @@ export default function AlbumPage({
   // Where the album can be heard, from MusicBrainz (#397): [{ service, url }].
   links = [],
   listenCount = null,
+  // The genres and decade the Library filter files the album under (#498).
+  genres = [],
+  decade = null,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -378,18 +381,12 @@ export default function AlbumPage({
                 )}
               </section>
 
-              {inLibrary && <section>
-                <SectionTitle>Your library</SectionTitle>
+              {inLibrary && <section aria-labelledby="album-organized-title">
+                <SectionTitle id="album-organized-title">Your library</SectionTitle>
                 <dl>
                   {onSetRotation && (
                     <Row label="Rotation">
                       <RotationSwitch value={rotation} onChange={level => onSetRotation(album.service_id, level)} />
-                    </Row>
-                  )}
-                  {added && <Row label="Added">{added}</Row>}
-                  {stats && (
-                    <Row label="Plays" testId="album-plays">
-                      {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
                     </Row>
                   )}
                   {(collections.length > 0 || onEditTags) && (
@@ -420,9 +417,24 @@ export default function AlbumPage({
                       </div>
                     </Row>
                   )}
+                  {genres.length > 0 && <Row label="Genre" testId="album-genres">{genres.join(', ')}</Row>}
+                  {decade != null && <Row label="Decade" testId="album-decade">{decade}s</Row>}
                 </dl>
-                {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
               </section>}
+
+              {inLibrary && (added || stats) && <section aria-labelledby="album-history-title">
+                <SectionTitle id="album-history-title">History</SectionTitle>
+                <dl>
+                  {added && <Row label="Added">{added}</Row>}
+                  {stats && (
+                    <Row label="Plays" testId="album-plays">
+                      {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
+                    </Row>
+                  )}
+                </dl>
+              </section>}
+
+              {inLibrary && onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
             </div>
           </aside>
 

@@ -61,7 +61,7 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import { buildTagTree } from './lib/tagTree'
-import { asPicks } from './lib/libraryFilter'
+import { asPicks, builtInFilters, filedUnder } from './lib/libraryFilter'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
 import AddToSpotifySheet from './components/AddToSpotifySheet'
@@ -543,23 +543,6 @@ export default function App() {
     fetchLogos: fetchLabelLogos,
   })
 
-  // Fetch artist genres (for the Genres filter) when the Library opens, and
-  // again when the library grows (new artists are looked up and cached
-  // server-side).
-  const artistGenresFetchedFor = useRef(null)
-  useEffect(() => {
-    if (view !== 'library' || albums.length === 0) return
-    if (!serviceConnected) return
-    if (artistGenresFetchedFor.current === albums.length) return
-    artistGenresFetchedFor.current = albums.length
-    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
-      .then(jsonOrThrow)
-      .then(data => setArtistGenres(data.artist_genres || {}))
-      .catch(() => {
-        artistGenresFetchedFor.current = null
-        setArtistGenres(prev => prev ?? {})
-      })
-  }, [view, albums.length, serviceConnected])
 
 
   async function handleCreateCollection(name) {
@@ -651,6 +634,30 @@ export default function App() {
   // view; Back returns to that view as it was. Library-cache fields render at
   // once; tracks and play stats load when the page opens.
   const [detailsAlbumId, setDetailsAlbumId] = useState(null)
+  // Fetch artist genres (for the Genres filter, and the album page's Genre
+  // row, #498) when the Library or an album page opens, and
+  // again when the library grows (new artists are looked up and cached
+  // server-side).
+  const artistGenresFetchedFor = useRef(null)
+  useEffect(() => {
+    if ((view !== 'library' && !detailsAlbumId) || albums.length === 0) return
+    if (!serviceConnected) return
+    if (artistGenresFetchedFor.current === albums.length) return
+    artistGenresFetchedFor.current = albums.length
+    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
+      .then(jsonOrThrow)
+      .then(data => setArtistGenres(data.artist_genres || {}))
+      .catch(() => {
+        artistGenresFetchedFor.current = null
+        setArtistGenres(prev => prev ?? {})
+      })
+  }, [view, detailsAlbumId, albums.length, serviceConnected])
+  // The Library filter's genres and decades, so the album page can name the
+  // ones it files an album under (#498).
+  const builtInForAlbumPage = useMemo(
+    () => (detailsAlbumId ? builtInFilters(albums, artistGenres ?? EMPTY_OBJECT) : null),
+    [detailsAlbumId, albums, artistGenres],
+  )
   // Album object from the caller, used when the album is not in the library
   // cache (e.g. a Home "Related" tile).
   const [detailsFallback, setDetailsFallback] = useState(null)
@@ -1643,6 +1650,7 @@ export default function App() {
   if (detailsAlbum) {
     const memberIds = albumCollectionMap[detailsAlbumId] || []
     const detailsCollections = collections.filter(c => memberIds.includes(c.id))
+    const filed = filedUnder(detailsAlbum, builtInForAlbumPage)
     albumPage = (
       <AlbumPage
         key={detailsAlbumId}
@@ -1673,6 +1681,8 @@ export default function App() {
         onRemoveFromLibrary={catalogEnabled ? handleRemoveFromLibrary : undefined}
         links={albumLinks.id === detailsAlbumId ? albumLinks.links : EMPTY_LINKS}
         listenCount={listenCounts?.[detailsAlbumId] ?? null}
+        genres={filed.genres}
+        decade={filed.decade}
       />
     )
   }

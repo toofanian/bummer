@@ -365,7 +365,7 @@ describe('AlbumPage — label link (#279)', () => {
     const group = screen.getByRole('radiogroup', { name: 'Rotation' })
     // Fills the row and shares it out evenly, rather than sizing to its text
     // (which ran past the 340px desktop column and cut off "Niche").
-    expect(group).toHaveClass('flex', 'w-full', 'max-w-max')
+    expect(group).toHaveClass('flex', 'w-full', 'md:max-w-max')
     for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('flex-1', 'min-w-0')
   })
 
@@ -376,6 +376,13 @@ describe('AlbumPage — label link (#279)', () => {
     expect(core).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(core)
     expect(onSetRotation).toHaveBeenCalledWith('alb1', null)
+  })
+
+  it('phone: the rotation switch fills the row, with roomier segments (#498)', () => {
+    renderPage({ rotation: null, onSetRotation: vi.fn() })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    expect(group).not.toHaveClass('max-w-max')
+    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('min-h-9', 'md:min-h-7')
   })
 
   it('hides the rotation switch when it cannot be set', () => {
@@ -613,5 +620,34 @@ describe('AlbumPage — no plus for tags (#472)', () => {
     renderPage({ onEditTags: vi.fn() })
     const add = screen.getByRole('button', { name: 'Add tags' })
     expect(add.querySelector('[data-placeholder="tag"]')).not.toBeNull()
+  })
+})
+
+describe('AlbumPage — organized vs history (#498)', () => {
+  const rowsOf = name => [...screen.getByRole('region', { name }).querySelectorAll('dt')].map(d => d.textContent)
+
+  it('Your library holds rotation, tags, genre and decade, in that order', () => {
+    renderPage({ onSetRotation: vi.fn(), genres: ['Art Rock', 'Alternative Rock'], decade: 1990 })
+    expect(rowsOf('Your library')).toEqual(['Rotation', 'Tags', 'Genre', 'Decade'])
+    expect(screen.getByTestId('album-genres')).toHaveTextContent('Art Rock, Alternative Rock')
+    expect(screen.getByTestId('album-decade')).toHaveTextContent('1990s')
+  })
+
+  it('added and plays move to their own History section', () => {
+    renderPage({ onSetRotation: vi.fn() })
+    expect(rowsOf('History')).toEqual(['Added', 'Plays'])
+    expect(rowsOf('Your library')).not.toContain('Added')
+    expect(rowsOf('Your library')).not.toContain('Plays')
+  })
+
+  it('leaves out Genre and Decade when the album has none', () => {
+    renderPage({ onSetRotation: vi.fn(), genres: [], decade: null })
+    expect(rowsOf('Your library')).toEqual(['Rotation', 'Tags'])
+  })
+
+  it('an album outside the library has neither section', () => {
+    renderPage({ inLibrary: false, onAddToLibrary: vi.fn() })
+    expect(screen.queryByRole('region', { name: 'History' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Your library' })).toBeNull()
   })
 })
