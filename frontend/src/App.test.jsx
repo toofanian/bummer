@@ -2240,9 +2240,8 @@ describe('App — album page', () => {
     expect(within(sheet).getByRole('heading', { name: 'Test Album' })).toBeInTheDocument()
     expect(within(sheet).getByText('Warp')).toBeInTheDocument()
     expect(await within(sheet).findByText('Second Song')).toBeInTheDocument()
-    expect(within(sheet).getByTestId('album-tracks-summary')).toHaveTextContent('2 tracks · 5 min')
-    expect(await within(sheet).findByTestId('album-plays')).toHaveTextContent('4')
-    expect(await within(sheet).findByRole('button', { name: 'Rainy Days' })).toBeInTheDocument()
+    expect(await within(sheet).findByRole('img', { name: '4 plays' })).toBeInTheDocument()
+    expect(await within(sheet).findByRole('button', { name: '1 tag' })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Back' })).toHaveTextContent('Library')
 
     await userEvent.click(within(sheet).getByRole('button', { name: 'Back' }))

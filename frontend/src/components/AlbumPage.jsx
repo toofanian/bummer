@@ -11,7 +11,7 @@ import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
 import { ROTATION_LEVELS } from '../lib/rotation'
 import { RotationSymbol, RotationChooser, NoRotationSymbol } from './library/RotationMenu'
-import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
+import { formatReleaseDate } from '../utils/albumDetails'
 
 function formatDay(iso) {
   if (!iso) return null
@@ -35,32 +35,6 @@ function Row({ label, children, testId }) {
     <div className="flex gap-3 py-1.5 text-sm">
       <dt className="w-20 flex-shrink-0 text-text-dim">{label}</dt>
       <dd className="flex-1 min-w-0 text-text" data-testid={testId}>{children}</dd>
-    </div>
-  )
-}
-
-// Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
-function RotationSwitch({ value, onChange }) {
-  return (
-    <div role="radiogroup" aria-label="Rotation" className="flex w-full max-w-max rounded border border-border overflow-hidden">
-      {ROTATION_LEVELS.map((l, i) => {
-        const on = value === l.value
-        return (
-          <button
-            key={l.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            className={`flex-1 min-w-0 min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
-              on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
-            }`}
-            onClick={() => onChange(on ? null : l.value)}
-          >
-            <RotationSymbol level={l.value} size={12} />
-            {l.label}
-          </button>
-        )
-      })}
     </div>
   )
 }
@@ -147,35 +121,27 @@ function Mark({ name, on, label, onClick, children }) {
 
 const LEVEL_WORD = Object.fromEntries(ROTATION_LEVELS.map(l => [l.value, l.label]))
 
-function SectionTitle({ children }) {
-  return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
+function SectionTitle({ id, children }) {
+  return <h3 id={id} className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
-// An outlined pill, the same shape as Play and Add to library; the first tap
-// splits it into a red Remove and Keep in place.
-const PILL = 'inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full text-sm font-semibold cursor-pointer active:scale-95 transition'
-function MinusIcon({ size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M5 12h14" />
-    </svg>
-  )
-}
+// Remove sits at the end of the Added row (#498): a small outlined pill;
+// the first tap swaps it for a red Remove and Keep in place.
+const SMALL_PILL = 'inline-flex items-center justify-center px-3 min-h-8 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition'
 function RemoveFromLibrary({ onRemove }) {
   const [asking, setAsking] = useState(false)
+  if (asking) {
+    return (
+      <span className="flex gap-1.5 flex-shrink-0">
+        <button type="button" className={`${SMALL_PILL} border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
+        <button type="button" className={`${SMALL_PILL} border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    )
+  }
   return (
-    <div className="mt-5 flex gap-2">
-      {asking ? (
-        <>
-          <button type="button" className={`${PILL} flex-1 md:flex-none border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
-          <button type="button" className={`${PILL} flex-1 md:flex-none border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
-        </>
-      ) : (
-        <button type="button" className={`${PILL} w-full md:w-auto border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
-          <MinusIcon size={16} />Remove from library
-        </button>
-      )}
-    </div>
+    <button type="button" aria-label="Remove from library" className={`${SMALL_PILL} flex-shrink-0 border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
+      Remove
+    </button>
   )
 }
 
@@ -196,7 +162,6 @@ export default function AlbumPage({
   onPlayTrack,
   onArtistClick,
   onLabelClick,
-  onOpenCollection,
   rotation = null,
   onSetRotation,
   onCopyLink,
@@ -211,14 +176,13 @@ export default function AlbumPage({
   // Where the album can be heard, from MusicBrainz (#397): [{ service, url }].
   links = [],
   listenCount = null,
+  // The genres and decade the Library filter files the album under (#498).
+  genres = [],
+  decade = null,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
-  const type = formatAlbumType(album.album_type)
-  const trackCount = album.total_tracks ?? tracks?.length
-  const length = formatTotalLength(totalDurationMs(tracks))
   const added = formatDay(album.added_at)
-  const lastPlayed = formatDay(stats?.last_played_at)
   const plays = stats?.play_count ?? listenCount ?? 0
   const tagCount = collections.length
   const isMobile = useIsMobile()
@@ -331,13 +295,13 @@ export default function AlbumPage({
                 <Mark name="played" on={plays > 0} label={plays > 0 ? `${plays} ${plays === 1 ? 'play' : 'plays'}` : 'Not played'}>
                   <PlayMark size={15} />
                 </Mark>
-                <Mark name="tagged" on={tagCount > 0} label={tagCount > 0 ? `${tagCount} ${tagCount === 1 ? 'tag' : 'tags'}` : 'No tags'}
-                  onClick={onEditTags ? el => onEditTags(album, el) : undefined}>
-                  <TagIcon size={17} />
-                </Mark>
                 <Mark name="rotation" on={!!rotation} label={rotation ? `Rotation: ${LEVEL_WORD[rotation] ?? rotation}` : 'No rotation'}
                   onClick={onSetRotation ? el => setRotationAnchor(el.getBoundingClientRect()) : undefined}>
                   {rotation ? <RotationSymbol level={rotation} size={18} /> : <NoRotationSymbol size={18} />}
+                </Mark>
+                <Mark name="tagged" on={tagCount > 0} label={tagCount > 0 ? `${tagCount} ${tagCount === 1 ? 'tag' : 'tags'}` : 'No tags'}
+                  onClick={onEditTags ? el => onEditTags(album, el) : undefined}>
+                  <TagIcon size={17} />
                 </Mark>
                 </>)}
                 </div>
@@ -345,6 +309,8 @@ export default function AlbumPage({
             </div>
 
             <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
+              {/* One short section (#498): rotation, tags and plays already sit
+                  beside Play, so only what they don't show is listed here. */}
               <section>
                 {onCopyLink ? (
                   <div className="flex items-center justify-between">
@@ -353,9 +319,21 @@ export default function AlbumPage({
                   </div>
                 ) : <SectionTitle>About</SectionTitle>}
                 <dl>
-                  {released && <Row label="Released">{released}</Row>}
+                  {released && (
+                    <Row label="Released" testId="album-released">
+                      {released}{inLibrary && decade != null && <span data-testid="album-decade" className="text-text-dim"> · {decade}s</span>}
+                    </Row>
+                  )}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
-                  {type && <Row label="Type">{type}</Row>}
+                  {inLibrary && genres.length > 0 && <Row label="Genre" testId="album-genres">{genres.join(', ')}</Row>}
+                  {inLibrary && (added || onRemoveFromLibrary) && (
+                    <Row label="Added" testId="album-added">
+                      <span className="flex items-center justify-between gap-3 -my-1">
+                        <span>{added}</span>
+                        {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
+                      </span>
+                    </Row>
+                  )}
                   {links.length > 0 && (
                     <Row label="Open in" testId="album-open-in">
                       <span className="flex flex-wrap gap-x-3 gap-y-1">
@@ -367,62 +345,9 @@ export default function AlbumPage({
                       </span>
                     </Row>
                   )}
-                  {trackCount != null && (
-                    <Row label="Tracks" testId="album-tracks-summary">
-                      {trackCount} {trackCount === 1 ? 'track' : 'tracks'}{length ? ` · ${length}` : ''}
-                    </Row>
-                  )}
                 </dl>
-                {album.copyright && (
-                  <p data-testid="album-copyright" className="text-xs text-text-dim mt-2">{album.copyright}</p>
-                )}
               </section>
 
-              {inLibrary && <section>
-                <SectionTitle>Your library</SectionTitle>
-                <dl>
-                  {onSetRotation && (
-                    <Row label="Rotation">
-                      <RotationSwitch value={rotation} onChange={level => onSetRotation(album.service_id, level)} />
-                    </Row>
-                  )}
-                  {added && <Row label="Added">{added}</Row>}
-                  {stats && (
-                    <Row label="Plays" testId="album-plays">
-                      {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
-                    </Row>
-                  )}
-                  {(collections.length > 0 || onEditTags) && (
-                    <Row label="Tags">
-                      <div className="flex flex-wrap gap-1.5">
-                        {collections.map(c => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            className="px-2.5 py-1 rounded-full bg-surface-2 border border-border text-xs text-text cursor-pointer hover:border-accent"
-                            onClick={() => onOpenCollection(c.id)}
-                          >
-                            {c.name}
-                          </button>
-                        ))}
-                        {/* Opens the same tag sheet as the album tile's menu (#407). */}
-                        {onEditTags && (
-                          <button
-                            type="button"
-                            aria-label="Add tags"
-                            title="Add tags"
-                            className="tap-target inline-flex items-center justify-center w-7 min-h-[26px] p-0 bg-transparent border-none text-text-dim cursor-pointer hover:bg-transparent hover:text-text"
-                            onClick={e => onEditTags(album, e.currentTarget)}
-                          >
-                            <span data-placeholder="tag" className="flex opacity-40"><TagIcon size={16} /></span>
-                          </button>
-                        )}
-                      </div>
-                    </Row>
-                  )}
-                </dl>
-                {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
-              </section>}
             </div>
           </aside>
 
