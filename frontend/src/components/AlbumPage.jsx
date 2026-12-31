@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
-import { LinkIcon, PlusIcon, CheckIcon, PlayIcon as PlayMark, TagIcon } from './icons'
+import { LinkIcon, CheckIcon, PlayIcon as PlayMark, TagIcon } from './icons'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
 import { ROTATION_LEVELS } from '../lib/rotation'
-import { RotationSymbol, RotationChooser } from './library/RotationMenu'
+import { RotationSymbol, RotationChooser, NoRotationSymbol } from './library/RotationMenu'
 import { formatReleaseDate, formatAlbumType, totalDurationMs, formatTotalLength } from '../utils/albumDetails'
 
 function formatDay(iso) {
@@ -108,16 +108,6 @@ function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
       </button>
       </>)}
     </div>
-  )
-}
-
-// Faint chevrons for an album with no rotation level yet.
-const CHEVRONS = [14.5, 10.25, 6]
-function NoRotationSymbol({ size }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
-      {CHEVRONS.map(y => <path key={y} d={`M2 ${y} 8 ${y - 4.5} 14 ${y} 14 ${y - 2.4} 8 ${y - 6.9} 2 ${y - 2.4}Z`} fill="currentColor" />)}
-    </svg>
   )
 }
 
@@ -350,10 +340,10 @@ export default function AlbumPage({
                             type="button"
                             aria-label="Add tags"
                             title="Add tags"
-                            className="inline-flex items-center justify-center w-7 min-h-[26px] p-0 rounded-full bg-transparent border border-dashed border-border text-text-dim cursor-pointer hover:border-accent hover:text-text"
+                            className="tap-target inline-flex items-center justify-center w-7 min-h-[26px] p-0 bg-transparent border-none text-text-dim cursor-pointer hover:bg-transparent hover:text-text"
                             onClick={e => onEditTags(album, e.currentTarget)}
                           >
-                            <PlusIcon size={12} />
+                            <span data-placeholder="tag" className="flex opacity-40"><TagIcon size={16} /></span>
                           </button>
                         )}
                       </div>

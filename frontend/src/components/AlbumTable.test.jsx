@@ -699,7 +699,7 @@ describe('AlbumTable mobile card list', () => {
     expect(onEditTags).toHaveBeenCalledWith(ALBUMS[0], expect.any(HTMLElement))
   })
 
-  it('badge shows the tag count, or + with none', () => {
+  it('badge shows the tag count, or a faint tag icon with none, not a plus (#472)', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
@@ -709,7 +709,9 @@ describe('AlbumTable mobile card list', () => {
       />
     )
     expect(screen.getByRole('button', { name: '2 tags' }).textContent).toBe('2')
-    expect(screen.getAllByRole('button', { name: 'Add tag' })[0].textContent).toBe('+')
+    const empty = screen.getAllByRole('button', { name: 'Add tag' })[0]
+    expect(empty.textContent).toBe('')
+    expect(empty.querySelector('[data-placeholder="tag"]')).not.toBeNull()
   })
 
   it('shows equalizer overlay on album art when playing on mobile', () => {
@@ -782,7 +784,7 @@ describe('AlbumTable selection via + button (desktop)', () => {
     expect(onEditTags).toHaveBeenCalledWith(ALBUMS[0], expect.any(HTMLElement))
   })
 
-  it('badge shows the tag count, or + with none', () => {
+  it('badge shows the tag count, or a faint tag icon with none, not a plus (#472)', () => {
     render(
       <AlbumTable
         albums={ALBUMS}
@@ -792,7 +794,9 @@ describe('AlbumTable selection via + button (desktop)', () => {
       />
     )
     expect(screen.getByRole('button', { name: '2 tags' }).textContent).toBe('2')
-    expect(screen.getAllByRole('button', { name: 'Add tag' })[0].textContent).toBe('+')
+    const empty = screen.getAllByRole('button', { name: 'Add tag' })[0]
+    expect(empty.textContent).toBe('')
+    expect(empty.querySelector('[data-placeholder="tag"]')).not.toBeNull()
   })
 
   it('does not render + button when onEditTags is not provided', () => {

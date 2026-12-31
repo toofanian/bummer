@@ -6,7 +6,8 @@ import { formatAddedShort, activeColumnFor } from '../../lib/organize'
 import { yearOf, plural } from '../../lib/libraryGroups'
 import NowPlayingBadge from '../NowPlayingBadge'
 import { rotationLabel } from '../../lib/rotation'
-import { RotationSymbol } from './RotationMenu'
+import { RotationSymbol, NoRotationSymbol } from './RotationMenu'
+import { TagIcon } from '../icons'
 import { useLongPress } from '../../hooks/useLongPress'
 
 // Desktop list columns: cover, title/artist, Year, Added, Plays, Rotation
@@ -74,7 +75,7 @@ export function TagBadge({ album, count, onEditTags, className = '' }) {
       } ${className}`}
       onClick={e => { e.stopPropagation(); onEditTags?.(album, e.currentTarget) }}
     >
-      {count > 0 ? count : '+'}
+      {count > 0 ? count : <span data-placeholder="tag" className="flex opacity-40"><TagIcon size={14} /></span>}
     </button>
   )
 }
@@ -134,7 +135,7 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
         } ${label ? 'text-text' : 'text-text-dim'}`}
         onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
       >
-        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : '—'}
+        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : <span className="flex opacity-30"><NoRotationSymbol size={isMobile ? 17 : 16} /></span>}
       </button>
     </div>
   )

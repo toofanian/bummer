@@ -13,20 +13,11 @@ import { TabStack, TabPane } from './TabPanes'
 import { useScrollPager } from '../hooks/useScrollPager'
 import { buildTimeline, localDay } from '../lib/historyTimeline'
 import { PlayIcon, TagIcon } from './icons'
-import { RotationSymbol } from './library/RotationMenu'
+import { RotationSymbol, NoRotationSymbol } from './library/RotationMenu'
 
 // What the user did with a changed album (#469): played it, tagged it, gave
 // it a rotation level. Lit when done, faint when not, so albums added and
 // never touched stand out.
-const CHEVRONS = [14.5, 10.25, 6]
-function NoRotationSymbol() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      {CHEVRONS.map(y => <path key={y} d={`M2 ${y} 8 ${y - 4.5} 14 ${y} 14 ${y - 2.4} 8 ${y - 6.9} 2 ${y - 2.4}Z`} fill="currentColor" />)}
-    </svg>
-  )
-}
-
 function Mark({ name, on, children }) {
   return (
     <span data-mark={name} data-on={on ? 'true' : 'false'}
@@ -42,7 +33,7 @@ function CurationMarks({ played, tagged, rotation }) {
     <span role="img" aria-label={label} className="flex items-center gap-1.5 flex-shrink-0">
       <Mark name="played" on={played}><PlayIcon size={11} /></Mark>
       <Mark name="tagged" on={tagged}><TagIcon size={13} /></Mark>
-      <Mark name="rotation" on={!!rotation}>{rotation ? <RotationSymbol level={rotation} size={14} /> : <NoRotationSymbol />}</Mark>
+      <Mark name="rotation" on={!!rotation}>{rotation ? <RotationSymbol level={rotation} size={14} /> : <NoRotationSymbol size={14} />}</Mark>
     </span>
   )
 }

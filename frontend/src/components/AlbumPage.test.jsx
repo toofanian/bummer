@@ -533,3 +533,11 @@ describe('AlbumPage — curation marks beside Play (#472)', () => {
     expect(h.getByRole('img', { name: 'No rotation' })).toBeInTheDocument()
   })
 })
+
+describe('AlbumPage — no plus for tags (#472)', () => {
+  it('the Your library add-tags button is a faint tag icon, not a plus', () => {
+    renderPage({ onEditTags: vi.fn() })
+    const add = screen.getByRole('button', { name: 'Add tags' })
+    expect(add.querySelector('[data-placeholder="tag"]')).not.toBeNull()
+  })
+})
