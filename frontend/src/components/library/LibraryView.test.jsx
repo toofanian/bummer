@@ -519,6 +519,17 @@ describe('LibraryView (desktop)', () => {
 describe('LibraryView (phone)', () => {
   beforeEach(() => setMobile(true))
 
+  it('pressing the tag or rotation button in a row lights the button, not the whole row (#472)', () => {
+    renderView({ rotationMap: { a1: 'core' }, onSetRotation: vi.fn() })
+    const row = screen.getByTestId('library-row-a1')
+    // The row's pressed colour is skipped while one of its buttons is the one pressed.
+    expect(row.className).not.toMatch(/(^|\s)active:bg-selected/)
+    expect(row.className).toContain('[&:active:not(:has(button:active))]:bg-selected')
+    for (const name of [/^Rotation:/, /tags?$/]) {
+      expect(within(row).getByRole('button', { name }).className).toMatch(/active:bg-/)
+    }
+  })
+
   it('shows full-width tabs, then the filter button and Organize by in one row, no sidebar', () => {
     renderView()
     expect(screen.queryByRole('tree')).not.toBeInTheDocument()
