@@ -18,6 +18,7 @@ export const USER_DATA_KEYS = [
   'spotify_pending_client_id',
   'bsi_home_cache',
   'bsi_sync_fingerprint',
+  'bsi_saved_albums',
   // Onboarding wizard step and Client ID; not keyed by user (#318).
   'bummer_onboarding',
   // First-time walkthrough still to show (#355).

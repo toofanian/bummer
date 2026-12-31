@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
-import { LinkIcon, CheckIcon, PlayIcon as PlayMark, TagIcon } from './icons'
+import { LinkIcon, CheckIcon, PlayIcon as PlayMark, PlusIcon, TagIcon } from './icons'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
@@ -141,6 +141,34 @@ function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
+// An outlined pill, the same shape as Play and Add to library; the first tap
+// splits it into a red Remove and Keep in place.
+const PILL = 'inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full text-sm font-semibold cursor-pointer active:scale-95 transition'
+function MinusIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M5 12h14" />
+    </svg>
+  )
+}
+function RemoveFromLibrary({ onRemove }) {
+  const [asking, setAsking] = useState(false)
+  return (
+    <div className="mt-5 flex gap-2">
+      {asking ? (
+        <>
+          <button type="button" className={`${PILL} flex-1 md:flex-none border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
+          <button type="button" className={`${PILL} flex-1 md:flex-none border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
+        </>
+      ) : (
+        <button type="button" className={`${PILL} w-full md:w-auto border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
+          <MinusIcon size={16} />Remove from library
+        </button>
+      )}
+    </div>
+  )
+}
+
 /**
  * Album page (#208). Clicking an album anywhere in the app opens this page
  * in the main content area; playback starts from its Play button or a track.
@@ -163,6 +191,13 @@ export default function AlbumPage({
   onSetRotation,
   onCopyLink,
   onEditTags,
+  // A catalogue album that isn't saved (#365): Add to library instead of
+  // the library details.
+  inLibrary = true,
+  onAddToLibrary,
+  adding = false,
+  // Takes the album out of the library, and out of Spotify (#397).
+  onRemoveFromLibrary,
   listenCount = null,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
@@ -269,6 +304,18 @@ export default function AlbumPage({
                   <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
                   Play
                 </button>
+                {!inLibrary && onAddToLibrary && (
+                  <button
+                    type="button"
+                    disabled={adding}
+                    onClick={() => onAddToLibrary(album)}
+                    className="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full border border-solid border-border bg-transparent text-text font-semibold text-sm cursor-pointer hover:bg-hover active:scale-95 transition disabled:opacity-60 disabled:cursor-default"
+                  >
+                    <PlusIcon size={16} aria-hidden="true" />
+                    {adding ? 'Adding…' : 'Add to library'}
+                  </button>
+                )}
+                {inLibrary && (<>
                 <Mark name="played" on={plays > 0} label={plays > 0 ? `${plays} ${plays === 1 ? 'play' : 'plays'}` : 'Not played'}>
                   <PlayMark size={15} />
                 </Mark>
@@ -280,6 +327,7 @@ export default function AlbumPage({
                   onClick={onSetRotation ? el => setRotationAnchor(el.getBoundingClientRect()) : undefined}>
                   {rotation ? <RotationSymbol level={rotation} size={18} /> : <NoRotationSymbol size={18} />}
                 </Mark>
+                </>)}
                 </div>
               </div>
             </div>
@@ -307,7 +355,7 @@ export default function AlbumPage({
                 )}
               </section>
 
-              <section>
+              {inLibrary && <section>
                 <SectionTitle>Your library</SectionTitle>
                 <dl>
                   {onSetRotation && (
@@ -350,7 +398,8 @@ export default function AlbumPage({
                     </Row>
                   )}
                 </dl>
-              </section>
+                {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
+              </section>}
             </div>
           </aside>
 

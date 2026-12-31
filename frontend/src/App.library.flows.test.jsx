@@ -238,3 +238,21 @@ describe('tabs and Home', () => {
     expect(harness.callsTo('GET', '/library/albums').length).toBe(albumsLoads)
   })
 })
+
+describe('albums saved from the catalogue (#397)', () => {
+  it('show in the library next to the synced albums', async () => {
+    demo.backend.handle('POST', '/library/albums', {
+      album: {
+        service_id: 'mb:f5093c06-23e3-404f-aeaa-40f72885ee3a',
+        name: 'Blue Train',
+        artists: [{ id: 'mb:b625448e-bf4a-41c3-a421-72ad46cdb831', name: 'Catalogue Test Artist' }],
+        release_date: '1958-01',
+        image_url: 'https://coverartarchive.org/release-group/f5093c06-23e3-404f-aeaa-40f72885ee3a/front-500',
+        album_type: 'album',
+      },
+    })
+    render(<App />)
+    await openLibraryTab('Artists')
+    await waitFor(() => expect(rowCounts('artist')).toContainEqual({ name: 'Catalogue Test Artist', count: 1 }))
+  })
+})

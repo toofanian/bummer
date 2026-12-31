@@ -82,10 +82,12 @@ export async function syncLibrary(api, { userId, hasServerCache, now = Date.now(
     accumulated = accumulated.concat(page.albums ?? [])
   }
 
-  // Atomic commit: one write with every album.
+  // Atomic commit: one write with every album. With the total Spotify gave,
+  // so a sync that came back short (a page shifted by a change mid-sync)
+  // keeps the albums it missed instead of reading them as removed.
   const commit = await api('/library/sync-complete', {
     method: 'POST',
-    body: JSON.stringify({ albums: accumulated }),
+    body: JSON.stringify({ albums: accumulated, expected_total: page.spotify_total }),
     timeoutMs: SYNC_TIMEOUT_MS,
   })
 

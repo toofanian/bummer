@@ -35,6 +35,8 @@ describe('syncLibrary', () => {
     const result = await syncLibrary(api, { userId: 'u1', hasServerCache: true, now: NOW })
     expect(calls.filter(c => c[1] === '/library/sync').map(c => c[2].offset)).toEqual([0, 50, 100])
     expect(calls.find(c => c[1] === '/library/sync-complete')[2].albums).toHaveLength(120)
+    // The server keeps albums a short sync didn't see instead of removing them.
+    expect(calls.find(c => c[1] === '/library/sync-complete')[2].expected_total).toBe(120)
     expect(result.skipped).toBe(false)
     expect(result.albums).toHaveLength(120)
   })

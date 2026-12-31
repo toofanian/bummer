@@ -118,6 +118,8 @@ class TestPreviewLogin:
         assert "state=" in redirect_url
         # Album plays are counted from the recently played list (#419).
         assert "user-read-recently-played" in unquote_plus(redirect_url)
+        # Saving and removing albums in Bummer does it in Spotify too (#397).
+        assert "user-library-modify" in unquote_plus(redirect_url)
 
     @patch.dict("os.environ", _env_vars(), clear=False)
     def test_preview_login_rejects_invalid_origin(self):

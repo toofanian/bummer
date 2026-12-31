@@ -25,6 +25,7 @@ from routers import (
     onboarding,
     playback,
     release_notes,
+    saved_albums,
     startup,
 )
 from spotify_client import (
@@ -203,6 +204,7 @@ app.include_router(auth_proxy.router)
 app.include_router(apple_music_auth.router)
 app.include_router(home.router)
 app.include_router(library.router)
+app.include_router(saved_albums.router)
 app.include_router(metadata.router)
 app.include_router(playback.router)
 app.include_router(digest.router)

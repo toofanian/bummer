@@ -996,3 +996,17 @@ def test_history_without_the_gaps_table_still_returns_plays():
         assert len(res.json()["days"]) == 1
     finally:
         clear_overrides()
+
+
+def test_resolve_album_metadata_never_asks_spotify_for_catalogue_albums():
+    # A removed catalogue album (mb: key, #397) isn't in the cache any more;
+    # Spotify doesn't know it, so it isn't asked.
+    from routers.digest import _resolve_album_metadata
+
+    sp = MagicMock()
+    key = "mb:f5093c06-23e3-404f-aeaa-40f72885ee3a"
+
+    result = _resolve_album_metadata([key], ALBUM_CACHE, sp)
+
+    sp.albums.assert_not_called()
+    assert result == [_null_album(key)]

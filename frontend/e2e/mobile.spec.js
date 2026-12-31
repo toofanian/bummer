@@ -407,7 +407,11 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
     await page.waitForTimeout(200)
     return before > 50 && before === await pane.evaluate(el => el.scrollTop)
   }).toBe(true)
+  // Bring the label to the middle, clear of the pinned header, so the tap
+  // below doesn't scroll to reach it.
+  await label.evaluate(el => el.scrollIntoView({ block: 'center' }))
   const scrolled = await pane.evaluate(el => el.scrollTop)
+  expect(scrolled).toBeGreaterThan(50)
 
   await label.tap()
   await expect(page.getByTestId('label-meta')).toBeVisible()

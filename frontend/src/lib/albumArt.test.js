@@ -98,3 +98,21 @@ describe('full-size art for downscaled covers', () => {
     expect(albumArt('blob:other', 640)).toBe('blob:other')
   })
 })
+
+describe('Cover Art Archive covers (#397)', () => {
+  const caa = s => `https://coverartarchive.org/release-group/abc/front-${s}`
+
+  it('albumArt picks the smallest size at least as big', () => {
+    expect(albumArt(caa(500), 200)).toBe(caa(250))
+    expect(albumArt(caa(500), 640)).toBe(caa(1200))
+    expect(albumArt(caa(250), 400)).toBe(caa(500))
+  })
+
+  it('albumArtProps gives grid tiles 250 and 500, capped like Spotify covers', () => {
+    expect(albumArtProps(caa(500), 200, 500)).toEqual({
+      src: caa(250),
+      srcSet: `${caa(250)} 250w, ${caa(500)} 500w`,
+      sizes: '200px',
+    })
+  })
+})

@@ -10,20 +10,24 @@ const KINDS = {
   ab676161: { codes: { 640: '0000e5eb', 320: '00005174', 160: '0000f178' } },
 }
 
+// Cover Art Archive (#397) serves each cover at 250, 500 and 1200px.
+const CAA_IMAGE = /^(https:\/\/coverartarchive\.org\/release-group\/[0-9a-f-]+\/front)-(250|500|1200)$/
+
 function parse(url) {
   if (typeof url !== 'string') return null
+  const caa = CAA_IMAGE.exec(url)
+  if (caa) return { sizes: [250, 500, 1200], small: 250, at: s => `${caa[1]}-${s}` }
   const m = SPOTIFY_IMAGE.exec(url)
   if (!m) return null
   const kind = KINDS[m[1]]
   if (!Object.values(kind.codes).includes(m[2])) return null
   const sizes = Object.keys(kind.codes).map(Number).sort((a, b) => a - b)
-  return { prefix: m[1], hash: m[3], kind, sizes }
+  return { sizes, small: 300, at: s => `https://i.scdn.co/image/${m[1]}${kind.codes[s]}${m[3]}` }
 }
 
 // The available size closest to `size` without going under it (else the largest).
-function build({ prefix, hash, kind, sizes }, size) {
-  const pick = sizes.find(s => s >= size) ?? sizes[sizes.length - 1]
-  return `https://i.scdn.co/image/${prefix}${kind.codes[pick]}${hash}`
+function build({ sizes, at }, size) {
+  return at(sizes.find(s => s >= size) ?? sizes[sizes.length - 1])
 }
 
 // Covers that were downscaled for lists, mapped to their full-size art. Only
@@ -60,7 +64,7 @@ export function albumArtProps(url, display, maxSize = Infinity) {
   const allowed = p.sizes.filter(s => s <= cap)
   const large = typeof display === 'number' && display > 300
   return {
-    src: build(p, Math.min(large ? 640 : 300, cap)),
+    src: build(p, Math.min(large ? 640 : p.small, cap)),
     srcSet: allowed.map(s => `${build(p, s)} ${s}w`).join(', '),
     sizes,
   }

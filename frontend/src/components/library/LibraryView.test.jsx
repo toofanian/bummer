@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor, act, cleanup } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
 import { swipeToPage } from '../../test/swipe'
@@ -53,6 +53,8 @@ function renderView(props = {}) {
   )
   return handlers
 }
+
+function cleanupAndRender(props) { cleanup(); return renderView(props) }
 
 const rowNames = () => screen.getAllByTestId(/^library-row-/).map(r => r.getAttribute('data-testid').replace('library-row-', ''))
 
@@ -504,6 +506,23 @@ describe('LibraryView (desktop)', () => {
     expect(onSearchChange).toHaveBeenCalledWith('quarry')
   })
 
+  it('search matches names only: albums by title or artist, artists by name, labels by name', () => {
+    renderView({ tab: 'albums', search: 'gravel' })
+    expect(screen.queryAllByTestId(/^library-row-/)).toHaveLength(0)
+  })
+
+  it('Artists search matches the artist name, not their album titles', () => {
+    renderView({ tab: 'artists', search: 'quarry' })
+    expect(screen.queryByText('Basalt')).toBeNull()
+  })
+
+  it('Labels search matches the label name, not its artists or albums', () => {
+    renderView({ tab: 'labels', search: 'kwame' })
+    expect(screen.queryByText('Blue Lantern')).toBeNull()
+    cleanupAndRender({ tab: 'labels', search: 'lantern' })
+    expect(screen.getByText('Blue Lantern')).toBeInTheDocument()
+  })
+
   it('applies the search text', () => {
     renderView({ search: 'quar' })
     expect(rowNames()).toEqual(['a2'])
@@ -608,6 +627,22 @@ describe('LibraryView (phone)', () => {
     expect(screen.getByRole('button', { name: 'Filter: All albums' }).className).not.toContain('text-accent')
   })
 
+  it('scrolling the results closes the keyboard and keeps the search (#471)', () => {
+    render(<SearchHarness tab="albums" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const box = screen.getByRole('textbox', { name: 'Search…' })
+    fireEvent.change(box, { target: { value: 'quar' } })
+    expect(box).toHaveFocus()
+    fireEvent.touchMove(screen.getByTestId('library-row-a2'))
+    expect(box).not.toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('quar')
+    expect(rowNames()).toEqual(['a2'])
+    // Tapping the field brings the keyboard back.
+    box.focus()
+    fireEvent.touchMove(box)
+    expect(box).toHaveFocus()
+  })
+
   it('keeps the bar open when it comes back with search text (#292)', () => {
     renderView({ search: 'quar', onSearchChange: vi.fn() })
     expect(screen.getByRole('textbox', { name: 'Search…' })).toHaveValue('quar')
@@ -709,5 +744,149 @@ describe('LibraryView (phone)', () => {
   it('shows no column bar when organized by None', () => {
     renderView()
     expect(screen.queryAllByTestId(/^library-group-/)).toHaveLength(0)
+  })
+})
+
+describe('LibraryView — search: your library, then more (#397)', () => {
+  const spotify = over => ({
+    name: 'Spotify',
+    albums: vi.fn(async () => [
+      { service_id: 'sp-q', name: 'Quarry', artists: [{ name: 'Basalt' }], album_type: 'album', release_date: '2013', image_url: null },
+      { service_id: 'sp-new', name: 'Quarry Live', artists: [{ name: 'Basalt' }], label: 'Gravel Pit Records', album_type: 'album', release_date: '2016', image_url: null },
+    ]),
+    artists: vi.fn(async () => [{ id: 'B0', name: 'Basalt', image_url: null }, { id: 'B1', name: 'Basalt Choir', image_url: null }]),
+    labels: null,
+    ...over,
+  })
+  const musicbrainz = over => spotify({
+    name: null,
+    labels: vi.fn(async () => [{ id: 'mb:g', name: 'Gravel Pit Records' }, { id: 'mb:h', name: 'Gravel Hill' }]),
+    ...over,
+  })
+
+  async function renderWithCatalog({ mobile = false, tab = 'albums', more = spotify(), onOpenArtist = vi.fn(), onOpenLabel = vi.fn() } = {}) {
+    setMobile(mobile)
+    const { CatalogProvider } = await import('../catalog/CatalogContext')
+    const { libraryIndex } = await import('../../lib/catalog')
+    const ctx = { catalog: {}, more, index: libraryIndex(albums), savingIds: new Set(), libraryArtists: new Set(albums.flatMap(a => a.artists)), onSave: vi.fn(), onOpenAlbum: vi.fn(), onOpenArtist, onOpenLabel }
+    function Harness() {
+      const [text, setText] = useState('')
+      return (
+        <CatalogProvider value={ctx}>
+          <LibraryView tab={tab} albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} search={text} onSearchChange={setText} onTabChange={() => {}} />
+        </CatalogProvider>
+      )
+    }
+    render(<Harness />)
+    return { more, ctx }
+  }
+  const type = text => {
+    const box = screen.queryByPlaceholderText('Search…') ?? (fireEvent.click(screen.getByRole('button', { name: 'Search' })), screen.getByPlaceholderText('Search…'))
+    fireEvent.change(box, { target: { value: text } })
+  }
+
+  it('Albums: your matching albums, then more albums on the service, without the ones you have; no switch', async () => {
+    const { more } = await renderWithCatalog()
+    type('quar')
+    expect(screen.queryByRole('radiogroup', { name: 'Search in' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a2'])
+    expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+    expect(await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.queryByTestId('spotify-album-sp-q')).toBeNull()
+    expect(more.albums).toHaveBeenCalledWith('quar')
+    expect(more.artists).not.toHaveBeenCalled()
+  })
+
+  it('more albums follow the view: rows in list view, tiles in grid view', async () => {
+    await renderWithCatalog()
+    type('quar')
+    const row = await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'list')
+    expect(within(row).getByRole('button', { name: 'Add Quarry Live to library' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'grid')
+    expect(screen.getByTestId('spotify-album-sp-new')).toBeInTheDocument()
+  })
+
+  it('while more albums load, the placeholder follows the view too', async () => {
+    await renderWithCatalog({ more: spotify({ albums: vi.fn(() => new Promise(() => {})) }) })
+    type('quar')
+    const loading = await screen.findByTestId('search-more-loading', {}, { timeout: 2000 })
+    expect(loading).toHaveAttribute('data-view', 'list')
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(screen.getByTestId('search-more-loading')).toHaveAttribute('data-view', 'grid')
+  })
+
+  it('more album rows read like library rows: artist · label under the name, year on the right', async () => {
+    await renderWithCatalog()
+    type('quar')
+    const row = await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })
+    expect(within(row).getByText('Basalt · Gravel Pit Records')).toBeInTheDocument()
+    expect(within(row).getByTestId('album-year')).toHaveTextContent('2016')
+  })
+
+  it('more artists follow the view too', async () => {
+    localStorage.setItem('library_view_mode', 'grid')
+    await renderWithCatalog({ tab: 'artists' })
+    type('basalt')
+    await screen.findByText('Basalt Choir', {}, { timeout: 2000 })
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'grid')
+  })
+
+  it('Artists: only artists, yours first, then more on the service', async () => {
+    const onOpenArtist = vi.fn()
+    await renderWithCatalog({ tab: 'artists', onOpenArtist })
+    type('basalt')
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument()
+    const choir = await screen.findByText('Basalt Choir', {}, { timeout: 2000 })
+    // Basalt is in the library, so it is listed once, under Your library.
+    expect(screen.getAllByText('Basalt')).toHaveLength(1)
+    fireEvent.click(choir)
+    expect(onOpenArtist).toHaveBeenCalledWith({ id: 'B1', name: 'Basalt Choir' })
+    expect(screen.queryByTestId(/^spotify-album-/)).toBeNull()
+  })
+
+  it('Labels with Spotify: your labels, then a quiet line that Spotify has no label search', async () => {
+    const { more } = await renderWithCatalog({ tab: 'labels' })
+    type('gravel')
+    expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+    expect(screen.getByText('Not supported by Spotify.')).toBeInTheDocument()
+    expect(more.albums).not.toHaveBeenCalled()
+  })
+
+  it('Labels with no service: "More music" lists catalogue labels you don\'t have', async () => {
+    const onOpenLabel = vi.fn()
+    await renderWithCatalog({ tab: 'labels', more: musicbrainz(), onOpenLabel })
+    type('gravel')
+    expect(screen.getByRole('heading', { name: 'More music' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByText('Gravel Hill', {}, { timeout: 2000 }))
+    expect(onOpenLabel).toHaveBeenCalledWith('Gravel Hill')
+    expect(screen.getAllByText('Gravel Pit Records')).toHaveLength(1)
+  })
+
+  it('with nothing of yours matching, shows only the more section', async () => {
+    await renderWithCatalog({ more: spotify({ albums: vi.fn(async () => []) }) })
+    type('zzz')
+    expect(screen.queryByRole('heading', { name: 'Your library' })).toBeNull()
+    expect(screen.queryByText(/No albums match/)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+    expect(await screen.findByText('Nothing more for “zzz”.', {}, { timeout: 2000 })).toBeInTheDocument()
+  })
+
+  it('phone: the same list in the open tab, and only the open tab searches', async () => {
+    const { more } = await renderWithCatalog({ mobile: true })
+    type('quar')
+    expect(screen.queryByRole('radiogroup', { name: 'Search in' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+    expect(await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(more.artists).not.toHaveBeenCalled()
+  })
+
+  it('has no more section without the catalog', () => {
+    renderView({ search: 'quar', onSearchChange: vi.fn() })
+    expect(screen.queryByRole('heading', { name: /More/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Your library' })).toBeNull()
   })
 })

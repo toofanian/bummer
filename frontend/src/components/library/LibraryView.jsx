@@ -5,7 +5,6 @@ import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/orga
 import { buildTagTree } from '../../lib/tagTree'
 import { builtInFilters, facetCounts, filterLabel, filterLibraryAlbums, isFilterTab, livePicks, togglePick } from '../../lib/libraryFilter'
 import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
-import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import { albumSubject } from '../../lib/sheetSubject'
@@ -17,7 +16,20 @@ import LibraryFilter, { ActivePicks } from './LibraryFilter'
 import LibraryAlbumList from './LibraryAlbumList'
 import LibraryGroupList from './LibraryGroupList'
 import { RotationOptions, RotationPopover } from './RotationMenu'
+import { groupByLabel } from '../../lib/labels'
+import { useCatalog } from '../catalog/CatalogContext'
+import SearchMore, { SearchHeading } from '../catalog/SearchMore'
 
+const searchKey = s => String(s ?? '').trim().toLowerCase()
+function searchAlbumNames(albums, search) {
+  const q = searchKey(search)
+  if (!q) return albums
+  return albums.filter(a => a.name.toLowerCase().includes(q) || (a.artists ?? []).some(n => String(n).toLowerCase().includes(q)))
+}
+function nameMatches(rows, search) {
+  const q = searchKey(search)
+  return q ? rows.filter(r => r.name.toLowerCase().includes(q)) : rows
+}
 
 const VIEW_MODES = [
   { value: 'list', label: 'List view', icon: ListIcon },
@@ -203,6 +215,15 @@ function LibraryView({
   // The Filter sheet's open tab (#439), kept for next time.
   const [filterTab, setFilterTab] = useStoredState('library_filter_tab', isFilterTab, 'tags')
   const rowRef = useRef(null)
+  // Phone (#471): scrolling the results puts the keyboard away, so only the
+  // results move and the app doesn't slide under it. The text stays.
+  const searchInputRef = useRef(null)
+  function dropKeyboard(e) {
+    const input = searchInputRef.current
+    if (!input || document.activeElement !== input) return
+    if (rowRef.current?.contains(e.target)) return
+    input.blur()
+  }
   // Phone: the search bar replaces the control row while open. It stays open
   // when the view comes back with search text.
   const [searchOpen, setSearchOpen] = useState(() => !!search)
@@ -210,6 +231,14 @@ function LibraryView({
     setSearchOpen(false)
     onSearchChange?.('')
   }
+  // Search shows your matches, then more of the same kind from the
+  // service's catalogue (or MusicBrainz), in one list (#397).
+  const catalog = useCatalog()
+  const searchingMore = !!catalog?.more && !!onSearchChange && !!search.trim()
+  const ownLabels = useMemo(
+    () => (searchingMore ? groupByLabel(albums, labelAliases).filter(g => g.kind === 'label').map(g => g.name) : []),
+    [searchingMore, albums, labelAliases],
+  )
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
   const ctx = useMemo(
@@ -231,10 +260,10 @@ function LibraryView({
   const labelOf = useCallback(p => filterLabel(p, ctx), [ctx])
 
   const tree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
-  const shown = useMemo(() => {
-    const filtered = filterLibraryAlbums(albums, picks, ctx)
-    return filterAlbums(filtered, search)
-  }, [albums, picks, ctx, search])
+  // Search matches names only, the way the catalogue search does (#397):
+  // albums by title or artist, artists by name, labels by name.
+  const picked = useMemo(() => filterLibraryAlbums(albums, picks, ctx), [albums, picks, ctx])
+  const shown = useMemo(() => searchAlbumNames(picked, search), [picked, search])
   const counts = useMemo(() => facetCounts(albums, picks, ctx), [albums, picks, ctx])
 
   // The Rotation menu for one row (#312): a popover on desktop, a sheet on the phone.
@@ -270,12 +299,12 @@ function LibraryView({
     [buildAlbums, shown, albumMode, listenCounts],
   )
   const artistRows = useMemo(
-    () => (buildArtists ? buildArtistRows(albums, shown, listenCounts, labelAliases) : []),
-    [buildArtists, albums, shown, listenCounts, labelAliases],
+    () => (buildArtists ? nameMatches(buildArtistRows(albums, picked, listenCounts, labelAliases), search) : []),
+    [buildArtists, albums, picked, search, listenCounts, labelAliases],
   )
   const labelRows = useMemo(
-    () => (buildLabels ? buildLabelRows(albums, shown, listenCounts, labelAliases) : []),
-    [buildLabels, albums, shown, listenCounts, labelAliases],
+    () => (buildLabels ? nameMatches(buildLabelRows(albums, picked, listenCounts, labelAliases), search) : []),
+    [buildLabels, albums, picked, search, listenCounts, labelAliases],
   )
   const artistGroups = useMemo(() => organizeGroupRows(artistRows, artistMode), [artistRows, artistMode])
   const labelGroups = useMemo(() => organizeGroupRows(labelRows, labelMode), [labelRows, labelMode])
@@ -306,6 +335,20 @@ function LibraryView({
   }
 
   function renderList(id) {
+    const own = renderOwnList(id)
+    if (!searchingMore) return own
+    const hasOwn = !emptyFor(id)
+    return (
+      <>
+        {hasOwn && <SearchHeading>Your library</SearchHeading>}
+        {hasOwn && own}
+        {/* Only the open tab asks the catalogue. */}
+        {(!isMobile || id === tab) && <SearchMore kind={id} query={search} ownLabels={ownLabels} viewMode={viewMode} />}
+      </>
+    )
+  }
+
+  function renderOwnList(id) {
     const empty = emptyFor(id)
     if (empty) return <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
     const idMode = id === 'artists' ? artistMode : id === 'labels' ? labelMode : albumMode
@@ -374,7 +417,7 @@ function LibraryView({
 
   if (isMobile) {
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden" onTouchMove={searchOpen ? dropKeyboard : undefined}>
         <LibraryTabs value={tab} onChange={onTabChange} isMobile />
         {searchOpen ? (
           <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
@@ -389,6 +432,7 @@ function LibraryView({
               <FilterIcon size={16} />
             </button>
             <input
+              ref={searchInputRef}
               aria-label="Search…"
               placeholder="Search…"
               autoFocus

@@ -17,6 +17,12 @@ describe('How it works entries (#446)', () => {
     expect(ids).toEqual(expect.arrayContaining(['plays', 'gaps', 'home', 'genres', 'label-logos', 'data']))
   })
 
+  it('explains that adding and removing albums reaches your music service (#397)', () => {
+    const entry = HOW_IT_WORKS.find(e => e.id === 'saving')
+    expect(entry.answer.join(' ')).toMatch(/music service/)
+    expect(entry.sources).toContain('backend/routers/saved_albums.py')
+  })
+
   // Each entry names the code that makes its rule, so a change there can find
   // the words that describe it (and this fails if that code moves).
   it('names code that exists for every rule it explains', () => {

@@ -478,6 +478,61 @@ describe('AlbumPage — pinned compact header (#406)', () => {
   })
 })
 
+describe('AlbumPage — album not in the library (#365)', () => {
+  it('offers Add to library and hides the library details', async () => {
+    const onAddToLibrary = vi.fn()
+    renderPage({ inLibrary: false, onAddToLibrary, album: { ...ALBUM, added_at: null }, stats: null, collections: [] })
+    expect(screen.queryByText('Your library')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
+    expect(onAddToLibrary).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'alb1' }))
+  })
+
+  it('shows progress while adding', () => {
+    renderPage({ inLibrary: false, onAddToLibrary: vi.fn(), adding: true })
+    expect(screen.getByRole('button', { name: 'Adding…' })).toBeDisabled()
+  })
+
+  it('has no Add button for a library album', () => {
+    renderPage({ onAddToLibrary: vi.fn() })
+    expect(screen.queryByRole('button', { name: 'Add to library' })).not.toBeInTheDocument()
+  })
+
+  describe('Remove from library (#397)', () => {
+    it('asks once more in place, then removes', async () => {
+      const onRemoveFromLibrary = vi.fn()
+      renderPage({ onRemoveFromLibrary })
+      await userEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+      expect(onRemoveFromLibrary).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+      expect(onRemoveFromLibrary).toHaveBeenCalledWith(ALBUM)
+    })
+
+    it('is an outlined pill like Add to library; the confirm splits it into a red Remove and Keep', async () => {
+      renderPage({ onRemoveFromLibrary: vi.fn() })
+      const btn = screen.getByRole('button', { name: 'Remove from library' })
+      expect(btn.className).toMatch(/rounded-full/)
+      expect(btn.className).toMatch(/border-solid/)
+      await userEvent.click(btn)
+      expect(screen.getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
+      expect(screen.getByRole('button', { name: 'Keep' }).className).toMatch(/rounded-full/)
+    })
+
+    it('Keep takes the question back', async () => {
+      const onRemoveFromLibrary = vi.fn()
+      renderPage({ onRemoveFromLibrary })
+      await userEvent.click(screen.getByRole('button', { name: 'Remove from library' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
+      expect(onRemoveFromLibrary).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Remove from library' })).toBeInTheDocument()
+    })
+
+    it('is not offered for an album that is not in the library, or without a handler', () => {
+      renderPage({ onRemoveFromLibrary: vi.fn(), inLibrary: false, onAddToLibrary: vi.fn() })
+      expect(screen.queryByRole('button', { name: 'Remove from library' })).toBeNull()
+    })
+  })
+})
+
 describe('AlbumPage — curation marks beside Play (#472)', () => {
   function header() { return screen.getByTestId('album-page-header') }
 

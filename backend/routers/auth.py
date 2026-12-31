@@ -165,6 +165,7 @@ _USER_DATA_TABLES = (
     "onboarding_progress",
     "history_sync",
     "history_gaps",
+    "user_albums",
 )
 
 

@@ -3,6 +3,8 @@ import PageBar from './PageBar'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
+import ScopeSwitch from './catalog/ScopeSwitch'
+import SpotifyAlbums from './catalog/SpotifyAlbums'
 
 const NEWEST_FIRST = { key: 'release_date', dir: 'desc' }
 const RELATED_MAX = 5
@@ -34,6 +36,9 @@ function SectionTitle({ children }) {
  * art(sizeClass) draws the big picture; related is { label, names } (the
  * labels of an artist, the artists of a label), with an optional onClick(name)
  * that opens that name's page (#279).
+ *
+ * spotify is { load, showArtist, emptyText } when the catalog is available
+ * (#365): a switch above the albums then shows everything Spotify has.
  */
 export default function GroupPage({
   title,
@@ -49,8 +54,11 @@ export default function GroupPage({
   backLabel,
   onPlay,
   tableProps = {},
+  spotify = null,
 }) {
   const [showAllRelated, setShowAllRelated] = useState(false)
+  const [scope, setScope] = useState('library')
+  const [spotifyCount, setSpotifyCount] = useState(null)
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
@@ -93,15 +101,26 @@ export default function GroupPage({
           </aside>
 
           <section aria-label="Albums" data-nav-scroll="group-albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
-            <AlbumTable
-              albums={albums}
-              loading={false}
-              onPlay={onPlay}
-              listenCounts={listenCounts}
-              sortStorageKey="group_album_sort"
-              defaultSort={NEWEST_FIRST}
-              {...tableProps}
-            />
+            {spotify && (
+              <div className="px-4 md:px-6 pb-3 md:pt-4">
+                <ScopeSwitch value={scope} onChange={setScope} libraryCount={albums.length} spotifyCount={spotifyCount} />
+              </div>
+            )}
+            {spotify && scope === 'spotify' ? (
+              <div className="px-4 md:px-6 pb-40 md:pb-8">
+                <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
+              </div>
+            ) : (
+              <AlbumTable
+                albums={albums}
+                loading={false}
+                onPlay={onPlay}
+                listenCounts={listenCounts}
+                sortStorageKey="group_album_sort"
+                defaultSort={NEWEST_FIRST}
+                {...tableProps}
+              />
+            )}
           </section>
         </div>
       </div>

@@ -6,7 +6,8 @@ It replaces seven first-load requests (/library/albums, /collections,
 sign-in check instead of seven, and one cold start when the deployment is cold.
 The queries run at the same time, and the library cache (the biggest row) is
 read once instead of twice. It also carries the cached label logos, so the
-Labels tab doesn't wait on POST /library/label-logos to show them.
+Labels tab doesn't wait on POST /library/label-logos to show them, and the
+albums saved from the catalogue (#397).
 
 Each part is answered the way its own route answers it. A part whose query
 fails comes back as null, so one failing table never blanks the rest; the app
@@ -30,6 +31,7 @@ from routers.metadata import (
     collections_with_counts,
     label_alias_map,
 )
+from routers.saved_albums import saved_album_list
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +65,7 @@ def startup(
         folders,
         label_aliases,
         listen_counts,
+        saved_albums,
     ) = run_concurrently(
         _part("library", lambda: library_and_label_logos(db, user_id)),
         _part("collections", lambda: collections_with_counts(db)),
@@ -71,6 +74,7 @@ def startup(
         _part("folders", lambda: folder_rows(db, user_id)),
         _part("label_aliases", lambda: label_alias_map(db, user_id)),
         _part("listen_counts", lambda: listen_count_map(db, user_id)),
+        _part("saved_albums", lambda: saved_album_list(db, user_id)),
     )
     library, label_logos, label_logos_stale = (
         cache if cache is not None else (None, None, None)
@@ -88,6 +92,7 @@ def startup(
             "label_aliases": label_aliases,
             "listen_counts": listen_counts,
             "label_logos": label_logos,
+            "saved_albums": saved_albums,
             "label_logos_stale": label_logos_stale,
         }
     )
