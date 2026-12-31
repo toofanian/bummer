@@ -1476,7 +1476,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} />
               {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
@@ -1614,7 +1614,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} folders={folders} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} />
             {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (

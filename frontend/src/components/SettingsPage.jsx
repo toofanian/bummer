@@ -38,7 +38,7 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders }) {
+function SettingsPage({ onLogout, session, onStartTour, albums, collections }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -111,8 +111,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
         <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
           <SettingsHeader
             albums={albums}
-            tagCount={collections?.length ?? 0}
-            folderCount={folders?.length ?? 0}
             email={email}
             desktop={desktop}
           />
