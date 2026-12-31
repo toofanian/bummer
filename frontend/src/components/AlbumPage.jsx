@@ -114,29 +114,39 @@ function SectionTitle({ children }) {
   return <h3 className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
-/**
- * Album page (#208). Clicking an album anywhere in the app opens this page
- * in the main content area; playback starts from its Play button or a track.
- * tracks / stats are null while they load.
- */
-// A quiet text button; the first tap swaps it for Remove and Keep in place.
+// An outlined pill, the same shape as Play and Add to library; the first tap
+// splits it into a red Remove and Keep in place.
+const PILL = 'inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full text-sm font-semibold cursor-pointer active:scale-95 transition'
+function MinusIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M5 12h14" />
+    </svg>
+  )
+}
 function RemoveFromLibrary({ onRemove }) {
   const [asking, setAsking] = useState(false)
-  const quiet = 'min-h-11 px-0 bg-transparent border-none text-sm cursor-pointer'
   return (
-    <div className="mt-4 flex items-center gap-5">
+    <div className="mt-5 flex gap-2">
       {asking ? (
         <>
-          <button type="button" className={`${quiet} text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 font-semibold`} onClick={onRemove}>Remove</button>
-          <button type="button" className={`${quiet} text-text-dim`} onClick={() => setAsking(false)}>Keep</button>
+          <button type="button" className={`${PILL} flex-1 md:flex-none border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
+          <button type="button" className={`${PILL} flex-1 md:flex-none border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
         </>
       ) : (
-        <button type="button" className={`${quiet} text-text-dim hover:text-text`} onClick={() => setAsking(true)}>Remove from library</button>
+        <button type="button" className={`${PILL} w-full md:w-auto border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
+          <MinusIcon size={16} />Remove from library
+        </button>
       )}
     </div>
   )
 }
 
+/**
+ * Album page (#208). Clicking an album anywhere in the app opens this page
+ * in the main content area; playback starts from its Play button or a track.
+ * tracks / stats are null while they load.
+ */
 export default function AlbumPage({
   album,
   tracks,

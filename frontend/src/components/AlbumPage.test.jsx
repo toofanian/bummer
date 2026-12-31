@@ -498,6 +498,16 @@ describe('AlbumPage — album not in the library (#365)', () => {
       expect(onRemoveFromLibrary).toHaveBeenCalledWith(ALBUM)
     })
 
+    it('is an outlined pill like Add to library; the confirm splits it into a red Remove and Keep', async () => {
+      renderPage({ onRemoveFromLibrary: vi.fn() })
+      const btn = screen.getByRole('button', { name: 'Remove from library' })
+      expect(btn.className).toMatch(/rounded-full/)
+      expect(btn.className).toMatch(/border-solid/)
+      await userEvent.click(btn)
+      expect(screen.getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
+      expect(screen.getByRole('button', { name: 'Keep' }).className).toMatch(/rounded-full/)
+    })
+
     it('Keep takes the question back', async () => {
       const onRemoveFromLibrary = vi.fn()
       renderPage({ onRemoveFromLibrary })
