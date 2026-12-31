@@ -113,6 +113,16 @@ describe('library sync', () => {
     await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
   })
 
+  it('an empty library on the server replaces what the browser kept (#521)', async () => {
+    const cached = state().albums.slice(0, 3)
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 3, cachedAt: new Date().toISOString() }))
+    state().albums = []
+    render(<App />)
+    await openLibrary()
+    await waitFor(async () => expect(await albumCount()).toBe(0))
+    expect(JSON.parse(localStorage.getItem(CACHE_KEY))?.albums ?? []).toEqual([])
+  })
+
   it('a failed sync keeps the cached library on screen, with no error', async () => {
     const cached = state().albums.slice(0, 5)
     localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 5, cachedAt: new Date().toISOString() }))

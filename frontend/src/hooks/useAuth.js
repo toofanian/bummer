@@ -23,7 +23,26 @@ export const USER_DATA_KEYS = [
   'bummer_onboarding',
   // First-time walkthrough still to show (#355).
   'bummer_tour_pending',
+  // "Add your saved albums to Spotify?" still to ask, after connecting.
+  'bummer_offer_spotify_add',
+  // Whose data the keys above are (#521).
+  'bummer_data_owner',
 ]
+
+const OWNER_KEY = 'bummer_data_owner'
+
+// The keys above aren't per account, and a session can end without Log out
+// (Supabase drops one it can't refresh). So the data is tagged with its
+// account: another account signing in, or the session ending, clears it
+// before the app reads it (#521). Data from before the tag is adopted.
+export function claimUserData(userId, storage = globalThis.localStorage) {
+  try {
+    const owner = storage?.getItem(OWNER_KEY)
+    if (owner && owner !== userId) clearUserData(storage)
+    if (userId) storage?.setItem(OWNER_KEY, userId)
+    else clearUserData(storage)
+  } catch { /* storage unavailable */ }
+}
 
 export function clearUserData(storage = globalThis.localStorage) {
   for (const key of USER_DATA_KEYS) {
@@ -41,12 +60,15 @@ export function useAuth() {
     setSessionRefresher(() => supabase.auth.getSession().then(({ data }) => data?.session ?? null))
 
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user?.id) claimUserData(session.user.id)
       setSession(session)
       setLoading(false)
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        if (session?.user?.id) claimUserData(session.user.id)
+        else if (event === 'SIGNED_OUT') claimUserData(null)
         setSession(session)
         setLoading(false)
       }

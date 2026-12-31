@@ -437,6 +437,11 @@ export default function App() {
             cachedAt: new Date().toISOString(),
           }))
         } catch { /* storage full or unavailable */ }
+      } else if (!isColdStart) {
+        // The server's library is the truth: an empty one replaces what this
+        // browser kept (#521).
+        setAlbums([])
+        try { localStorage.removeItem(CACHE_KEY) } catch { /* storage unavailable */ }
       }
 
       // 3. Sync with Spotify. Skipped after one request when the library is
