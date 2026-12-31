@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   MB_BASE,
+  BACKOFF_MS,
   CatalogBusyError,
   SupersededError,
   albumFromReleaseGroup,
@@ -252,11 +253,26 @@ describe('createMusicBrainz', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('backs off 2 s then 4 s on 503, then gives up with CatalogBusyError', async () => {
+  it('keeps retrying a busy MusicBrainz for about 25 s, then gives up with CatalogBusyError', async () => {
     const { mb, fetch, time } = setup(() => jsonResponse({}, 503))
     await expect(mb.searchAlbums('blue train')).rejects.toBeInstanceOf(CatalogBusyError)
-    expect(fetch).toHaveBeenCalledTimes(3)
-    expect(time.waits).toEqual(expect.arrayContaining([2000, 4000]))
+    expect(fetch).toHaveBeenCalledTimes(BACKOFF_MS.length + 1)
+    const waited = BACKOFF_MS.reduce((a, b) => a + b, 0)
+    expect(waited).toBeGreaterThanOrEqual(20000)
+    expect(waited).toBeLessThanOrEqual(30000)
+    expect(time.waits).toEqual(expect.arrayContaining(BACKOFF_MS))
+  })
+
+  it('waits at least as long as Retry-After asks', async () => {
+    const busy = { ...jsonResponse({}, 503), headers: { get: h => (h.toLowerCase() === 'retry-after' ? '7' : null) } }
+    const { mb, time } = setup((url, n) => (n === 1 ? busy : jsonResponse(RG_SEARCH)))
+    await expect(mb.searchAlbums('blue train')).resolves.toHaveLength(2)
+    expect(time.waits).toContain(7000)
+  })
+
+  it('gets through when MusicBrainz answers busy several times in a row', async () => {
+    const { mb } = setup((url, n) => (n <= 6 ? jsonResponse({}, 503) : jsonResponse(RG_SEARCH)))
+    await expect(mb.searchAlbums('blue train')).resolves.toHaveLength(2)
   })
 
   it('recovers when a retry succeeds', async () => {
