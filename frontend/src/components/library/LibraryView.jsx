@@ -19,33 +19,7 @@ import LibraryGroupList from './LibraryGroupList'
 import { RotationOptions, RotationPopover } from './RotationMenu'
 import { groupByLabel } from '../../lib/labels'
 import { useCatalog } from '../catalog/CatalogContext'
-import CatalogSearchResults from '../catalog/CatalogSearchResults'
-
-// "Your library | All music" under the search (#365, #397): what the search looks in.
-function SearchScope({ value, onChange, className = '' }) {
-  return (
-    <div role="radiogroup" aria-label="Search in" className={`flex gap-1.5 ${className}`}>
-      {[['library', 'Your library'], ['spotify', 'All music']].map(([v, label]) => {
-        const on = value === v
-        return (
-          <button
-            key={v}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(v)}
-            className={`min-h-7 px-3 py-1 rounded-full text-xs border border-solid cursor-pointer ${
-              on ? 'bg-text text-bg border-text font-semibold hover:bg-text' : 'bg-transparent border-border text-text-dim hover:text-text hover:bg-hover'
-            }`}
-          >
-            {label}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
-
+import SearchMore, { SearchHeading } from '../catalog/SearchMore'
 
 const VIEW_MODES = [
   { value: 'list', label: 'List view', icon: ListIcon },
@@ -231,26 +205,30 @@ function LibraryView({
   // The Filter sheet's open tab (#439), kept for next time.
   const [filterTab, setFilterTab] = useStoredState('library_filter_tab', isFilterTab, 'tags')
   const rowRef = useRef(null)
+  // Phone (#471): scrolling the results puts the keyboard away, so only the
+  // results move and the app doesn't slide under it. The text stays.
+  const searchInputRef = useRef(null)
+  function dropKeyboard(e) {
+    const input = searchInputRef.current
+    if (!input || document.activeElement !== input) return
+    if (rowRef.current?.contains(e.target)) return
+    input.blur()
+  }
   // Phone: the search bar replaces the control row while open. It stays open
   // when the view comes back with search text.
   const [searchOpen, setSearchOpen] = useState(() => !!search)
   function closeSearch() {
     setSearchOpen(false)
-    setSearchScope('library')
     onSearchChange?.('')
   }
-  // Search all music instead of the library (#365, #397), when the catalog is there.
+  // Search shows your matches, then more of the same kind from the
+  // service's catalogue (or MusicBrainz), in one list (#397).
   const catalog = useCatalog()
-  const [searchScope, setSearchScope] = useState('library')
-  const showScope = !!catalog && !!onSearchChange && (isMobile ? searchOpen : !!search.trim())
-  const searchingSpotify = showScope && searchScope === 'spotify'
-  const libraryLabels = useMemo(
-    () => (searchingSpotify ? groupByLabel(albums, labelAliases).filter(g => g.kind === 'label').map(g => g.name) : []),
-    [searchingSpotify, albums, labelAliases],
+  const searchingMore = !!catalog?.more && !!onSearchChange && !!search.trim()
+  const ownLabels = useMemo(
+    () => (searchingMore ? groupByLabel(albums, labelAliases).filter(g => g.kind === 'label').map(g => g.name) : []),
+    [searchingMore, albums, labelAliases],
   )
-  // Your own matches show at once while the catalogue answers (#397).
-  const libraryMatches = useMemo(() => (searchingSpotify && search.trim() ? filterAlbums(albums, search) : []), [searchingSpotify, albums, search])
-  const spotifyResults = searchingSpotify ? <CatalogSearchResults query={search} labels={libraryLabels} libraryMatches={libraryMatches} /> : null
 
   const builtIn = useMemo(() => builtInFilters(albums, artistGenres), [albums, artistGenres])
   const ctx = useMemo(
@@ -347,6 +325,20 @@ function LibraryView({
   }
 
   function renderList(id) {
+    const own = renderOwnList(id)
+    if (!searchingMore) return own
+    const hasOwn = !emptyFor(id)
+    return (
+      <>
+        {hasOwn && <SearchHeading>Your library</SearchHeading>}
+        {hasOwn && own}
+        {/* Only the open tab asks the catalogue. */}
+        {(!isMobile || id === tab) && <SearchMore kind={id} query={search} ownLabels={ownLabels} />}
+      </>
+    )
+  }
+
+  function renderOwnList(id) {
     const empty = emptyFor(id)
     if (empty) return <p className="px-1 py-6 text-sm text-text-dim">{empty}</p>
     const idMode = id === 'artists' ? artistMode : id === 'labels' ? labelMode : albumMode
@@ -415,7 +407,7 @@ function LibraryView({
 
   if (isMobile) {
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden" onTouchMove={searchOpen ? dropKeyboard : undefined}>
         <LibraryTabs value={tab} onChange={onTabChange} isMobile />
         {searchOpen ? (
           <div ref={rowRef} className="flex items-center gap-2 h-11 px-3 border-b border-border flex-shrink-0">
@@ -430,6 +422,7 @@ function LibraryView({
               <FilterIcon size={16} />
             </button>
             <input
+              ref={searchInputRef}
               aria-label="Search…"
               placeholder="Search…"
               autoFocus
@@ -485,16 +478,8 @@ function LibraryView({
             )}
           </div>
         )}
-        {showScope && (
-          <SearchScope value={searchScope} onChange={setSearchScope} className="px-3 py-2 border-b border-border flex-shrink-0" />
-        )}
-        {spotifyResults && (
-          <div data-testid="spotify-search-scroll" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4">
-            {spotifyResults}
-          </div>
-        )}
         {/* One pane per tab, all built, so a swipe slides the next list in drawn (#326). */}
-        <TabStack ref={swipeRef} paged className={`flex-1${spotifyResults ? ' hidden' : ''}`}>
+        <TabStack ref={swipeRef} paged className="flex-1">
           {LIBRARY_TAB_IDS.map(id => (
             <TabPane key={id} tabId={id} paged active={tab === id} className="overflow-y-auto overflow-x-hidden overscroll-y-contain px-2">
               {renderList(id)}
@@ -572,9 +557,8 @@ function LibraryView({
         {rotationMenu && (
           <RotationPopover anchor={rotationMenu.anchor} value={currentRotation} onPick={pickRotation} onClose={closeRotationMenu} />
         )}
-        {showScope && <SearchScope value={searchScope} onChange={setSearchScope} className="flex-shrink-0 mx-6 py-2 border-b border-border" />}
         <div data-testid="library-list-scroll" data-tab={tab} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-6 pt-2 pb-6">
-          {spotifyResults ?? renderList(tab)}
+          {renderList(tab)}
         </div>
       </div>
     </div>

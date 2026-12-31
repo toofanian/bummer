@@ -5,7 +5,7 @@ import { CatalogProvider } from './CatalogContext'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
 import SpotifyAlbums from './SpotifyAlbums'
 import ScopeSwitch from './ScopeSwitch'
-import CatalogSearchResults from './CatalogSearchResults'
+import SearchMore from './SearchMore'
 import SpotifyGroupPage from './SpotifyGroupPage'
 import { libraryIndex } from '../../lib/catalog'
 
@@ -106,62 +106,32 @@ describe('ScopeSwitch', () => {
   })
 })
 
-describe('CatalogSearchResults', () => {
+describe('SearchMore (#397)', () => {
   beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
   afterEach(() => { vi.useRealTimers() })
+  const more = albums => ({ name: 'Spotify', albums, artists: vi.fn(), labels: null })
 
-  it('searches after typing pauses and lists artists, albums and labels', async () => {
-    const search = vi.fn(async () => ({
-      artists: [{ id: 'L1', name: 'Lila Moreau', image_url: null }, { id: 'J1', name: 'Jeanne Moreau', image_url: null }],
-      albums: [sp('n1', 'Premier Étage')],
-    }))
-    const ctx = wrap(<CatalogSearchResults query="moreau" labels={['Maison Moreau']} />, {
-      catalog: { search },
-    })
-    await act(async () => { vi.advanceTimersByTime(400) })
-    await screen.findByText('Jeanne Moreau')
-    expect(search).toHaveBeenCalledWith('moreau')
-    expect(screen.getByText('In your library')).toBeInTheDocument()
-    expect(screen.getByText('Premier Étage')).toBeInTheDocument()
-    await userEvent.click(screen.getByText('Jeanne Moreau'))
-    expect(ctx.onOpenArtist).toHaveBeenCalledWith({ id: 'J1', name: 'Jeanne Moreau' })
-    await userEvent.click(screen.getByText('Maison Moreau'))
-    expect(ctx.onOpenLabel).toHaveBeenCalledWith('Maison Moreau')
-  })
-
-  it('shows matching library albums at once, before the catalogue answers (#397)', async () => {
-    const search = vi.fn(() => new Promise(() => {}))
-    wrap(<CatalogSearchResults query="minuit" labels={[]} libraryMatches={LIB} />, { catalog: { search } })
-    expect(screen.getByRole('heading', { name: 'In your library' })).toBeInTheDocument()
-    expect(screen.getByText('Minuit')).toBeInTheDocument()
-    expect(screen.getByTestId('catalog-search-loading')).toBeInTheDocument()
-  })
-
-  it('keeps the last results on screen, dimmed, while a new search runs (#397)', async () => {
+  it('keeps the last results on screen, dimmed, while a new search runs', async () => {
     let answer
-    const search = vi.fn(text => (text === 'moreau'
-      ? Promise.resolve({ artists: [], albums: [sp('n1', 'Premier Étage')] })
-      : new Promise(r => { answer = r })))
-    const ctx = wrap(<CatalogSearchResults query="moreau" labels={[]} />, { catalog: { search } })
+    const albums = vi.fn(text => (text === 'moreau' ? Promise.resolve([sp('n1', 'Premier Étage')]) : new Promise(r => { answer = r })))
+    const ctx = wrap(<SearchMore kind="albums" query="moreau" />, { more: more(albums) })
     await act(async () => { vi.advanceTimersByTime(400) })
     await screen.findByText('Premier Étage')
-    ctx.rerender(<CatalogSearchResults query="moreau f" labels={[]} />)
-    expect(screen.getByTestId('catalog-search-stale')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByText('Premier Étage')).toBeInTheDocument()
+    ctx.rerender(<SearchMore kind="albums" query="moreau f" />)
+    expect(screen.getByTestId('search-more-stale')).toHaveAttribute('aria-busy', 'true')
     await act(async () => { vi.advanceTimersByTime(400) })
-    expect(screen.getByTestId('catalog-search-stale')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.queryByTestId('catalog-search-loading')).toBeNull()
-    await act(async () => { answer({ artists: [], albums: [sp('n2', 'Rez')] }) })
+    expect(screen.queryByTestId('search-more-loading')).toBeNull()
+    await act(async () => { answer([sp('n2', 'Rez')]) })
     expect(await screen.findByText('Rez')).toBeInTheDocument()
   })
 
-  it('shows no label row when no label matches the search (#397)', async () => {
-    const search = vi.fn(async () => ({ artists: [], albums: [] }))
-    wrap(<CatalogSearchResults query="X" labels={['Blue Note']} />, { catalog: { search } })
+  it('offers Try again after a failure', async () => {
+    const albums = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce([sp('n2', 'Rez')])
+    wrap(<SearchMore kind="albums" query="rez" />, { more: more(albums) })
     await act(async () => { vi.advanceTimersByTime(400) })
-    await screen.findByText('Nothing matches “X”.')
-    expect(screen.queryByRole('heading', { name: 'Labels' })).toBeNull()
-    expect(screen.queryByText(/Albums on the label/)).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await act(async () => { vi.advanceTimersByTime(400) })
+    expect(await screen.findByText('Rez')).toBeInTheDocument()
   })
 })
 

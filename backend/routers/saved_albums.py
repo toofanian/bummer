@@ -20,10 +20,10 @@ comes back gets them back.
 
 import logging
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 import spotipy
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from auth_middleware import get_authed_db, get_current_user
@@ -260,6 +260,72 @@ def _save_in_spotify(
     if added:
         _log_change(db, user_id, [stored["service_id"]], [])
     return {"album": stored, "source": "spotify"}
+
+
+# --- "More on Spotify" in Library search -----------------------------------
+
+SPOTIFY_PAGE = 10  # Spotify's search limit for our tier
+
+
+def _need_spotify(sp: spotipy.Spotify | None) -> spotipy.Spotify:
+    if sp is None:
+        raise HTTPException(status_code=409, detail={"code": "no_service"})
+    return sp
+
+
+def _largest_image(images: list | None) -> str | None:
+    best = max(images or [], key=lambda i: i.get("height") or 0, default=None)
+    return best["url"] if best else None
+
+
+@router.get("/spotify-search")
+def spotify_search(
+    q: Annotated[str, Query(max_length=200)],
+    type: Literal["album", "artist"],
+    sp: spotipy.Spotify | None = Depends(optional_user_spotify),
+):
+    """Albums or artists from Spotify's catalogue, as Spotify ranks them.
+
+    Spotify has no label search, so labels aren't offered here.
+    """
+    from routers.library import normalize_spotify_album
+
+    text = q.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Search text is required.")
+    sp = _need_spotify(sp)
+    result = sp.search(q=text, type=type, limit=SPOTIFY_PAGE)
+    if type == "artist":
+        items = [a for a in (result.get("artists") or {}).get("items") or [] if a]
+        return {
+            "artists": [
+                {
+                    "id": a["id"],
+                    "name": a["name"],
+                    "image_url": _largest_image(a.get("images")),
+                }
+                for a in items
+            ]
+        }
+    seen, albums = set(), []
+    for item in (result.get("albums") or {}).get("items") or []:
+        if not item or item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        albums.append(normalize_spotify_album(item, None))
+    return {"albums": albums}
+
+
+@router.post("/spotify-albums/{album_id}")
+def save_spotify_album(
+    album_id: ServiceIdPath,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+    sp: spotipy.Spotify | None = Depends(optional_user_spotify),
+):
+    """Save an album found on Spotify: in Spotify and in the library, one copy."""
+    sp = _need_spotify(sp)
+    return _save_in_spotify(db, sp, user["user_id"], album_id, sp.album(album_id))
 
 
 @router.delete("/albums/{album_key}")

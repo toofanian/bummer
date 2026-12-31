@@ -89,8 +89,20 @@ export function createCatalog({ client }) {
     })
   }
 
+  // Library search's section after your own matches (#397), when no
+  // service with a catalogue of its own is connected: "More music".
+  const more = {
+    name: null,
+    albums: text => search(text).then(res => res.albums),
+    artists: text => once(`artists:${norm(text)}`, async () =>
+      (await client.searchArtists(text)).map(a => ({ id: a.id, name: a.name, image_url: null }))),
+    labels: text => once(`labels:${norm(text)}`, async () =>
+      (await client.searchLabels(text)).map(l => ({ id: l.id, name: l.name }))),
+  }
+
   return {
     search,
+    more,
     artist,
     label,
     album: key => once(`album:${key}`, () => client.getAlbum(mbidFromKey(key))),

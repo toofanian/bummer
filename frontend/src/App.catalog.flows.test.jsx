@@ -9,7 +9,6 @@ import { installDemoFetch } from './test/demoHarness'
 
 const demo = vi.hoisted(() => ({ backend: null }))
 
-const MOREAU = 'mb:11111111-1111-4111-8111-111111111111'
 const mb = vi.hoisted(() => {
   const artist = { id: 'mb:11111111-1111-4111-8111-111111111111', name: 'Moreau & Fils' }
   const album = (n, name) => ({
@@ -73,15 +72,35 @@ afterEach(() => {
 
 const nav = () => within(document.querySelector('nav'))
 
+it('Library search lists more albums on Spotify; + saves one in Spotify and the library (#397)', async () => {
+  render(<App />)
+  const user = userEvent.setup()
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  await user.type(screen.getByPlaceholderText('Search…'), 'trio garance')
+  expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
+  const tile = (await screen.findAllByTestId(/^spotify-album-/))[0]
+  const albumId = tile.getAttribute('data-testid').replace('spotify-album-', '')
+  expect(demo.backend.state.albums.some(a => a.service_id === albumId)).toBe(false)
+  await user.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }))
+  await waitFor(() => expect(demo.backend.state.albums[0].service_id).toBe(albumId))
+  expect(harness.calls.some(c => c.method === 'POST' && c.path === `/library/spotify-albums/${albumId}`)).toBe(true)
+  // Now it's yours: listed under Your library, not again under More on Spotify.
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument())
+  expect(screen.getByTestId(`library-row-${albumId}`)).toBeInTheDocument()
+  expect(screen.queryByTestId(`spotify-album-${albumId}`)).toBeNull()
+  expect(mb.client.searchAlbums).not.toHaveBeenCalled()
+})
+
 it('finds an artist in the catalogue, opens their album and adds it to the library', async () => {
   render(<App />)
   const user = userEvent.setup()
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
   await user.click(nav().getByRole('button', { name: 'Library' }))
+  await user.click(screen.getByRole('tab', { name: 'Artists' }))
   await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
-  await user.click(screen.getByRole('radio', { name: 'All music' }))
 
-  await user.click(await screen.findByRole('button', { name: /Moreau & Fils.*Artist$/ }))
+  await user.click(await screen.findByRole('button', { name: /Moreau & Fils/ }))
   const artistPage = await screen.findByTestId('spotify-group-page')
   expect(within(artistPage).getByRole('heading', { name: 'Moreau & Fils', level: 2 })).toBeInTheDocument()
 
@@ -101,7 +120,8 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   expect(within(albumPage).getByText('Your library')).toBeInTheDocument()
   expect(demo.backend.state.savedAlbums.some(a => a.service_id === albumId && a.label === 'Hinterland')).toBe(true)
   expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true)
-  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith(MOREAU.slice(3))
+  // A Spotify artist's page lists their albums from MusicBrainz, found by name.
+  expect(mb.client.searchArtists).toHaveBeenCalledWith('Moreau & Fils')
 })
 
 it('shows a library artist’s other albums from the catalogue', async () => {
@@ -144,9 +164,9 @@ it('saves an album Spotify has in Spotify, as one copy, and removes it again', a
   const user = userEvent.setup()
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
   await user.click(nav().getByRole('button', { name: 'Library' }))
+  await user.click(screen.getByRole('tab', { name: 'Artists' }))
   await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
-  await user.click(screen.getByRole('radio', { name: 'All music' }))
-  await user.click(await screen.findByRole('button', { name: /Moreau & Fils.*Artist$/ }))
+  await user.click(await screen.findByRole('button', { name: /Moreau & Fils/ }))
   const artistPage = await screen.findByTestId('spotify-group-page')
   const tile = (await within(artistPage).findAllByTestId(/^spotify-album-/))[0]
   await user.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }).parentElement)

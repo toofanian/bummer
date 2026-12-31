@@ -114,3 +114,19 @@ describe('createCatalog (MusicBrainz, #397)', () => {
     expect(client.getLabelAlbums).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('catalog.more: Library search beyond the library, from MusicBrainz (#397)', () => {
+  it('has no service name, and answers albums, artists and labels', async () => {
+    const client = fakeClient()
+    const { more } = createCatalog({ client })
+    expect(more.name).toBeNull()
+    expect((await more.albums('coltrane')).map(a => a.name)).toEqual(['Blue Train', 'Duo', 'Other'])
+    expect(await more.artists('coltrane')).toEqual([
+      { id: 'mb:jc', name: 'John Coltrane', image_url: null },
+      { id: 'mb:x', name: 'John Coltrane Jr', image_url: null },
+    ])
+    expect(await more.labels('blue')).toEqual([{ id: 'mb:bn', name: 'Blue Note' }])
+    await more.labels('blue')
+    expect(client.searchLabels).toHaveBeenCalledTimes(1)
+  })
+})

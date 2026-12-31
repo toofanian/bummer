@@ -91,6 +91,7 @@ import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
+import { createSpotifySearch } from './lib/spotifySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
 import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
@@ -209,7 +210,7 @@ export default function App() {
     }
     return next
   }), [])
-  const { savedAlbums, setSavedAlbums, saveAlbum, removeAlbum } = useSavedAlbums({
+  const { savedAlbums, setSavedAlbums, saveAlbum, saveSpotifyAlbum, removeAlbum } = useSavedAlbums({
     apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums,
   })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
@@ -716,6 +717,10 @@ export default function App() {
   // searched from the browser. Works with any service, or none.
   const catalogEnabled = true
   const catalog = useMemo(() => createCatalog({ client: musicbrainz }), [])
+  // Library search's "More on Spotify" (#397): Spotify's own catalogue when
+  // it's connected; MusicBrainz ("More music") otherwise.
+  const spotifySearch = useMemo(() => createSpotifySearch({ apiFetch: savedApiFetch }), [savedApiFetch])
+  const searchMore = serviceType === 'spotify' ? spotifySearch : catalog.more
   const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
   const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
 
@@ -911,6 +916,11 @@ export default function App() {
     const id = album.service_id
     setSavingIds(prev => new Set(prev).add(id))
     try {
+      // Found on Spotify (Library search): saved there and in the library.
+      if (!isMbKey(id)) {
+        await saveSpotifyAlbum(album)
+        return
+      }
       // The full album (label, track count, genres) and the hints for
       // finding it in Spotify; usually cached already.
       let full = { ...album, artists: (album.artists ?? []).map(a => (typeof a === 'string' ? { name: a } : a)) }
@@ -1292,6 +1302,7 @@ export default function App() {
   const onOpenCatalogLabel = useStableCallback(name => handleLabelClick(name))
   const catalogValue = useMemo(() => (catalogEnabled ? {
     catalog,
+    more: searchMore,
     index: catalogIndex,
     libraryArtists,
     savingIds,
@@ -1299,7 +1310,7 @@ export default function App() {
     onOpenAlbum: openAlbum,
     onOpenArtist: onOpenCatalogArtist,
     onOpenLabel: onOpenCatalogLabel,
-  } : null), [catalogEnabled, catalog, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
+  } : null), [catalogEnabled, catalog, searchMore, catalogIndex, libraryArtists, savingIds, onAddToLibrary, openAlbum, onOpenCatalogArtist, onOpenCatalogLabel])
   const onEditTags = useStableCallback(handleEditTags)
   // Library and Home tiles, Library rows and artist/label page rows pass what they show; the menu uses the library's
   // copy of the album (label, artists as names) when there is one.
