@@ -125,31 +125,23 @@ function SectionTitle({ id, children }) {
   return <h3 id={id} className="text-[15px] font-semibold text-text mt-7 mb-1.5">{children}</h3>
 }
 
-// An outlined pill, the same shape as Play and Add to library; the first tap
-// splits it into a red Remove and Keep in place.
-const PILL = 'inline-flex items-center justify-center gap-2 px-5 min-h-11 rounded-full text-sm font-semibold cursor-pointer active:scale-95 transition'
-function MinusIcon({ size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M5 12h14" />
-    </svg>
-  )
-}
+// Remove sits at the end of the Added row (#498): a small outlined pill;
+// the first tap swaps it for a red Remove and Keep in place.
+const SMALL_PILL = 'inline-flex items-center justify-center px-3 min-h-8 rounded-full text-xs font-semibold cursor-pointer active:scale-95 transition'
 function RemoveFromLibrary({ onRemove }) {
   const [asking, setAsking] = useState(false)
+  if (asking) {
+    return (
+      <span className="flex gap-1.5 flex-shrink-0">
+        <button type="button" className={`${SMALL_PILL} border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
+        <button type="button" className={`${SMALL_PILL} border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
+      </span>
+    )
+  }
   return (
-    <div className="mt-5 flex gap-2">
-      {asking ? (
-        <>
-          <button type="button" className={`${PILL} flex-1 md:flex-none border-none bg-red-600 text-white hover:brightness-110`} onClick={onRemove}>Remove</button>
-          <button type="button" className={`${PILL} flex-1 md:flex-none border border-solid border-border bg-transparent text-text hover:bg-hover`} onClick={() => setAsking(false)}>Keep</button>
-        </>
-      ) : (
-        <button type="button" className={`${PILL} w-full md:w-auto border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
-          <MinusIcon size={16} />Remove from library
-        </button>
-      )}
-    </div>
+    <button type="button" aria-label="Remove from library" className={`${SMALL_PILL} flex-shrink-0 border border-solid border-border bg-transparent text-text-dim hover:bg-hover hover:text-text`} onClick={() => setAsking(true)}>
+      Remove
+    </button>
   )
 }
 
@@ -334,7 +326,14 @@ export default function AlbumPage({
                   )}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
                   {inLibrary && genres.length > 0 && <Row label="Genre" testId="album-genres">{genres.join(', ')}</Row>}
-                  {inLibrary && added && <Row label="Added" testId="album-added">{added}</Row>}
+                  {inLibrary && (added || onRemoveFromLibrary) && (
+                    <Row label="Added" testId="album-added">
+                      <span className="flex items-center justify-between gap-3 -my-1">
+                        <span>{added}</span>
+                        {onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
+                      </span>
+                    </Row>
+                  )}
                   {links.length > 0 && (
                     <Row label="Open in" testId="album-open-in">
                       <span className="flex flex-wrap gap-x-3 gap-y-1">
@@ -349,7 +348,6 @@ export default function AlbumPage({
                 </dl>
               </section>
 
-              {inLibrary && onRemoveFromLibrary && <RemoveFromLibrary onRemove={() => onRemoveFromLibrary(album)} />}
             </div>
           </aside>
 

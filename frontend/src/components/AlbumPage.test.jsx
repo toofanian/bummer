@@ -401,14 +401,20 @@ describe('AlbumPage — album not in the library (#365)', () => {
       expect(onRemoveFromLibrary).toHaveBeenCalledWith(ALBUM)
     })
 
-    it('is an outlined pill like Add to library; the confirm splits it into a red Remove and Keep', async () => {
+    it('sits at the end of the Added row; the confirm swaps it for a red Remove and Keep there (#498)', async () => {
       renderPage({ onRemoveFromLibrary: vi.fn() })
-      const btn = screen.getByRole('button', { name: 'Remove from library' })
-      expect(btn.className).toMatch(/rounded-full/)
-      expect(btn.className).toMatch(/border-solid/)
+      const added = screen.getByTestId('album-added')
+      const btn = within(added).getByRole('button', { name: 'Remove from library' })
+      expect(btn).toHaveTextContent('Remove')
+      expect(added).toHaveTextContent('Mar 4, 2021')
       await userEvent.click(btn)
-      expect(screen.getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
-      expect(screen.getByRole('button', { name: 'Keep' }).className).toMatch(/rounded-full/)
+      expect(within(added).getByRole('button', { name: 'Remove' }).className).toMatch(/bg-red-600/)
+      expect(within(added).getByRole('button', { name: 'Keep' })).toBeInTheDocument()
+    })
+
+    it('keeps the Added row for the button when the added date is unknown', () => {
+      renderPage({ onRemoveFromLibrary: vi.fn(), album: { ...ALBUM, added_at: null } })
+      expect(within(screen.getByTestId('album-added')).getByRole('button', { name: 'Remove from library' })).toBeInTheDocument()
     })
 
     it('Keep takes the question back', async () => {
