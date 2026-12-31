@@ -270,17 +270,22 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }))
     const tagsByAlbum = {}
     for (const t of tags) for (const sid of t.album_spotify_ids) (tagsByAlbum[sid] ||= []).push({ name: t.name, folders: t.folders })
-    const albums = state.albums.map(a => ({
+    // Albums saved without a streaming service too (#520), like routers/export.py.
+    const synced = new Set(state.albums.map(a => a.service_id))
+    const all = [...state.albums, ...savedAlbums().filter(a => !synced.has(a.service_id))]
+    const albums = all.map(a => ({
       title: a.name,
-      artists: a.artists || [],
+      artists: (a.artists || []).map(x => (typeof x === 'string' ? x : x.name)),
       release_date: a.release_date || null,
       added_at: a.added_at || null,
       label: a.label || null,
       rotation: rot[a.service_id] || null,
       tier: null,
       tags: tagsByAlbum[a.service_id] || [],
-      spotify_id: a.service_id,
-      spotify_url: `https://open.spotify.com/album/${a.service_id}`,
+      source: a.service_id.startsWith('mb:') ? 'musicbrainz' : 'spotify',
+      spotify_id: a.service_id.startsWith('mb:') ? null : a.service_id,
+      spotify_url: a.service_id.startsWith('mb:') ? null : `https://open.spotify.com/album/${a.service_id}`,
+      musicbrainz_id: a.service_id.startsWith('mb:') ? a.service_id.slice(3) : null,
     }))
     const folders = state.tags.map(t => ({
       name: t.name,

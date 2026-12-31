@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from auth_middleware import get_authed_db, get_current_user
 from routers.folders import folder_rows
 from routers.metadata import album_index_ids, collection_folder_map
+from routers.saved_albums import saved_album_list
 
 router = APIRouter(tags=["export"])
 
@@ -36,15 +37,17 @@ FIELDS = {
         "rotation": "Rotation level: core, high, low or situational (shown as Niche)",
         "tier": "Tier rating S, A, B, C or D (not yet shown in the app)",
         "tags": "Tags on this album; each lists the folder paths it is filed in",
-        "spotify_id": "Spotify album ID",
-        "spotify_url": "Link to the album on Spotify",
+        "source": "Where the album came from: spotify (your Spotify library) or musicbrainz (saved in Bummer from the album catalogue)",
+        "spotify_id": "Spotify album ID; null for an album saved from the catalogue",
+        "spotify_url": "Link to the album on Spotify; null when there is no Spotify ID",
+        "musicbrainz_id": "MusicBrainz release group ID for an album saved from the catalogue; null otherwise",
     },
     "tags": {
         "name": "Tag name",
         "description": "Tag description",
         "created_at": "When the tag was made (UTC)",
         "folders": "Folder paths the tag is filed in",
-        "album_spotify_ids": "Albums with this tag, in the tag's order",
+        "album_spotify_ids": "Albums with this tag, in the tag's order: a Spotify ID, or mb:<MusicBrainz ID> for an album saved from the catalogue",
     },
     "folders": {
         "name": "Folder name",
@@ -134,23 +137,41 @@ def export_library(user=Depends(get_current_user), db=Depends(get_authed_db)):
                 {"name": t["name"], "folders": t["folders"]}
             )
 
+    # Albums saved without a streaming service live apart from the synced
+    # library (#520); one synced copy wins over a saved one of the same id.
+    synced_ids = {a["service_id"] for a in cached}
+    saved = [
+        a
+        for a in saved_album_list(db, user_id)
+        if a.get("service_id") and a["service_id"] not in synced_ids
+    ]
+
     albums = []
-    for a in cached:
+    for a in [*cached, *saved]:
         sid = a["service_id"]
         artists = a.get("artists") or []
+        if isinstance(artists, list):
+            artists = [x.get("name") if isinstance(x, dict) else x for x in artists]
+        else:
+            artists = [str(artists)]
         meta = metadata.get(sid, {})
+        catalogue = sid.startswith("mb:")
         albums.append(
             {
                 "title": a.get("name"),
-                "artists": artists if isinstance(artists, list) else [str(artists)],
+                "artists": artists,
                 "release_date": a.get("release_date") or None,
                 "added_at": a.get("added_at") or None,
                 "label": a.get("label") or None,
                 "rotation": meta.get("rotation") or None,
                 "tier": meta.get("tier") or None,
                 "tags": tags_by_album.get(sid, []),
-                "spotify_id": sid,
-                "spotify_url": f"https://open.spotify.com/album/{sid}",
+                "source": "musicbrainz" if catalogue else "spotify",
+                "spotify_id": None if catalogue else sid,
+                "spotify_url": None
+                if catalogue
+                else f"https://open.spotify.com/album/{sid}",
+                "musicbrainz_id": sid[3:] if catalogue else None,
             }
         )
 

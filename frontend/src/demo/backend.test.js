@@ -461,7 +461,7 @@ describe('persistence and misc', () => {
     expect(data.version).toBe(2)
     expect(data.counts.albums).toBe(data.albums.length)
     expect(data.albums.length).toBeGreaterThan(0)
-    expect(Object.keys(data.albums[0])).toEqual(['title', 'artists', 'release_date', 'added_at', 'label', 'rotation', 'tier', 'tags', 'spotify_id', 'spotify_url'])
+    expect(Object.keys(data.albums[0])).toEqual(['title', 'artists', 'release_date', 'added_at', 'label', 'rotation', 'tier', 'tags', 'source', 'spotify_id', 'spotify_url', 'musicbrainz_id'])
     expect(data.albums.some(a => a.tags.length > 0)).toBe(true)
     expect(data.tags.length).toBeGreaterThan(0)
     expect(data.tags[0]).toHaveProperty('album_spotify_ids')

@@ -129,8 +129,10 @@ def test_album_carries_everything_about_it():
             {"name": "Road Trip", "folders": []},
             {"name": "Calm", "folders": ["Moods / Chill"]},
         ],
+        "source": "spotify",
         "spotify_id": "spotify-1",
         "spotify_url": "https://open.spotify.com/album/spotify-1",
+        "musicbrainz_id": None,
     }
 
 
@@ -181,3 +183,40 @@ def test_empty_library_exports_cleanly():
     ).json()
     assert data["albums"] == [] and data["tags"] == [] and data["folders"] == []
     assert data["counts"] == {"albums": 0, "tags": 0, "folders": 0}
+
+
+SAVED = [
+    {
+        "album": {
+            "service_id": "mb:11111111-2222-3333-4444-555555555555",
+            "name": "Kept Without Spotify",
+            "artists": [{"name": "Someone"}],
+            "release_date": "2011",
+            "label": "Small Label",
+            "source": "musicbrainz",
+        },
+        "saved_at": "2026-12-30T10:00:00Z",
+    }
+]
+
+
+def test_export_includes_albums_saved_without_a_streaming_service():
+    """#520: albums saved from the catalogue live in user_albums, not in the
+    synced library, and belong in the export too."""
+    mb = "mb:11111111-2222-3333-4444-555555555555"
+    data = _export(
+        user_albums=SAVED,
+        collection_albums=[{"collection_id": "col-2", "service_id": mb, "position": 0}],
+    ).json()
+    saved = [a for a in data["albums"] if a["title"] == "Kept Without Spotify"]
+    assert len(saved) == 1
+    album = saved[0]
+    assert album["artists"] == ["Someone"]
+    assert album["added_at"] == "2026-12-30T10:00:00Z"
+    assert album["source"] == "musicbrainz"
+    assert album["musicbrainz_id"] == "11111111-2222-3333-4444-555555555555"
+    assert album["spotify_id"] is None and album["spotify_url"] is None
+    assert [t["name"] for t in album["tags"]] == ["Calm"]
+    assert data["counts"]["albums"] == len(ALBUMS) + 1
+    spotify = [a for a in data["albums"] if a["spotify_id"] == "spotify-1"][0]
+    assert spotify["source"] == "spotify" and spotify["musicbrainz_id"] is None
