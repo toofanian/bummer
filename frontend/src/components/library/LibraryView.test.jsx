@@ -526,7 +526,10 @@ describe('LibraryView (phone)', () => {
     expect(row.className).not.toMatch(/(^|\s)active:bg-selected/)
     expect(row.className).toContain('[&:active:not(:has(button:active))]:bg-selected')
     for (const name of [/^Rotation:/, /tags?$/]) {
-      expect(within(row).getByRole('button', { name }).className).toMatch(/active:bg-/)
+      // The icon itself flashes (amber, a little smaller); no box behind it.
+      const cls = within(row).getByRole('button', { name }).className
+      expect(cls).toContain('active:scale-90')
+      expect(cls).not.toMatch(/active:bg-(?!transparent)/)
     }
   })
 

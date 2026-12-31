@@ -68,14 +68,14 @@ export function TagBadge({ album, count, onEditTags, className = '' }) {
       aria-label={count > 0 ? plural(count, 'tag') : 'Add tag'}
       data-tour="tags"
       title={count > 0 ? plural(count, 'tag') : 'Add tag'}
-      className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 rounded-[3px] text-[11px] font-semibold leading-none ${
+      className={`group tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 rounded-[3px] text-[11px] font-semibold leading-none ${
         count > 0
-          ? 'bg-transparent border border-accent text-accent hover:bg-accent/15 hover:border-accent active:bg-accent/30'
-          : 'bg-transparent border border-transparent text-text-dim hover:text-text hover:bg-transparent hover:border-border active:bg-selected'
+          ? 'bg-transparent border border-accent text-accent hover:bg-accent/15 hover:border-accent active:bg-transparent active:scale-90'
+          : 'bg-transparent border border-transparent text-text-dim hover:text-text hover:bg-transparent hover:border-border active:text-accent active:scale-90'
       } ${className}`}
       onClick={e => { e.stopPropagation(); onEditTags?.(album, e.currentTarget) }}
     >
-      {count > 0 ? count : <span data-placeholder="tag" className="flex opacity-40"><TagIcon size={14} /></span>}
+      {count > 0 ? count : <span data-placeholder="tag" className="flex opacity-40 group-active:opacity-100"><TagIcon size={14} /></span>}
     </button>
   )
 }
@@ -130,12 +130,12 @@ function RotationCell({ album, level, isMobile, onRotationClick }) {
         data-tour="rotation"
         aria-haspopup="menu"
         title={label ? `Rotation: ${label}` : 'Set rotation'}
-        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-[3px] hover:bg-transparent hover:text-accent active:bg-selected ${
+        className={`tap-target inline-flex items-center justify-center w-[22px] h-[20px] p-0 bg-transparent border-none rounded-none hover:bg-transparent hover:text-accent active:text-accent active:scale-90 transition-transform group ${
           isMobile ? 'text-[13px]' : 'text-xs'
         } ${label ? 'text-text' : 'text-text-dim'}`}
         onClick={e => { e.stopPropagation(); onRotationClick?.(album, e.currentTarget) }}
       >
-        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : <span className="flex opacity-30"><NoRotationSymbol size={isMobile ? 17 : 16} /></span>}
+        {label ? <RotationSymbol level={level} size={isMobile ? 17 : 16} /> : <span className="flex opacity-30 group-active:opacity-100"><NoRotationSymbol size={isMobile ? 17 : 16} /></span>}
       </button>
     </div>
   )

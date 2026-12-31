@@ -129,7 +129,7 @@ function Mark({ name, on, label, onClick, children }) {
   return (
     <button type="button" aria-label={label} title={label} data-mark={name} data-on={on ? 'true' : 'false'}
       onClick={e => onClick(e.currentTarget)}
-      className={`${cls} cursor-pointer hover:border-accent active:scale-95 active:bg-selected transition-transform`}>
+      className={`${cls} cursor-pointer hover:border-accent active:scale-90 active:text-accent active:[&>svg]:opacity-100 transition-transform`}>
       {children}{check}
     </button>
   )
