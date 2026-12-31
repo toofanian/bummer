@@ -755,6 +755,15 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(screen.getByTestId('spotify-album-sp-new')).toBeInTheDocument()
   })
 
+  it('while more albums load, the placeholder follows the view too', async () => {
+    await renderWithCatalog({ more: spotify({ albums: vi.fn(() => new Promise(() => {})) }) })
+    type('quar')
+    const loading = await screen.findByTestId('search-more-loading', {}, { timeout: 2000 })
+    expect(loading).toHaveAttribute('data-view', 'list')
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(screen.getByTestId('search-more-loading')).toHaveAttribute('data-view', 'grid')
+  })
+
   it('more artists follow the view too', async () => {
     localStorage.setItem('library_view_mode', 'grid')
     await renderWithCatalog({ tab: 'artists' })

@@ -101,6 +101,21 @@ function NameTiles({ items, kind, onOpen }) {
 
 const LOADER = { albums: 'albums', artists: 'artists', labels: 'labels' }
 
+// Answers already in, per loader and text: a tab that comes back to a search
+// (or opens one searched in the background) shows them at once.
+const answers = new WeakMap()
+const answerKey = text => text.trim().toLowerCase()
+function cachedAnswer(load, text) {
+  return load ? answers.get(load)?.get(answerKey(text)) : undefined
+}
+function runLoad(load, text) {
+  return load(text).then(items => {
+    if (!answers.has(load)) answers.set(load, new Map())
+    answers.get(load).set(answerKey(text), items ?? [])
+    return items ?? []
+  })
+}
+
 /**
  * Library search, after your own matches (#397): more of the open tab's kind
  * (albums, artists or labels) from the connected service's catalogue
@@ -112,16 +127,20 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
   const { more, index, libraryArtists, onOpenArtist, onOpenLabel } = useCatalog()
   const text = query.trim()
   const load = more?.[LOADER[kind]] ?? null
-  const [state, setState] = useState({ status: 'idle', text: '', items: [] })
+  const [ownState, setState] = useState({ status: 'idle', text: '', items: [] })
+  // An answer already in for this text shows at once (switching tabs back).
+  const ready = text ? cachedAnswer(load, text) : undefined
+  const state = ready ? { status: 'done', text, items: ready } : ownState
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!text || !load) return undefined
+    if (cachedAnswer(load, text)) return undefined
     let cancelled = false
     const timer = setTimeout(() => {
       // The last answer stays on screen (dimmed) until this one comes.
       setState(s => ({ ...s, status: 'loading' }))
-      load(text).then(
+      runLoad(load, text).then(
         items => { if (!cancelled) setState({ status: 'done', text, items: items ?? [] }) },
         () => { if (!cancelled) setState({ status: 'error', text, items: [] }) },
       )
@@ -171,9 +190,13 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
         </div>
       )}
       {!failed && !fresh && !stale && (
-        kind === 'albums'
-          ? <CoverGridSkeleton count={6} testId="search-more-loading" className="grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-3 gap-y-4 px-1" />
-          : <RowsSkeleton count={4} cover={44} testId="search-more-loading" className="px-1 py-2 flex flex-col gap-3" />
+        <div data-testid="search-more-loading" data-view={viewMode}>
+          {kind === 'albums' && grid
+            ? <CoverGridSkeleton count={6} className="grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-3 gap-y-4 px-1" />
+            : grid
+              ? <CoverGridSkeleton count={6} className="grid grid-cols-3 min-[520px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4 px-1" />
+              : <RowsSkeleton count={4} cover={kind === 'albums' ? 40 : 44} className="px-1 py-2 flex flex-col gap-3" />}
+        </div>
       )}
       {(fresh || stale) && (
         <div

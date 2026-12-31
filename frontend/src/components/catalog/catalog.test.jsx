@@ -125,6 +125,20 @@ describe('SearchMore (#397)', () => {
     expect(await screen.findByText('Rez')).toBeInTheDocument()
   })
 
+  it('coming back to a search already answered shows it at once, without searching again', async () => {
+    const albums = vi.fn(async () => [sp('n9', 'Seen Before')])
+    const value = { name: 'Spotify', albums, artists: vi.fn(), labels: null }
+    const first = wrap(<SearchMore kind="albums" query="seen" />, { more: value })
+    await act(async () => { vi.advanceTimersByTime(400) })
+    await screen.findByText('Seen Before')
+    first.rerender(<div />)
+    first.rerender(<SearchMore kind="albums" query="seen" />)
+    expect(screen.getByText('Seen Before')).toBeInTheDocument()
+    expect(screen.queryByTestId('search-more-loading')).toBeNull()
+    await act(async () => { vi.advanceTimersByTime(400) })
+    expect(albums).toHaveBeenCalledTimes(1)
+  })
+
   it('offers Try again after a failure', async () => {
     const albums = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce([sp('n2', 'Rez')])
     wrap(<SearchMore kind="albums" query="rez" />, { more: more(albums) })
