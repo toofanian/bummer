@@ -23,6 +23,12 @@ describe('How it works entries (#446)', () => {
     expect(entry.sources).toContain('backend/routers/saved_albums.py')
   })
 
+  it('explains that search matches names only, per tab (#486)', () => {
+    const entry = HOW_IT_WORKS.find(e => e.id === 'search')
+    expect(entry.answer.join(' ')).toMatch(/album titles/)
+    expect(entry.sources).toEqual(expect.arrayContaining(['frontend/src/components/library/LibraryView.jsx', 'frontend/src/components/catalog/SearchMore.jsx']))
+  })
+
   // Each entry names the code that makes its rule, so a change there can find
   // the words that describe it (and this fails if that code moves).
   it('names code that exists for every rule it explains', () => {

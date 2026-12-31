@@ -19,12 +19,13 @@ import { RotationOptions, RotationPopover } from './RotationMenu'
 import { groupByLabel } from '../../lib/labels'
 import { useCatalog } from '../catalog/CatalogContext'
 import SearchMore, { SearchHeading } from '../catalog/SearchMore'
+import { hasMoreAnswer } from '../catalog/searchMoreAnswers'
 
 const searchKey = s => String(s ?? '').trim().toLowerCase()
 function searchAlbumNames(albums, search) {
   const q = searchKey(search)
   if (!q) return albums
-  return albums.filter(a => a.name.toLowerCase().includes(q) || (a.artists ?? []).some(n => String(n).toLowerCase().includes(q)))
+  return albums.filter(a => a.name.toLowerCase().includes(q))
 }
 function nameMatches(rows, search) {
   const q = searchKey(search)
@@ -342,8 +343,9 @@ function LibraryView({
       <>
         {hasOwn && <SearchHeading>Your library</SearchHeading>}
         {hasOwn && own}
-        {/* Only the open tab asks the catalogue. */}
-        {(!isMobile || id === tab) && <SearchMore kind={id} query={search} ownLabels={ownLabels} viewMode={viewMode} />}
+        {/* Only the open tab asks the catalogue; the pages beside it show
+            answers already in, so a swipe shows them without a new search. */}
+        {(!isMobile || id === tab || hasMoreAnswer(catalog?.more, id, search)) && <SearchMore kind={id} query={search} ownLabels={ownLabels} viewMode={viewMode} />}
       </>
     )
   }

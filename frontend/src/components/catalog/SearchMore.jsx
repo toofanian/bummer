@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useIsMobile } from '../../hooks/useIsMobile'
+import { gridStyle as libraryGridStyle } from '../../lib/libraryGrid'
 import ArtistProfileImage from '../ArtistProfileImage'
-import { ChevronIcon } from '../icons'
+import { ChevronIcon, InfoIcon } from '../icons'
 import { CoverGridSkeleton, RowsSkeleton } from '../ui/Skeleton'
 import { isInLibrary } from '../../lib/catalog'
 import { yearOf, artistNames } from '../../lib/libraryGroups'
@@ -9,6 +11,7 @@ import Spinner from '../ui/Spinner'
 import CoverImage from '../ui/CoverImage'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
 import { useCatalog } from './CatalogContext'
+import { LOADER, SEARCH_NAME, cachedAnswer, runLoad } from './searchMoreAnswers'
 
 const DEBOUNCE_MS = 350
 const lower = s => String(s ?? '').trim().toLowerCase()
@@ -81,9 +84,9 @@ function AlbumRows({ albums }) {
 }
 
 // Grid view for artists and labels: a picture with the name under it.
-function NameTiles({ items, kind, onOpen }) {
+function NameTiles({ items, kind, onOpen, style }) {
   return (
-    <ul className="list-none p-0 m-0 grid grid-cols-3 min-[520px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4">
+    <ul className="list-none p-0 m-0 grid" style={style}>
       {items.map(item => (
         <li key={item.id ?? item.name} className="min-w-0">
           <button type="button" onClick={() => onOpen(item)} className="w-full p-0 bg-transparent border-none rounded-none text-center cursor-pointer active:opacity-80 hover:bg-transparent">
@@ -98,23 +101,6 @@ function NameTiles({ items, kind, onOpen }) {
       ))}
     </ul>
   )
-}
-
-const LOADER = { albums: 'albums', artists: 'artists', labels: 'labels' }
-
-// Answers already in, per loader and text: a tab that comes back to a search
-// (or opens one searched in the background) shows them at once.
-const answers = new WeakMap()
-const answerKey = text => text.trim().toLowerCase()
-function cachedAnswer(load, text) {
-  return load ? answers.get(load)?.get(answerKey(text)) : undefined
-}
-function runLoad(load, text) {
-  return load(text).then(items => {
-    if (!answers.has(load)) answers.set(load, new Map())
-    answers.get(load).set(answerKey(text), items ?? [])
-    return items ?? []
-  })
 }
 
 /**
@@ -152,6 +138,21 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
   const ownArtists = useMemo(() => new Set([...(libraryArtists ?? [])].map(lower)), [libraryArtists])
   const ownLabelSet = useMemo(() => new Set(ownLabels.map(lower)), [ownLabels])
 
+  // Tiles follow the library grid's columns (#487), measured like it.
+  const isMobile = useIsMobile()
+  const [width, setWidth] = useState(0)
+  const [el, setEl] = useState(null)
+  useEffect(() => {
+    if (!el) return undefined
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- measures the DOM element
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  const tiles = libraryGridStyle(width, isMobile)
+
   if (!more || !text) return null
   const heading = <SearchHeading>{more.name ? `More on ${more.name}` : 'More music'}</SearchHeading>
 
@@ -159,12 +160,22 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
     return (
       <section className="pb-10">
         {heading}
-        <p className="px-1 py-3 text-sm text-text-dim">Not supported by {more.name}.</p>
+        <div
+          role="note"
+          className="flex items-start gap-2.5 mx-1 my-2 px-3 py-2.5 rounded-lg bg-surface-2 border border-border text-sm text-text-dim"
+        >
+          <span className="shrink-0 mt-px text-text-dim"><InfoIcon size={16} /></span>
+          <span>{SEARCH_NAME[kind] ?? 'This'} search is not supported by {more.name}.</span>
+        </div>
       </section>
     )
   }
 
+  // Titles and names only (#486): the service's search also matches other
+  // fields (an album search finds artists), so keep what holds the text.
+  const needle = lower(state.text)
   const items = state.items.filter(item => {
+    if (!lower(item.name).includes(needle)) return false
     if (kind === 'albums') return !isInLibrary(index, item)
     if (kind === 'artists') return !ownArtists.has(lower(item.name))
     return !ownLabelSet.has(lower(item.name))
@@ -176,7 +187,7 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
   const stale = !fresh && !failed && items.length > 0
 
   return (
-    <section className="pb-10">
+    <section ref={setEl} className="pb-10">
       {heading}
       {failed && (
         <div className="px-1 py-3 text-sm text-text-dim">
@@ -192,11 +203,9 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
       )}
       {!failed && !fresh && !stale && (
         <div data-testid="search-more-loading" data-view={viewMode}>
-          {kind === 'albums' && grid
-            ? <CoverGridSkeleton count={6} className="grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-x-3 gap-y-4 px-1" />
-            : grid
-              ? <CoverGridSkeleton count={6} className="grid grid-cols-3 min-[520px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4 px-1" />
-              : <RowsSkeleton count={4} cover={kind === 'albums' ? 40 : 44} className="px-1 py-2 flex flex-col gap-3" />}
+          {grid
+            ? <CoverGridSkeleton count={6} className="grid" style={tiles} />
+            : <RowsSkeleton count={4} cover={kind === 'albums' ? 40 : 44} className="px-1 py-2 flex flex-col gap-3" />}
         </div>
       )}
       {(fresh || stale) && (
@@ -204,11 +213,11 @@ export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'li
           data-testid={stale ? 'search-more-stale' : 'search-more-results'}
           data-view={viewMode}
           aria-busy={stale ? 'true' : undefined}
-          className={`px-1 transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`}
+          className={`${grid ? '' : 'px-1'} transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`}
         >
-          {fresh && items.length === 0 && <p className="py-3 text-sm text-text-dim m-0">Nothing more for “{text}”.</p>}
-          {kind === 'albums' && items.length > 0 && (grid ? <SpotifyAlbumGrid albums={items} showArtist /> : <AlbumRows albums={items} />)}
-          {kind !== 'albums' && items.length > 0 && grid && <NameTiles items={items} kind={kind} onOpen={open} />}
+          {fresh && items.length === 0 && <p className="px-1 py-3 text-sm text-text-dim m-0">Nothing more for “{text}”.</p>}
+          {kind === 'albums' && items.length > 0 && (grid ? <SpotifyAlbumGrid albums={items} showArtist gridStyle={tiles} /> : <AlbumRows albums={items} />)}
+          {kind !== 'albums' && items.length > 0 && grid && <NameTiles items={items} kind={kind} onOpen={open} style={tiles} />}
           {kind !== 'albums' && items.length > 0 && !grid && (
             <ul className="list-none p-0 m-0">
               {items.map(item => (

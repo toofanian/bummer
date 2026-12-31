@@ -15,15 +15,18 @@ test('lists the whole seeded library A to Z by title, with no groups', async ({ 
   expect(titles.slice(0, 12)).toEqual([...titles.slice(0, 12)].sort(collator.compare))
 })
 
-test('search filters albums by title and artist', async ({ page }) => {
+test('search filters albums by title only, not artist (#486)', async ({ page }) => {
   await openLibrary(page)
   const search = page.getByRole('textbox', { name: 'Search…' })
   await search.fill('brass republic')
   await expect(albumRows(page)).toHaveCount(1)
   await expect(albumRows(page).first()).toContainText('Kwame Asante Big Band')
 
+  await search.fill('Standards Vol')
+  await expect(albumRows(page)).toHaveCount(2)
+
   await search.fill('Kwame Asante')
-  await expect(albumRows(page).first()).toContainText('Kwame Asante')
+  await expect(albumRows(page)).toHaveCount(0)
 
   await search.fill('zzzz-no-such-album')
   await expect(albumRows(page)).toHaveCount(0)

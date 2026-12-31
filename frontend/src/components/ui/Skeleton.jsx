@@ -4,9 +4,9 @@
 const block = 'bg-surface-2 animate-pulse'
 
 // A grid of square cover tiles, like Home's album grid.
-export function CoverGridSkeleton({ count = 12, className = 'grid grid-cols-3 gap-1 p-2', testId }) {
+export function CoverGridSkeleton({ count = 12, className = 'grid grid-cols-3 gap-1 p-2', testId, style }) {
   return (
-    <div data-testid={testId} role="status" aria-label="Loading" className={className}>
+    <div data-testid={testId} role="status" aria-label="Loading" className={className} style={style}>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className={`aspect-square rounded-[3px] ${block}`} style={{ animationDelay: `${(i % 6) * 80}ms` }} />
       ))}

@@ -203,7 +203,7 @@ it('a new account gets the usual app, empty, and saves from More music (#397)', 
   expect(await screen.findByRole('complementary', { name: 'Filter' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Search albums' })).toBeNull()
   expect(screen.queryByText(/Spotify library/)).toBeNull()
-  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  await user.type(screen.getByPlaceholderText('Search…'), 'premier')
   expect(screen.getByRole('heading', { name: 'More music' })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Your library' })).toBeNull()
   const tile = await screen.findByTestId(`spotify-album-${mb.albums[0].service_id}`)

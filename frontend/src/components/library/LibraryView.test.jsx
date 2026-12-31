@@ -506,9 +506,16 @@ describe('LibraryView (desktop)', () => {
     expect(onSearchChange).toHaveBeenCalledWith('quarry')
   })
 
-  it('search matches names only: albums by title or artist, artists by name, labels by name', () => {
+  it('search matches names only: albums by title, artists by name, labels by name', () => {
     renderView({ tab: 'albums', search: 'gravel' })
     expect(screen.queryAllByTestId(/^library-row-/)).toHaveLength(0)
+  })
+
+  it('Albums search matches the album title, not the artist (#486)', () => {
+    renderView({ tab: 'albums', search: 'basalt' })
+    expect(screen.queryAllByTestId(/^library-row-/)).toHaveLength(0)
+    cleanupAndRender({ tab: 'albums', search: 'quar' })
+    expect(rowNames()).toEqual(['a2'])
   })
 
   it('Artists search matches the artist name, not their album titles', () => {
@@ -818,6 +825,60 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(screen.getByTestId('search-more-loading')).toHaveAttribute('data-view', 'grid')
   })
 
+  it('on a phone, More tiles and their placeholder use the library grid: three across (#487)', async () => {
+    localStorage.setItem('library_view_mode', 'grid')
+    let answer
+    await renderWithCatalog({ mobile: true, more: spotify({ albums: vi.fn(() => new Promise(r => { answer = r })) }) })
+    type('quar')
+    const loading = await screen.findByTestId('search-more-loading', {}, { timeout: 2000 })
+    const threeAcross = 'repeat(3, minmax(0, 1fr))'
+    expect(loading.querySelector('[role="status"]').style.gridTemplateColumns).toBe(threeAcross)
+    await waitFor(() => expect(answer).toBeTypeOf('function'))
+    await act(async () => { answer([{ service_id: 'sp-new', name: 'Quarry Live', artists: [{ name: 'Basalt' }], album_type: 'album', release_date: '2016', image_url: null }]) })
+    const tile = await screen.findByTestId('spotify-album-sp-new')
+    expect(tile.parentElement.style.gridTemplateColumns).toBe(threeAcross)
+  })
+
+  it('on a phone, More artist tiles are three across too (#487)', async () => {
+    localStorage.setItem('library_view_mode', 'grid')
+    await renderWithCatalog({ mobile: true, tab: 'artists' })
+    type('basalt')
+    const choir = await screen.findByText('Basalt Choir', {}, { timeout: 2000 })
+    expect(choir.closest('ul').style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
+  })
+
+  it('on a phone, swiping between tabs keeps each tab\u2019s More results in place and never searches again (#491)', async () => {
+    setMobile(true)
+    const more = spotify()
+    const { CatalogProvider } = await import('../catalog/CatalogContext')
+    const { libraryIndex } = await import('../../lib/catalog')
+    const ctx = { catalog: {}, more, index: libraryIndex(albums), savingIds: new Set(), libraryArtists: new Set(albums.flatMap(a => a.artists)), onSave: vi.fn(), onOpenAlbum: vi.fn(), onOpenArtist: vi.fn(), onOpenLabel: vi.fn() }
+    function Harness() {
+      const [text, setText] = useState('')
+      const [tab, setTab] = useState('albums')
+      return (
+        <CatalogProvider value={ctx}>
+          <LibraryView tab={tab} albums={albums} folders={folders} collections={collections} collectionFoldersMap={collectionFoldersMap} albumCollectionMap={albumCollectionMap} search={text} onSearchChange={setText} onTabChange={setTab} />
+        </CatalogProvider>
+      )
+    }
+    render(<Harness />)
+    const pane = id => document.querySelector(`[data-tab="${id}"]`)
+    type('quar')
+    await waitFor(() => expect(within(pane('albums')).getByTestId('spotify-album-sp-new')).toBeInTheDocument(), { timeout: 2000 })
+    fireEvent.click(screen.getByRole('tab', { name: 'Artists' }))
+    await waitFor(() => expect(more.artists).toHaveBeenCalledTimes(1), { timeout: 2000 })
+    // While Artists is open, the Albums page beside it still shows its results.
+    expect(within(pane('albums')).getByTestId('spotify-album-sp-new')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Albums' }))
+    expect(within(pane('albums')).queryByTestId('search-more-loading')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Artists' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Albums' }))
+    await act(async () => { await new Promise(r => setTimeout(r, 500)) })
+    expect(more.albums).toHaveBeenCalledTimes(1)
+    expect(more.artists).toHaveBeenCalledTimes(1)
+  })
+
   it('more album rows read like library rows: artist · label under the name, year on the right', async () => {
     await renderWithCatalog()
     type('quar')
@@ -847,12 +908,35 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(screen.queryByTestId(/^spotify-album-/)).toBeNull()
   })
 
-  it('Labels with Spotify: your labels, then a quiet line that Spotify has no label search', async () => {
+  it('More on the service keeps only titles or names that hold the search text (#486)', async () => {
+    const albumsMore = spotify({
+      albums: vi.fn(async () => [
+        { service_id: 'sp-artist', name: 'Returning', artists: [{ name: 'Brandi Carlile' }], album_type: 'album', release_date: '2021', image_url: null },
+        { service_id: 'sp-title', name: 'Brand New Day', artists: [{ name: 'Sting' }], album_type: 'album', release_date: '1999', image_url: null },
+      ]),
+    })
+    await renderWithCatalog({ more: albumsMore })
+    type('brand')
+    expect(await screen.findByTestId('spotify-album-sp-title', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.queryByTestId('spotify-album-sp-artist')).toBeNull()
+  })
+
+  it('More artists keeps only artist names that hold the search text (#486)', async () => {
+    const more = spotify({ artists: vi.fn(async () => [{ id: 'X', name: 'Somebody Else', image_url: null }, { id: 'B1', name: 'Basalt Choir', image_url: null }]) })
+    await renderWithCatalog({ tab: 'artists', more })
+    type('basalt c')
+    expect(await screen.findByText('Basalt Choir', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.queryByText('Somebody Else')).toBeNull()
+  })
+
+  it('Labels with Spotify: your labels, then a notice that Spotify has no label search (#483)', async () => {
     const { more } = await renderWithCatalog({ tab: 'labels' })
     type('gravel')
     expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
-    expect(screen.getByText('Not supported by Spotify.')).toBeInTheDocument()
+    const notice = screen.getByRole('note')
+    expect(notice).toHaveTextContent('Label search is not supported by Spotify.')
+    expect(notice.querySelector('svg')).not.toBeNull()
     expect(more.albums).not.toHaveBeenCalled()
   })
 
