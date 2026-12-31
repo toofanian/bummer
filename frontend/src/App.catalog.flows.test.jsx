@@ -2,7 +2,7 @@
 // the demo backend and a fake MusicBrainz client: search all music from the
 // Library, open an artist who isn't in the library, open one of their
 // albums, add it, and find it in the library.
-import { configure, render, screen, waitFor, within } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, beforeEach, afterEach, it, expect } from 'vitest'
 import { installDemoFetch } from './test/demoHarness'
@@ -91,6 +91,35 @@ it('Library search lists more albums on Spotify; + saves one in Spotify and the 
   expect(screen.getByTestId(`library-row-${albumId}`)).toBeInTheDocument()
   expect(screen.queryByTestId(`spotify-album-${albumId}`)).toBeNull()
   expect(mb.client.searchAlbums).not.toHaveBeenCalled()
+})
+
+it('+ in Library search drops the keyboard and stores the library later, at the latest when the app is hidden (#496)', async () => {
+  // The browser never goes idle here, so only hiding the app writes.
+  window.requestIdleCallback = vi.fn(() => 1)
+  window.cancelIdleCallback = vi.fn()
+  render(<App />)
+  const user = userEvent.setup()
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  const input = screen.getByPlaceholderText('Search…')
+  await user.type(input, 'trio garance')
+  expect(input).toHaveFocus()
+  const tile = (await screen.findAllByTestId(/^spotify-album-/))[0]
+  const albumId = tile.getAttribute('data-testid').replace('spotify-album-', '')
+  const cached = () => (JSON.parse(localStorage.getItem('bsi_albums_cache'))?.albums ?? []).some(a => a.service_id === albumId)
+  // fireEvent: like iOS Safari, a tap on a button leaves focus where it was.
+  fireEvent.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }))
+  // The search field lets go, so the next swipe scrolls (no keyboard to close first).
+  expect(input).not.toHaveFocus()
+  await waitFor(() => expect(demo.backend.state.albums[0].service_id).toBe(albumId))
+  await waitFor(() => expect(screen.getByTestId(`library-row-${albumId}`)).toBeInTheDocument())
+  // Not written in the middle of the tap...
+  expect(cached()).toBe(false)
+  // ...but kept if the app is closed right away.
+  window.dispatchEvent(new Event('pagehide'))
+  expect(cached()).toBe(true)
+  delete window.requestIdleCallback
+  delete window.cancelIdleCallback
 })
 
 it('finds an artist in the catalogue, opens their album and adds it to the library', async () => {

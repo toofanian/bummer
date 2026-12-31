@@ -96,6 +96,7 @@ import { createSpotifySearch } from './lib/spotifySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
 import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
+import { createIdleWriter } from './lib/idleWrite'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -210,15 +211,35 @@ export default function App() {
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
   // A save that went to Spotify, or a removal, changes the synced library:
   // kept on this device too, so the next open doesn't show the old list.
+  // Stored once the app is idle, not in the middle of the tap (#496): with a
+  // big library that write froze scrolling on the phone. Written at once if
+  // the app is hidden or closed first.
+  const syncedAlbumsRef = useRef(syncedAlbums)
+  syncedAlbumsRef.current = syncedAlbums
+  const [cacheWriter] = useState(() => createIdleWriter(CACHE_KEY))
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState !== 'visible') cacheWriter.flush() }
+    window.addEventListener('pagehide', cacheWriter.flush)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('pagehide', cacheWriter.flush)
+      document.removeEventListener('visibilitychange', onHide)
+      cacheWriter.flush()
+    }
+  }, [cacheWriter])
+  // Signed out: the library is cleared from this device, so a write still
+  // waiting must not put it back.
+  useEffect(() => { if (!session) cacheWriter.cancel() }, [session, cacheWriter])
   const updateSyncedAlbums = useCallback(fn => setAlbums(prev => {
     const next = fn(prev)
     if (next !== prev) {
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: next, total: next.length, cachedAt: new Date().toISOString() }))
-      } catch { /* storage full or unavailable */ }
+      cacheWriter.write(() => {
+        const albums = syncedAlbumsRef.current
+        return { albums, total: albums.length, cachedAt: new Date().toISOString() }
+      })
     }
     return next
-  }), [])
+  }), [cacheWriter])
   // A saved album that became its synced copy (#397): its tags and rotation
   // follow it on screen (the server has moved them already).
   const moveRotationRef = useRef(null)
@@ -1026,6 +1047,9 @@ export default function App() {
   const [savingIds, setSavingIds] = useState(() => new Set())
   async function handleAddToLibrary(album) {
     const id = album.service_id
+    // A tap on + leaves the search field focused on iOS, so the next swipe
+    // would only close the keyboard instead of scrolling (#496).
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
     setSavingIds(prev => new Set(prev).add(id))
     try {
       // Found on Spotify (Library search): saved there and in the library.
