@@ -3,10 +3,10 @@ import { useRef } from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import useTrackSwipe from './useTrackSwipe'
 
-function Probe({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, onClick, enabled }) {
+function Probe({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, onClick, enabled, spin }) {
   const ref = useRef(null)
   const contentRef = useRef(null)
-  useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled })
+  useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled, spin })
   return (
     <div ref={ref} data-testid="area" onClick={onClick}>
       <div ref={contentRef} data-testid="content">Song</div>
@@ -73,6 +73,22 @@ describe('useTrackSwipe', () => {
     drag(screen.getByTestId('area'), [[200, 300, 0], [200, 100, 50]])
     expect(onSideDrag).not.toHaveBeenCalled()
     expect(onSideEnd).not.toHaveBeenCalled()
+  })
+
+  it('with spin off, swipes still skip but nothing turns (#492: mini player)', () => {
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} spin={false} />)
+    const area = screen.getByTestId('area')
+    const content = screen.getByTestId('content')
+    now = 0; fireEvent.touchStart(area, t(300, 50))
+    now = 30; fireEvent.touchMove(area, t(260, 50))
+    expect(content.style.transform).toBe('')
+    now = 50; fireEvent.touchMove(area, t(200, 50))
+    fireEvent.touchEnd(area, t(200, 50))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(content.style.transform).toBe('')
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(content.style.transform).toBe('')
   })
 
   it('marks the area as owning its swipes', () => {

@@ -17,6 +17,9 @@ import { useCallback, useEffect, useRef } from 'react'
 //   onSideEnd(-1) for a skip to next, (+1) for previous, (0) to spring back.
 //   onSideEnd comes just before onNext/onPrevious. While a skip spin runs a
 //   drag is ignored for the text too, same as the cover.
+// - spin: false keeps the cover still (no tilt, no spin) while swipes still
+//   skip: the mini player, where only the words slide (Alex, #492). The
+//   full-screen player keeps the spin.
 // Styling is imperative (no re-render per touchmove). The element gets
 // data-own-swipe so other swipe handlers (the left-edge back swipe) leave
 // touches that start on it alone. The click a browser may send after a drag
@@ -73,10 +76,10 @@ function reducedMotion() {
 }
 
 export default function useTrackSwipe(ref, {
-  contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled = true,
+  contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled = true, spin: spinOn = true,
 }) {
-  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd })
-  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd } })
+  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, spinOn })
+  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, spinOn } })
   const skipRef = useRef(null)
 
   useEffect(() => {
@@ -103,6 +106,7 @@ export default function useTrackSwipe(ref, {
     // Set the cover's angle, shrunk so its turned corners stay inside the
     // square it started as (Alex: keep the old square's outer bounds).
     function set(deg, rest = 0) {
+      if (!latest.current.spinOn) return
       const c = content()
       if (c) c.style.transform = transformAt(deg, rest)
     }
@@ -128,7 +132,7 @@ export default function useTrackSwipe(ref, {
     // along the way (a CSS transition would only blend the two ends).
     function turn(to, ms = 0) {
       const c = content()
-      if (!c) return
+      if (!c || !latest.current.spinOn) return
       const from = currentAngle(c)
       anim?.cancel()
       anim = null
@@ -145,7 +149,7 @@ export default function useTrackSwipe(ref, {
       // dir -1: swiped left (next), +1: swiped right (previous)
       if (dir < 0) latest.current.onNext?.()
       else latest.current.onPrevious?.()
-      if (reducedMotion()) { stop(); set(0); return }
+      if (reducedMotion() || !latest.current.spinOn) { stop(); set(0); return }
       // Finish the turn: one full spin, forward for next, back for previous,
       // then rest upright (360deg looks the same as 0deg). A skip during a
       // spin adds another full turn to where that spin was headed and carries

@@ -248,11 +248,14 @@ describe('MiniPlaybackBar swipes (#344)', () => {
     expect(onPrevious).toHaveBeenCalledTimes(1)
   })
 
-  it('the cover tilts a little with the finger', () => {
+  it('the cover stays still: no tilt or spin on the mini player, only the words slide (Alex, #492)', () => {
     const bar = renderBar({ onNext: vi.fn(), onPrevious: vi.fn() })
     now = 0; fireEvent.touchStart(bar, t(200, 20))
     now = 50; fireEvent.touchMove(bar, t(160, 20))
-    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('rotate(4.29deg) scale(0.933)')
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('')
+    now = 100; fireEvent.touchMove(bar, t(60, 20))
+    fireEvent.touchEnd(bar, t(60, 20))
+    expect(screen.getByTestId('mini-playback-art').style.transform).toBe('')
   })
 
   it('swiping up drags the Now Playing sheet and opens it', () => {
@@ -392,13 +395,12 @@ describe('MiniPlaybackBar sliding words (#492)', () => {
     expect(screen.getByTestId('mini-text-prev')).toHaveTextContent('')
   })
 
-  it('the words move with the finger while the cover still tilts', () => {
+  it('the words move with the finger', () => {
     render(ui())
     const bar = screen.getByTestId('mini-playback-bar')
     now = 0; fireEvent.touchStart(bar, t(200, 20))
     now = 50; fireEvent.touchMove(bar, t(160, 20))
     expect(strip().style.transform).toBe('translateX(-40px)')
-    expect(screen.getByTestId('mini-playback-art').style.transform).toMatch(/^rotate\(4.29deg\)/)
   })
 
   it('a short drag springs the words back', () => {

@@ -9,7 +9,7 @@ import useSlideText from '../hooks/useSlideText'
 import MarqueeText from './ui/MarqueeText'
 import ProgressLine from './ui/ProgressLine'
 
-// Swipes (#344): left/right turns the cover like a record and skips (onNext/onPrevious), up raises the Now
+// Swipes (#344): left/right skips (onNext/onPrevious), up raises the Now
 // Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
 // The words follow a sideways swipe too, with the next/previous song's words
 // coming in from the side (#492). peekSkip(+1 / -1) gives the guess of that
@@ -49,6 +49,7 @@ export default function MiniPlaybackBar({
   const prevRestarts = !!prevSong && songKey(prevSong) === songKey(track)
   useTrackSwipe(barRef, {
     contentRef, onNext, onPrevious, onUpDrag: onExpandDrag, onUpEnd: onExpandEnd, enabled: !!track,
+    spin: false, // only the words slide here; the full-screen player spins the cover (Alex, #492)
     onSideDrag: slide.drag,
     onSideEnd: dir => slide.release(dir, dir > 0 && prevRestarts),
   })
