@@ -1,7 +1,6 @@
 // Where the walkthrough's spotlight and card go on screen (#355).
 
 export const PAD = 6 // spotlight around the target
-const GAP = 12 // spotlight to card
 const MARGIN = 12 // card to the screen edge
 export const CARD_WIDTH = 340
 
@@ -37,23 +36,37 @@ export function spotlightBox(rect, view) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-// Where the card goes: below the spotlight, else above, else beside it, else
-// over the bottom of the screen. Without a target, in the middle.
-export function placeCard(rect, card, view) {
-  const width = Math.min(card.width, view.width - MARGIN * 2)
-  const clampX = x => Math.max(MARGIN, Math.min(x, view.width - width - MARGIN))
-  const clampY = y => Math.max(MARGIN, Math.min(y, view.height - card.height - MARGIN))
-  if (!rect) {
-    return { left: (view.width - width) / 2, top: Math.max(MARGIN, (view.height - card.height) / 2), width }
-  }
-  const centerX = clampX(rect.left + rect.width / 2 - width / 2)
+// The card keeps one left edge and width for the whole tour, so its buttons
+// never jump sideways; it moves up and down with the spotlight and its
+// height fits each step's text (#391). Desktop: the right-hand column.
+// Phone: full width.
+export const PHONE_MAX = 768
+const GAP = 12 // spotlight to card
+const DESKTOP_RIGHT = 48
+
+export function cardColumn(view) {
+  if (view.width > PHONE_MAX) return { left: view.width - CARD_WIDTH - DESKTOP_RIGHT, width: CARD_WIDTH }
+  return { left: MARGIN, width: view.width - MARGIN * 2 }
+}
+
+// Below the spotlight when the card fits there, else above it. A spotlight
+// beside the column (no sideways overlap) gets the card lined up with its
+// top. Without one, the middle of the screen.
+export function placeCard(rect, height, view) {
+  const { left, width } = cardColumn(view)
+  const clampY = y => Math.max(MARGIN, Math.min(y, view.height - height - MARGIN))
+  if (!rect) return { left, width, top: clampY(Math.round((view.height - height) / 2)) }
+  const beside = rect.right + PAD <= left || rect.left - PAD >= left + width
+  if (beside) return { left, width, top: clampY(rect.top) }
   const below = rect.bottom + PAD + GAP
-  if (below + card.height <= view.height - MARGIN) return { left: centerX, top: below, width }
-  const above = rect.top - PAD - GAP - card.height
-  if (above >= MARGIN) return { left: centerX, top: above, width }
-  const right = rect.right + PAD + GAP
-  if (right + width <= view.width - MARGIN) return { left: right, top: clampY(rect.top), width }
-  const left = rect.left - PAD - GAP - width
-  if (left >= MARGIN) return { left, top: clampY(rect.top), width }
-  return { left: centerX, top: view.height - card.height - MARGIN * 2, width }
+  if (below + height <= view.height - MARGIN) return { left, width, top: below }
+  const above = rect.top - PAD - GAP - height
+  if (above >= MARGIN) return { left, width, top: above }
+  // Fits neither way: the roomier side.
+  return { left, width, top: clampY(rect.top > view.height - rect.bottom ? MARGIN : view.height - height - MARGIN) }
+}
+
+export function overlaps(a, b) {
+  return a.left < b.left + b.width && b.left < a.left + a.width &&
+    a.top < b.top + b.height && b.top < a.top + a.height
 }

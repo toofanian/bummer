@@ -45,6 +45,32 @@ function renderPage(props = {}) {
 }
 
 describe('AlbumPage', () => {
+  it('copies the album link from a small button in the About section, not the top bar (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(true)
+    renderPage({ onCopyLink })
+    expect(within(screen.getByTestId('page-bar')).queryByRole('button', { name: 'Copy link' })).toBeNull()
+    const about = screen.getByRole('heading', { name: 'About' }).parentElement
+    const button = within(about).getByRole('button', { name: 'Copy link' })
+    await userEvent.click(button)
+    expect(onCopyLink).toHaveBeenCalledWith(ALBUM)
+    // The chain fills with amber once the copy worked.
+    expect(await within(button).findByTestId('link-trace')).toBeInTheDocument()
+  })
+
+  it('shows no fill when the copy failed (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(false)
+    renderPage({ onCopyLink })
+    const button = screen.getByRole('button', { name: 'Copy link' })
+    await userEvent.click(button)
+    expect(onCopyLink).toHaveBeenCalled()
+    expect(within(button).queryByTestId('link-trace')).toBeNull()
+  })
+
+  it('has no Copy link button without a handler (#393)', () => {
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
+  })
+
   it('renders header with name and artists', () => {
     renderPage()
     expect(screen.getByTestId('album-page')).toBeInTheDocument()
@@ -122,9 +148,36 @@ describe('AlbumPage', () => {
     expect(onOpenCollection).toHaveBeenCalledWith('c1')
   })
 
-  it('hides the In row when the album is in no collection', () => {
+  it('hides the Tags row when the album has no tags and tags cannot be added', () => {
     renderPage({ collections: [] })
+    expect(screen.queryByText('Tags')).not.toBeInTheDocument()
+  })
+
+  it('labels the tag row Tags (#407)', () => {
+    renderPage()
+    expect(screen.getByText('Tags')).toBeInTheDocument()
     expect(screen.queryByText('In')).not.toBeInTheDocument()
+  })
+
+  it('an add button beside the tags opens the tag sheet for this album (#407)', async () => {
+    const onEditTags = vi.fn()
+    renderPage({ onEditTags })
+    const add = screen.getByRole('button', { name: 'Add tags' })
+    await userEvent.click(add)
+    expect(onEditTags).toHaveBeenCalledWith(ALBUM, add)
+  })
+
+  it('shows the Tags row with only the add button when the album has no tags (#407)', async () => {
+    const onEditTags = vi.fn()
+    renderPage({ collections: [], onEditTags })
+    expect(screen.getByText('Tags')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add tags' }))
+    expect(onEditTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no add button without onEditTags', () => {
+    renderPage()
+    expect(screen.queryByRole('button', { name: 'Add tags' })).not.toBeInTheDocument()
   })
 
   it('tapping a track plays it', async () => {
@@ -307,6 +360,15 @@ describe('AlbumPage — label link (#279)', () => {
     expect(onSetRotation).toHaveBeenCalledWith('alb1', 'high')
   })
 
+  it('rotation switch fits the narrow desktop side column instead of running past it', () => {
+    renderPage({ rotation: null, onSetRotation: vi.fn() })
+    const group = screen.getByRole('radiogroup', { name: 'Rotation' })
+    // Fills the row and shares it out evenly, rather than sizing to its text
+    // (which ran past the 340px desktop column and cut off "Niche").
+    expect(group).toHaveClass('flex', 'w-full', 'max-w-max')
+    for (const option of within(group).getAllByRole('radio')) expect(option).toHaveClass('flex-1', 'min-w-0')
+  })
+
   it('tapping the chosen rotation clears it (#312)', async () => {
     const onSetRotation = vi.fn()
     renderPage({ rotation: 'core', onSetRotation })
@@ -333,5 +395,85 @@ describe('AlbumPage header cover', () => {
     registerFullSize('blob:demo/header', 'data:image/svg+xml;charset=utf-8,full')
     render(<AlbumPage album={{ ...ALBUM, image_url: 'blob:demo/header' }} tracks={[]} onPlayTrack={vi.fn()} />)
     expect(screen.getByAltText(ALBUM.name)).toHaveAttribute('src', 'data:image/svg+xml;charset=utf-8,full')
+  })
+})
+
+describe('AlbumPage — pinned compact header (#406)', () => {
+  // jsdom has no layout: place the big header and its Play button (by
+  // default the last 44px of it) by hand, then scroll the pane.
+  function scrollTo(top, headerBottom, playTop = headerBottom - 44) {
+    const pane = screen.getByTestId('album-page-scroll')
+    const header = screen.getByTestId('album-page-header')
+    const play = within(header).getByRole('button', { name: 'Play' })
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    header.getBoundingClientRect = () => ({ top: headerBottom - 400, bottom: headerBottom, left: 0, right: 393, width: 393, height: 400 })
+    play.getBoundingClientRect = () => ({ top: playTop, bottom: playTop + 44, left: 0, right: 393, width: 393, height: 44 })
+    pane.scrollTop = top
+    pane.dispatchEvent(new Event('scroll'))
+  }
+
+  it('is hidden while the big header is on screen', () => {
+    renderPage()
+    const compact = screen.getByTestId('album-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    expect(compact).toHaveAttribute('inert')
+  })
+
+  it('pins a small cover, title, artist and Play once the header scrolls away', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    const compact = screen.getByTestId('album-compact-header')
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(compact).not.toHaveAttribute('inert')
+    expect(within(compact).getByText('OK Computer')).toBeInTheDocument()
+    expect(within(compact).getByText('Radiohead')).toBeInTheDocument()
+    expect(compact.querySelector('img')).toHaveAttribute('src', expect.stringContaining('cover'))
+  })
+
+  it('its Play starts the whole album', async () => {
+    const h = renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    await userEvent.click(within(screen.getByTestId('album-compact-header')).getByRole('button', { name: 'Play' }))
+    expect(h.onPlay).toHaveBeenCalledWith('alb1')
+  })
+
+  it('hides again when scrolled back up', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(420, 30))
+    act(() => scrollTo(100, 350))
+    expect(screen.getByTestId('album-compact-header')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('appears as the big Play row starts crossing the top, not after the whole header', async () => {
+    renderPage()
+    const { act } = await import('react')
+    act(() => scrollTo(300, 120, 60))
+    expect(screen.getByTestId('album-compact-header')).toHaveAttribute('aria-hidden', 'true')
+    act(() => scrollTo(316, 104, 44))
+    expect(screen.getByTestId('album-compact-header')).not.toHaveAttribute('aria-hidden')
+  })
+
+  it('sits outside the scroll pane, so a bounce cannot drag it (#291)', () => {
+    renderPage()
+    const compact = screen.getByTestId('album-compact-header')
+    expect(screen.getByTestId('album-page-scroll').contains(compact)).toBe(false)
+  })
+
+  it('phone: leaves room under Play for the strip, so it is in before track 1 reaches it', () => {
+    renderPage()
+    // 56px strip, appearing as Play's top edge reaches the top: a 32px gap
+    // under the 44px button puts track 1 76px down, clear of it.
+    expect(screen.getByTestId('album-compact-header')).toHaveClass('h-14')
+    const tracks = screen.getByTestId('album-page-tracks')
+    expect(tracks).toHaveClass('pt-8')
+    expect(tracks).toHaveClass('md:pt-5')
+  })
+
+  it('is phone only: desktop keeps the cover and Play in the sidebar', () => {
+    renderPage()
+    expect(screen.getByTestId('album-compact-header').className).toMatch(/\bmd:hidden\b/)
   })
 })

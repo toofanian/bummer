@@ -13,9 +13,17 @@ FAKE_USER_ID = "test-user-id-123"
 FAKE_USER = {"user_id": FAKE_USER_ID, "token": "fake-token"}
 
 
-def mock_db():
+def mock_db(recent_rows=None):
     db = MagicMock()
     db.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[])
+    # Plays of the album in the last few minutes (log dedup, #419).
+    db.table.return_value.select.return_value.eq.return_value.gte.return_value.limit.return_value.execute.return_value = MagicMock(
+        data=recent_rows or []
+    )
+    # Plays since the oldest recently played entry (history sync, #419).
+    db.table.return_value.select.return_value.gte.return_value.execute.return_value = (
+        MagicMock(data=recent_rows or [])
+    )
     return db
 
 
@@ -43,6 +51,18 @@ def test_log_play_inserts_row():
         db.table.return_value.insert.assert_called_once_with(
             {"album_id": "abc123", "user_id": FAKE_USER_ID}
         )
+    finally:
+        clear_overrides()
+
+
+def test_log_play_skips_a_play_just_logged_for_the_same_album():
+    """Two open devices, or a history sync, may log the same listen (#419)."""
+    db = mock_db(recent_rows=[{"played_at": "2026-12-27T12:00:00+00:00"}])
+    setup_overrides(db=db)
+    try:
+        res = client.post("/home/history/log", json={"album_id": "abc123"})
+        assert res.status_code == 204
+        db.table.return_value.insert.assert_not_called()
     finally:
         clear_overrides()
 
@@ -316,5 +336,224 @@ def test_home_runs_its_three_queries_concurrently():
         with patch("routers.home.get_album_cache", side_effect=cache):
             res = client.get("/home")
         assert res.status_code == 200
+    finally:
+        clear_overrides()
+
+
+# --- history sync from Spotify's recently played list (#419) ---------------
+
+T0 = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
+
+
+def recent_item(n, end_min, album="alb1"):
+    return {
+        "played_at": (T0 + timedelta(minutes=end_min)).isoformat(),
+        "context": {"uri": f"spotify:album:{album}"},
+        "track": {
+            "duration_ms": 4 * 60_000,
+            "track_number": n,
+            "disc_number": 1,
+            "album": {"id": album, "total_tracks": 10},
+        },
+    }
+
+
+def sp_with_recent(*items):
+    sp = MagicMock()
+    sp.current_user_recently_played.return_value = {"items": list(reversed(items))}
+    return sp
+
+
+FOUR_TRACKS = [recent_item(n, 4 * n) for n in range(1, 5)]
+
+
+def test_history_sync_logs_album_plays_at_the_time_they_counted():
+    db = mock_db()
+    setup_overrides(db=db, sp=sp_with_recent(*FOUR_TRACKS))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        assert res.json() == {"logged": 1}
+        db.table.return_value.insert.assert_called_once_with(
+            [
+                {
+                    "album_id": "alb1",
+                    "user_id": FAKE_USER_ID,
+                    "played_at": (T0 + timedelta(minutes=16)).isoformat(),
+                }
+            ]
+        )
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_skips_a_listen_already_logged():
+    already = [
+        {"album_id": "alb1", "played_at": (T0 + timedelta(minutes=15)).isoformat()}
+    ]
+    db = mock_db(recent_rows=already)
+    setup_overrides(db=db, sp=sp_with_recent(*FOUR_TRACKS))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.json() == {"logged": 0}
+        db.table.return_value.insert.assert_not_called()
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_with_no_album_plays_logs_nothing():
+    db = mock_db()
+    setup_overrides(db=db, sp=sp_with_recent(*FOUR_TRACKS[:2]))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.json() == {"logged": 0}
+        db.table.return_value.insert.assert_not_called()
+    finally:
+        clear_overrides()
+
+
+def _scope_error():
+    import spotipy
+
+    return spotipy.exceptions.SpotifyException(403, -1, "Insufficient client scope")
+
+
+def test_history_sync_without_the_permission_asks_to_reconnect():
+    sp = MagicMock()
+    sp.current_user_recently_played.side_effect = _scope_error()
+    setup_overrides(sp=sp)
+    try:
+        with (
+            patch("routers.home.get_spotify_for_user", return_value=sp),
+            patch("routers.home.get_service_db"),
+        ):
+            res = client.post("/home/history/sync")
+        assert res.status_code == 401
+        assert res.json()["code"] == "spotify_reauth_required"
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_retries_with_the_stored_token_before_asking_to_reconnect():
+    """Another instance may still cache the token from before a reconnect."""
+    stale = MagicMock()
+    stale.current_user_recently_played.side_effect = _scope_error()
+    fresh = sp_with_recent(*FOUR_TRACKS)
+    db = mock_db()
+    setup_overrides(db=db, sp=stale)
+    try:
+        with (
+            patch("routers.home.get_spotify_for_user", return_value=fresh),
+            patch("routers.home.get_service_db"),
+        ):
+            res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        assert res.json() == {"logged": 1}
+    finally:
+        clear_overrides()
+
+
+# --- gaps in tracked listening (#424) ----------------------------------------
+
+
+def gap_db(synced_through=None):
+    """A db whose tables answer by name; records gap inserts and cursor upserts."""
+    db = MagicMock()
+    tables = {}
+
+    def table(name):
+        if name not in tables:
+            t = MagicMock()
+            if name == "history_sync":
+                rows = (
+                    [{"synced_through": synced_through.isoformat()}]
+                    if synced_through
+                    else []
+                )
+                t.select.return_value.limit.return_value.execute.return_value = (
+                    MagicMock(data=rows)
+                )
+            if name == "play_history":
+                t.select.return_value.gte.return_value.execute.return_value = MagicMock(
+                    data=[]
+                )
+            tables[name] = t
+        return tables[name]
+
+    db.table.side_effect = table
+    return db, table
+
+
+def full_recent_page(oldest_end_min):
+    # 50 back-to-back single tracks from different albums: no album plays.
+    return [recent_item(1, oldest_end_min + 4 * i, album=f"x{i}") for i in range(50)]
+
+
+def test_history_sync_records_a_gap_when_listening_fell_off_the_list():
+    synced = T0 - timedelta(hours=5)
+    db, table = gap_db(synced_through=synced)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        table("history_gaps").insert.assert_called_once_with(
+            {
+                "user_id": FAKE_USER_ID,
+                "started_at": synced.isoformat(),
+                "ended_at": (T0 - timedelta(minutes=4)).isoformat(),
+            }
+        )
+        table("history_sync").upsert.assert_called_once_with(
+            {
+                "user_id": FAKE_USER_ID,
+                "synced_through": (T0 + timedelta(minutes=4 * 49)).isoformat(),
+            }
+        )
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_without_a_gap_only_moves_the_cursor():
+    db, table = gap_db(synced_through=T0 + timedelta(minutes=100))
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_gaps").insert.assert_not_called()
+        table("history_sync").upsert.assert_called_once()
+    finally:
+        clear_overrides()
+
+
+def test_first_history_sync_sets_the_cursor_without_a_gap():
+    db, table = gap_db(synced_through=None)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_gaps").insert.assert_not_called()
+        table("history_sync").upsert.assert_called_once()
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_never_moves_the_cursor_back():
+    later = T0 + timedelta(days=1)
+    db, table = gap_db(synced_through=later)
+    setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
+    try:
+        client.post("/home/history/sync")
+        table("history_sync").upsert.assert_not_called()
+    finally:
+        clear_overrides()
+
+
+def test_history_sync_still_counts_plays_if_gap_tracking_fails():
+    """The gap tables arrive by migration; counting must not depend on them."""
+    db, table = gap_db()
+    table("history_sync").select.side_effect = Exception("relation does not exist")
+    setup_overrides(db=db, sp=sp_with_recent(*FOUR_TRACKS))
+    try:
+        res = client.post("/home/history/sync")
+        assert res.status_code == 200
+        assert res.json() == {"logged": 1}
     finally:
         clear_overrides()

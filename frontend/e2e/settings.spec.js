@@ -3,24 +3,33 @@ import { test, expect, openApp } from './fixtures'
 async function openSettings(page) {
   await openApp(page)
   await page.getByRole('button', { name: 'Settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible()
+  await expect(page.getByTestId('settings-header')).toBeVisible()
 }
 
-test('settings shows its sections and the nav leaves it', async ({ page }) => {
+test('settings shows its header and rows, and the nav leaves it', async ({ page }) => {
   await openSettings(page)
-  for (const h of ['Library', 'Feedback', 'Account']) {
-    await expect(page.getByRole('heading', { name: h })).toBeVisible()
+  const header = page.getByTestId('settings-header')
+  await expect(header.getByText('Albums')).toBeVisible()
+  await expect(header.locator('img').first()).toBeVisible()
+  for (const row of ['Export library', 'Take the tour', 'Log out']) {
+    await expect(page.getByRole('button', { name: row })).toBeVisible()
   }
+  await expect(page.getByRole('link', { name: 'Send feedback' })).toBeVisible()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Account' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Export library' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
 })
 
-test('export reports a failure instead of breaking (export is off in the demo)', async ({ page, errors }) => {
+test('export opens a sheet that says what it holds, then downloads the JSON file (#442)', async ({ page }) => {
   await openSettings(page)
   await page.getByRole('button', { name: /Export library/ }).click()
-  await expect(page.getByText('Export failed.')).toBeVisible()
-  errors.length = 0 // the failed request logs a 501
+  const dialog = page.getByRole('dialog', { name: 'Export library' })
+  await expect(dialog).toContainText(/\d+ albums/)
+  await expect(dialog).toContainText('JSON')
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: /^(Download|Save)$/ }).click()
+  expect((await download).suggestedFilename()).toMatch(/^bummer-library-\d{4}-\d{2}-\d{2}\.json$/)
+  await expect(dialog).toHaveCount(0)
 })
 
 test('delete account needs DELETE typed before it is enabled', async ({ page }) => {

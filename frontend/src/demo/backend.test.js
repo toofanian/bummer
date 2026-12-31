@@ -146,6 +146,16 @@ describe('library', () => {
     expect(found[0]).toEqual({ url: expect.stringMatching(/^data:image\/svg\+xml/), dark: expect.any(Boolean) })
   })
 
+  it('caches looked-up label logos and sends them on startup, like the server', () => {
+    expect(call('GET', '/startup').body.label_logos).toEqual({})
+    const labels = [{ key: 'copperleaf', name: 'Copperleaf' }, { key: 'blue lantern', name: 'Blue Lantern' }]
+    const answers = call('POST', '/library/label-logos', { labels }).body.label_logos
+    expect(call('GET', '/startup').body.label_logos).toEqual(answers)
+    // Kept across a reload of the demo.
+    const reloaded = createDemoBackend({ storage, now: () => clock })
+    expect(reloaded.handle('GET', '/startup').body.label_logos).toEqual(answers)
+  })
+
   it('returns artist images', () => {
     const images = call('GET', '/library/artist-images').body.artist_images
     expect(Object.keys(images).length).toBeGreaterThan(30)
@@ -279,10 +289,31 @@ describe('home and digest', () => {
     expect(call('GET', '/home').body.recently_played[0].service_id).toBe(album.service_id)
   })
 
+  it('counts an album play once three tracks in a row played through (#419)', () => {
+    const album = call('GET', '/library/albums').body.albums.at(-1)
+    backend.simulateListen(album.service_id, 2)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 0 })
+    backend.simulateListen(album.service_id, 3)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 1 })
+    expect(call('GET', '/home').body.recently_played[0].service_id).toBe(album.service_id)
+    expect(call('POST', '/home/history/sync').body).toEqual({ logged: 0 })
+  })
+
   it('returns 30 days of history grouped by day', () => {
     const { days } = call('GET', '/digest/history').body
     expect(days.length).toBeGreaterThan(10)
     expect(days[0].plays[0].album.artists.every(a => typeof a === 'string')).toBe(true)
+  })
+
+  it('shows one untracked gap between two plays (#424)', () => {
+    const { days, gaps } = call('GET', '/digest/history').body
+    expect(gaps).toHaveLength(1)
+    const times = days.flatMap(d => d.plays.map(p => Date.parse(p.played_at)))
+    const [start, end] = [Date.parse(gaps[0].start), Date.parse(gaps[0].end)]
+    expect(end).toBeGreaterThan(start)
+    expect(times.some(t => t > start && t < end)).toBe(false)
+    expect(times.some(t => t >= end)).toBe(true)
+    expect(times.some(t => t <= start)).toBe(true)
   })
 
   it('returns stats', () => {
@@ -376,15 +407,38 @@ describe('persistence and misc', () => {
     expect(reloaded.handle('GET', '/collections').body.some(c => c.id === created.id)).toBe(false)
   })
 
-  it('answers unknown routes with 404 and export with a clear message', () => {
+  it('answers unknown routes with 404', () => {
     expect(call('GET', '/nope').status).toBe(404)
+  })
+
+  it('exports the library as one JSON file like the real backend (#442)', () => {
     const res = call('GET', '/export')
-    expect(res.status).toBe(501)
-    expect(res.body.detail).toMatch(/demo/i)
+    expect(res.status).toBe(200)
+    const data = res.body
+    expect(data.format).toBe('bummer-library-export')
+    expect(data.version).toBe(2)
+    expect(data.counts.albums).toBe(data.albums.length)
+    expect(data.albums.length).toBeGreaterThan(0)
+    expect(Object.keys(data.albums[0])).toEqual(['title', 'artists', 'release_date', 'added_at', 'label', 'rotation', 'tier', 'tags', 'spotify_id', 'spotify_url'])
+    expect(data.albums.some(a => a.tags.length > 0)).toBe(true)
+    expect(data.tags.length).toBeGreaterThan(0)
+    expect(data.tags[0]).toHaveProperty('album_spotify_ids')
+    const nested = data.folders.find(f => f.parent_path)
+    if (nested) expect(nested.path).toBe(`${nested.parent_path} / ${nested.name}`)
   })
 
   it('reports health', () => {
     expect(call('GET', '/health').body.status).toBe('ok')
+  })
+
+  it('answers release notes (#382)', () => {
+    const { releases, roadmap } = call('GET', '/release-notes').body
+    expect(roadmap[0]).toEqual(expect.objectContaining({ title: expect.any(String), items: expect.any(Array) }))
+    expect(releases.length).toBeGreaterThan(0)
+    // An older major version, so the demo shows the folded group too.
+    expect(releases.some(r => r.version.startsWith('v0.'))).toBe(true)
+    expect(roadmap.map(m => m.label)).toEqual(['Next', 'After', 'Later', 'Someday'])
+    expect(releases[0]).toEqual(expect.objectContaining({ version: expect.any(String), new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
   })
 })
 
@@ -403,6 +457,11 @@ describe('onboarding (#239)', () => {
     expect(call('POST', '/onboarding/check-client-id', { client_id: '0000' + ID.slice(4) }).body).toEqual({ status: 'invalid_client' })
     expect(call('POST', '/onboarding/check-client-id', { client_id: 'ffff' + ID.slice(4) }).body).toEqual({ status: 'redirect_mismatch' })
     expect(call('POST', '/onboarding/check-client-id', { client_id: 'nope' }).status).toBe(422)
+  })
+
+  it('shows the wrong-account test result for a Client ID starting eeee', () => {
+    call('POST', '/auth/spotify-token', { client_id: 'eeee' + ID.slice(4), access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    expect(call('GET', '/onboarding/test-connection').body).toEqual({ ok: false, code: 'account_not_allowed' })
   })
 
   it('passes the connection test with the seeded library size', () => {

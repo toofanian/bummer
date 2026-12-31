@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
+import { LinkIcon, PlusIcon } from './icons'
 import { ArtistLinks } from './MobileAlbumCard'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import { splitLabels } from '../lib/labels'
@@ -30,7 +31,7 @@ function Row({ label, children, testId }) {
 // Core / High / Low / Niche (#312, #362). Tapping the chosen level clears it.
 function RotationSwitch({ value, onChange }) {
   return (
-    <div role="radiogroup" aria-label="Rotation" className="inline-flex rounded border border-border overflow-hidden">
+    <div role="radiogroup" aria-label="Rotation" className="flex w-full max-w-max rounded border border-border overflow-hidden">
       {ROTATION_LEVELS.map((l, i) => {
         const on = value === l.value
         return (
@@ -39,7 +40,7 @@ function RotationSwitch({ value, onChange }) {
             type="button"
             role="radio"
             aria-checked={on}
-            className={`min-h-7 px-2 py-1 inline-flex items-center gap-1 text-xs font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
+            className={`flex-1 min-w-0 min-h-7 px-1.5 py-1 inline-flex items-center justify-center gap-1 whitespace-nowrap text-xs [&_svg]:flex-shrink-0 font-semibold rounded-none border-0 ${i > 0 ? 'border-l border-solid border-border' : ''} ${
               on ? 'bg-accent text-on-accent hover:bg-accent' : 'bg-transparent text-text-dim hover:bg-hover hover:text-text'
             }`}
             onClick={() => onChange(on ? null : l.value)}
@@ -49,6 +50,62 @@ function RotationSwitch({ value, onChange }) {
           </button>
         )
       })}
+    </div>
+  )
+}
+
+// Copy link (#393): a small grey chain beside the About heading. A copy that
+// worked fills it with amber, which then fades back; no pop-up.
+function CopyLinkButton({ onCopy }) {
+  const [copied, setCopied] = useState(0)
+  return (
+    <button
+      type="button"
+      aria-label="Copy link"
+      title="Copy link"
+      onClick={async () => { if (await onCopy()) setCopied(n => n + 1) }}
+      className="tap-target mt-7 mb-1.5 -mr-1 flex items-center justify-center w-7 h-7 p-0 bg-transparent border-none text-text-dim hover:text-text hover:bg-transparent cursor-pointer"
+    >
+      <LinkIcon size={17} fill={copied} />
+    </button>
+  )
+}
+
+// Phone (#406): once the big header (cover, title, artist, Play) scrolls off
+// the top, a slim strip with the same four things slides down under the bar
+// and stays there. It sits outside the scroll pane, like the bar (#291).
+// Its contents mount the first time it shows, then stay for the fade out.
+function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
+  const [mounted, setMounted] = useState(false)
+  if (shown && !mounted) setMounted(true)
+  return (
+    <div
+      data-testid="album-compact-header"
+      aria-hidden={shown ? undefined : 'true'}
+      inert={!shown}
+      className={`md:hidden absolute top-0 inset-x-0 z-[4] flex items-center gap-3 h-14 px-4 bg-bar border-b border-border transition-[opacity,transform] duration-200 ease-out ${
+        shown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
+      }`}
+    >
+      {mounted && (<>
+      {album.image_url
+        ? <img src={albumArt(album.image_url, 640)} alt="" className="w-10 h-10 rounded-[2px] object-cover flex-shrink-0" />
+        : <div className="w-10 h-10 rounded-[2px] flex-shrink-0 bg-surface-2" />}
+      <div className="flex-1 min-w-0">
+        <div className="font-display text-[15px] uppercase tracking-[0.02em] leading-tight text-text truncate">{album.name}</div>
+        <div className="text-xs text-text-dim truncate">
+          <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="Play"
+        onClick={() => onPlay(album.service_id)}
+        className="flex-shrink-0 flex items-center justify-center w-10 h-10 p-0 rounded-full border-none bg-accent text-on-accent cursor-pointer hover:brightness-110 active:scale-95 transition"
+      >
+        <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+      </button>
+      </>)}
     </div>
   )
 }
@@ -77,6 +134,8 @@ export default function AlbumPage({
   onOpenCollection,
   rotation = null,
   onSetRotation,
+  onCopyLink,
+  onEditTags,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
   const released = formatReleaseDate(album.release_date, album.release_date_precision)
@@ -101,6 +160,23 @@ export default function AlbumPage({
     const err = await onPlayTrack(`spotify:track:${t.service_id}`, `spotify:album:${album.service_id}`)
     if (err) setPendingTrack(p => (p === t ? null : p))
   }
+
+  // The strip shows as the big Play button starts crossing the top of the
+  // scroll pane, not after the whole header has gone.
+  const scrollRef = useRef(null)
+  const playRef = useRef(null)
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const pane = scrollRef.current
+    function check() {
+      const play = playRef.current
+      if (!play) return
+      const past = pane.scrollTop > 0 && play.getBoundingClientRect().top <= pane.getBoundingClientRect().top
+      setCompact(past)
+    }
+    pane.addEventListener('scroll', check, { passive: true })
+    return () => pane.removeEventListener('scroll', check)
+  }, [])
 
   const trackList = tracks == null ? (
     <TrackRowsSkeleton />
@@ -131,7 +207,9 @@ export default function AlbumPage({
     >
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title="Album info" backLabel={backLabel} onBack={onBack} />
-      <div data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <CompactHeader album={album} artistNames={artistNames} shown={compact} onPlay={onPlay} onArtistClick={onArtistClick} />
+      <div ref={scrollRef} data-testid="album-page-scroll" data-nav-scroll="album" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         {/*
           Desktop (md+): a 340px sidebar with Back, art, title, Play and the
           details, scrolling on its own; the tracks fill the right column.
@@ -150,6 +228,7 @@ export default function AlbumPage({
                   <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
                 </p>
                 <button
+                  ref={playRef}
                   type="button"
                   onClick={() => onPlay(album.service_id)}
                   className="mt-4 w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
@@ -162,7 +241,12 @@ export default function AlbumPage({
 
             <div data-testid="album-page-details" className="order-3 px-5 md:px-0 pb-40 md:pb-0">
               <section>
-                <SectionTitle>About</SectionTitle>
+                {onCopyLink ? (
+                  <div className="flex items-center justify-between">
+                    <SectionTitle>About</SectionTitle>
+                    <CopyLinkButton onCopy={() => onCopyLink(album)} />
+                  </div>
+                ) : <SectionTitle>About</SectionTitle>}
                 <dl>
                   {released && <Row label="Released">{released}</Row>}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
@@ -192,8 +276,8 @@ export default function AlbumPage({
                       {stats.play_count}{lastPlayed ? ` · last ${lastPlayed}` : ''}
                     </Row>
                   )}
-                  {collections.length > 0 && (
-                    <Row label="In">
+                  {(collections.length > 0 || onEditTags) && (
+                    <Row label="Tags">
                       <div className="flex flex-wrap gap-1.5">
                         {collections.map(c => (
                           <button
@@ -205,6 +289,18 @@ export default function AlbumPage({
                             {c.name}
                           </button>
                         ))}
+                        {/* Opens the same tag sheet as the album tile's menu (#407). */}
+                        {onEditTags && (
+                          <button
+                            type="button"
+                            aria-label="Add tags"
+                            title="Add tags"
+                            className="inline-flex items-center justify-center w-7 min-h-[26px] p-0 rounded-full bg-transparent border border-dashed border-border text-text-dim cursor-pointer hover:border-accent hover:text-text"
+                            onClick={e => onEditTags(album, e.currentTarget)}
+                          >
+                            <PlusIcon size={12} />
+                          </button>
+                        )}
                       </div>
                     </Row>
                   )}
@@ -213,12 +309,14 @@ export default function AlbumPage({
             </div>
           </aside>
 
-          <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-4 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+          {/* Phone: pt-8 leaves room under Play so the pinned strip (#406) is in before track 1 reaches it. */}
+          <section data-testid="album-page-tracks" data-nav-scroll="album-tracks" aria-label="Tracks" className="order-2 min-w-0 px-2 md:px-6 pt-8 md:pt-5 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             <div className="max-w-[760px]">
               {trackList}
             </div>
           </section>
         </div>
+      </div>
       </div>
     </div>
   )

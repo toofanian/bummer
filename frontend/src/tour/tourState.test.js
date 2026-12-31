@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('../supabaseClient', () => ({ default: { auth: {} } }))
-import { markTourPending, tourPending, clearTourPending, tourRequestedInUrl, TOUR_PENDING_KEY } from './tourState'
+vi.unmock('./tourState')
+import { markTourPending, tourPending, clearTourPending, tourRequestedInUrl, TOUR_PENDING_KEY, markTourSeen, tourSeen, TOUR_SEEN_KEY } from './tourState'
 import { USER_DATA_KEYS } from '../hooks/useAuth'
 
 describe('tourState (#355)', () => {
@@ -17,6 +18,14 @@ describe('tourState (#355)', () => {
 
   it('is cleared on sign-out with the other per-user keys', () => {
     expect(USER_DATA_KEYS).toContain(TOUR_PENDING_KEY)
+  })
+
+  it('remembers on this device that the tour was seen (#391)', () => {
+    expect(tourSeen()).toBe(false)
+    markTourSeen()
+    expect(tourSeen()).toBe(true)
+    // Kept on sign-out, so signing back in doesn't show it again.
+    expect(USER_DATA_KEYS).not.toContain(TOUR_SEEN_KEY)
   })
 
   it('opens from ?tour=1 in the address', () => {

@@ -5,7 +5,7 @@ const years = async page => (await albumRows(page).getByTestId('album-year').all
 
 test('lists the whole seeded library A to Z by title, with no groups', async ({ page }) => {
   await openLibrary(page)
-  await expect(page.getByRole('button', { name: 'All albums', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('list', { name: 'Active filters' })).toHaveCount(0)
   await expect(page.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
   // One slim bar with the column names, no group titles.
   await expect(groupBars(page)).toHaveCount(1)
@@ -67,7 +67,7 @@ test('the tag tree filters the list', async ({ page }) => {
   await tree.getByText('Moods', { exact: true }).click()
   expect(await albumRows(page).count()).toBeGreaterThan(1)
 
-  await page.getByRole('button', { name: 'All albums', exact: true }).click()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
   expect(await albumRows(page).count()).toBeGreaterThan(20)
 })
 
@@ -134,7 +134,7 @@ test('right click on a list row opens the album menu, with keyboard focus in it 
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitem', { name: 'Play' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(menu.getByRole('menuitem', { name: 'Go to label' })).toBeFocused()
+  await expect(menu.getByRole('menuitem', { name: 'Copy link' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(menu.getByRole('menuitem', { name: 'Play' })).toBeFocused()
   await page.keyboard.press('Escape')

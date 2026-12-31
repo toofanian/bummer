@@ -176,7 +176,7 @@ describe('renaming a tag (#283)', () => {
   })
 })
 
-describe('tag links (#283)', () => {
+describe('tag links (#283, #439)', () => {
   it('a tag on the album page opens the Library filtered to that tag', async () => {
     render(<App />)
     const { user, row } = await openLibraryAndFind('Cumbia del Sol')
@@ -189,8 +189,27 @@ describe('tag links (#283)', () => {
     const tabs = within(document.querySelector('[role="tablist"][aria-label="Library view"]'))
     expect(tabs.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
     await waitFor(() => expect(card('Just one')).toHaveAttribute('aria-selected', 'true'))
-    expect(screen.queryByPlaceholderText('Tag name')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Remove Just one' })).toBeInTheDocument()
     expect(harness.callsTo('GET', '/collections/[^/]+/albums')).toHaveLength(0)
+  })
+})
+
+describe('no Tags tab (#439)', () => {
+  it('the nav has Home, Library and Digest, and tags live in the Library filter', async () => {
+    render(<App />)
+    await goTo('Library')
+    expect(nav().queryByRole('button', { name: 'Tags' })).toBeNull()
+    expect(within(screen.getByRole('tablist', { name: 'Filter by' })).getByRole('tab', { name: 'Tags', selected: true })).toBeInTheDocument()
+  })
+
+  it('a new tag made from the filter is saved and listed under No folder', async () => {
+    render(<App />)
+    const user = await goTo('Library')
+    await user.click(filter().getByRole('button', { name: 'Add tag or folder' }))
+    await user.click(screen.getByRole('menuitem', { name: 'New tag' }))
+    await user.type(screen.getByPlaceholderText('New tag name'), 'Road trip{Enter}')
+    await waitFor(() => expect(collectionNamed('Road trip')).toBeTruthy())
+    await waitFor(() => expect(filter().getByText('Road trip')).toBeInTheDocument())
   })
 })
 
@@ -228,6 +247,8 @@ describe('adding albums', () => {
     const { user, row } = await openLibraryAndFind('Bootleg')
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).toContain(albumNamed('Bootleg').service_id))
     expect(within(row).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
@@ -244,6 +265,8 @@ describe('adding albums', () => {
     const before = Number(badge.textContent)
     await user.click(badge)
     const picker = await screen.findByRole('dialog', { name: `Tags for ${name}` })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(membersOf('Car')).not.toContain(id))
     expect(car).toBeTruthy()
@@ -256,6 +279,8 @@ describe('adding albums', () => {
     const { user, row } = await openLibraryAndFind('Bootleg')
     await user.click(within(row).getByRole('button', { name: 'Add tag' }))
     const picker = await screen.findByRole('dialog', { name: 'Tags for Bootleg' })
+    // Folders start closed (#354); a search opens the one holding Car.
+    await user.type(within(picker).getByRole('textbox', { name: 'Find a tag' }), 'Car')
     await user.click(within(picker).getByRole('checkbox', { name: 'Car' }))
     await waitFor(() => expect(harness.callsTo('POST', '/collections/[^/]+/albums')).toHaveLength(1))
     expect(membersOf('Car')).not.toContain(albumNamed('Bootleg').service_id)
@@ -332,5 +357,27 @@ describe('folders (tag manager)', () => {
     await user.click(within(row).getByRole('button', { name: 'Confirm delete' }))
     await waitFor(() => expect(tagNamed('Archive')).toBeUndefined())
     expect(state().collectionTags.filter(r => r.tag_id === archive.id)).toEqual([])
+  })
+})
+
+describe('tags on the album page (#407)', () => {
+  it('the add button opens the tag sheet; a tag picked there shows on the page and is saved', async () => {
+    render(<App />)
+    const album = albumNamed('Cumbia del Sol')
+    const tag = state().collections.find(c => !membersOf(c.name).includes(album.service_id))
+    const { user, row } = await openLibraryAndFind('Cumbia del Sol')
+    row.focus()
+    await user.keyboard('{Enter}')
+    const page = await screen.findByTestId('album-page')
+    expect(within(page).queryByRole('button', { name: tag.name })).toBeNull()
+    await user.click(within(page).getByRole('button', { name: 'Add tags' }))
+    const find = await screen.findByPlaceholderText('Find a tag…')
+    // Folders start closed (#354); a search opens the one holding the tag.
+    await user.type(find, tag.name)
+    await user.click(screen.getByRole('checkbox', { name: tag.name }))
+    await within(page).findByRole('button', { name: tag.name })
+    await waitFor(() => expect(membersOf(tag.name)).toContain(album.service_id))
+    // Still on the album page.
+    expect(screen.getByTestId('album-page')).toBeInTheDocument()
   })
 })

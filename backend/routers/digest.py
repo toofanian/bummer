@@ -212,9 +212,10 @@ def get_history(
     )
 
     result_rows = rows
+    gaps = _history_gaps(db, cutoff)
 
     if not result_rows:
-        return {"days": []}
+        return {"days": [], "gaps": gaps}
 
     # Resolve album metadata
     unique_ids = list({r["album_id"] for r in result_rows})
@@ -252,7 +253,30 @@ def get_history(
             }
         )
 
-    return {"days": days}
+    return {"days": days, "gaps": gaps}
+
+
+def _history_gaps(db: Client, cutoff: str) -> list[dict]:
+    """Untracked stretches ending in the window, newest first (#424). Empty if
+    the table isn't there yet (applied by migration): plays still load."""
+    try:
+        rows = (
+            db.table("history_gaps")
+            .select("started_at, ended_at")
+            .gte("ended_at", cutoff)
+            .order("ended_at", desc=True)
+            .execute()
+        ).data
+    except Exception:
+        logger.warning("Listening gaps unavailable", exc_info=True)
+        return []
+    if not isinstance(rows, list):
+        return []
+    return [
+        {"start": r["started_at"], "end": r["ended_at"]}
+        for r in rows
+        if isinstance(r, dict) and "started_at" in r and "ended_at" in r
+    ]
 
 
 @router.get("/stats")

@@ -124,6 +124,25 @@ def get_albums(
 def library_state(db: Client, user_id: str) -> dict:
     """The cached library as GET /library/albums returns it."""
     row = _get_supabase_cache(db, user_id=user_id, columns="albums, synced_at")
+    return _library_from_row(row)
+
+
+def library_and_label_logos(db: Client, user_id: str) -> tuple[dict, dict, list[str]]:
+    """The cached library, its label logo answers and the labels due a lookup.
+
+    For GET /startup, in one read. Every cached label is answered, a miss due
+    a new lookup too (as no logo), so the Labels tab shows its final picture
+    at once; the client looks the due ones up quietly, and what's found shows
+    on the next open (#425, #444).
+    """
+    row = _get_supabase_cache(
+        db, user_id=user_id, columns="albums, synced_at, label_logos"
+    )
+    logos, stale = cached_label_logo_answers((row or {}).get("label_logos") or {})
+    return _library_from_row(row), logos, stale
+
+
+def _library_from_row(row: dict | None) -> dict:
     if row is None:
         return {"albums": [], "total": 0, "last_synced": None}
     albums = row.get("albums") or []
@@ -446,14 +465,28 @@ def get_label_logos(
             ).execute()
     return JSONResponse(
         {
-            "label_logos": {
-                k: (v if v and v.get("url") else None)
-                for k, v in logos.items()
-                if k in seen
-            },
+            "label_logos": {k: _logo_answer(v) for k, v in logos.items() if k in seen},
             "pending": pending,
         }
     )
+
+
+def cached_label_logo_answers(cached: dict) -> tuple[dict, list[str]]:
+    """(label key -> logo or None, keys due a new lookup) for every cached label."""
+    has_fanart_key = bool(os.environ.get("FANART_TV_API_KEY"))
+    today = date.today()
+    answers = {k: _logo_answer(v) for k, v in cached.items()}
+    stale = [
+        k for k, v in cached.items() if not _label_logo_fresh(v, today, has_fanart_key)
+    ]
+    return answers, stale
+
+
+def _logo_answer(entry) -> dict | None:
+    """A cached entry as the client gets it: {url, dark} or None for no logo."""
+    if not isinstance(entry, dict) or not entry.get("url"):
+        return None
+    return {**entry, "url": label_logos.direct_logo_url(entry["url"])}
 
 
 def _label_logo_fresh(entry, today: date, has_fanart_key: bool) -> bool:

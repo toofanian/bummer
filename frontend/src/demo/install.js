@@ -1,10 +1,12 @@
 // Wires demo mode into the app: a fake signed-in Supabase client, a fetch
 // wrapper that answers backend calls from the in-browser fake backend, and a
-// "Demo data" section in Settings (DemoSettings.jsx; a floating badge only
+// secret "Demo data" menu, opened by tapping Settings five times
+// (secretMenu.js, DemoMenu.jsx; a floating badge only
 // during the onboarding demo, where Settings can't be reached). Only reached when __DEMO_MODE__ is true (see gate.js);
 // in every other build these imports are dead code and dropped.
 
-import { resolveDemoActive } from './gate'
+import { demoBetaHostAllowed, resolveDemoActive } from './gate'
+import { enterBetaDemo, exitBetaDemo, restoreRealAccount } from './betaDemo'
 import { createCoverRasterizer } from './rasterCovers'
 import { registerFullSize } from '../lib/albumArt'
 import { createDemoBackend } from './backend'
@@ -34,16 +36,40 @@ const SPOTIFY_KEYS = [
   'bummer_onboarding', 'music_service_type',
 ]
 
+// The demo's Client ID step comes filled in with this (#399): a visitor has no
+// Spotify app to copy one from. Any 32-hex ID passes the demo backend's check.
+export const DEMO_CLIENT_ID = '5ea7c0ffee5ea7c0ffee5ea7c0ffee5e'
+
 export function demoActive() {
   if (typeof window === 'undefined') return false
   let storage = null
   try { storage = window.sessionStorage } catch { /* blocked */ }
   return resolveDemoActive({
     built: true,
+    beta: __DEMO_BETA__,
     hostname: window.location.hostname,
     search: window.location.search,
     storage,
   })
+}
+
+// Beta (#418): the secret menu also works in the real account, to switch to
+// the demo. Previews only have it in the demo.
+export function demoMenuAvailable() {
+  if (typeof window === 'undefined') return false
+  if (__DEMO_BETA__) return demoBetaHostAllowed(window.location.hostname)
+  return demoActive()
+}
+
+function browserStorages() {
+  return { local: window.localStorage, session: window.sessionStorage }
+}
+
+// Beta: called before the app reads storage. If the tab was closed in the
+// demo, put the real account back now.
+export function restoreRealAccountOnBoot() {
+  if (!__DEMO_BETA__ || demoActive()) return
+  try { restoreRealAccount(browserStorages()) } catch { /* storage blocked */ }
 }
 
 let backendSingleton = null
@@ -160,8 +186,28 @@ function setSimulation(value) {
   window.location.replace(url.toString())
 }
 
-// What the Settings "Demo data" section runs (#281).
+// What the secret "Demo data" menu runs (#281).
 export function demoActions() {
+  if (__DEMO_BETA__) {
+    return {
+      beta: true,
+      active: demoActive(),
+      enterDemo: () => {
+        let ok = false
+        try { ok = enterBetaDemo(browserStorages()) } catch { /* storage blocked */ }
+        if (ok) window.location.assign('/')
+        else console.warn('[demo] Could not put the real account aside; staying in it.')
+      },
+      exitDemo: () => {
+        try { exitBetaDemo(browserStorages()) } catch { /* storage blocked */ }
+        window.location.assign('/')
+      },
+      reset: () => resetAndReload(getBackend(), defaultReload),
+      onboarding: () => window.location.assign('/?demo=onboarding'),
+      simulation: currentSimulation(),
+      setSimulation,
+    }
+  }
   return {
     reset: () => resetAndReload(getBackend(), defaultReload),
     onboarding: () => window.location.assign('/?demo=onboarding'),
@@ -218,9 +264,11 @@ function addBadge(backend) {
     link('Onboarding', 'Walk through the Spotify setup wizard a new user sees', () => {
       window.location.assign('/?demo=onboarding')
     }),
-    link('Real login', 'Use the real Google and Spotify login on this preview', () => {
-      window.location.search = '?demo=off'
-    }),
+    __DEMO_BETA__
+      ? link('Your account', 'Leave the demo', () => demoActions().exitDemo())
+      : link('Real login', 'Use the real Google and Spotify login on this preview', () => {
+        window.location.search = '?demo=off'
+      }),
     simulateSelect(mode),
   )
   if (narrow) {
@@ -276,6 +324,8 @@ export function activateDemo() {
   // Settings holds the demo controls (#281); the onboarding wizard has no way
   // to Settings, so it keeps the floating badge.
   if (onboarding) addBadge(backend)
-  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Pick "Simulate" in Settings > Demo data to turn it off.`)
-  console.info('[demo] Demo mode is on: fake account, seeded data, no real login. Add ?demo=off to use the real login.')
+  if (mode !== 'none') console.info(`[demo] Simulating: ${mode}. Tap Settings five times, then pick "Simulate" to turn it off.`)
+  console.info(__DEMO_BETA__
+    ? '[demo] Demo account on beta: fake data, your real account is put aside. Tap Settings five times, then "Your account" to go back.'
+    : '[demo] Demo mode is on: fake account, seeded data, no real login. Add ?demo=off to use the real login.')
 }

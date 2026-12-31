@@ -36,8 +36,10 @@ function restRect(el) {
  *
  * With `origin` (the pressed tile's cover) the preview grows out of it on
  * open and shrinks back into it on close, while the tile itself is hidden;
- * the words and symbols fade. A pick runs its action and closes; a tap
- * outside or Escape just closes. `onClose` runs once it is gone.
+ * the words and symbols fade. A pick runs its action and closes; an item
+ * with `keepOpen` gets the close function instead and calls it when it is
+ * done (Copy link plays its fill first, #393). A tap outside or Escape just
+ * closes. `onClose` runs once it is gone.
  *
  * items: [{ key, label, icon, run }] or, for a choice (e.g. one of several
  * artists), [{ key, label, icon, choices: [{ key, label, run }] }]: tapping
@@ -232,6 +234,7 @@ export default function ContextMenu({ title, subtitle, preview, origin = null, r
                 onClick={e => {
                   if (e.detail > 0 && !pressedCard.current) return
                   if (item.choices) setPicking(item.key)
+                  else if (item.keepOpen) item.run(dismiss)
                   else { item.run(); dismiss() }
                 }}
               >

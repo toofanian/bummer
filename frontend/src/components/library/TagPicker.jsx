@@ -4,13 +4,38 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { albumArtProps } from '../../lib/albumArt'
 import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
-import { albumSubject } from '../../lib/sheetSubject'
-import { CheckIcon } from '../icons'
+import { albumSubject, artistNames } from '../../lib/sheetSubject'
+import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
+import { NO_FOLDER, withNoFolder } from '../../lib/tagTree'
 
 const WIDTH = 300
 const MAX_H = 420
 
-function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, isMobile }) {
+// The tag tree as picker rows, in the Tags page's order: each folder as a
+// heading, then its subfolders and tags, loose tags last under "No folder".
+// Folders start closed; a tap opens one (openKeys). With a search, only
+// matching tags and the folders they are in, all open.
+function treeRows(tree, byId, q, openKeys) {
+  const out = []
+  const walk = (nodes, depth, path) => {
+    for (const n of nodes) {
+      const key = `${path}/${n.id}`
+      if (n.kind === 'tag') {
+        const c = byId.get(n.id)
+        if (c && (!q || c.name.toLowerCase().includes(q))) out.push({ kind: 'tag', key, depth, c })
+        continue
+      }
+      const at = out.length
+      const open = !!q || openKeys.has(key)
+      if (open) walk(n.children ?? [], depth + 1, key)
+      if (out.length > at || !q) out.splice(at, 0, { kind: 'folder', key, depth, name: n.name, open })
+    }
+  }
+  walk(withNoFolder(tree).folders, 0, '')
+  return out
+}
+
+function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFocus, isMobile }) {
   const [query, setQuery] = useState('')
   const [naming, setNaming] = useState(false)
   const [newName, setNewName] = useState('')
@@ -20,6 +45,18 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
     [collections, q],
   )
   const exact = q && collections.some(c => c.name.toLowerCase() === q)
+  const [openKeys, setOpenKeys] = useState(() => new Set())
+  const toggleFolder = key => setOpenKeys(prev => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+  const rows = useMemo(() => {
+    if (!tree) return shown.map(c => ({ kind: 'tag', key: c.id, depth: 0, c }))
+    return treeRows(tree, new Map(collections.map(c => [c.id, c])), q, openKeys)
+  }, [tree, shown, collections, q, openKeys])
+  const indent = depth => ({ paddingLeft: `calc(${isMobile ? '1rem' : '0.75rem'} + ${depth * 16}px)` })
   const text = isMobile ? 'text-[15px]' : 'text-[13px]'
   // One side padding for every part of the picker, so everything lines up.
   const px = isMobile ? 'px-4' : 'px-3'
@@ -27,6 +64,8 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
   function create(name) {
     if (!name.trim()) return
     onCreate(name.trim())
+    // A new tag has no folder: open No folder so it shows, checked.
+    setOpenKeys(prev => new Set(prev).add(`/${NO_FOLDER}`))
     setQuery('')
     setNewName('')
     setNaming(false)
@@ -57,13 +96,34 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
           }}
         />
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
-        {shown.map(c => {
+      <div data-testid="tag-picker-list" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
+        {rows.map(row => {
+          if (row.kind === 'folder') {
+            return (
+              <button
+                key={row.key}
+                type="button"
+                data-testid="tag-picker-row"
+                aria-expanded={row.open}
+                aria-label={row.name}
+                onClick={() => toggleFolder(row.key)}
+                className={`w-full flex items-center gap-2 ${px} ${isMobile ? 'min-h-12' : 'min-h-8'} ${text} font-semibold text-text text-left bg-transparent border-none rounded-none hover:bg-hover active:bg-selected`}
+                style={indent(row.depth)}
+              >
+                <span aria-hidden="true" className="flex text-accent"><FolderIcon size={isMobile ? 18 : 14} open={row.open} /></span>
+                <span className="flex-1 min-w-0 truncate">{row.name}</span>
+                <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-text-dim"><ChevronIcon size={isMobile ? 12 : 10} direction={row.open ? 'down' : 'right'} /></span>
+              </button>
+            )
+          }
+          const c = row.c
           const checked = memberIds.has(c.id)
           return (
             <label
-              key={c.id}
+              key={row.key}
+              data-testid="tag-picker-row"
               className={`relative flex items-center gap-3 ${px} cursor-pointer hover:bg-hover active:bg-selected ${isMobile ? 'min-h-12' : 'min-h-8'} ${text}`}
+              style={tree ? indent(row.depth) : undefined}
             >
               {/* A real checkbox, invisible over the whole row, for taps, keyboard
                   and screen readers; the row shows a trailing amber check. */}
@@ -82,7 +142,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
             </label>
           )
         })}
-        {!shown.length && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
+        {!rows.some(r => r.kind === 'tag') && <div className={`${px} py-2 text-[13px] text-text-dim`}>No tags match.</div>}
       </div>
       <div className={`border-t border-border ${px} ${isMobile ? 'py-3' : 'py-2'} flex-shrink-0`}>
         {naming ? (
@@ -126,7 +186,7 @@ function Body({ album, collections, memberIds, onToggle, onCreate, autoFocus, is
  * take it out, search, or make a new tag. A dropdown by the badge on desktop,
  * a bottom sheet on phone.
  */
-export default function TagPicker({ album, collections, albumCollectionMap = {}, anchorEl = null, onToggle, onCreate, onClose }) {
+export default function TagPicker({ album, collections, tree = null, albumCollectionMap = {}, anchorEl = null, onToggle, onCreate, onClose }) {
   const isMobile = useIsMobile()
   const memberIds = new Set(albumCollectionMap[album.service_id] ?? [])
   const [pos, setPos] = useState(null)
@@ -163,6 +223,7 @@ export default function TagPicker({ album, collections, albumCollectionMap = {},
     <Body
       album={album}
       collections={collections}
+      tree={tree}
       memberIds={memberIds}
       onToggle={onToggle}
       onCreate={onCreate}
@@ -174,7 +235,7 @@ export default function TagPicker({ album, collections, albumCollectionMap = {},
 
   if (isMobile) {
     return (
-      <BottomSheet title="Tags" subject={albumSubject(album, plural(memberIds.size, 'tag'))} grow onClose={onClose} className="h-[60dvh]">
+      <BottomSheet title="Tags" subject={albumSubject(album, [artistNames(album), plural(memberIds.size, 'tag')].filter(Boolean).join(' · '))} grow onClose={onClose} className="h-[60dvh]">
         {body}
       </BottomSheet>
     )

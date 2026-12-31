@@ -24,6 +24,7 @@ from routers import (
     metadata,
     onboarding,
     playback,
+    release_notes,
     startup,
 )
 from spotify_client import (
@@ -209,6 +210,7 @@ app.include_router(export.router)
 app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
+app.include_router(release_notes.router)
 
 
 @app.get("/health")

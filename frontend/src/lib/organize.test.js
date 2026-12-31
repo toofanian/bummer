@@ -82,8 +82,9 @@ describe('decadeOf', () => {
 })
 
 describe('formatAddedShort', () => {
-  it('formats as M/D/YY in UTC', () => {
-    expect(formatAddedShort('2026-12-14T23:30:00Z')).toBe('12/14/26')
+  // Same format as the album, artist and label pages (Alex, Dec 27).
+  it('formats as "Dec 14, 2026" in UTC', () => {
+    expect(formatAddedShort('2026-12-14T23:30:00Z')).toBe('Dec 14, 2026')
     expect(formatAddedShort(null)).toBe('—')
   })
 })

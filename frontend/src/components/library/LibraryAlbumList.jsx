@@ -13,7 +13,7 @@ import { useLongPress } from '../../hooks/useLongPress'
 // (#312, when it can be set), Tags. Phone: cover, title/artist, Year, Rotation, Tags.
 const columnsFor = (isMobile, rotation) => (isMobile
   ? `40px minmax(0,1fr) 40px ${rotation ? '28px ' : ''}36px`
-  : `40px minmax(0,1fr) 52px 72px 48px ${rotation ? '72px ' : ''}64px`)
+  : `40px minmax(0,1fr) 52px 92px 48px ${rotation ? '72px ' : ''}64px`)
 const ROTATION_COLUMN = { key: 'rotation', label: 'Rotation', align: 'text-center' }
 const COLUMN_NAMES = [
   { key: 'year', label: 'Year', align: 'text-left' },

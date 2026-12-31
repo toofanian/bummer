@@ -6,6 +6,7 @@ import hmac as hmac_mod
 import json
 import time
 from unittest.mock import MagicMock, patch
+from urllib.parse import unquote_plus
 
 import pytest
 from fastapi.testclient import TestClient
@@ -115,6 +116,8 @@ class TestPreviewLogin:
         assert "code_challenge_method=S256" in redirect_url
         assert f"client_id={TEST_CLIENT_ID}" in redirect_url
         assert "state=" in redirect_url
+        # Album plays are counted from the recently played list (#419).
+        assert "user-read-recently-played" in unquote_plus(redirect_url)
 
     @patch.dict("os.environ", _env_vars(), clear=False)
     def test_preview_login_rejects_invalid_origin(self):

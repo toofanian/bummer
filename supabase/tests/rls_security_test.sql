@@ -82,4 +82,15 @@ BEGIN
     pg_temp.try_as(alice, $q$UPDATE public.music_tokens SET client_id = 'x'$q$), 'denied');
   PERFORM pg_temp.expect('music_tokens insert own',
     pg_temp.try_as(alice, $q$INSERT INTO public.music_tokens(user_id, client_id) VALUES ('00000000-0000-0000-0000-00000000000a', 'y')$q$), 'denied');
+  -- history_sync / history_gaps (#424)
+  PERFORM pg_temp.expect('history_sync insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.history_sync(user_id, synced_through) VALUES (%L, now())$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('history_sync insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.history_sync(user_id, synced_through) VALUES (%L, now())$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('history_sync reassign to other user',
+    pg_temp.try_as(alice, format($q$UPDATE public.history_sync SET user_id = %L$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('history_gaps insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('history_gaps insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.history_gaps(user_id, started_at, ended_at) VALUES (%L, now(), now())$q$, bob)), 'denied');
 END $$;

@@ -6,7 +6,7 @@ const album = { service_id: 'a1', name: 'Blue', artists: ['Joni Mitchell'], labe
 
 function setup(props = {}) {
   const handlers = {
-    onPlay: vi.fn(), onRotation: vi.fn(), onTags: vi.fn(), onArtist: vi.fn(), onLabel: vi.fn(), onClose: vi.fn(),
+    onPlay: vi.fn(), onRotation: vi.fn(), onTags: vi.fn(), onArtist: vi.fn(), onLabel: vi.fn(), onCopyLink: vi.fn(), onClose: vi.fn(),
   }
   render(<AlbumContextMenu album={album} {...handlers} {...props} />)
   return handlers
@@ -15,9 +15,34 @@ function setup(props = {}) {
 const items = () => within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.getAttribute('aria-label'))
 
 describe('AlbumContextMenu', () => {
-  it('lists Play, Set rotation, Tags, Go to artist, Go to label', () => {
+  it('copies the album link, fills the chain with amber, then closes (#393)', async () => {
+    const onCopyLink = vi.fn().mockResolvedValue(true)
+    const h = setup({ onCopyLink })
+    const item = screen.getByRole('menuitem', { name: 'Copy link' })
+    fireEvent.click(item)
+    expect(onCopyLink).toHaveBeenCalledWith(album)
+    // It stays open while the chain fills, then closes on its own.
+    expect(await within(item).findByTestId('link-trace')).toBeInTheDocument()
+    expect(h.onClose).not.toHaveBeenCalled()
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled(), { timeout: 3000 })
+  })
+
+  it('closes straight away when the copy failed (#393)', async () => {
+    const h = setup({ onCopyLink: vi.fn().mockResolvedValue(false) })
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }))
+    await waitFor(() => expect(screen.getByRole('menu').className).toMatch(/opacity-0/))
+    expect(screen.queryByTestId('link-trace')).toBeNull()
+    await waitFor(() => expect(h.onClose).toHaveBeenCalled())
+  })
+
+  it('leaves Copy link out without a handler (#393)', () => {
+    setup({ onCopyLink: undefined })
+    expect(items()).not.toContain('Copy link')
+  })
+
+  it('lists Play, Set rotation, Tags, Go to artist, Go to label, Copy link', () => {
     setup()
-    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
+    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label', 'Copy link'])
     expect(screen.getByRole('menu')).toHaveAccessibleName('Blue')
   })
 
@@ -91,7 +116,7 @@ describe('AlbumContextMenu', () => {
 
   it('keeps one artist symbol when there are several; tapping it offers each by name', () => {
     const h = setup({ album: { ...album, artists: ['Crosby', 'Nash'] } })
-    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label'])
+    expect(items()).toEqual(['Play', 'Set rotation', 'Tags', 'Go to artist', 'Go to label', 'Copy link'])
     fireEvent.click(screen.getByRole('menuitem', { name: 'Go to artist' }))
     expect(h.onArtist).not.toHaveBeenCalled()
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(b => b.textContent)).toEqual(['Crosby', 'Nash'])
@@ -106,7 +131,7 @@ describe('AlbumContextMenu', () => {
 
   it('leaves out what it cannot do: no label, no rotation', () => {
     setup({ album: { ...album, label: null }, onRotation: undefined })
-    expect(items()).toEqual(['Play', 'Tags', 'Go to artist'])
+    expect(items()).toEqual(['Play', 'Tags', 'Go to artist', 'Copy link'])
   })
 
   it('says Pause for the album that is playing', () => {
@@ -155,11 +180,11 @@ describe('AlbumContextMenu', () => {
     it('keeps Tab inside the menu, wrapping both ways', async () => {
       setup()
       const play = screen.getByRole('menuitem', { name: 'Play' })
-      const label = screen.getByRole('menuitem', { name: 'Go to label' })
+      const last = screen.getByRole('menuitem', { name: 'Copy link' })
       await waitFor(() => expect(play).toHaveFocus())
       fireEvent.keyDown(play, { key: 'Tab', shiftKey: true })
-      expect(label).toHaveFocus()
-      fireEvent.keyDown(label, { key: 'Tab' })
+      expect(last).toHaveFocus()
+      fireEvent.keyDown(last, { key: 'Tab' })
       expect(play).toHaveFocus()
       fireEvent.keyDown(play, { key: 'Tab' })
       expect(screen.getByRole('menuitem', { name: 'Set rotation' })).toHaveFocus()
@@ -173,7 +198,7 @@ describe('AlbumContextMenu', () => {
       expect(screen.getByRole('menuitem', { name: 'Set rotation' })).toHaveFocus()
       fireEvent.keyDown(document.activeElement, { key: 'ArrowLeft' })
       fireEvent.keyDown(document.activeElement, { key: 'ArrowLeft' })
-      expect(screen.getByRole('menuitem', { name: 'Go to label' })).toHaveFocus()
+      expect(screen.getByRole('menuitem', { name: 'Copy link' })).toHaveFocus()
     })
 
     it('gives focus back to the tile when it closes', async () => {

@@ -60,8 +60,11 @@ import { useSpotifyAuth } from './hooks/useSpotifyAuth'
 import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
+import { buildTagTree } from './lib/tagTree'
+import { asPicks } from './lib/libraryFilter'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
+import { copyAlbumLink } from './lib/albumLink'
 import { RotationChooser } from './components/library/RotationMenu'
 import { rectOf } from './lib/rect'
 import { apiFetch, spotifyRateLimitedUntil as rateLimitedUntilMs, SPOTIFY_REAUTH_EVENT, SPOTIFY_RATE_LIMITED_EVENT, SPOTIFY_UNAVAILABLE_EVENT } from './api'
@@ -80,8 +83,12 @@ import { captureGhost, mountGhost } from './lib/screenGhost'
 import { scrollToTop } from './lib/scrollToTop'
 import PageBar from './components/PageBar'
 import Tour from './tour/Tour'
+import { demoActive, demoMenuAvailable } from './demo/install'
+import { useDemoMenu } from './demo/secretMenu'
+import DemoMenu from './demo/DemoMenu'
 import { tourSteps } from './tour/tourSteps'
-import { clearTourPending, markTourPending, tourPending, tourRequestedInUrl } from './tour/tourState'
+import { useHistorySync } from './useHistorySync'
+import { clearTourPending, markTourPending, markTourSeen, tourPending, tourRequestedInUrl, tourSeen } from './tour/tourState'
 const CACHE_KEY = 'bsi_albums_cache'
 // How long the "Spotify isn't responding" banner stays up after the last
 // spotify_unavailable answer. Playback polling re-arms it while Spotify is down.
@@ -109,6 +116,10 @@ export default function App() {
   const [collectionFoldersMap, setCollectionFoldersMap] = useState({})
   const [listenCounts, setListenCounts] = useState({})
   const [labelAliases, setLabelAliases] = useState({})
+  // Cached label logos from /startup (#425); undefined until it answers.
+  const [labelLogoSeed, setLabelLogoSeed] = useState(undefined)
+  // Seeded labels due a new lookup (#444), looked up quietly.
+  const [labelLogoRefresh, setLabelLogoRefresh] = useState(null)
   // albumCollectionMap: { [service_id]: string[] } — IDs of collections the album belongs to
   const {
     albumCollectionMap,
@@ -280,6 +291,8 @@ export default function App() {
         return {}
       })
 
+      setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
+      if (Array.isArray(startup.label_logos_stale)) setLabelLogoRefresh(startup.label_logos_stale)
       if (Array.isArray(startup.folders)) setFolders(startup.folders)
       const aliases = objectOrNull(startup.label_aliases)
       if (aliases) setLabelAliases(aliases)
@@ -409,10 +422,15 @@ export default function App() {
     timeoutMs: 58_000,
     background: true,
   }, sessionRef.current).then(jsonOrThrow), [])
+  // The cached ones come with /startup, so they show at once on every open
+  // (#425); the hook waits for it and asks only for the rest.
   const labelLogos = useLabelLogos({
-    enabled: view === 'library' && albums.length > 0 && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
+    enabled: view === 'library' && albums.length > 0 && labelLogoSeed !== undefined
+      && (librarySubView === 'labels' || libraryPage?.kind === 'label'),
     albums,
     aliases: labelAliases,
+    seed: labelLogoSeed,
+    refresh: labelLogoRefresh,
     fetchLogos: fetchLabelLogos,
   })
 
@@ -642,18 +660,22 @@ export default function App() {
 
   const serviceType = localStorage.getItem('music_service_type') || 'spotify'
 
+  // Album plays are counted from Spotify's listening history, not on Play
+  // (#419): refresh the counts when the sync logged any.
+  const refreshListenCounts = useCallback(() => {
+    apiFetch('/library/listen-counts', { background: true }, sessionRef.current)
+      .then(jsonOrThrow)
+      .then(data => { if (data?.counts) setListenCounts(data.counts) })
+      .catch(() => {})
+  }, [])
+  useHistorySync({ session: serviceType === 'spotify' ? session : null, trackId: playback.track?.service_id ?? null, onLogged: refreshListenCounts })
+
   const handlePlay = useCallback(async (albumId) => {
     // Apple Music: deep-link to the native app instead of controlling playback
     if (serviceType === 'apple_music') {
       const album = albums.find(a => a.service_id === albumId)
       const url = album?.catalog_url || `https://music.apple.com/album/${albumId}`
       window.open(url, '_blank')
-      // Log the play intent for history/recommendations
-      apiFetch('/home/history/log', {
-        method: 'POST',
-        background: true,
-        body: JSON.stringify({ album_id: albumId }),
-      }, sessionRef.current).catch(() => {})
       return null
     }
 
@@ -678,17 +700,6 @@ export default function App() {
         } else {
           showPlaybackErrorRef.current("Couldn't start playback. Try again.")
         }
-      }
-      if (!err) {
-        apiFetch('/home/history/log', {
-          method: 'POST',
-          background: true,
-          body: JSON.stringify({ album_id: albumId }),
-        }, sessionRef.current).catch(() => {})
-        setListenCounts(prev => ({
-          ...prev,
-          [albumId]: (prev[albumId] || 0) + 1,
-        }))
       }
       return err
     }
@@ -801,15 +812,15 @@ export default function App() {
     if (group) setLibraryPage({ kind: 'label', key: group.key })
   }
 
-  // A tag link anywhere (album page, search) opens the Library's Albums
-  // filtered to that tag (#283).
+  // A tag link anywhere (album page) opens the Library's Albums filtered to
+  // that tag (#283, #439).
   function handleOpenTag(id) {
     navPush()
     closeAlbum()
     setView('library')
     setLibrarySubView('albums')
     setLibraryPage(null)
-    setLibraryFilter({ kind: 'tag', id })
+    setLibraryFilter([{ kind: 'tag', id }])
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -1005,7 +1016,7 @@ export default function App() {
   const isSpotifyCallback = window.location.pathname === '/auth/spotify/callback' ||
     new URLSearchParams(window.location.search).has('spotify_error')
   const hasLocalClientId = !!localStorage.getItem('spotify_client_id')
-  // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'reconnecting' | 'ready'
+  // Onboarding check state: 'idle' | 'checking' | 'check_failed' | 'needs_onboarding' | 'ready'
   const [connectionCheckError, setConnectionCheckError] = useState(null)
   const [onboardingCheckState, setOnboardingCheckState] = useState(() => {
     if (!session) return 'idle'
@@ -1044,13 +1055,13 @@ export default function App() {
         }
         const data = await res.json()
         if (data.has_credentials && data.client_id) {
+          // The backend already holds this user's Spotify refresh token and
+          // makes every Spotify call with it, so a new browser needs no
+          // second Spotify sign-in (#384). If that token turns out to be
+          // dead, the backend answers spotify_reauth_required and the
+          // reconnect flow below takes over.
           localStorage.setItem('spotify_client_id', data.client_id)
-          setOnboardingCheckState('reconnecting')
-          try {
-            await spotifyAuth.initiateLogin(session?.access_token)
-          } catch {
-            if (!cancelled) setOnboardingCheckState('needs_onboarding')
-          }
+          setOnboardingCheckState('ready')
         } else {
           setOnboardingCheckState('needs_onboarding')
         }
@@ -1063,7 +1074,7 @@ export default function App() {
       }
     })()
     return () => { cancelled = true }
-  }, [onboardingCheckState, session, spotifyAuth])
+  }, [onboardingCheckState, session])
 
   // Backend says the stored Spotify token is missing or dead: drop the stale
   // local access token and send the user back through the connect flow.
@@ -1184,6 +1195,7 @@ export default function App() {
   }, [switchTab])
   const closeTour = useCallback(() => {
     clearTourPending()
+    markTourSeen()
     setTourOpen(false)
     setTagPicker(null)
     switchTab('home')
@@ -1191,8 +1203,11 @@ export default function App() {
   const onStartTour = useCallback(() => setTourOpen(true), [])
   const appReady = hasSession && onboardingCheckState === 'ready' && !albumsLoading
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up after the setup wizard
-    if (appReady && tourPending()) setTourOpen(true)
+    // Once for anyone who hasn't seen it (#391), and after the setup wizard.
+    // Demo previews only show it after the demo setup wizard, not on every Reset.
+    const unseen = !tourSeen() && !(__DEMO_MODE__ && demoActive())
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the tour once the app is up
+    if (appReady && (tourPending() || unseen)) setTourOpen(true)
   }, [appReady])
   const openArtistPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'artist', key: row.key }) }, [navPush])
   const openLabelPage = useCallback(row => { navPush(); setLibraryPage({ kind: 'label', key: row.key }) }, [navPush])
@@ -1203,7 +1218,11 @@ export default function App() {
   // that is in this tab, so its search, filter and place come back too.
   // On the main screen it scrolls it to the top.
   const tabStackRef = useRef(null)
+  const [demoMenuEnabled] = useState(() => __DEMO_MODE__ && demoMenuAvailable())
+  // Five quick taps on Settings open the secret demo menu (preview and beta builds only).
+  const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
+    if (__DEMO_MODE__) demoMenu.onTab(tab)
     const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
     if (tab !== current) return switchTab(tab)
     const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
@@ -1223,6 +1242,7 @@ export default function App() {
     () => (libraryPage?.kind === 'label' ? groupByLabel(albums, labelAliases) : null),
     [libraryPage?.kind, albums, labelAliases],
   )
+  const tagTree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
 
   if (authLoading) {
     return (
@@ -1246,7 +1266,7 @@ export default function App() {
     )
   }
 
-  if (onboardingCheckState === 'checking' || onboardingCheckState === 'reconnecting') {
+  if (onboardingCheckState === 'checking') {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Spinner size={28} />
@@ -1302,6 +1322,8 @@ export default function App() {
         onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
+        onCopyLink={copyAlbumLink}
+        onEditTags={onEditTags}
       />
     )
   }
@@ -1351,6 +1373,7 @@ export default function App() {
             <LabelPage
               group={group}
               logo={labelLogos[group.key] ?? null}
+              logoPending={group.kind === 'label' && !(group.key in labelLogos)}
               onArtistClick={onArtistClick}
               {...pageProps}
             />
@@ -1405,7 +1428,7 @@ export default function App() {
     const showBar = !!nav.top && view === 'library' && !detailsAlbumId
     return (
       <div className="flex-1 min-h-0 flex flex-col">
-        {showBar && <PageBar title={libraryFilter?.kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
+        {showBar && <PageBar title={asPicks(libraryFilter).length === 1 && asPicks(libraryFilter)[0].kind === 'tag' ? 'Tag' : 'Library'} backLabel={backLabelFor(nav.top, 'Back')} onBack={closeLibraryPage} />}
         {list}
       </div>
     )
@@ -1431,8 +1454,9 @@ export default function App() {
             <TabPane active={view === 'digest'} tabId="digest" className="overflow-hidden">
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
             </TabPane>
-            <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+            <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} />
+              {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
               <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1463,6 +1487,7 @@ export default function App() {
             onTags={album => onEditTags(album, albumMenu.el)}
             onArtist={name => onArtistClick(name)}
             onLabel={(label, album) => onLabelClick(label, album)}
+            onCopyLink={copyAlbumLink}
           />
         )}
         {menuRotation && (
@@ -1479,6 +1504,7 @@ export default function App() {
           <TagPicker
             album={tagPicker.album}
             anchorEl={tagPicker.anchorEl}
+            tree={tagTree}
             collections={collections}
             albumCollectionMap={albumCollectionMap}
             onToggle={(collectionId, add) => handlePickerToggle(tagPicker.album.service_id, collectionId, add)}
@@ -1566,8 +1592,9 @@ export default function App() {
           <TabPane active={view === 'digest'} tabId="digest" className="overflow-y-auto pb-20">
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} />
           </TabPane>
-          <TabPane active={view === 'settings'} tabId="settings" className="flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} />
+          <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} />
+            {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (
             <div className="[grid-area:1/1] min-h-0 overflow-hidden">
@@ -1599,6 +1626,7 @@ export default function App() {
           onTags={album => onEditTags(album, albumMenu.el)}
           onArtist={name => onArtistClick(name)}
           onLabel={(label, album) => onLabelClick(label, album)}
+          onCopyLink={copyAlbumLink}
         />
       )}
       {menuRotation && (
@@ -1615,6 +1643,7 @@ export default function App() {
         <TagPicker
           album={tagPicker.album}
           anchorEl={tagPicker.anchorEl}
+            tree={tagTree}
           collections={collections}
           albumCollectionMap={albumCollectionMap}
           onToggle={(collectionId, add) => handlePickerToggle(tagPicker.album.service_id, collectionId, add)}

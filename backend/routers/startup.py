@@ -5,7 +5,8 @@ It replaces seven first-load requests (/library/albums, /collections,
 /library/listen-counts). One request means one function invocation and one
 sign-in check instead of seven, and one cold start when the deployment is cold.
 The queries run at the same time, and the library cache (the biggest row) is
-read once instead of twice.
+read once instead of twice. It also carries the cached label logos, so the
+Labels tab doesn't wait on POST /library/label-logos to show them.
 
 Each part is answered the way its own route answers it. A part whose query
 fails comes back as null, so one failing table never blanks the rest; the app
@@ -21,7 +22,7 @@ from fastapi.responses import JSONResponse
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, run_concurrently
 from routers.folders import folder_rows
-from routers.library import library_state, listen_count_map
+from routers.library import library_and_label_logos, listen_count_map
 from routers.metadata import (
     add_index_covers,
     album_index_ids,
@@ -55,7 +56,7 @@ def startup(
 ):
     user_id = user["user_id"]
     (
-        library,
+        cache,
         collections,
         album_index,
         collection_folders,
@@ -63,13 +64,16 @@ def startup(
         label_aliases,
         listen_counts,
     ) = run_concurrently(
-        _part("library", lambda: library_state(db, user_id)),
+        _part("library", lambda: library_and_label_logos(db, user_id)),
         _part("collections", lambda: collections_with_counts(db)),
         _part("album_index", lambda: album_index_ids(db, user_id)),
         _part("collection_folders", lambda: collection_folder_map(db, user_id)),
         _part("folders", lambda: folder_rows(db, user_id)),
         _part("label_aliases", lambda: label_alias_map(db, user_id)),
         _part("listen_counts", lambda: listen_count_map(db, user_id)),
+    )
+    library, label_logos, label_logos_stale = (
+        cache if cache is not None else (None, None, None)
     )
     if album_index is not None:
         add_index_covers(album_index, library["albums"] if library else [])
@@ -83,5 +87,7 @@ def startup(
             "folders": folders,
             "label_aliases": label_aliases,
             "listen_counts": listen_counts,
+            "label_logos": label_logos,
+            "label_logos_stale": label_logos_stale,
         }
     )

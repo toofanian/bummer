@@ -11,6 +11,7 @@ import VirtualList from './virtual/VirtualList'
 import TabBar from './TabBar'
 import { TabStack, TabPane } from './TabPanes'
 import { useScrollPager } from '../hooks/useScrollPager'
+import { buildTimeline, localDay } from '../lib/historyTimeline'
 // A Digest album row: tap opens the album page.
 function DigestAlbumRow({ album, onPlay, onOpenAlbum, style, children }) {
   return (
@@ -90,11 +91,11 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true }) {
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No changes recorded yet.</div>
+  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No changes recorded yet.</div>
 
   const badgeMap = {
-    added: { symbol: '+', color: 'text-green-400' },
-    removed: { symbol: '\u2212', color: 'text-red-400' },
+    added: { symbol: '+', color: 'text-green-400 [@media(prefers-color-scheme:light)]:text-green-700' },
+    removed: { symbol: '\u2212', color: 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700' },
     // ± for removed and added back: a plain glyph (↕ shows as an emoji on iOS).
     bounced: { symbol: '\u00b1', color: 'text-accent' },
   }
@@ -139,33 +140,47 @@ function HistorySection({ onPlay, session, onOpenAlbum, active = true }) {
     return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
   }
 
-  const allPlays = useMemo(() => {
-    const flat = []
-    for (const day of days) {
-      day.plays.forEach((play, i) => {
-        flat.push({ ...play, _date: day.date, _showDate: i === 0, _key: `${day.date}-${play.album.service_id}-${i}` })
-      })
-    }
-    return flat
-  }, [days])
+  const gaps = data?.gaps ?? EMPTY
+  const allPlays = useMemo(() => buildTimeline(days, gaps), [days, gaps])
+
+  // A gap spanning midnight names the day on both ends: "Mon 4:01 PM – Tue 10:35 AM".
+  function formatGapSpan(gap) {
+    if (localDay(gap.start) === localDay(gap.end)) return `${formatTime(gap.start)} – ${formatTime(gap.end)}`
+    const withDay = iso => `${new Date(iso).toLocaleDateString('en-US', { weekday: 'short' })} ${formatTime(iso)}`
+    return `${withDay(gap.start)} – ${withDay(gap.end)}`
+  }
 
   if (loading) return <RowsSkeleton testId="digest-loading" />
   if (error) return <ErrorState error={error} onRetry={retry} fullScreen={false} />
-  if (days.length === 0) return <div className="px-4 py-6 text-text-dim text-sm italic">No listening history yet.</div>
+  if (allPlays.length === 0) return <div className="px-4 py-6 text-text-dim text-sm">No listening history yet.</div>
 
   // Only the plays near the viewport are rendered (#248).
   return (
     <VirtualList
       items={allPlays}
       getKey={play => play._key}
-      estimateSize={i => (allPlays[i]._showDate ? 72 : 48)}
+      estimateSize={i => (allPlays[i].gap ? 37 : 48) + (allPlays[i]._showDate ? 24 : 0)}
       restoreKey="digest-history"
       renderItem={play => {
+        const dateHeading = play._showDate && (
+          <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(play._date)}</div>
+        )
+        if (play.gap) {
+          // Listening that wasn't tracked (#424).
+          return (
+            <div>
+              {dateHeading}
+              <div data-testid="history-gap" className="flex items-center gap-2 px-4 py-2.5">
+                <div className="flex-1 border-t border-dashed border-hover-border" />
+                <span className="text-xs text-text-dim tabular-nums flex-shrink-0">{formatGapSpan(play)}</span>
+                <div className="flex-1 border-t border-dashed border-hover-border" />
+              </div>
+            </div>
+          )
+        }
         return (
           <div>
-            {play._showDate && (
-              <div className="mx-4 mt-3 pb-1.5 text-[13px] font-semibold text-text-dim">{dayLabel(play._date)}</div>
-            )}
+            {dateHeading}
             <DigestAlbumRow album={play.album} onPlay={onPlay} onOpenAlbum={onOpenAlbum}>
               {play.album.image_url ? <img ref={decodeAhead} {...albumArtProps(play.album.image_url, 36, 300)} alt="" className="bg-surface-2 w-9 h-9 rounded-[3px] flex-shrink-0 object-cover" /> : <NoCover className="w-9 h-9 rounded-[3px] flex-shrink-0" />}
               <div className="flex-1 min-w-0">
@@ -247,7 +262,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
   if (!isMobile) {
     return (
       <div className="flex flex-col h-full">
-        <div className="flex flex-shrink-0">
+        <div className="flex flex-shrink-0" data-tour="digest-tabs">
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Library Changes</div>
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Listening History</div>
           <div className="flex-1 px-4 font-display text-[19px] uppercase tracking-[0.03em] text-text flex items-center" style={{ height: 44 }}>Monthly Stats</div>
@@ -277,6 +292,7 @@ function DigestView({ onPlay, session, onOpenAlbum, active = true }) {
         ]}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        tour="digest-tabs"
       />
       {/* Each sub-tab stays built once opened; switching only hides it (#295). */}
       <TabStack ref={swipeRef} paged className="flex-1">

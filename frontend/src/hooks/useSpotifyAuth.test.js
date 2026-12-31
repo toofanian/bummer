@@ -55,6 +55,16 @@ describe('useSpotifyAuth', () => {
     expect(assignMock).toHaveBeenCalledWith(expect.stringContaining('accounts.spotify.com/authorize'))
   })
 
+  it('asks for the recently played permission, which album plays are counted from (#419)', async () => {
+    const assignMock = vi.fn()
+    Object.defineProperty(window, 'location', { value: { assign: assignMock }, writable: true })
+    localStorage.setItem('spotify_client_id', 'my-client-id')
+    const { result } = renderHook(() => useSpotifyAuth())
+    await act(async () => { await result.current.initiateLogin() })
+    const scope = new URL(assignMock.mock.calls[0][0]).searchParams.get('scope').split(' ')
+    expect(scope).toContain('user-read-recently-played')
+  })
+
   it('handleCallback exchanges code for tokens', async () => {
     localStorage.setItem('spotify_pkce_verifier', 'test-verifier')
     localStorage.setItem('spotify_oauth_state', 'state-1')

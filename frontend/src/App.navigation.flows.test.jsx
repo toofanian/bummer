@@ -180,6 +180,34 @@ describe('Back returns to where you came from', () => {
   })
 })
 
+describe('the Filter sheet on the phone (#439)', () => {
+  it('picks a tag, stays open with the live count, and its button shows the albums', async () => {
+    const realMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation(query => ({
+      matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }))
+    try {
+      render(<App />)
+      const user = userEvent.setup()
+      expect(screen.queryByRole('button', { name: 'Tags' })).toBeNull()
+      await user.click((await screen.findAllByRole('button', { name: 'Library' }, { timeout: 3000 }))[0])
+      await user.click(await screen.findByRole('button', { name: 'Filter: All albums' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Filter' })
+      const tree = within(sheet).getByRole('tree', { name: 'Tags' })
+      const row = name => within(tree).getAllByRole('treeitem').find(el => el.querySelector('.font-semibold')?.textContent === name)
+      await waitFor(() => expect(row('Car')).toBeTruthy())
+      await user.click(row('Car'))
+      expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+      const show = within(sheet).getByRole('button', { name: /^Show \d+ albums?$/ })
+      await user.click(show)
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filter' })).toBeNull())
+      expect(screen.getByRole('button', { name: 'Filter: Car' })).toBeInTheDocument()
+    } finally {
+      window.matchMedia = realMatchMedia
+    }
+  })
+})
+
 // Tapping the tab you are already on (#343): from a page deeper in the tab it
 // goes back to the tab's main screen; on the main screen it scrolls to the top.
 describe('tapping the active tab', () => {

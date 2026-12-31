@@ -1,4 +1,6 @@
 import { useRef } from 'react'
+import PlayerSubtitle from './PlayerSubtitle'
+import { playerLines } from '../lib/playerTitles'
 import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
@@ -46,10 +48,11 @@ export default function MiniPlaybackBar({
       ref={barRef}
       data-testid="mini-playback-bar"
       data-tour="player"
-      className="fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden"
+      className={`fixed left-0 right-0 z-[190] flex items-center gap-3 px-3 bg-bar border-t border-border h-14 cursor-pointer overflow-hidden ${track.duration_ms > 0 ? 'pb-0.5' : ''}`}
       style={{ bottom: `calc(50px + var(--tab-bar-inset))` }}
       onClick={onExpand}
     >
+      {/* The bar pads its bottom by the line's height (pb-0.5) so the contents sit centred above it (#414). */}
       {track.duration_ms > 0 && (
         <ProgressLine
           data-testid="mini-progress-line"
@@ -70,8 +73,8 @@ export default function MiniPlaybackBar({
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col">
-          <MarqueeText className="text-sm font-semibold text-text">{track.name}</MarqueeText>
-          <span className="text-xs text-text-dim truncate">{track.artists.join(', ')}</span>
+          <MarqueeText data-player-title className="text-sm font-semibold text-text">{playerLines(track).title}</MarqueeText>
+          <PlayerSubtitle track={track} className="text-xs text-text-dim" />
         </div>
       </div>
 

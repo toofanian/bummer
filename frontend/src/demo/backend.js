@@ -12,6 +12,8 @@ const ROTATIONS = ['core', 'high', 'low', 'situational']
 
 export const DEMO_STORAGE_KEY = 'bummer_demo_state_v2'
 const DAY = 86400000
+const HOUR = 3600000
+const MINUTE = 60000
 
 const ok = body => ({ status: 200, body })
 const created = body => ({ status: 201, body })
@@ -40,6 +42,65 @@ function shuffled(arr) {
   }
   return out
 }
+
+const DEMO_RELEASES = [
+  {
+    version: 'v1.3.0',
+    date: '2026-12-20T18:00:00Z',
+    new: ['Long-press menu on albums and tracks', 'Release notes'],
+    improved: ['Swipe from the left edge to go back', 'Sharper art in Now Playing'],
+    fixed: ['Focus ring clipped around Play'],
+  },
+  {
+    version: 'v1.2.1',
+    date: '2026-12-18T23:15:00Z',
+    new: [],
+    improved: ['New landing page'],
+    fixed: [],
+  },
+  {
+    version: 'v1.2.0',
+    date: '2026-12-17T18:41:00Z',
+    new: ['Rotation levels'],
+    improved: ['Swipe between tabs', 'Smarter Back', 'Now Playing polish'],
+    fixed: ['No tile flicker while the library loads'],
+  },
+  {
+    version: 'v1.1.0',
+    date: '2026-12-13T20:00:00Z',
+    new: ['Album pages', 'Artists and labels'],
+    improved: ['Faster startup'],
+    fixed: [],
+  },
+  {
+    version: 'v1.0.0',
+    date: '2026-12-01T20:00:00Z',
+    new: ['First release'],
+    improved: [],
+    fixed: [],
+  },
+  {
+    version: 'v0.2.0',
+    date: '2026-11-15T20:00:00Z',
+    new: ['Tags and ratings'],
+    improved: ['Bigger album grid'],
+    fixed: [],
+  },
+  {
+    version: 'v0.1.0',
+    date: '2026-11-01T20:00:00Z',
+    new: ['Library sync and playback'],
+    improved: [],
+    fixed: [],
+  },
+]
+
+const DEMO_ROADMAP = [
+  { label: 'Next', title: 'Tags', items: ['Tags in the Library filter, combined with genres, decades and rotation'] },
+  { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
+  { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
+  { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
+]
 
 export function createDemoBackend({ storage = null, now = () => Date.now() } = {}) {
   let state = load()
@@ -78,6 +139,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       // Track ended: move on, wrapping to the start of the album.
       while (p.position_ms >= tracks[p.track_index].duration_ms) {
         p.position_ms -= tracks[p.track_index].duration_ms
+        trackPlayedThrough(album.service_id, p.track_index, tracks.length)
         p.track_index = (p.track_index + 1) % tracks.length
       }
     }
@@ -85,7 +147,39 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     return { album, tracks }
   }
 
+  // Album plays (#419): three tracks in a row played through, like the real
+  // backend reads from Spotify's recently played list. A finished listen
+  // waits in pendingPlays until the app asks for a history sync.
+  function trackPlayedThrough(albumId, index, trackCount) {
+    const run = state.listenRun
+    state.listenRun = run && run.album_id === albumId && run.index + 1 === index
+      ? { ...run, index, length: run.length + 1 }
+      : { album_id: albumId, index, length: 1, counted: false }
+    if (!state.listenRun.counted && state.listenRun.length >= Math.min(3, trackCount)) {
+      state.listenRun.counted = true
+      ;(state.pendingPlays ||= []).push({ album_id: albumId, played_at: iso(now()) })
+    }
+  }
+
+  function syncHistory() {
+    const pending = state.pendingPlays || []
+    state.pendingPlays = []
+    state.playHistory.unshift(...pending.slice().reverse())
+    return ok({ logged: pending.length })
+  }
+
+  // Test and demo hook: n tracks of the album played through from the start.
+  function simulateListen(albumId, n) {
+    const album = albumById(albumId)
+    if (!album) return
+    const count = tracksFor(album).length
+    state.listenRun = null
+    for (let i = 0; i < Math.min(n, count); i++) trackPlayedThrough(albumId, i, count)
+  }
+
   function setTrack(albumId, index, playing = true) {
+    // Starting or skipping a track interrupts the listen.
+    state.listenRun = null
     Object.assign(state.playback, { album_id: albumId, track_index: index, position_ms: 0, is_playing: playing, updated_at: now() })
   }
 
@@ -138,6 +232,59 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     const n = current.tracks.length
     setTrack(current.album.service_id, (state.playback.track_index + delta + n) % n, state.playback.is_playing)
     return noContent()
+  }
+
+  // The library export (#442): the same JSON shape as backend/routers/export.py
+  // (its "about" and "fields" text lives there; the demo keeps a short note).
+  function exportLibrary() {
+    const rot = rotations()
+    const paths = {}
+    const pathOf = (id, seen = new Set()) => {
+      if (paths[id]) return paths[id]
+      const t = tagById(id)
+      const parent = t.parent_tag_id && tagById(t.parent_tag_id) && !seen.has(t.parent_tag_id) ? t.parent_tag_id : null
+      seen.add(id)
+      return (paths[id] = parent ? `${pathOf(parent, seen)} / ${t.name}` : t.name)
+    }
+    state.tags.forEach(t => pathOf(t.id))
+    const tags = state.collections.map(c => ({
+      name: c.name,
+      description: c.description ?? null,
+      created_at: c.created_at ?? null,
+      folders: state.collectionTags.filter(r => r.collection_id === c.id && paths[r.tag_id]).map(r => paths[r.tag_id]),
+      album_spotify_ids: [...(state.collectionAlbums[c.id] || [])],
+    }))
+    const tagsByAlbum = {}
+    for (const t of tags) for (const sid of t.album_spotify_ids) (tagsByAlbum[sid] ||= []).push({ name: t.name, folders: t.folders })
+    const albums = state.albums.map(a => ({
+      title: a.name,
+      artists: a.artists || [],
+      release_date: a.release_date || null,
+      added_at: a.added_at || null,
+      label: a.label || null,
+      rotation: rot[a.service_id] || null,
+      tier: null,
+      tags: tagsByAlbum[a.service_id] || [],
+      spotify_id: a.service_id,
+      spotify_url: `https://open.spotify.com/album/${a.service_id}`,
+    }))
+    const folders = state.tags.map(t => ({
+      name: t.name,
+      path: paths[t.id],
+      parent_path: t.parent_tag_id ? paths[t.parent_tag_id] ?? null : null,
+      position: t.position ?? 0,
+    }))
+    return ok({
+      format: 'bummer-library-export',
+      version: 2,
+      exported_at: iso(now()).replace(/\.\d{3}Z$/, 'Z'),
+      about: 'A Bummer music library export (demo data).',
+      counts: { albums: albums.length, tags: tags.length, folders: folders.length },
+      fields: {},
+      albums,
+      tags,
+      folders,
+    })
   }
 
   // --- reads shared by several routes ----------------------------------------
@@ -202,7 +349,21 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         played_at: p.played_at,
       })
     }
-    return { days: [...days.entries()].map(([date, plays]) => ({ date, plays })) }
+    return { days: [...days.entries()].map(([date, plays]) => ({ date, plays })), gaps: demoGaps() }
+  }
+
+  // One stretch of untracked listening (#424): inside the first quiet spell
+  // of three hours or more between two plays.
+  function demoGaps() {
+    const plays = playsSince(30)
+    for (let i = 0; i + 1 < plays.length; i++) {
+      const newer = new Date(plays[i].played_at).getTime()
+      const older = new Date(plays[i + 1].played_at).getTime()
+      if (newer - older >= 3 * HOUR) {
+        return [{ start: new Date(older + 40 * MINUTE).toISOString(), end: new Date(newer - 40 * MINUTE).toISOString() }]
+      }
+    }
+    return []
   }
 
   function digestStats() {
@@ -285,6 +446,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
   const routes = [
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
 
+    // release notes (#382): fixed sample entries and roadmap; the real ones come from GitHub.
+    ['GET', '/release-notes', () => ok({ releases: DEMO_RELEASES, roadmap: DEMO_ROADMAP })],
+
     // auth
     ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false
       ? ok({ has_credentials: false, client_id: null })
@@ -297,7 +461,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
 
     // onboarding wizard (#239). Client IDs starting 0000 / ffff show the
-    // "unknown Client ID" and "redirect URI missing" errors.
+    // "unknown Client ID" and "redirect URI missing" errors; eeee fails the
+    // connection test as a different Spotify account (#395).
     ['POST', '/onboarding/check-client-id', (_, body) => {
       const id = body?.client_id ?? ''
       if (!/^[0-9a-f]{32}$/.test(id)) return error(422, 'Client ID must be 32 lowercase hex characters')
@@ -305,7 +470,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       if (id.startsWith('ffff')) return ok({ status: 'redirect_mismatch' })
       return ok({ status: 'ok' })
     }],
-    ['GET', '/onboarding/test-connection', () => ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length })],
+    ['GET', '/onboarding/test-connection', () => (state.spotifyClientId?.startsWith('eeee')
+      ? ok({ ok: false, code: 'account_not_allowed' })
+      : ok({ ok: true, display_name: 'Demo Listener', saved_albums: state.albums.length }))],
     ['GET', '/onboarding/progress', () => ok(state.onboardingProgress ?? { step: null, client_id: null, updated_at: null })],
     ['PUT', '/onboarding/progress', (_, body) => {
       state.onboardingProgress = { step: body?.step ?? null, client_id: body?.client_id ?? null, updated_at: iso(now()) }
@@ -335,6 +502,9 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         folders: part('/folders'),
         label_aliases: part('/labels/aliases', b => b.aliases),
         listen_counts: part('/library/listen-counts', b => b.counts),
+        // Label logos already looked up, as the server's cache sends them.
+        label_logos: { ...state.labelLogos },
+        label_logos_stale: [],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
@@ -374,10 +544,11 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     }],
     ['GET', '/library/listen-counts', () => ok({ counts: Object.fromEntries(countBy(state.playHistory, p => p.album_id)) })],
     ['GET', '/library/artist-images', () => ok({ artist_images: state.artistImages })],
-    ['POST', '/library/label-logos', (_, body) => ok({
-      label_logos: Object.fromEntries((body?.labels ?? []).map(l => [l.key, labelLogoFor(l.name)])),
-      pending: 0,
-    })],
+    ['POST', '/library/label-logos', (_, body) => {
+      const answers = Object.fromEntries((body?.labels ?? []).map(l => [l.key, labelLogoFor(l.name)]))
+      state.labelLogos = { ...state.labelLogos, ...answers }
+      return ok({ label_logos: answers, pending: 0 })
+    }],
     ['GET', '/library/artist-genres', () => ok({ artist_genres: artistGenresFor(state.albums) })],
 
     // home
@@ -386,6 +557,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       state.playHistory.unshift({ album_id: body?.album_id, played_at: iso(now()) })
       return noContent()
     }],
+    ['POST', '/home/history/sync', () => syncHistory()],
 
     // digest
     ['GET', '/digest/history', () => ok(digestHistory())],
@@ -393,7 +565,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/digest/changelog', () => ok(digestChangelog())],
 
     // export
-    ['GET', '/export', () => error(501, 'Export is not available in demo mode')],
+    ['GET', '/export', () => exportLibrary()],
 
     // label aliases (#210)
     ['GET', '/labels/aliases', () => ok({ aliases: { ...(state.labelAliases ||= {}) } })],
@@ -613,6 +785,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     handle,
     reset,
     startOnboarding,
+    simulateListen,
     get state() { return state },
     collectionTags: () => state.collectionTags,
   }

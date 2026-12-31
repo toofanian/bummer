@@ -28,6 +28,53 @@ describe('BottomSheet', () => {
     expect(onSheet.defaultPrevented).toBe(true)
   })
 
+  it('lets a finger scroll a list inside the body that scrolls on its own (#410)', () => {
+    render(
+      <BottomSheet title="Tags" onClose={() => {}}>
+        <div data-testid="list" style={{ overflowY: 'auto' }}><p>row</p></div>
+      </BottomSheet>
+    )
+    const list = screen.getByTestId('list')
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 600 })
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 200 })
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('row').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(false)
+  })
+
+  it('still blocks a drag on a list inside the body that has nothing to scroll', () => {
+    render(
+      <BottomSheet title="Tags" onClose={() => {}}>
+        <div data-testid="list" style={{ overflowY: 'auto' }}><p>row</p></div>
+      </BottomSheet>
+    )
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('row').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(true)
+  })
+
+  it('lets a sideways drag through to a row that scrolls sideways, like the filter tabs (#439)', () => {
+    render(
+      <BottomSheet title="Filter" onClose={() => {}}>
+        <div data-testid="pager" style={{ overflowX: 'auto' }}><p>page</p></div>
+      </BottomSheet>
+    )
+    const pager = screen.getByTestId('pager')
+    Object.defineProperty(pager, 'scrollWidth', { configurable: true, value: 1600 })
+    Object.defineProperty(pager, 'clientWidth', { configurable: true, value: 400 })
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    screen.getByText('page').dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(false)
+  })
+
+  it('a tall sheet runs from its top to the bottom and slides up from off screen (#439)', () => {
+    render(<BottomSheet title="Filter" tall top="12px" onClose={() => {}}>x</BottomSheet>)
+    const sheet = screen.getByRole('dialog')
+    expect(sheet).toHaveStyle({ top: '12px', bottom: '0px' })
+    expect(sheet.style.transform).toBe('translateY(100%)')
+    expect(sheet.style.opacity).not.toBe('0')
+  })
+
   it('closes on a tap outside', async () => {
     const onClose = vi.fn()
     render(<BottomSheet title="Tags" onClose={onClose}>x</BottomSheet>)

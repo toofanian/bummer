@@ -85,6 +85,16 @@ describe('DigestView', () => {
     delete global.fetch
   })
 
+  it('marks its three views for the tour, as columns or tabs (#391)', () => {
+    useIsMobile.mockReturnValue(false)
+    const { unmount } = render(<DigestView onPlay={() => {}} />)
+    expect(document.querySelector('[data-tour="digest-tabs"]')).toHaveTextContent('Library Changes')
+    unmount()
+    useIsMobile.mockReturnValue(true)
+    render(<DigestView onPlay={() => {}} />)
+    expect(document.querySelector('[data-tour="digest-tabs"]')).toHaveAttribute('role', 'tablist')
+  })
+
   it('renders all three columns on wide viewport', async () => {
     useIsMobile.mockReturnValue(false)
     render(<DigestView onPlay={() => {}} />)
@@ -149,6 +159,13 @@ describe('DigestView', () => {
     expect(screen.getByText('Top Artists')).toBeInTheDocument()
   })
 
+  it('uses darker green and red for the badges in light mode, so they read on grey', async () => {
+    render(<DigestView onPlay={() => {}} />)
+    const plus = await screen.findByText('+')
+    expect(plus.className).toContain('[@media(prefers-color-scheme:light)]:text-green-700')
+    expect(screen.getByText('\u2212').className).toContain('[@media(prefers-color-scheme:light)]:text-red-700')
+  })
+
   it('renders change events grouped by date with type badges', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
@@ -172,6 +189,28 @@ describe('DigestView', () => {
       expect(screen.getByText('Played Album')).toBeInTheDocument()
       expect(screen.getByText('Another Play')).toBeInTheDocument()
     })
+  })
+
+  it('shows untracked listening as a dashed line with its time span (#424)', async () => {
+    const withGap = { ...historyData, gaps: [{ start: '2026-04-16T11:00:00Z', end: '2026-04-16T14:00:00Z' }] }
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('/digest/history') ? withGap : url.includes('/digest/stats') ? statsData : changelogData) }))
+    render(<DigestView onPlay={() => {}} />)
+    const gap = await screen.findByTestId('history-gap')
+    const fmt = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    expect(gap).toHaveTextContent(`${fmt('2026-04-16T11:00:00Z')} – ${fmt('2026-04-16T14:00:00Z')}`)
+    expect(gap.querySelectorAll('.border-dashed')).toHaveLength(2)
+  })
+
+  it('names both days when a gap runs into another day (#475)', async () => {
+    const withGap = { ...historyData, gaps: [{ start: '2026-04-13T23:01:00Z', end: '2026-04-15T17:35:00Z' }] }
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('/digest/history') ? withGap : url.includes('/digest/stats') ? statsData : changelogData) }))
+    render(<DigestView onPlay={() => {}} />)
+    const gap = await screen.findByTestId('history-gap')
+    const day = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short' })
+    const fmt = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    expect(gap).toHaveTextContent(`${day('2026-04-13T23:01:00Z')} ${fmt('2026-04-13T23:01:00Z')} – ${day('2026-04-15T17:35:00Z')} ${fmt('2026-04-15T17:35:00Z')}`)
   })
 
   it('renders artist profile images in top artists', async () => {

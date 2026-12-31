@@ -101,7 +101,7 @@ describe('App layout', () => {
     render(<App />)
     const settings = await waitFor(() => screen.getByRole('button', { name: 'Settings' }))
     await userEvent.click(settings)
-    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    expect(await screen.findByText('Your library')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Settings' }).className).toContain('text-accent')
   })
 
@@ -242,7 +242,7 @@ describe('App layout', () => {
   it('refreshes a tab quietly in the background when going back to it (#295)', async () => {
     mockMatchMedia(true)
     render(<App />)
-    const homeCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/home')).length
+    const homeCalls = () => global.fetch.mock.calls.filter(([url]) => url.includes('/home') && !url.includes('/home/history')).length
     await waitFor(() => expect(homeCalls()).toBe(1))
     await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     await userEvent.click(screen.getByRole('button', { name: 'Home' }))

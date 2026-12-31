@@ -72,9 +72,9 @@ describe('LibraryView (desktop)', () => {
     expect(top).toBe(0)
   })
 
-  it('opens on All albums, organized by None: one flat list, A–Z by title', () => {
+  it('opens on every album, organized by None: one flat list, A–Z by title', () => {
     renderView()
-    expect(screen.getByRole('button', { name: 'All albums' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('list', { name: 'Active filters' })).toBeNull()
     expect(screen.getByRole('tab', { name: 'Albums' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('radio', { name: 'Title' })).not.toBeInTheDocument()
@@ -90,7 +90,7 @@ describe('LibraryView (desktop)', () => {
     renderView()
     const row = screen.getByTestId('library-row-a1')
     expect(row).toHaveTextContent('2018')
-    expect(row).toHaveTextContent('12/14/26')
+    expect(row).toHaveTextContent('Dec 14, 2026')
     expect(row).toHaveTextContent('3')
     expect(within(row).getByRole('button', { name: '2 tags' })).toHaveTextContent('2')
     expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' })).toHaveTextContent('+')
@@ -136,16 +136,44 @@ describe('LibraryView (desktop)', () => {
     fireEvent.click(within(tree).getByText('Everything I love'))
     expect(rowNames()).toEqual(['a1', 'a2'])
     fireEvent.click(within(tree).getByText('Moods'))
-    expect(rowNames()).toEqual(['a1'])
     // Picking a folder also opens it, so its tags show.
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'All albums' }))
+    // Several picks in one tab: either one lets an album through. The newest
+    // pick comes in at the start of the row.
+    expect(screen.getAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))).toEqual(['Remove Moods', 'Remove Everything I love'])
+    expect(rowNames()).toEqual(['a1', 'a2'])
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+  })
+
+  it('combines picks across tabs, shows them above the list and removes one (#439)', () => {
+    renderView()
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Everything I love'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Decades' })).getByRole('button', { name: '2010s' }))
+    expect(rowNames()).toEqual(['a1', 'a2'])
+    expect(screen.getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument()
+    const picks = screen.getByRole('list', { name: 'Active filters' })
+    expect(within(picks).getAllByRole('listitem').map(li => li.textContent)).toEqual(['2010s', 'Everything I love'])
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Everything I love' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
   })
 
-  it('expands a folder to show the tags in it', () => {
+  it('counts each tab over what the other tabs pick (#439)', () => {
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Moods' }))
+    fireEvent.click(within(screen.getByRole('tree', { name: 'Tags' })).getByText('Calm'))
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+    // Only a1 is Calm.
+    expect(within(screen.getByRole('group', { name: 'Decades' })).getByRole('button', { name: '2010s' }).textContent).toBe('2010s1')
+  })
+
+  it('keeps tags in no folder under an open "No folder", and expands a folder to show its tags', () => {
     renderView()
     const tree = screen.getByRole('tree', { name: 'Tags' })
+    expect(within(tree).getByText('No folder')).toBeInTheDocument()
+    expect(within(tree).getByText('Everything I love')).toBeInTheDocument()
     expect(within(tree).queryByText('Calm')).not.toBeInTheDocument()
     fireEvent.click(within(tree).getByRole('button', { name: 'Expand Moods' }))
     expect(within(tree).getByText('Calm')).toBeInTheDocument()
@@ -180,11 +208,13 @@ describe('LibraryView (desktop)', () => {
 
   it('filters by a built-in decade and genre, set apart from tags', () => {
     renderView({ artistGenres: { 'Kwame Asante': ['afrobeat', 'jazz'], Basalt: ['jazz'], 'Yusuf Demir': ['jazz'] } })
+    expect(within(screen.getByRole('tablist', { name: 'Filter by' })).getAllByRole('tab').map(t => t.textContent)).toEqual(['Tags', 'Rotation', 'Genres', 'Decades'])
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
     const decades = screen.getByRole('group', { name: 'Decades' })
     expect(within(decades).getAllByRole('button').map(b => b.textContent)).toEqual(['2010s3'])
-    expect(within(decades).getByRole('button', { name: '2010s' })).toHaveAttribute('data-chip')
     fireEvent.click(within(decades).getByRole('button', { name: '2010s' }))
     expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
+    fireEvent.click(screen.getByRole('tab', { name: 'Genres' }))
     const genres = screen.getByRole('group', { name: 'Genres' })
     // Spotify's own genres, as chips with album counts; afrobeat has only one album.
     expect(within(genres).getAllByRole('button').map(b => b.textContent)).toEqual(['Jazz3'])
@@ -195,11 +225,13 @@ describe('LibraryView (desktop)', () => {
 
   it('filters by rotation from chips with counts, Unassigned included (#312)', () => {
     renderView({ rotationMap: { a1: 'core', a2: 'low' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Rotation' }))
     const group = screen.getByRole('group', { name: 'Rotation' })
     expect(within(group).getAllByRole('button').map(b => b.textContent)).toEqual(['Core1', 'High0', 'Low1', 'Niche0', 'Unassigned1'])
     fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     expect(within(group).getByRole('button', { name: 'Core' })).toHaveAttribute('aria-pressed', 'true')
     expect(rowNames()).toEqual(['a1'])
+    fireEvent.click(within(group).getByRole('button', { name: 'Core' }))
     fireEvent.click(within(group).getByRole('button', { name: 'Unassigned' }))
     expect(rowNames()).toEqual(['a3'])
   })
@@ -300,6 +332,17 @@ describe('LibraryView (desktop)', () => {
     expect(logo.querySelector('img')).toHaveAttribute('src', 'https://l/bl.png')
     expect(logo).toHaveAttribute('data-tone', 'light')
     expect(within(screen.getByTestId('label-row-Gravel Pit Records')).queryByTestId('label-logo')).not.toBeInTheDocument()
+  })
+
+  it('shows a blank tile, not a cover, for a label whose logo is not known yet (#425)', () => {
+    renderView({ tab: 'labels', labelLogos: { 'gravel pit': null } })
+    const pending = within(screen.getByTestId('label-row-Blue Lantern')).getByTestId('label-logo-pending')
+    expect(pending.querySelector('img')).toBeNull()
+    // A label known to have no logo keeps its cover.
+    const gravel = screen.getByTestId('label-row-Gravel Pit Records')
+    expect(within(gravel).queryByTestId('label-logo-pending')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(within(screen.getByTestId('label-tile-Blue Lantern')).getByTestId('label-logo-pending')).toBeInTheDocument()
   })
 
   it('puts a white logo on a dark tile, in the grid too', () => {
@@ -440,8 +483,12 @@ describe('LibraryView (phone)', () => {
     renderView()
     expect(screen.queryByRole('tree')).not.toBeInTheDocument()
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Albums', 'Artists', 'Labels'])
-    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent('None')
+    // With nothing picked, the buttons just say what they do.
+    expect(screen.getByRole('button', { name: 'Filter: All albums' })).toHaveTextContent(/^Filter$/)
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent(/^Sort$/)
+    fireEvent.click(screen.getByRole('button', { name: /Organize by/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Artist/ }))
+    expect(screen.getByRole('button', { name: /Organize by/ })).toHaveTextContent(/^Artist$/)
   })
 
   function SearchHarness(props) {
@@ -513,26 +560,60 @@ describe('LibraryView (phone)', () => {
     expect(rowNames()).toEqual(['a2'])
   })
 
-  it('picks a tag from the Filter sheet, which then closes', async () => {
+  it('picks a tag in the Filter sheet, which stays open with a live count; its button closes it (#439)', async () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    expect(within(sheet).getByRole('button', { name: 'Show 3 albums' })).toBeInTheDocument()
     fireEvent.click(within(sheet).getByText('Everything I love'))
+    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+    expect(rowNames()).toEqual(['a1', 'a2'])
+    expect(within(sheet).getByRole('listitem')).toHaveTextContent('Everything I love')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show 2 albums' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Filter: Everything I love' })).toBeInTheDocument()
-    expect(rowNames()).toEqual(['a1', 'a2'])
   })
 
-  it('keeps the Filter sheet open on a folder, so its tags can be picked', async () => {
+  it('has Tags, Rotation, Genres and Decades tabs in the sheet, and a swipe moves between them (#439)', async () => {
+    renderView({ rotationMap: { a2: 'high' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    const tabs = within(within(sheet).getByRole('tablist', { name: 'Filter by' })).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Tags', 'Rotation', 'Genres', 'Decades'])
+    swipeToPage(within(sheet).getByRole('tree', { name: 'Tags' }), 2)
+    await waitFor(() => expect(within(sheet).getByRole('tab', { name: 'Genres' })).toHaveAttribute('aria-selected', 'true'))
+  })
+
+  it('puts New and Edit beside the sheet title, only on the Tags tab (#439)', () => {
+    renderView({ onTreeDrop: () => {} })
+    fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
+    const header = within(screen.getByRole('dialog', { name: 'Filter' })).getByTestId('sheet-drag-area')
+    expect(within(header).getByRole('button', { name: 'Add tag or folder' })).toBeInTheDocument()
+    expect(within(header).getByRole('button', { name: 'Edit tags' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+    expect(screen.queryByRole('button', { name: 'Edit tags' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add tag or folder' })).toBeNull()
+  })
+
+  it('stacks a folder and a decade in the sheet; Clear drops both (#439)', () => {
     renderView()
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
     fireEvent.click(within(sheet).getByText('Moods'))
-    expect(screen.getByRole('dialog', { name: 'Filter' })).toBeInTheDocument()
+    expect(within(sheet).getByText('Calm')).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('tab', { name: 'Decades' }))
+    fireEvent.click(within(within(sheet).getByRole('group', { name: 'Decades' })).getByRole('button', { name: '2010s' }))
+    // More than one pick: the button gives the count.
+    expect(screen.getByRole('button', { name: 'Filter: 2 filters' })).toBeInTheDocument()
+    // Each tab that filters shows how many picks it holds.
+    expect(within(sheet).getByRole('tab', { name: 'Tags (1)' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('tab', { name: 'Decades (1)' })).toBeInTheDocument()
+    // Each pill has its kind's icon.
+    expect(within(sheet).getByRole('button', { name: 'Remove Moods' }).querySelector('[data-pick-icon="folder"]')).not.toBeNull()
+    expect(within(sheet).getByRole('button', { name: 'Remove 2010s' }).querySelector('[data-pick-icon="decade"]')).not.toBeNull()
     expect(rowNames()).toEqual(['a1'])
-    fireEvent.click(within(sheet).getByText('Calm'))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Filter: Calm' })).toBeInTheDocument()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Clear filters' }))
+    expect(rowNames()).toEqual(['a3', 'a1', 'a2'])
   })
 
   it('sets rotation from a sheet opened on the row\'s Rotation cell (#312)', async () => {
@@ -553,8 +634,8 @@ describe('LibraryView (phone)', () => {
     renderView({ rotationMap: { a2: 'high' } })
     fireEvent.click(screen.getByRole('button', { name: 'Filter: All albums' }))
     const sheet = screen.getByRole('dialog', { name: 'Filter' })
+    fireEvent.click(within(sheet).getByRole('tab', { name: 'Rotation' }))
     fireEvent.click(within(within(sheet).getByRole('group', { name: 'Rotation' })).getByRole('button', { name: 'High' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Filter: High' })).toBeInTheDocument()
     expect(rowNames()).toEqual(['a2'])
   })
