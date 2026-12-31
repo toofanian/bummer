@@ -86,7 +86,7 @@ describe('LandingPage (#368)', () => {
     const tabs = within(tour).getAllByRole('tab')
     expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Album', 'Digest'])
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
-    const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hidden)
+    const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hasAttribute('inert'))
     expect(visible()).toHaveLength(1)
     expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'home')
 
@@ -95,32 +95,39 @@ describe('LandingPage (#368)', () => {
     expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'tags')
   })
 
-  it('swipes between slides on touch, ignoring vertical scrolls and short drags', () => {
+  it('lays the slides side by side in a swipeable scroller, and the tabs follow a swipe', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hidden)
-    const swipe = (dx, dy = 0) => {
-      const el = current()
-      fireEvent.touchStart(el, { touches: [{ clientX: 200, clientY: 300 }] })
-      fireEvent.touchEnd(el, { changedTouches: [{ clientX: 200 + dx, clientY: 300 + dy }] })
-    }
-    const shown = () => current().querySelector('[data-screen]').dataset.screen
-    swipe(-120)
-    expect(shown()).toBe('library')
-    swipe(120)
-    expect(shown()).toBe('home')
-    swipe(120)
-    expect(shown()).toBe('digest')
-    swipe(-20)
-    expect(shown()).toBe('digest')
-    swipe(-80, 200)
-    expect(shown()).toBe('digest')
+    const panels = within(tour).getAllByRole('tabpanel')
+    const track = panels[0].parentElement
+    expect(track).toHaveClass('lp-show-track')
+    for (const p of panels) expect(p.parentElement).toBe(track)
+    // Off-screen slides stay out of reach of focus and screen readers.
+    expect(panels.filter(p => !p.hasAttribute('inert'))).toHaveLength(1)
+
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollLeft = 820
+    fireEvent.scroll(track)
+    const tabs = within(tour).getAllByRole('tab')
+    expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
+    expect(panels[2]).not.toHaveAttribute('inert')
+    expect(panels[0]).toHaveAttribute('inert')
+  })
+
+  it('scrolls the track to the picked slide', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const track = tour.querySelector('.lp-show-track')
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollTo = vi.fn()
+    fireEvent.click(within(tour).getAllByRole('tab')[3])
+    expect(track.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ left: 1200 }))
   })
 
   it('steps the slideshow with next/previous buttons and arrow keys, wrapping around', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hidden).querySelector('[data-screen]').dataset.screen
+    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hasAttribute('inert')).querySelector('[data-screen]').dataset.screen
     fireEvent.click(within(tour).getByRole('button', { name: /previous/i }))
     expect(current()).toBe('digest')
     fireEvent.click(within(tour).getByRole('button', { name: /next/i }))

@@ -277,8 +277,14 @@
 .lp-show-arrows button:hover { border-color: var(--color-accent); color: var(--color-accent-text); }
 .lp-show-arrows svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 599px) { .lp-show-arrows { display: none; } }
-.lp-slide { display: grid; gap: 20px; touch-action: pan-y; }
-.lp-slide[hidden] { display: none; }
+/* Slides sit side by side; a swipe drags the track and snaps to the next one. */
+.lp-show-track {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 100%;
+  overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.lp-show-track::-webkit-scrollbar { display: none; }
+.lp-slide { display: grid; gap: 20px; scroll-snap-align: start; scroll-snap-stop: always; }
 .lp-slide-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
 .lp-slide-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-text-dim); margin-top: 12px; }
 /* Every slide takes the same space, so switching never moves the page. */

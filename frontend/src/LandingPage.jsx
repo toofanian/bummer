@@ -134,31 +134,38 @@ function SectionHead({ label, title, id, children }) {
   )
 }
 
-// The tour as a slideshow: one screen at a time, picked with tabs or arrows.
-// It never advances on its own.
+// The tour as a slideshow: one screen at a time, picked with tabs, arrows or a
+// swipe. The slides sit side by side in a native scroll-snap track, so a swipe
+// follows the finger and settles on a slide. It never advances on its own.
 function Tour({ screen }) {
   const [index, setIndex] = useState(0)
-  const go = i => setIndex((i + TOUR.length) % TOUR.length)
+  const track = useRef(null)
+  // While a tab or arrow scrolls the track, the slides it passes are not picks.
+  const target = useRef(null)
+  const go = i => {
+    const next = (i + TOUR.length) % TOUR.length
+    setIndex(next)
+    const el = track.current
+    const left = next * (el?.clientWidth ?? 0)
+    if (!el?.scrollTo || Math.abs(el.scrollLeft - left) < 2) return
+    target.current = next
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ left, behavior: still ? 'auto' : 'smooth' })
+  }
   const onKey = e => {
     if (e.key === 'ArrowRight') go(index + 1)
     else if (e.key === 'ArrowLeft') go(index - 1)
   }
-  // Swipe left/right on a slide to step through. Mostly-vertical drags are
-  // page scrolls and short ones are taps, so both are left alone.
-  const touch = useRef(null)
-  const onTouchStart = e => {
-    const t = e.touches[0]
-    touch.current = { x: t.clientX, y: t.clientY }
-  }
-  const onTouchEnd = e => {
-    const start = touch.current
-    touch.current = null
-    const t = e.changedTouches[0]
-    if (!start || !t) return
-    const dx = t.clientX - start.x
-    const dy = t.clientY - start.y
-    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
-    go(dx < 0 ? index + 1 : index - 1)
+  // A swipe selects whichever slide is mostly in view.
+  const onScroll = () => {
+    const el = track.current
+    if (!el?.clientWidth) return
+    const i = Math.min(TOUR.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)))
+    if (target.current !== null) {
+      if (i === target.current) target.current = null
+      return
+    }
+    if (i !== index) setIndex(i)
   }
 
   return (
@@ -189,6 +196,7 @@ function Tour({ screen }) {
           </button>
         </div>
       </div>
+      <div className="lp-show-track" ref={track} onScroll={onScroll}>
       {TOUR.map((t, i) => {
         const s = screen(t.screen)
         return (
@@ -197,10 +205,8 @@ function Tour({ screen }) {
             role="tabpanel"
             id={`lp-slide-${t.screen}`}
             aria-labelledby={`lp-tab-${t.screen}`}
-            hidden={i !== index}
+            inert={i !== index}
             className={`lp-slide lp-slide--${s.device}`}
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
           >
             <div className="lp-slide-text">
               <h3 className="lp-h3">{t.title}</h3>
@@ -213,6 +219,7 @@ function Tour({ screen }) {
           </div>
         )
       })}
+      </div>
     </div>
   )
 }
