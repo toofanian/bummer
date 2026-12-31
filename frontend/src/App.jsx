@@ -383,7 +383,11 @@ export default function App() {
 
     try {
       let startupError = null
-      const startup = await apiFetch('/startup', { background }, sessionRef.current).then(jsonOrThrow).catch(err => {
+      // The app's copy of the library came from the server at this sync:
+      // when it's still current, /startup leaves the album list out (#532).
+      const since = !isColdStart && typeof cached?.syncedAt === 'string' ? cached.syncedAt : null
+      const startupPath = since ? `/startup?library_since=${encodeURIComponent(since)}` : '/startup'
+      const startup = await apiFetch(startupPath, { background }, sessionRef.current).then(jsonOrThrow).catch(err => {
         startupError = err
         return {}
       })
@@ -425,9 +429,10 @@ export default function App() {
       if (startupError) throw startupError
       // The server couldn't read the saved library: a server error.
       if (!startup.library) throw new ApiError({ status: 500 })
-      const serverAlbums = startup.library.albums ?? []
+      const unchanged = startup.library.unchanged === true && since !== null
+      const serverAlbums = unchanged ? cached.albums : (startup.library.albums ?? [])
 
-      if (serverAlbums.length > 0) {
+      if (serverAlbums.length > 0 && !unchanged) {
         setAlbums(flattenArtists(serverAlbums))
         setAlbumsLoading(false)
         try {
@@ -435,6 +440,7 @@ export default function App() {
             albums: serverAlbums,
             total: serverAlbums.length,
             cachedAt: new Date().toISOString(),
+            syncedAt: startup.library.last_synced ?? null,
           }))
         } catch { /* storage full or unavailable */ }
       }
@@ -444,7 +450,7 @@ export default function App() {
       // no streaming service connected (#397).
       if (noService || !serviceConnectedRef.current) return
       setSyncing(true)
-      const { albums: syncedAlbums, joined } = await syncLibrary(
+      const { albums: syncedAlbums, joined, lastSynced } = await syncLibrary(
         (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
       )
@@ -462,6 +468,7 @@ export default function App() {
             albums: freshAlbums,
             total: freshAlbums.length,
             cachedAt: new Date().toISOString(),
+            syncedAt: lastSynced ?? null,
           }))
         } catch { /* storage full or unavailable */ }
       }

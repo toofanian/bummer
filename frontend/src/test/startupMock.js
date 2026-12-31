@@ -43,7 +43,7 @@ export function withStartup(impl) {
     const href = String(url)
     const method = (options.method ?? 'GET').toUpperCase()
     const at = href.indexOf('/startup')
-    if (method !== 'GET' || at === -1 || href.slice(at) !== '/startup') return impl(url, options)
+    if (method !== 'GET' || at === -1 || href.slice(at).split('?')[0] !== '/startup') return impl(url, options)
     const base = href.slice(0, at)
     return (async () => {
       const body = {}
