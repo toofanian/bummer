@@ -575,6 +575,11 @@ describe('AlbumPage — curation marks beside Play (#472)', () => {
     expect(rot.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
   })
 
+  it('orders the marks play, rotation, tag (#498)', () => {
+    renderPage({ rotation: 'core', onSetRotation: vi.fn(), onEditTags: vi.fn() })
+    expect([...header().querySelectorAll('[data-mark]')].map(m => m.dataset.mark)).toEqual(['played', 'rotation', 'tagged'])
+  })
+
   it('leaves the check off what is not done', () => {
     renderPage({ stats: { play_count: 0 }, collections: [], rotation: null, onSetRotation: vi.fn(), onEditTags: vi.fn() })
     const h = within(header())

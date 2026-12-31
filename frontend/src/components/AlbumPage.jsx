@@ -334,13 +334,13 @@ export default function AlbumPage({
                 <Mark name="played" on={plays > 0} label={plays > 0 ? `${plays} ${plays === 1 ? 'play' : 'plays'}` : 'Not played'}>
                   <PlayMark size={15} />
                 </Mark>
-                <Mark name="tagged" on={tagCount > 0} label={tagCount > 0 ? `${tagCount} ${tagCount === 1 ? 'tag' : 'tags'}` : 'No tags'}
-                  onClick={onEditTags ? el => onEditTags(album, el) : undefined}>
-                  <TagIcon size={17} />
-                </Mark>
                 <Mark name="rotation" on={!!rotation} label={rotation ? `Rotation: ${LEVEL_WORD[rotation] ?? rotation}` : 'No rotation'}
                   onClick={onSetRotation ? el => setRotationAnchor(el.getBoundingClientRect()) : undefined}>
                   {rotation ? <RotationSymbol level={rotation} size={18} /> : <NoRotationSymbol size={18} />}
+                </Mark>
+                <Mark name="tagged" on={tagCount > 0} label={tagCount > 0 ? `${tagCount} ${tagCount === 1 ? 'tag' : 'tags'}` : 'No tags'}
+                  onClick={onEditTags ? el => onEditTags(album, el) : undefined}>
+                  <TagIcon size={17} />
                 </Mark>
                 </>)}
                 </div>
