@@ -26,7 +26,25 @@ function collapse(s) {
   return typeof s === 'string' ? s.trim().replace(/\s+/g, ' ') : ''
 }
 
+// Label and artist names repeat across a library, and every library change
+// re-groups all of it (#496): each spelling is normalized and split once.
+// Bounded so a long session can't grow it without limit.
+const CACHE_MAX = 20000
+const normalized = new Map()
+const split = new Map()
+function remember(cache, key, value) {
+  if (cache.size >= CACHE_MAX) cache.clear()
+  cache.set(key, value)
+  return value
+}
+
 export function normalizeLabel(raw) {
+  const hit = normalized.get(raw)
+  if (hit) return hit
+  return remember(normalized, raw, normalizeUncached(raw))
+}
+
+function normalizeUncached(raw) {
   let name = collapse(raw)
   for (;;) {
     let next = name
@@ -39,6 +57,11 @@ export function normalizeLabel(raw) {
 }
 
 export function splitLabels(raw) {
+  const hit = split.get(raw) ?? remember(split, raw, splitUncached(raw))
+  return [...hit]
+}
+
+function splitUncached(raw) {
   const whole = collapse(raw)
   if (!whole) return []
   if (AMPERSAND_ALLOWLIST.has(normalizeLabel(whole).key)) return [whole]
@@ -103,7 +126,26 @@ function addAlbum(group, album) {
 // Group albums by cleaned record label. Returns
 // [{ key, name, kind: 'label'|'singletons'|'self'|'unknown', albums, aliasedFrom }]
 // sorted A–Z with Singletons, Self-released, Unknown at the end.
+// The same library is grouped by several screens at once (Labels and Artists
+// tabs, label logos), and again after each change (#496): a list already
+// grouped with the same aliases is answered from memory. Callers get their
+// own array; the groups in it are shared and read-only.
+const grouped = new WeakMap() // albums -> [{ aliases, singletons, result }]
+
 export function groupByLabel(albums, aliases = {}, { singletons = false } = {}) {
+  if (!Array.isArray(albums)) return groupByLabelUncached(albums, aliases, { singletons })
+  let seen = grouped.get(albums)
+  if (!seen) grouped.set(albums, (seen = []))
+  let hit = seen.find(e => e.aliases === aliases && e.singletons === singletons)
+  if (!hit) {
+    hit = { aliases, singletons, result: groupByLabelUncached(albums, aliases, { singletons }) }
+    seen.push(hit)
+    if (seen.length > 4) seen.shift()
+  }
+  return [...hit.result]
+}
+
+function groupByLabelUncached(albums, aliases = {}, { singletons = false } = {}) {
   aliases = aliases || {}
   const groups = new Map()
   const sources = new Map() // raw key → { counts }

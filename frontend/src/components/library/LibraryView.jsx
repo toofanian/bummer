@@ -264,7 +264,10 @@ function LibraryView({
   // albums by title or artist, artists by name, labels by name.
   const picked = useMemo(() => filterLibraryAlbums(albums, picks, ctx), [albums, picks, ctx])
   const shown = useMemo(() => searchAlbumNames(picked, search), [picked, search])
-  const counts = useMemo(() => facetCounts(albums, picks, ctx), [albums, picks, ctx])
+  // Counted only while the filter shows (#496): on the phone it's a sheet,
+  // and recounting on every library change (a save) slowed scrolling.
+  const showsFilter = !isMobile || sheet === 'filter'
+  const counts = useMemo(() => (showsFilter ? facetCounts(albums, picks, ctx) : null), [showsFilter, albums, picks, ctx])
 
   // The Rotation menu for one row (#312): a popover on desktop, a sheet on the phone.
   const [rotationMenu, setRotationMenu] = useState(null) // { album, anchor }
