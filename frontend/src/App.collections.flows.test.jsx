@@ -176,24 +176,6 @@ describe('renaming a tag (#283)', () => {
   })
 })
 
-describe('tag links (#283, #439)', () => {
-  it('a tag on the album page opens the Library filtered to that tag', async () => {
-    render(<App />)
-    const { user, row } = await openLibraryAndFind('Cumbia del Sol')
-    row.focus()
-    await user.keyboard('{Enter}')
-    const page = await screen.findByTestId('album-page')
-    await user.click(within(page).getByRole('button', { name: 'Just one' }))
-    // Back on the Library's Albums tab, with the tag picked in the filter.
-    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    const tabs = within(document.querySelector('[role="tablist"][aria-label="Library view"]'))
-    expect(tabs.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument()
-    await waitFor(() => expect(card('Just one')).toHaveAttribute('aria-selected', 'true'))
-    expect(screen.getByRole('button', { name: 'Remove Just one' })).toBeInTheDocument()
-    expect(harness.callsTo('GET', '/collections/[^/]+/albums')).toHaveLength(0)
-  })
-})
-
 describe('no Tags tab (#439)', () => {
   it('the nav has Home, Library and Digest, and tags live in the Library filter', async () => {
     render(<App />)
@@ -361,7 +343,7 @@ describe('folders (tag manager)', () => {
 })
 
 describe('tags on the album page (#407)', () => {
-  it('the add button opens the tag sheet; a tag picked there shows on the page and is saved', async () => {
+  it('the tag mark opens the tag sheet; a tag picked there is counted on the page and saved', async () => {
     render(<App />)
     const album = albumNamed('Cumbia del Sol')
     const tag = state().collections.find(c => !membersOf(c.name).includes(album.service_id))
@@ -369,13 +351,14 @@ describe('tags on the album page (#407)', () => {
     row.focus()
     await user.keyboard('{Enter}')
     const page = await screen.findByTestId('album-page')
-    expect(within(page).queryByRole('button', { name: tag.name })).toBeNull()
-    await user.click(within(page).getByRole('button', { name: 'Add tags' }))
+    const mark = page.querySelector('[data-mark="tagged"]')
+    const before = Number(mark.getAttribute('aria-label').match(/\d+/)?.[0] ?? 0)
+    await user.click(mark)
     const find = within(await screen.findByRole('dialog', { name: /^Tags for/ })).getByPlaceholderText('Search tags')
     // Folders start closed (#354); a search opens the one holding the tag.
     await user.type(find, tag.name)
     await user.click(screen.getByRole('checkbox', { name: tag.name }))
-    await within(page).findByRole('button', { name: tag.name })
+    await waitFor(() => expect(page.querySelector('[data-mark="tagged"]')).toHaveAttribute('aria-label', `${before + 1} ${before + 1 === 1 ? 'tag' : 'tags'}`))
     await waitFor(() => expect(membersOf(tag.name)).toContain(album.service_id))
     // Still on the album page.
     expect(screen.getByTestId('album-page')).toBeInTheDocument()
