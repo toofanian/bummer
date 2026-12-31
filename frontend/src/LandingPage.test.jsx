@@ -166,18 +166,27 @@ describe('LandingPage (#368)', () => {
     expect(shown()).toEqual(['home', 'library-phone', 'tags-phone', 'digest-phone'])
   })
 
-  it('also puts the switch beside each slide counter (where phones show it), in step with the bar', () => {
+  it('slides only the screenshots; the text and switch sit outside the track and swap in place', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const panels = within(tour).getAllByRole('tabpanel')
-    for (const p of panels) {
-      const row = p.querySelector('.lp-slide-count-row')
-      expect(row).toHaveTextContent(/\d \/ 4/)
-      expect(within(row).getByRole('radiogroup', { name: 'Device' })).toBeInTheDocument()
-    }
-    fireEvent.click(within(panels[0].querySelector('.lp-slide-count-row')).getByRole('radio', { name: 'Mobile' }))
+    const track = tour.querySelector('.lp-show-track')
+    expect(track.querySelector('h3')).toBeNull()
+    expect(track.querySelector('[role="radiogroup"]')).toBeNull()
+    const text = tour.querySelector('.lp-show-text')
+    expect(track.contains(text)).toBe(false)
+    expect(text).toHaveTextContent('Four lists of your albums')
+    expect(text).toHaveTextContent('1 / 4')
+
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 400 })
+    track.scrollLeft = 1200
+    fireEvent.scroll(track)
+    expect(text).toHaveTextContent('What changed in your library')
+    expect(text).toHaveTextContent('4 / 4')
+
+    const row = text.querySelector('.lp-slide-count-row')
+    fireEvent.click(within(row).getByRole('radio', { name: 'Mobile' }))
     expect(within(tour.querySelector('.lp-show-bar')).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
-    expect(panels[1].querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('library-phone')
+    expect(within(tour).getAllByRole('tabpanel')[1].querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('library-phone')
   })
 
   it('starts on mobile screens on a phone', () => {
@@ -196,11 +205,13 @@ describe('LandingPage (#368)', () => {
 
   it('says Home brings up recent and related albums, and the Digest leads with adds and removals', () => {
     render(<LandingPage />)
-    const [home, , , digest] = within(document.querySelector('#tour')).getAllByRole('tabpanel')
-    expect(home).toHaveTextContent(/recent/i)
-    expect(home).toHaveTextContent(/related/i)
-    expect(home).not.toHaveTextContent('Added, Played, Related and Lost.')
-    expect(digest).toHaveTextContent(/added and removed/i)
+    const tour = document.querySelector('#tour')
+    const text = tour.querySelector('.lp-show-text')
+    expect(text).toHaveTextContent(/recent/i)
+    expect(text).toHaveTextContent(/related/i)
+    expect(text).not.toHaveTextContent('Added, Played, Related and Lost.')
+    fireEvent.click(within(tour).getByRole('tab', { name: 'Digest' }))
+    expect(text).toHaveTextContent(/added and removed/i)
   })
 
   it('does not advance the slideshow on its own', () => {

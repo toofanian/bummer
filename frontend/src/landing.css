@@ -311,17 +311,20 @@
   margin: -24px -24px -56px; padding: 24px 0 56px;
 }
 .lp-show-track::-webkit-scrollbar { display: none; }
-.lp-slide { display: grid; gap: 20px; padding: 0 24px; scroll-snap-align: start; scroll-snap-stop: always; }
-.lp-slide-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
+/* Desktop: words on the left, screenshots on the right. Phone: screenshot,
+   then the counter row, then the words. */
+.lp-show-stage { display: grid; gap: 20px; }
+.lp-show-text { order: 2; }
+.lp-slide { padding: 0 24px; scroll-snap-align: start; scroll-snap-stop: always; }
+.lp-show-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
 .lp-slide-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-text-dim); margin-top: 12px; }
 /* Every slide takes the same space, so switching never moves the page. */
 .lp-slide-media { aspect-ratio: 1512 / 908; display: flex; justify-content: center; min-width: 0; }
 .lp-slide-media .lp-frame { height: 100%; width: auto; max-width: 100%; }
 .lp-slide-media .lp-frame--phone { height: calc(100% - 12px); max-width: calc(100% - 12px); }
-.lp-slide-text { order: 2; }
 @media (min-width: 900px) {
-  .lp-slide { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 48px; align-items: center; }
-  .lp-slide-text { order: 0; }
+  .lp-show-stage { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 48px; align-items: center; }
+  .lp-show-text { order: -1; }
 }
 
 /* Steps */
@@ -445,9 +448,7 @@
   .lp-show-tools { display: none; }
   .lp-show-tabs { flex: 1; justify-content: space-between; gap: 12px; }
   .lp-show-device.lp-slide-device { display: flex; }
-  .lp-slide-text { display: contents; }
-  .lp-slide { gap: 0; }
-  .lp-slide-count-row { order: 1; margin: 16px 0 20px; }
-  .lp-slide-text > .lp-h3 { order: 2; }
-  .lp-slide-text > p:not(.lp-slide-count) { order: 3; margin-top: 8px; }
+  .lp-show-text { display: flex; flex-direction: column; }
+  .lp-show-text .lp-slide-count-row { order: -1; margin: 0 0 20px; }
+  .lp-show-text > p:not(.lp-slide-count) { margin-top: 8px; }
 }

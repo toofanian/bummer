@@ -223,34 +223,34 @@ function Tour({ screen }) {
         </div>
         </div>
       </div>
-      <div className="lp-show-track" ref={track} onScroll={onScroll}>
-      {TOUR.map((t, i) => {
-        const s = screen(t[device])
-        return (
-          <div
-            key={t.id}
-            role="tabpanel"
-            id={`lp-slide-${t.id}`}
-            aria-labelledby={`lp-tab-${t.id}`}
-            inert={i !== index}
-            className={`lp-slide lp-slide--${s.device}`}
-          >
-            <div className="lp-slide-text">
-              <h3 className="lp-h3">{t.title}</h3>
-              <p>{t.body}</p>
-              <div className="lp-slide-count-row">
-                <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
-                {picker('lp-show-device lp-slide-device')}
+      <div className="lp-show-stage">
+        <div className="lp-show-track" ref={track} onScroll={onScroll}>
+          {TOUR.map((t, i) => (
+            <div
+              key={t.id}
+              role="tabpanel"
+              id={`lp-slide-${t.id}`}
+              aria-labelledby={`lp-tab-${t.id}`}
+              inert={i !== index}
+              className="lp-slide"
+            >
+              <div className="lp-slide-media">
+                {DEVICES.map(d => (
+                  <Screen key={d.value} screen={screen(t[d.value])} hidden={d.value !== device} />
+                ))}
               </div>
             </div>
-            <div className="lp-slide-media">
-              {DEVICES.map(d => (
-                <Screen key={d.value} screen={screen(t[d.value])} hidden={d.value !== device} />
-              ))}
-            </div>
+          ))}
+        </div>
+        {/* Only the screenshots slide; the words swap in place. */}
+        <div className="lp-show-text" aria-live="polite">
+          <h3 className="lp-h3">{TOUR[index].title}</h3>
+          <p>{TOUR[index].body}</p>
+          <div className="lp-slide-count-row">
+            <p className="lp-slide-count">{index + 1} / {TOUR.length}</p>
+            {picker('lp-show-device lp-slide-device')}
           </div>
-        )
-      })}
+        </div>
       </div>
     </div>
   )
