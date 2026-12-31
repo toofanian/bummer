@@ -698,7 +698,7 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     name: 'Spotify',
     albums: vi.fn(async () => [
       { service_id: 'sp-q', name: 'Quarry', artists: [{ name: 'Basalt' }], album_type: 'album', release_date: '2013', image_url: null },
-      { service_id: 'sp-new', name: 'Quarry Live', artists: [{ name: 'Basalt' }], album_type: 'album', release_date: '2016', image_url: null },
+      { service_id: 'sp-new', name: 'Quarry Live', artists: [{ name: 'Basalt' }], label: 'Gravel Pit Records', album_type: 'album', release_date: '2016', image_url: null },
     ]),
     artists: vi.fn(async () => [{ id: 'B0', name: 'Basalt', image_url: null }, { id: 'B1', name: 'Basalt Choir', image_url: null }]),
     labels: null,
@@ -762,6 +762,14 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(loading).toHaveAttribute('data-view', 'list')
     fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
     expect(screen.getByTestId('search-more-loading')).toHaveAttribute('data-view', 'grid')
+  })
+
+  it('more album rows read like library rows: artist · label under the name, year on the right', async () => {
+    await renderWithCatalog()
+    type('quar')
+    const row = await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })
+    expect(within(row).getByText('Basalt · Gravel Pit Records')).toBeInTheDocument()
+    expect(within(row).getByTestId('album-year')).toHaveTextContent('2016')
   })
 
   it('more artists follow the view too', async () => {

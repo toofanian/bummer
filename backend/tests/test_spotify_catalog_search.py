@@ -22,9 +22,21 @@ def teardown_function():
 
 
 class SearchingSpotify(FakeSpotify):
-    def __init__(self, artists=(), **kw):
+    def album(self, album_id):
+        self.calls.append(("album", album_id))
+        return self.by_id[album_id]
+
+    def albums(self, ids):
+        self.calls.append(("albums", tuple(ids)))
+        return {"albums": [self.full.get(i) for i in ids]}
+
+    def __init__(self, artists=(), full=(), **kw):
         super().__init__(**kw)
+        # FakeSpotify keeps its albums under .albums; spotipy's batch call
+        # has that name, so they move aside.
+        self.by_id = self.__dict__.pop("albums")
         self.artists = list(artists)
+        self.full = {a["id"]: a for a in full}
 
     def search(self, q, type="album", limit=10, **_k):
         self.calls.append(("search", q, type, limit))
@@ -112,3 +124,27 @@ def test_saving_a_spotify_album_saves_it_in_spotify_and_the_library():
 def test_saving_a_spotify_album_without_spotify_is_refused():
     _setup(spotify=None)
     assert client.post(f"/library/spotify-albums/{SP_ID}").status_code == 409
+
+
+def test_album_search_fills_in_labels_from_the_full_albums_in_one_call():
+    simplified = spotify_album(label=None)
+    del simplified["label"]
+    sp = SearchingSpotify(search=[simplified], full=[spotify_album()])
+    _setup(spotify=sp)
+    res = client.get("/library/spotify-search", params={"q": "blue", "type": "album"})
+    assert res.json()["albums"][0]["label"] == "Blue Note Records"
+    assert ("albums", (SP_ID,)) in sp.calls
+
+
+def test_album_search_still_answers_when_the_full_albums_fail():
+    simplified = spotify_album()
+    del simplified["label"]
+
+    class Failing(SearchingSpotify):
+        def albums(self, ids):
+            raise RuntimeError("down")
+
+    _setup(spotify=Failing(search=[simplified]))
+    res = client.get("/library/spotify-search", params={"q": "blue", "type": "album"})
+    assert res.status_code == 200
+    assert res.json()["albums"][0]["service_id"] == SP_ID

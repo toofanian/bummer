@@ -48,15 +48,16 @@ function AlbumRows({ albums }) {
               tabIndex={0}
               onClick={() => onOpenAlbum(album.service_id, album)}
               onKeyDown={e => { if (e.key === 'Enter') onOpenAlbum(album.service_id, album) }}
-              className="flex items-center gap-3 py-1.5 min-h-[52px] border-b border-border cursor-pointer hover:bg-hover active:bg-selected"
+              className="grid grid-cols-[40px_minmax(0,1fr)_40px_36px] items-center gap-3 h-[52px] md:h-[50px] border-b border-border cursor-pointer hover:bg-hover active:bg-selected"
             >
               <span className="relative w-10 h-10 flex-shrink-0 rounded-[2px] overflow-hidden bg-surface-2">
                 <CoverImage url={album.image_url} name={album.name} display={80} />
               </span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-semibold text-text truncate">{album.name}</span>
-                <span className="block text-xs text-text-dim truncate">{[artistNames(album).join(', '), yearOf(album)].filter(Boolean).join(' · ')}</span>
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate font-semibold text-[15px] md:text-[13px] text-text">{album.name}</span>
+                <span className="block truncate text-text-dim mt-0.5 text-[13px] md:text-xs">{[artistNames(album).join(', '), album.label].filter(Boolean).join(' · ')}</span>
               </span>
+              <span data-testid="album-year" className="tabular-nums text-text-dim text-[13px] md:text-xs text-right">{yearOf(album) ?? '—'}</span>
               {owned ? (
                 <span aria-label={`${album.name} is in your library`} className="w-9 h-9 flex items-center justify-center text-accent"><CheckIcon size={14} /></span>
               ) : (

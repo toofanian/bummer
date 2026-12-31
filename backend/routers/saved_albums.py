@@ -307,13 +307,21 @@ def spotify_search(
                 for a in items
             ]
         }
-    seen, albums = set(), []
+    seen, items = set(), []
     for item in (result.get("albums") or {}).get("items") or []:
         if not item or item["id"] in seen:
             continue
         seen.add(item["id"])
-        albums.append(normalize_spotify_album(item, None))
-    return {"albums": albums}
+        items.append(item)
+    # Search answers albums without their label: one batch call for the
+    # full albums fills it in. Without it, the albums still show.
+    try:
+        full = sp.albums([i["id"] for i in items]).get("albums") or [] if items else []
+        by_id = {a["id"]: a for a in full if a}
+        items = [by_id.get(i["id"], i) for i in items]
+    except Exception:
+        logger.warning("Spotify batch albums failed for search", exc_info=True)
+    return {"albums": [normalize_spotify_album(i, None) for i in items]}
 
 
 @router.post("/spotify-albums/{album_id}")
