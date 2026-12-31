@@ -86,10 +86,11 @@ it('Settings connects a streaming service (#433)', async () => {
   expect(await screen.findByTestId('step-why')).toBeInTheDocument()
 })
 
-it('Settings disconnects Spotify: the library stays, Spotify calls stop (#433)', async () => {
+it('Settings disconnects Spotify: Spotify data goes, what you made stays (#433, #510)', async () => {
   demo.backend.state.spotifyConnected = true
   demo.backend.state.spotifyClientId = 'demo-client-id'
   localStorage.setItem('spotify_client_id', 'demo-client-id')
+  const tagsBefore = demo.backend.state.tags.length
   const reload = vi.fn()
   vi.stubGlobal('location', { ...window.location, reload, pathname: '/', search: '', hash: '' })
   try {
@@ -103,7 +104,13 @@ it('Settings disconnects Spotify: the library stays, Spotify calls stop (#433)',
     await waitFor(() => expect(reload).toHaveBeenCalled())
     expect(demo.backend.state.spotifyConnected).toBe(false)
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
-    expect(demo.backend.state.albums.length).toBeGreaterThan(0)
+    // Spotify's terms: the library copy and plays go (#510)...
+    expect(demo.backend.state.albums).toHaveLength(0)
+    expect(demo.backend.state.playHistory).toHaveLength(0)
+    expect(localStorage.getItem('bsi_albums_cache')).toBeNull()
+    expect(localStorage.getItem('bsi_home_cache')).toBeNull()
+    // ...tags stay.
+    expect(demo.backend.state.tags.length).toBe(tagsBefore)
   } finally {
     vi.unstubAllGlobals()
   }

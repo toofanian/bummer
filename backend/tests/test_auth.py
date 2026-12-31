@@ -103,7 +103,43 @@ def test_delete_spotify_token():
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-    mock_db.table.return_value.delete.assert_called_once()
+    mock_db.table.assert_any_call("music_tokens")
+    _clear_overrides()
+
+
+def test_delete_spotify_token_deletes_spotify_data_within_five_days():
+    """Spotify Developer Terms V: on disconnect, delete that user's Spotify
+    data within five days (#510). We do it at once."""
+    _override_current_user()
+    mock_db = MagicMock()
+
+    with patch("routers.auth.get_service_db", return_value=mock_db):
+        response = client.delete("/auth/spotify-token")
+
+    assert response.status_code == 200
+    deleted = [c[0][0] for c in mock_db.table.call_args_list]
+    for t in [
+        "music_tokens",
+        "library_cache",
+        "library_snapshots",
+        "library_changes",
+        "play_history",
+        "history_sync",
+        "history_gaps",
+        "deduped_albums",
+    ]:
+        assert t in deleted, f"expected delete on {t}, got {deleted}"
+    # What the user made stays.
+    for t in [
+        "album_metadata",
+        "collections",
+        "collection_albums",
+        "tags",
+        "user_albums",
+    ]:
+        assert t not in deleted, f"{t} must survive a disconnect"
+    for call_args in mock_db.table.return_value.delete.return_value.eq.call_args_list:
+        assert call_args[0] == ("user_id", "user-123")
     _clear_overrides()
 
 

@@ -256,16 +256,17 @@ export default function App() {
     setConnecting(true)
   }, [])
   const connectFromSettings = useCallback(() => startConnect(), [startConnect])
-  // Settings → Streaming service → Disconnect (#433): the backend forgets the
-  // Spotify tokens; the library, tags and rotation stay. The app reopens with
-  // no service connected.
+  // Settings → Streaming service → Disconnect (#433): the backend deletes the
+  // Spotify tokens and Spotify data (library copy, plays; #510, Spotify's
+  // terms); tags, rotation and albums saved in Bummer stay. The app reopens
+  // with no service connected.
   const disconnectService = useCallback(async () => {
     const res = await apiFetch('/auth/spotify-token', { method: 'DELETE' }, sessionRef.current)
     if (!res.ok) {
       notify("Couldn't disconnect Spotify. Try again.", { key: 'disconnect' })
       return
     }
-    for (const key of ['spotify_client_id', 'spotify_access_token', 'spotify_expires_at', 'spotify_pending_client_id', 'music_service_type', SYNC_FINGERPRINT_KEY]) {
+    for (const key of ['spotify_client_id', 'spotify_access_token', 'spotify_expires_at', 'spotify_pending_client_id', 'music_service_type', SYNC_FINGERPRINT_KEY, CACHE_KEY, 'bsi_home_cache']) {
       try { localStorage.removeItem(key) } catch { /* storage blocked */ }
     }
     window.location.reload()

@@ -52,6 +52,8 @@ describe('SettingsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
       expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
+      // Says what disconnecting removes (#510).
+      expect(screen.getByText('Streaming service').closest('[data-settings-row]')).toHaveTextContent(/library and plays/i)
       fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
       await waitFor(() => expect(onDisconnectService).toHaveBeenCalled())
     })

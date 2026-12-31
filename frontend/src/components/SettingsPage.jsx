@@ -38,8 +38,8 @@ function getInstallInstructions() {
   return 'Look for Install or Add to Home Screen in the browser menu.'
 }
 
-// Streaming service (#433): connect one, or disconnect Spotify (asked twice;
-// the library and tags stay).
+// Streaming service (#433): connect one, or disconnect Spotify (asked twice).
+// Disconnecting deletes the Spotify library copy and plays (#510); tags stay.
 function ServiceRow({ connected, onConnect, onDisconnect }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -57,7 +57,7 @@ function ServiceRow({ connected, onConnect, onDisconnect }) {
   }
   if (confirming) {
     return (
-      <DesktopRow icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify">
+      <DesktopRow icon={<SpeakerIcon />} title="Streaming service" subtitle="Removes your Spotify library and plays">
         <button
           type="button"
           disabled={busy}
