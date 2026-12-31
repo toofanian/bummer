@@ -26,11 +26,11 @@ export const HOW_IT_WORKS = [
       {
         bullets: [
           'Pausing is fine. Skipping a track or playing something else in between starts the count over.',
-          'Shuffle doesn\u2019t count, since the tracks aren\u2019t in order.',
+          'Shuffle usually won\u2019t count, since the tracks don\u2019t play in album order.',
           'Albums with fewer than three tracks need every track.',
           'Only tracks played from the album count, not from a playlist, an artist page or radio.',
           'Where you play doesn\u2019t matter: Bummer, your music app or another device.',
-          'One sitting counts once, however much of the album you hear.',
+          'One unbroken listen counts once, however much of the album you hear.',
         ],
       },
     ],
@@ -40,7 +40,7 @@ export const HOW_IT_WORKS = [
     id: 'play-timing',
     question: 'Why does a play show up late?',
     answer: [
-      'While Bummer is open it follows what\u2019s playing, and each time a track ends it checks your music service\u2019s list of recently played tracks for plays. A play appears at that check.',
+      'While Bummer is open it follows what\u2019s playing, and each time the track changes it checks your music service\u2019s list of recently played tracks for plays. A play appears at that check.',
       'Listening while Bummer was closed, or on another device, is picked up from that same list the next time you open Bummer or come back to it. The list only goes back so far, so listening that drops off it before then can\u2019t be counted.',
     ],
     sources: ['frontend/src/useHistorySync.js', 'backend/routers/home.py'],
@@ -91,7 +91,7 @@ export const HOW_IT_WORKS = [
     id: 'duplicates',
     question: 'Why did an album disappear?',
     answer: [
-      'If it wasn\u2019t removed from your music service, it was probably a duplicate. Services sometimes list the same album twice, such as a reissue. When two albums share a name, a first artist and a track count, Bummer keeps the newest release, moves your tags and rotation onto it, and hides the other.',
+      'It may have been a duplicate. Services sometimes list the same album twice. When two albums share a name, a first artist and a track count, Bummer keeps the newest release, moves your tags and rotation onto it, and hides the other.',
     ],
     sources: ['backend/dedup.py'],
   },
@@ -109,7 +109,7 @@ export const HOW_IT_WORKS = [
     question: 'Where do label logos come from?',
     answer: [
       'Bummer looks each label up by name on public sources like Wikidata and Wikipedia. Only the label\u2019s name is sent, nothing about you.',
-      'A label with no logo found shows the cover of one of its albums, and is looked up again after a month.',
+      'A label with no logo found shows the cover of the album from it you added most recently, and is looked up again after a month.',
     ],
     sources: ['backend/label_logos.py', 'backend/routers/library.py'],
   },
@@ -125,7 +125,7 @@ export const HOW_IT_WORKS = [
     id: 'data',
     question: 'What does Bummer keep?',
     answer: [
-      'What you make: tags, folders, rotation levels and label names you\u2019ve changed. What Bummer works out: your plays, stretches it couldn\u2019t track, and a log of albums added or removed.',
+      'What you make: tags, folders and rotation levels. What Bummer works out: your plays, stretches it couldn\u2019t track, and a log of albums added or removed.',
       'It also keeps your music service connection, and a copy of your album list with its artists, genres and label logos so the app opens fast.',
     ],
     link: { href: '/privacy', label: 'Privacy policy' },
