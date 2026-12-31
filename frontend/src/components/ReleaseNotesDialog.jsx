@@ -5,6 +5,7 @@ import BottomSheet from './library/BottomSheet'
 import DesktopPanel from './DesktopPanel'
 import { ChevronIcon } from './icons'
 import TabBar from './TabBar'
+import { useScrollPager } from '../hooks/useScrollPager'
 
 // Release notes from Settings (#382): the app's bottom sheet on phones
 // (slides up, swipe down to close), a centered panel on desktop. `releases`
@@ -14,9 +15,10 @@ import TabBar from './TabBar'
 // when none) and Roadmap (open milestones).
 export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null, failed, desktop, onClose }) {
   const [tab, setTab] = useState('prod')
+  const swipeRef = useScrollPager({ tabs: TAB_IDS, activeTab: tab, onChange: setTab })
   let body
   if (releases === null) {
-    body = <div className="flex justify-center py-10"><Spinner size={18} label="Loading release notes" /></div>
+    body = <div className="flex justify-center py-10 px-3"><Spinner size={18} label="Loading release notes" /></div>
   } else if (failed) {
     body = <p className="py-10 text-center text-sm text-text-dim">Couldn&apos;t load release notes.</p>
   } else {
@@ -43,25 +45,49 @@ export default function ReleaseNotesDialog({ releases, roadmap = [], beta = null
     const roadmapBody = roadmap.length > 0
       ? <Roadmap roadmap={roadmap} />
       : <p className="py-6 text-center text-sm text-text-dim">Nothing planned yet.</p>
+    const panes = { prod, beta: betaBody, roadmap: roadmapBody }
     body = (
-      <div className="flex flex-col gap-4">
+      <>
         <TabBar tabs={TABS} activeTab={tab} onTabChange={setTab} ariaLabel="Release notes" />
-        {tab === 'beta' ? betaBody : tab === 'roadmap' ? roadmapBody : prod}
-      </div>
+        {/* Swipe between the tabs (#458): the app's paged scroller, as in the Library filter. */}
+        <div ref={swipeRef} className="flex-1 min-h-0 flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain">
+          {TABS.map(t => {
+            const active = t.id === tab
+            return (
+              <div
+                key={t.id}
+                data-tab={t.id}
+                inert={!active}
+                aria-hidden={active ? undefined : 'true'}
+                className={`w-full flex-shrink-0 snap-start snap-always min-h-0 overflow-y-auto overscroll-y-contain px-3 pt-4 pb-4 ${active ? '' : 'pointer-events-none'}`}
+              >
+                {panes[t.id]}
+              </div>
+            )
+          })}
+        </div>
+      </>
     )
   }
 
+  // One height for every tab (#458): nearly full height on the phone, like the
+  // Library filter; a fixed height on desktop. Each tab scrolls on its own.
   if (!desktop) {
     return (
-      <BottomSheet title="Release notes" onClose={onClose}>
-        <div className="px-3 pt-3 pb-4">{body}</div>
+      <BottomSheet title="Release notes" tall top="calc(var(--app-top-inset, 0px) + 12px)" onClose={onClose}>
+        <div data-testid="release-notes-body" className="h-full flex flex-col">{body}</div>
       </BottomSheet>
     )
   }
-  return <DesktopPanel title="Release notes" onClose={onClose}>{body}</DesktopPanel>
+  return (
+    <DesktopPanel title="Release notes" onClose={onClose}>
+      <div data-testid="release-notes-body" className="h-[min(64vh,620px)] -mx-3 -mb-4 flex flex-col">{body}</div>
+    </DesktopPanel>
+  )
 }
 
 const TABS = [{ id: 'prod', label: 'Prod' }, { id: 'beta', label: 'Beta' }, { id: 'roadmap', label: 'Roadmap' }]
+const TAB_IDS = TABS.map(t => t.id)
 
 // What's coming: open milestones, in order.
 function Roadmap({ roadmap }) {
