@@ -31,6 +31,12 @@ describe('SignupScreen', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('links the terms and privacy policy before sign-up (#509, Spotify Developer Terms V)', () => {
+    render(<SignupScreen />)
+    expect(screen.getByRole('link', { name: /terms/i })).toHaveAttribute('href', 'https://thedeathofshuffle.com/terms')
+    expect(screen.getByRole('link', { name: /privacy/i })).toHaveAttribute('href', 'https://thedeathofshuffle.com/privacy')
+  })
+
   // Original invite code validation tests removed — bypassed (issue #79).
   // See git history for original tests if re-enabling.
 })

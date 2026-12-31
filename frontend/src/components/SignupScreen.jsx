@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import supabase from '../supabaseClient'
 
-const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
+// Spotify's Developer Terms (V) want the privacy policy shown and the terms
+// agreed to before sign-up (#509). They live on the landing domain.
+const LEGAL_ORIGIN = 'https://thedeathofshuffle.com'
 
 // BYPASSED: invite code gate disabled (issue #79) — signup goes straight
 // to Google OAuth without requiring an invite code. Original invite code
@@ -64,6 +66,12 @@ export default function SignupScreen() {
             </svg>
             {loading ? 'Signing in…' : 'Continue with Google'}
           </button>
+          <p className="text-[var(--color-text-dim)] text-xs text-center">
+            By continuing you agree to the{' '}
+            <a className="underline" href={`${LEGAL_ORIGIN}/terms`} target="_blank" rel="noopener noreferrer">Terms</a>
+            {' '}and{' '}
+            <a className="underline" href={`${LEGAL_ORIGIN}/privacy`} target="_blank" rel="noopener noreferrer">Privacy policy</a>.
+          </p>
         </form>
       </div>
     </div>

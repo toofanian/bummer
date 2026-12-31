@@ -52,6 +52,54 @@ describe('Privacy and terms pages (#384)', () => {
   })
 })
 
+// Launch review (#509): what Spotify's Developer Terms (section V) and
+// privacy law basics ask of these pages.
+describe('Privacy and terms cover launch requirements (#509)', () => {
+  const textOf = page => { render(<LegalPage page={page} />); return document.body.textContent }
+
+  it('privacy no longer says Bummer never changes the saved albums (#436 writes to Spotify)', () => {
+    const text = textOf('privacy')
+    expect(text).not.toMatch(/doesn.t change your saved albums/i)
+    expect(text).toMatch(/save or remove an album/i)
+  })
+
+  it('privacy names every service that sees data', () => {
+    const text = textOf('privacy')
+    for (const name of ['Supabase', 'Vercel', 'Google', 'Spotify', 'MusicBrainz', 'Cover Art Archive', 'Wikidata', 'fanart.tv']) {
+      expect(text, name).toContain(name)
+    }
+  })
+
+  it('privacy covers browser storage, retention, rights, children, transfers and changes', () => {
+    const text = textOf('privacy')
+    expect(text).toMatch(/cookies/i)
+    expect(text).toMatch(/local storage/i)
+    expect(text).toMatch(/how long/i)
+    expect(text).toMatch(/your rights/i)
+    expect(text).toMatch(/13/)
+    expect(text).toMatch(/United States/)
+    expect(text).toMatch(/disconnect/i)
+    expect(text).toMatch(/changes to this policy/i)
+  })
+
+  it('terms carry the minimum terms Spotify requires', () => {
+    const text = textOf('terms')
+    expect(text).toMatch(/third.party beneficiary/i)
+    expect(text).toMatch(/reverse.engineer/i)
+    expect(text).toMatch(/derivative works/i)
+    expect(text).toMatch(/implied warranties/i)
+    expect(text).toMatch(/not affiliated with/i)
+  })
+
+  it('both pages give a way to reach us without a GitHub account', () => {
+    for (const page of ['privacy', 'terms']) {
+      const text = textOf(page)
+      expect(text, page).toMatch(/Send feedback/)
+      document.body.innerHTML = ''
+    }
+  })
+})
+
 describe('vercel.json routes /privacy and /terms on every host (#384)', () => {
   it('rewrites them to the landing page before the app catch-all', async () => {
     const { readFileSync } = await import('node:fs')
