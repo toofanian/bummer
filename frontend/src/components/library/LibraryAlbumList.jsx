@@ -1,4 +1,5 @@
 import NoCover from '../ui/NoCover'
+import { GRID_GAP, gridColumns } from '../../lib/libraryGrid'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps, decodeAhead } from '../../lib/albumArt'
@@ -25,7 +26,6 @@ const COLUMN_NAMES = [
 
 const HEADER_H = 30
 const ROW_H = { desktop: 50, phone: 52 }
-const GRID_GAP = { desktop: 12, phone: 4 }
 const CAPTION_H = 36
 
 function GroupLabel({ group }) {
@@ -232,14 +232,6 @@ const AlbumTile = memo(function AlbumTile({ album, isMobile, tagCount, isPlaying
     </div>
   )
 })
-
-// Desktop grid tiles are the size of a Home tile: about a twelfth of the window.
-function gridColumns(width, isMobile) {
-  if (isMobile) return 3
-  if (!width) return 6
-  const target = window.innerWidth / 12 - 8
-  return Math.max(2, Math.floor((width + GRID_GAP.desktop) / (target + GRID_GAP.desktop)))
-}
 
 /**
  * The Library album list (#263): organized groups as slim dividers, each

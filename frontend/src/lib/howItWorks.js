@@ -97,6 +97,14 @@ export const HOW_IT_WORKS = [
     sources: ['backend/routers/saved_albums.py'],
   },
   {
+    id: 'search',
+    question: 'What does search look at?',
+    answer: [
+      'Only names. On Albums it matches album titles, on Artists artist names, and on Labels label names, in your library and in the results from your music service alike.',
+    ],
+    sources: ['frontend/src/components/library/LibraryView.jsx', 'frontend/src/components/catalog/SearchMore.jsx'],
+  },
+  {
     id: 'duplicates',
     question: 'Why did an album disappear?',
     answer: [

@@ -113,16 +113,16 @@ describe('SearchMore (#397)', () => {
 
   it('keeps the last results on screen, dimmed, while a new search runs', async () => {
     let answer
-    const albums = vi.fn(text => (text === 'moreau' ? Promise.resolve([sp('n1', 'Premier Étage')]) : new Promise(r => { answer = r })))
-    const ctx = wrap(<SearchMore kind="albums" query="moreau" />, { more: more(albums) })
+    const albums = vi.fn(text => (text === 'premier' ? Promise.resolve([sp('n1', 'Premier Étage')]) : new Promise(r => { answer = r })))
+    const ctx = wrap(<SearchMore kind="albums" query="premier" />, { more: more(albums) })
     await act(async () => { vi.advanceTimersByTime(400) })
     await screen.findByText('Premier Étage')
-    ctx.rerender(<SearchMore kind="albums" query="moreau f" />)
+    ctx.rerender(<SearchMore kind="albums" query="premier é" />)
     expect(screen.getByTestId('search-more-stale')).toHaveAttribute('aria-busy', 'true')
     await act(async () => { vi.advanceTimersByTime(400) })
     expect(screen.queryByTestId('search-more-loading')).toBeNull()
-    await act(async () => { answer([sp('n2', 'Rez')]) })
-    expect(await screen.findByText('Rez')).toBeInTheDocument()
+    await act(async () => { answer([sp('n2', 'Premier étage, live')]) })
+    expect(await screen.findByText('Premier étage, live')).toBeInTheDocument()
   })
 
   it('coming back to a search already answered shows it at once, without searching again', async () => {

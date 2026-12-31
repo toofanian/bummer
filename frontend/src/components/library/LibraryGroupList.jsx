@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { GRID_GAP, gridColumns } from '../../lib/libraryGrid'
 import { useVirtualRows } from '../../hooks/useVirtualRows'
 import { albumArtProps, decodeAhead } from '../../lib/albumArt'
 import { artistNames, plural } from '../../lib/libraryGroups'
@@ -11,7 +12,6 @@ const DESKTOP_COLUMNS = '40px minmax(0,1fr) 72px 56px'
 const PHONE_COLUMNS = '40px minmax(0,1fr) 48px'
 const HEADER_H = 30
 const ROW_H = { desktop: 50, phone: 52 }
-const GRID_GAP = { desktop: 12, phone: 4 }
 const CAPTION_H = 36
 
 // A label row's logo for Avatar: undefined while `labelLogos` (when given)
@@ -197,13 +197,6 @@ const GroupTile = memo(function GroupTile({ row, isMobile, filtered, imageUrl, l
     </div>
   )
 })
-
-function gridColumns(width, isMobile) {
-  if (isMobile) return 3
-  if (!width) return 6
-  const target = window.innerWidth / 12 - 8
-  return Math.max(2, Math.floor((width + GRID_GAP.desktop) / (target + GRID_GAP.desktop)))
-}
 
 /**
  * Artists or Labels in the Library (#263): letter / month / plays dividers

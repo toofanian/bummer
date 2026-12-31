@@ -37,10 +37,10 @@ const GRID = 'p-0 m-0 grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl
 // One scrolling row of smaller tiles, for a short list above other results.
 const STRIP = 'flex gap-3 overflow-x-auto -mx-4 px-4 pt-0 pb-1 my-0 [&>li]:w-[28%] [&>li]:max-w-36 [&>li]:flex-shrink-0'
 
-export default function SpotifyAlbumGrid({ albums, showArtist = false, strip = false }) {
+export default function SpotifyAlbumGrid({ albums, showArtist = false, strip = false, gridStyle = null }) {
   const { index, savingIds, onSave, onOpenAlbum } = useCatalog()
   return (
-    <ul className={`${strip ? STRIP : GRID} list-none`}>
+    <ul className={`${strip ? STRIP : gridStyle ? 'p-0 m-0 grid' : GRID} list-none`} style={strip ? undefined : gridStyle ?? undefined}>
       {albums.map(album => {
         const owned = isInLibrary(index, album)
         const meta = [showArtist ? artistNames(album).join(', ') : null, yearOf(album), formatAlbumType(album.album_type)]
