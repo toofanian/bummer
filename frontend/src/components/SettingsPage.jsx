@@ -9,7 +9,7 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, PulseIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -89,7 +89,7 @@ function ServiceRow({ connected, onConnect, onDisconnect }) {
   )
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService }) {
+function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService, onOpenHealth }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -176,6 +176,19 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
             {(serviceConnected ? onDisconnectService : onConnectService) && (
               <SettingsSection>
                 <ServiceRow connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
+              </SettingsSection>
+            )}
+
+            {onOpenHealth && (
+              <SettingsSection>
+                <SettingsRow
+                  icon={<PulseIcon />}
+                  title="Health"
+                  action="Open"
+                  subtitle="Use, setup and errors"
+                  trailing={<Chevron />}
+                  onClick={onOpenHealth}
+                />
               </SettingsSection>
             )}
 

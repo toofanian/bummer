@@ -6,6 +6,12 @@ import { flushSync } from 'react-dom'
 // cache state. This ensures the frontend always sees strings.
 // The album page's Back link is named after the screen it returns to.
 const VIEW_LABELS = { home: 'Home', library: 'Library', digest: 'Digest' }
+// The tab a view belongs to: Health opens from Settings (#508).
+function tabFor(view) {
+  if (view === 'health') return 'settings'
+  return view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
+}
+
 function albumBackLabel(view) {
   return VIEW_LABELS[view] || 'Back'
 }
@@ -30,10 +36,12 @@ import PlaybackBar from './components/PlaybackBar'
 import { syncLibrary, QUIET_RETRY_DELAYS_MS, SYNC_FINGERPRINT_KEY } from './librarySync'
 import { cachedTracks, peekTracks } from './trackCache'
 import { skipGuess } from './lib/skipGuess'
+import { configureUsage, recordOpen, recordSync, recordView, setUsageSession } from './lib/usage'
 import {
   ArtistPage,
   LabelPage,
   FolderManagerPage,
+  HealthPage,
   DigestView,
   SettingsPage,
   OnboardingWizard,
@@ -207,6 +215,11 @@ export default function App() {
   }
   const sessionRef = useRef(session)
   sessionRef.current = session
+  // App health stats (#508): sent with this session, only once /startup says
+  // collection is on. The owner also gets the Health screen in Settings.
+  useEffect(() => { setUsageSession(session) }, [session])
+  useEffect(() => { recordOpen() }, [])
+  const [isOwner, setIsOwner] = useState(false)
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
   // A save that went to Spotify, or a removal, changes the synced library:
   // kept on this device too, so the next open doesn't show the old list.
@@ -388,6 +401,10 @@ export default function App() {
         return {}
       })
 
+      if (startup.usage) {
+        configureUsage(startup.usage)
+        setIsOwner(startup.usage.owner === true)
+      }
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
       const noService = Array.isArray(startup.services) && startup.services.length === 0
       if (Array.isArray(startup.services)) setServiceConnected(!noService)
@@ -444,10 +461,15 @@ export default function App() {
       // no streaming service connected (#397).
       if (noService || !serviceConnectedRef.current) return
       setSyncing(true)
+      const syncStarted = Date.now()
       const { albums: syncedAlbums, joined } = await syncLibrary(
         (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
-      )
+      ).catch(err => {
+        recordSync({ ok: false, ms: Date.now() - syncStarted, count: serverAlbums.length })
+        throw err
+      })
+      recordSync({ ok: true, ms: Date.now() - syncStarted, count: syncedAlbums?.length ?? serverAlbums.length })
       // Saved albums found in the Spotify library joined it (#397): one copy.
       if (joined?.length) {
         const gone = new Set(joined.map(j => j.key))
@@ -1556,7 +1578,7 @@ export default function App() {
   const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
     if (__DEMO_MODE__) demoMenu.onTab(tab)
-    const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
+    const current = tabFor(view)
     if (tab !== current) return switchTab(tab)
     const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
     if (atRoot) {
@@ -1567,6 +1589,17 @@ export default function App() {
     switchTab(tab)
   })
   const manageFolders = useCallback(() => setView('folder-manager'), [])
+  const openHealth = useCallback(() => setView('health'), [])
+  // Which screen is showing, as a slug, for the health stats (#508). Never
+  // what's on it: no album, artist, label or search text.
+  const screenSlug = nowPlayingOpen
+    ? 'now-playing'
+    : detailsAlbumId
+      ? 'album'
+      : view === 'library'
+        ? (libraryPage?.kind ?? (search ? 'library-search' : `library-${librarySubView}`))
+        : view
+  useEffect(() => { recordView(screenSlug) }, [screenSlug])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
     [libraryPage?.kind, albums],
@@ -1820,7 +1853,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} onOpenHealth={isOwner ? openHealth : undefined} />
               {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
@@ -1834,6 +1867,11 @@ export default function App() {
                   onReorder={handleReorderFolders}
                   onClose={() => setView('library')}
                 />
+              </div>
+            )}
+            {view === 'health' && (
+              <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+                <HealthPage session={session} onClose={() => setView('settings')} />
               </div>
             )}
           </TabStack>
@@ -1913,7 +1951,7 @@ export default function App() {
         />
 
         <BottomTabBar
-          activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
+          activeTab={tabFor(view)}
           onTabChange={pressTab}
           syncing={albumsLoading || syncing}
         />
@@ -1945,7 +1983,7 @@ export default function App() {
 
       <div className="flex-1 flex min-h-0">
       <SideRail
-        active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
+        active={tabFor(view)}
         syncing={albumsLoading || syncing}
         onChange={pressTab}
       />
@@ -1963,7 +2001,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} onOpenHealth={isOwner ? openHealth : undefined} />
             {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (
@@ -1977,6 +2015,11 @@ export default function App() {
                 onReorder={handleReorderFolders}
                 onClose={() => setView('library')}
               />
+            </div>
+          )}
+          {view === 'health' && (
+            <div className="[grid-area:1/1] min-h-0 overflow-hidden">
+              <HealthPage session={session} onClose={() => setView('settings')} />
             </div>
           )}
         </TabStack>

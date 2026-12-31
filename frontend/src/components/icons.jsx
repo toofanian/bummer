@@ -221,6 +221,15 @@ export function NotesIcon({ size = 18 }) {
   )
 }
 
+// App health (#508): a pulse line.
+export function PulseIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">
+      <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
+    </svg>
+  )
+}
+
 export function QuestionIcon({ size = 18 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...line} aria-hidden="true">

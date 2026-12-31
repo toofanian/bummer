@@ -67,6 +67,16 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
   })
 
+  it('shows Health only to the owner (#508)', () => {
+    const onOpenHealth = vi.fn()
+    const { unmount } = render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+    expect(screen.queryByText('Health')).not.toBeInTheDocument()
+    unmount()
+    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} onOpenHealth={onOpenHealth} />)
+    fireEvent.click(screen.getByRole('button', { name: /^health/i }))
+    expect(onOpenHealth).toHaveBeenCalled()
+  })
+
   it('has a GitHub Discussions link for feedback', () => {
     render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
     const link = screen.getByRole('link', { name: /send feedback/i })

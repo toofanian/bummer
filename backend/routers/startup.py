@@ -21,6 +21,7 @@ import logging
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+import usage
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, run_concurrently
 from routers.folders import folder_rows
@@ -124,5 +125,7 @@ def startup(
             "saved_albums": saved_albums,
             "label_logos_stale": label_logos_stale,
             "services": services,
+            # Send health stats? Show the dashboard? (#508)
+            "usage": usage.flags(user_id),
         }
     )
