@@ -174,6 +174,24 @@ function Tour({ screen }) {
     if (i !== index) setIndex(i)
   }
 
+  // The Mobile / Desktop switch. Desktop shows it in the bar; phones show the
+  // copy beside each slide's counter, under the screenshot.
+  const picker = className => (
+    <div role="radiogroup" aria-label="Device" className={className}>
+      {DEVICES.map(d => (
+        <button
+          key={d.value}
+          type="button"
+          role="radio"
+          aria-checked={d.value === device}
+          onClick={() => setDevice(d.value)}
+        >
+          {d.label}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <div className="lp-show">
       <div className="lp-show-bar">
@@ -194,19 +212,7 @@ function Tour({ screen }) {
           ))}
         </div>
         <div className="lp-show-tools">
-        <div role="radiogroup" aria-label="Device" className="lp-show-device">
-          {DEVICES.map(d => (
-            <button
-              key={d.value}
-              type="button"
-              role="radio"
-              aria-checked={d.value === device}
-              onClick={() => setDevice(d.value)}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
+        {picker('lp-show-device')}
         <div className="lp-show-arrows">
           <button type="button" aria-label="Previous screen" onClick={() => go(index - 1)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
@@ -232,7 +238,10 @@ function Tour({ screen }) {
             <div className="lp-slide-text">
               <h3 className="lp-h3">{t.title}</h3>
               <p>{t.body}</p>
-              <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
+              <div className="lp-slide-count-row">
+                <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
+                {picker('lp-show-device lp-slide-device')}
+              </div>
             </div>
             <div className="lp-slide-media">
               {DEVICES.map(d => (

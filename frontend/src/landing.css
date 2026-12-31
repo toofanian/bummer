@@ -295,11 +295,11 @@
 .lp-show-device button:hover { color: var(--color-text); }
 .lp-show-device button[aria-checked="true"] { background: var(--color-accent); color: var(--color-on-accent); }
 .lp-show-tools { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
-/* On phones the switch sits up on the section label's line, so it adds no row. */
-@media (max-width: 599px) {
-  #tour .lp-wrap { position: relative; }
-  .lp-show-tools { position: absolute; top: -9px; right: 24px; }
-}
+/* Phones show the switch under the screenshot, on the slide counter's row,
+   and spread the tabs across the width. */
+.lp-show-device.lp-slide-device { display: none; }
+.lp-slide-count-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; }
+.lp-slide-count-row .lp-slide-count { margin-top: 0; }
 
 /* Slides sit side by side; a swipe drags the track and snaps to the next one.
    The track reaches past the content edges (and the slides pad back in) so
@@ -438,3 +438,15 @@
 .lp-release-older-count { margin-left: auto; color: var(--color-text-dim); font-size: 0.9rem; }
 .lp-release-older > .lp-releases { padding-bottom: 8px; }
 .lp-releases-wrap > .lp-releases, .lp-releases-wrap > .lp-lead { margin-top: 0; }
+
+/* Tour on phones (kept last so it wins over the slide rules above). */
+@media (max-width: 599px) {
+  .lp-show-tools { display: none; }
+  .lp-show-tabs { flex: 1; justify-content: space-between; gap: 12px; }
+  .lp-show-device.lp-slide-device { display: flex; }
+  .lp-slide-text { display: contents; }
+  .lp-slide { gap: 0; }
+  .lp-slide-count-row { order: 1; margin: 16px 0 20px; }
+  .lp-slide-text > .lp-h3 { order: 2; }
+  .lp-slide-text > p:not(.lp-slide-count) { order: 3; margin-top: 8px; }
+}

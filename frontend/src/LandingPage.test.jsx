@@ -154,7 +154,7 @@ describe('LandingPage (#368)', () => {
   it('switches every tour slide between mobile and desktop screens', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const picker = within(tour).getByRole('radiogroup', { name: 'Device' })
+    const picker = within(tour.querySelector('.lp-show-bar')).getByRole('radiogroup', { name: 'Device' })
     const mobile = within(picker).getByRole('radio', { name: 'Mobile' })
     const desktop = within(picker).getByRole('radio', { name: 'Desktop' })
     const shown = () => within(tour).getAllByRole('tabpanel').map(p => p.querySelector('[data-screen]:not([hidden])').dataset.screen)
@@ -166,13 +166,27 @@ describe('LandingPage (#368)', () => {
     expect(shown()).toEqual(['home', 'library-phone', 'tags-phone', 'digest-phone'])
   })
 
+  it('also puts the switch beside each slide counter (where phones show it), in step with the bar', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const panels = within(tour).getAllByRole('tabpanel')
+    for (const p of panels) {
+      const row = p.querySelector('.lp-slide-count-row')
+      expect(row).toHaveTextContent(/\d \/ 4/)
+      expect(within(row).getByRole('radiogroup', { name: 'Device' })).toBeInTheDocument()
+    }
+    fireEvent.click(within(panels[0].querySelector('.lp-slide-count-row')).getByRole('radio', { name: 'Mobile' }))
+    expect(within(tour.querySelector('.lp-show-bar')).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
+    expect(panels[1].querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('library-phone')
+  })
+
   it('starts on mobile screens on a phone', () => {
     const original = window.matchMedia
     window.matchMedia = q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })
     try {
       render(<LandingPage />)
       const tour = document.querySelector('#tour')
-      expect(within(tour).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
+      expect(within(tour.querySelector('.lp-show-bar')).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
       const first = within(tour).getAllByRole('tabpanel')[0]
       expect(first.querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('home')
     } finally {
