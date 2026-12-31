@@ -5,7 +5,6 @@ import { ORGANIZE_OPTIONS, isOrganizeMode, organizeAlbums } from '../../lib/orga
 import { buildTagTree } from '../../lib/tagTree'
 import { builtInFilters, facetCounts, filterLabel, filterLibraryAlbums, isFilterTab, livePicks, togglePick } from '../../lib/libraryFilter'
 import { GROUP_ORGANIZE_OPTIONS, buildArtistRows, buildLabelRows, isGroupOrganizeMode, organizeGroupRows } from '../../lib/libraryBrowse'
-import { filterAlbums } from '../../filterAlbums'
 import { ChevronIcon, GridIcon, ListIcon, FilterIcon, CheckIcon, SortIcon, SearchIcon } from '../icons'
 import BottomSheet from './BottomSheet'
 import { albumSubject } from '../../lib/sheetSubject'
@@ -20,6 +19,17 @@ import { RotationOptions, RotationPopover } from './RotationMenu'
 import { groupByLabel } from '../../lib/labels'
 import { useCatalog } from '../catalog/CatalogContext'
 import SearchMore, { SearchHeading } from '../catalog/SearchMore'
+
+const searchKey = s => String(s ?? '').trim().toLowerCase()
+function searchAlbumNames(albums, search) {
+  const q = searchKey(search)
+  if (!q) return albums
+  return albums.filter(a => a.name.toLowerCase().includes(q) || (a.artists ?? []).some(n => String(n).toLowerCase().includes(q)))
+}
+function nameMatches(rows, search) {
+  const q = searchKey(search)
+  return q ? rows.filter(r => r.name.toLowerCase().includes(q)) : rows
+}
 
 const VIEW_MODES = [
   { value: 'list', label: 'List view', icon: ListIcon },
@@ -250,10 +260,10 @@ function LibraryView({
   const labelOf = useCallback(p => filterLabel(p, ctx), [ctx])
 
   const tree = useMemo(() => buildTagTree(folders, collections, collectionFoldersMap), [folders, collections, collectionFoldersMap])
-  const shown = useMemo(() => {
-    const filtered = filterLibraryAlbums(albums, picks, ctx)
-    return filterAlbums(filtered, search)
-  }, [albums, picks, ctx, search])
+  // Search matches names only, the way the catalogue search does (#397):
+  // albums by title or artist, artists by name, labels by name.
+  const picked = useMemo(() => filterLibraryAlbums(albums, picks, ctx), [albums, picks, ctx])
+  const shown = useMemo(() => searchAlbumNames(picked, search), [picked, search])
   const counts = useMemo(() => facetCounts(albums, picks, ctx), [albums, picks, ctx])
 
   // The Rotation menu for one row (#312): a popover on desktop, a sheet on the phone.
@@ -289,12 +299,12 @@ function LibraryView({
     [buildAlbums, shown, albumMode, listenCounts],
   )
   const artistRows = useMemo(
-    () => (buildArtists ? buildArtistRows(albums, shown, listenCounts, labelAliases) : []),
-    [buildArtists, albums, shown, listenCounts, labelAliases],
+    () => (buildArtists ? nameMatches(buildArtistRows(albums, picked, listenCounts, labelAliases), search) : []),
+    [buildArtists, albums, picked, search, listenCounts, labelAliases],
   )
   const labelRows = useMemo(
-    () => (buildLabels ? buildLabelRows(albums, shown, listenCounts, labelAliases) : []),
-    [buildLabels, albums, shown, listenCounts, labelAliases],
+    () => (buildLabels ? nameMatches(buildLabelRows(albums, picked, listenCounts, labelAliases), search) : []),
+    [buildLabels, albums, picked, search, listenCounts, labelAliases],
   )
   const artistGroups = useMemo(() => organizeGroupRows(artistRows, artistMode), [artistRows, artistMode])
   const labelGroups = useMemo(() => organizeGroupRows(labelRows, labelMode), [labelRows, labelMode])
@@ -333,7 +343,7 @@ function LibraryView({
         {hasOwn && <SearchHeading>Your library</SearchHeading>}
         {hasOwn && own}
         {/* Only the open tab asks the catalogue. */}
-        {(!isMobile || id === tab) && <SearchMore kind={id} query={search} ownLabels={ownLabels} />}
+        {(!isMobile || id === tab) && <SearchMore kind={id} query={search} ownLabels={ownLabels} viewMode={viewMode} />}
       </>
     )
   }

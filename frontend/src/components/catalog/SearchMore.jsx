@@ -3,6 +3,10 @@ import ArtistProfileImage from '../ArtistProfileImage'
 import { ChevronIcon } from '../icons'
 import { CoverGridSkeleton, RowsSkeleton } from '../ui/Skeleton'
 import { isInLibrary } from '../../lib/catalog'
+import { yearOf, artistNames } from '../../lib/libraryGroups'
+import { CheckIcon, PlusIcon } from '../icons'
+import Spinner from '../ui/Spinner'
+import CoverImage from '../ui/CoverImage'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
 import { useCatalog } from './CatalogContext'
 
@@ -29,6 +33,72 @@ function Row({ art, title, onClick }) {
   )
 }
 
+// List view: one row per album, with + (or a check) at the end.
+function AlbumRows({ albums }) {
+  const { index, savingIds, onSave, onOpenAlbum } = useCatalog()
+  return (
+    <ul className="list-none p-0 m-0">
+      {albums.map(album => {
+        const owned = isInLibrary(index, album)
+        const saving = savingIds.has(album.service_id)
+        return (
+          <li key={album.service_id} data-testid={`spotify-album-${album.service_id}`}>
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => onOpenAlbum(album.service_id, album)}
+              onKeyDown={e => { if (e.key === 'Enter') onOpenAlbum(album.service_id, album) }}
+              className="flex items-center gap-3 py-1.5 min-h-[52px] border-b border-border cursor-pointer hover:bg-hover active:bg-selected"
+            >
+              <span className="relative w-10 h-10 flex-shrink-0 rounded-[2px] overflow-hidden bg-surface-2">
+                <CoverImage url={album.image_url} name={album.name} display={80} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-text truncate">{album.name}</span>
+                <span className="block text-xs text-text-dim truncate">{[artistNames(album).join(', '), yearOf(album)].filter(Boolean).join(' · ')}</span>
+              </span>
+              {owned ? (
+                <span aria-label={`${album.name} is in your library`} className="w-9 h-9 flex items-center justify-center text-accent"><CheckIcon size={14} /></span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={saving}
+                  aria-label={saving ? `Adding ${album.name} to library` : `Add ${album.name} to library`}
+                  title="Add to library"
+                  onClick={e => { e.stopPropagation(); onSave(album) }}
+                  className="w-9 h-9 p-0 flex items-center justify-center rounded-full bg-transparent border border-solid border-border text-text cursor-pointer hover:bg-hover disabled:cursor-default"
+                >
+                  {saving ? <Spinner size={14} label="" /> : <PlusIcon size={14} />}
+                </button>
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+// Grid view for artists and labels: a picture with the name under it.
+function NameTiles({ items, kind, onOpen }) {
+  return (
+    <ul className="list-none p-0 m-0 grid grid-cols-3 min-[520px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-4">
+      {items.map(item => (
+        <li key={item.id ?? item.name} className="min-w-0">
+          <button type="button" onClick={() => onOpen(item)} className="w-full p-0 bg-transparent border-none rounded-none text-center cursor-pointer active:opacity-80 hover:bg-transparent">
+            <span className={`block aspect-square overflow-hidden bg-surface-2 ${kind === 'artists' ? 'rounded-full' : 'rounded'}`}>
+              {kind === 'artists' && (item.image_url
+                ? <img src={item.image_url} alt="" className="w-full h-full object-cover block" />
+                : <span className="w-full h-full flex items-center justify-center text-text-dim font-display text-3xl">{item.name.charAt(0).toUpperCase()}</span>)}
+            </span>
+            <span className="block pt-1 text-xs font-semibold text-text truncate">{item.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 const LOADER = { albums: 'albums', artists: 'artists', labels: 'labels' }
 
 /**
@@ -38,7 +108,7 @@ const LOADER = { albums: 'albums', artists: 'artists', labels: 'labels' }
  * Anything already in the library is left out, so nothing shows twice.
  * `ownLabels`: the library's label names, for the Labels tab.
  */
-export default function SearchMore({ kind, query, ownLabels = [] }) {
+export default function SearchMore({ kind, query, ownLabels = [], viewMode = 'list' }) {
   const { more, index, libraryArtists, onOpenArtist, onOpenLabel } = useCatalog()
   const text = query.trim()
   const load = more?.[LOADER[kind]] ?? null
@@ -79,6 +149,8 @@ export default function SearchMore({ kind, query, ownLabels = [] }) {
     if (kind === 'artists') return !ownArtists.has(lower(item.name))
     return !ownLabelSet.has(lower(item.name))
   })
+  const grid = viewMode === 'grid'
+  const open = item => (kind === 'artists' ? onOpenArtist({ id: item.id, name: item.name }) : onOpenLabel(item.name))
   const failed = state.status === 'error' && state.text === text
   const fresh = state.status === 'done' && state.text === text
   const stale = !fresh && !failed && items.length > 0
@@ -106,12 +178,14 @@ export default function SearchMore({ kind, query, ownLabels = [] }) {
       {(fresh || stale) && (
         <div
           data-testid={stale ? 'search-more-stale' : 'search-more-results'}
+          data-view={viewMode}
           aria-busy={stale ? 'true' : undefined}
           className={`px-1 transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`}
         >
           {fresh && items.length === 0 && <p className="py-3 text-sm text-text-dim m-0">Nothing more for “{text}”.</p>}
-          {kind === 'albums' && items.length > 0 && <SpotifyAlbumGrid albums={items} showArtist />}
-          {kind !== 'albums' && items.length > 0 && (
+          {kind === 'albums' && items.length > 0 && (grid ? <SpotifyAlbumGrid albums={items} showArtist /> : <AlbumRows albums={items} />)}
+          {kind !== 'albums' && items.length > 0 && grid && <NameTiles items={items} kind={kind} onOpen={open} />}
+          {kind !== 'albums' && items.length > 0 && !grid && (
             <ul className="list-none p-0 m-0">
               {items.map(item => (
                 <Row
@@ -120,7 +194,7 @@ export default function SearchMore({ kind, query, ownLabels = [] }) {
                   art={kind === 'artists'
                     ? <ArtistProfileImage name={item.name} imageUrl={item.image_url} size={44} />
                     : <span className="w-11 h-11 rounded bg-surface-2 flex-shrink-0" aria-hidden="true" />}
-                  onClick={() => (kind === 'artists' ? onOpenArtist({ id: item.id, name: item.name }) : onOpenLabel(item.name))}
+                  onClick={() => open(item)}
                 />
               ))}
             </ul>

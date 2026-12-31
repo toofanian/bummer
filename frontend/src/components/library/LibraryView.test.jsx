@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor, act, cleanup } from '@testing-library/react'
 import { useState } from 'react'
 import LibraryView from './LibraryView'
 import { swipeToPage } from '../../test/swipe'
@@ -53,6 +53,8 @@ function renderView(props = {}) {
   )
   return handlers
 }
+
+function cleanupAndRender(props) { cleanup(); return renderView(props) }
 
 const rowNames = () => screen.getAllByTestId(/^library-row-/).map(r => r.getAttribute('data-testid').replace('library-row-', ''))
 
@@ -464,6 +466,23 @@ describe('LibraryView (desktop)', () => {
     expect(onSearchChange).toHaveBeenCalledWith('quarry')
   })
 
+  it('search matches names only: albums by title or artist, artists by name, labels by name', () => {
+    renderView({ tab: 'albums', search: 'gravel' })
+    expect(screen.queryAllByTestId(/^library-row-/)).toHaveLength(0)
+  })
+
+  it('Artists search matches the artist name, not their album titles', () => {
+    renderView({ tab: 'artists', search: 'quarry' })
+    expect(screen.queryByText('Basalt')).toBeNull()
+  })
+
+  it('Labels search matches the label name, not its artists or albums', () => {
+    renderView({ tab: 'labels', search: 'kwame' })
+    expect(screen.queryByText('Blue Lantern')).toBeNull()
+    cleanupAndRender({ tab: 'labels', search: 'lantern' })
+    expect(screen.getByText('Blue Lantern')).toBeInTheDocument()
+  })
+
   it('applies the search text', () => {
     renderView({ search: 'quar' })
     expect(rowNames()).toEqual(['a2'])
@@ -723,6 +742,25 @@ describe('LibraryView — search: your library, then more (#397)', () => {
     expect(screen.queryByTestId('spotify-album-sp-q')).toBeNull()
     expect(more.albums).toHaveBeenCalledWith('quar')
     expect(more.artists).not.toHaveBeenCalled()
+  })
+
+  it('more albums follow the view: rows in list view, tiles in grid view', async () => {
+    await renderWithCatalog()
+    type('quar')
+    const row = await screen.findByTestId('spotify-album-sp-new', {}, { timeout: 2000 })
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'list')
+    expect(within(row).getByRole('button', { name: 'Add Quarry Live to library' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Grid view' }))
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'grid')
+    expect(screen.getByTestId('spotify-album-sp-new')).toBeInTheDocument()
+  })
+
+  it('more artists follow the view too', async () => {
+    localStorage.setItem('library_view_mode', 'grid')
+    await renderWithCatalog({ tab: 'artists' })
+    type('basalt')
+    await screen.findByText('Basalt Choir', {}, { timeout: 2000 })
+    expect(screen.getByTestId('search-more-results')).toHaveAttribute('data-view', 'grid')
   })
 
   it('Artists: only artists, yours first, then more on the service', async () => {
