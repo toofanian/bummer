@@ -1,7 +1,8 @@
 import { memo, useMemo } from 'react'
 
 // The top of Settings (#273): the newest added covers as a dimmed wall,
-// fading into the page, with the signed-in email and library counts over it.
+// fading into the page, with the signed-in email and album count over it (no tag or folder
+// counts, #474).
 // Before the library loads there are no covers, only the text.
 
 const COLS = { desktop: 12, phone: 6 }
@@ -26,7 +27,7 @@ function Stat({ n, label, desktop }) {
   )
 }
 
-function SettingsHeader({ albums, tagCount, folderCount, email, desktop }) {
+function SettingsHeader({ albums, email, desktop }) {
   const cols = desktop ? COLS.desktop : COLS.phone
   const covers = useMemo(
     () => newestCovers(albums, cols * (desktop ? ROWS.desktop : ROWS.phone)),
@@ -59,10 +60,8 @@ function SettingsHeader({ albums, tagCount, folderCount, email, desktop }) {
           </span>
           {email && <span className={`text-text-dim truncate ${desktop ? 'text-[13px] mt-1.5' : 'text-[12px] mt-1'}`}>{email}</span>}
         </div>
-        <div className={`flex flex-shrink-0 ${desktop ? 'gap-10' : 'gap-4'}`}>
+        <div className="flex flex-shrink-0">
           <Stat n={albums?.length ?? 0} label="Albums" desktop={desktop} />
-          <Stat n={tagCount} label="Tags" desktop={desktop} />
-          <Stat n={folderCount} label="Folders" desktop={desktop} />
         </div>
       </div>
     </div>
