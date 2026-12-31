@@ -49,15 +49,17 @@ def test_history_syncs_racing_record_a_gap_once(make_user):
     )
     # A full page (50 tracks) that starts well after the last sync.
     at = datetime.now(timezone.utc) - timedelta(hours=3)
+    # Newest first, as Spotify lists them.
     user.spotify.recent = [
         p
-        for h in range(13)
+        for h in reversed(range(13))
         for p in recent_play(f"gap{h}", at + timedelta(minutes=13 * h))
     ][:50]
     _at_once(RACERS, lambda _: user.ok("POST", "/home/history/sync"))
-    assert sql(f"SELECT count(*) FROM history_gaps WHERE user_id = '{user.id}'") == [
-        ["1"]
-    ]
+    gaps = sql(
+        f"SELECT started_at, ended_at FROM history_gaps WHERE user_id = '{user.id}'"
+    )
+    assert len(gaps) == 1, gaps
 
 
 def test_saves_racing_keep_every_album(make_user):
