@@ -89,7 +89,7 @@ function ServiceRow({ connected, onConnect, onDisconnect }) {
   )
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, folders, serviceConnected, onConnectService, onDisconnectService }) {
+function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -162,8 +162,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, fol
         <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
           <SettingsHeader
             albums={albums}
-            tagCount={collections?.length ?? 0}
-            folderCount={folders?.length ?? 0}
             email={email}
             desktop={desktop}
           />
