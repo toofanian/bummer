@@ -6,6 +6,7 @@
 // are saved to localStorage so they survive a reload; reset() starts over.
 // Nothing here talks to Supabase or Spotify.
 
+import { starterAlbum } from './starterAlbum'
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
 import { createDemoCatalog } from './catalog'
 
@@ -347,7 +348,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       recently_played: recentlyPlayed,
       rediscover: shuffled(state.albums.filter(a => !playedLately.has(a.service_id))).slice(0, 60),
       recommended: shuffled(state.albums.filter(a => !recentSet.has(a.service_id) && a.artists.some(x => recentArtists.has(x.name)))).slice(0, 60),
-      recently_added: [...state.albums].sort((a, b) => (a.added_at < b.added_at ? 1 : -1)).slice(0, 60),
+      recently_added: [...state.albums, ...savedAlbums()].sort((a, b) => (a.added_at < b.added_at ? 1 : -1)).slice(0, 60),
     }
   }
 
@@ -492,7 +493,11 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ saved: true })
     }],
     ['DELETE', '/onboarding/progress', () => { state.onboardingProgress = null; return ok({ status: 'ok' }) }],
-    ['DELETE', '/auth/spotify-token', () => ok({ status: 'ok' })],
+    ['DELETE', '/auth/spotify-token', () => {
+      state.spotifyConnected = false
+      state.spotifyClientId = null
+      return ok({ status: 'ok' })
+    }],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],
     ['GET', '/auth/apple-music/status', () => ok({ has_credentials: false })],
     ['GET', '/auth/apple-music/developer-token', () => error(503, 'Apple Music is not available in demo mode')],
@@ -520,6 +525,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         // Albums saved from the catalogue (#397), newest first.
         saved_albums: [...savedAlbums()],
         label_logos_stale: [],
+        // Streaming services connected (#397); none is a normal state.
+        services: state.spotifyConnected === false ? [] : ['spotify'],
       })
     }],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
@@ -537,7 +544,37 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         done: offset + 50 >= state.albums.length,
       })
     }],
-    ['POST', '/library/sync-complete', () => ok({ total: state.albums.length })],
+    // Like routers/library.py: saved albums now in the synced library (same
+    // title and first artist) join it, tags and rotation with them (#397).
+    ['POST', '/library/sync-complete', () => {
+      const plain = t => (t ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).join(' ')
+        .replace(/ (\d{4} )?remaster(ed)?( \d{4})?$/, '')
+      const artist = a => plain(typeof a?.artists?.[0] === 'string' ? a.artists[0] : a?.artists?.[0]?.name)
+      const key = a => `${plain(a.name)}|${artist(a)}`
+      const byKey = new Map()
+      for (const a of state.albums) if (!byKey.has(key(a))) byKey.set(key(a), a.service_id)
+      const joined = []
+      for (const a of savedAlbums()) {
+        const to = byKey.get(key(a))
+        if (!to) continue
+        joined.push({ key: a.service_id, album_id: to })
+        for (const ids of Object.values(state.collectionAlbums)) {
+          const i = ids.indexOf(a.service_id)
+          if (i < 0) continue
+          if (ids.includes(to)) ids.splice(i, 1)
+          else ids[i] = to
+        }
+        const levels = rotations()
+        if (levels[a.service_id]) {
+          levels[to] ||= levels[a.service_id]
+          delete levels[a.service_id]
+        }
+      }
+      const gone = new Set(joined.map(j => j.key))
+      state.savedAlbums = savedAlbums().filter(a => !gone.has(a.service_id))
+      return ok({ total: state.albums.length, joined })
+    }],
     // Save from the catalogue / remove (#397), like routers/saved_albums.py.
     // The demo account has Spotify: an album with a Spotify link is "saved
     // in Spotify" and joins the synced library; one without stays in Bummer.
@@ -546,7 +583,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       if (typeof album?.service_id !== 'string' || !album.service_id.startsWith('mb:') || !album.name) {
         return error(422, 'Not a catalogue album')
       }
-      const spotifyId = typeof body.spotify_id === 'string' && /^[A-Za-z0-9]{22}$/.test(body.spotify_id) ? body.spotify_id : null
+      // With no streaming service (a new account), it stays in Bummer.
+      const spotifyId = state.spotifyConnected !== false && typeof body.spotify_id === 'string' && /^[A-Za-z0-9]{22}$/.test(body.spotify_id) ? body.spotify_id : null
       if (spotifyId) {
         const have = state.albums.find(a => a.service_id === spotifyId)
         const synced = have ?? { ...album, service_id: spotifyId, added_at: iso(now()) }
@@ -557,8 +595,30 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       }
       const existing = savedAlbums().find(a => a.service_id === album.service_id)
       const saved = { ...album, added_at: existing?.added_at ?? iso(now()), source: 'musicbrainz' }
+      // Kept for when Spotify is connected later (to-spotify below).
+      if (typeof body.spotify_id === 'string' && /^[A-Za-z0-9]{22}$/.test(body.spotify_id)) saved.spotify_id = body.spotify_id
       state.savedAlbums = [saved, ...savedAlbums().filter(a => a.service_id !== album.service_id)]
       return ok({ album: saved, source: 'musicbrainz' })
+    }],
+    // After connecting Spotify (#397): saved albums with a Spotify link move
+    // into the synced library; the rest stay. One batch is plenty here.
+    ['POST', '/library/albums/to-spotify', () => {
+      if (state.spotifyConnected === false) return error(409, 'no_service')
+      const added = []
+      let kept = 0
+      for (const a of savedAlbums()) {
+        if (a.starter) continue // not the person's pick: stays here
+        if (!a.spotify_id) { kept += 1; continue }
+        const have = state.albums.find(x => x.service_id === a.spotify_id)
+        const synced = have ?? { ...a, service_id: a.spotify_id, added_at: a.added_at ?? iso(now()) }
+        delete synced.source
+        delete synced.spotify_id
+        if (!have) state.albums = [synced, ...state.albums]
+        added.push({ key: a.service_id, album: synced })
+      }
+      const moved = new Set(added.map(m => m.key))
+      state.savedAlbums = savedAlbums().filter(a => !moved.has(a.service_id))
+      return ok({ added, kept, next: null })
     }],
     ['DELETE', '/library/albums/:id', ({ id }) => {
       if (!id.startsWith('mb:')) {
@@ -846,10 +906,36 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     save()
   }
 
+  // A brand-new account (#397, ?demo=new): no albums, tags or plays, and no
+  // streaming service connected.
+  function startNew() {
+    state = {
+      ...createSeed(new Date(now())),
+      albums: [],
+      removedAlbums: [],
+      tags: [],
+      collections: [],
+      collectionAlbums: {},
+      collectionTags: [],
+      playHistory: [],
+      libraryChanges: [],
+      artistImages: {},
+      labelAliases: {},
+      rotations: {},
+      // Every new account starts with Abbey Road saved.
+      savedAlbums: [starterAlbum(iso(now()))],
+      spotifyConnected: false,
+      spotifyClientId: null,
+      onboardingProgress: null,
+    }
+    save()
+  }
+
   return {
     handle,
     reset,
     startOnboarding,
+    startNew,
     simulateListen,
     get state() { return state },
     collectionTags: () => state.collectionTags,

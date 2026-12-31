@@ -184,7 +184,7 @@ describe('App — onboarding auth gate', () => {
     window.location = origLocation
   })
 
-  it('shows OnboardingWizard when backend reports no credentials', async () => {
+  it('opens the app without the setup when backend reports no credentials (#397)', async () => {
     global.fetch = mockFetchImpl((url, options) => {
       if (url.includes('/library/sync') && !url.includes('/sync-complete') && options?.method === 'POST') {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(SYNC_DONE) })
@@ -208,9 +208,8 @@ describe('App — onboarding auth gate', () => {
     })
 
     render(<App />)
-    await waitFor(() =>
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument(),
-    )
+    expect((await screen.findAllByText('Connect a streaming service to play')).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/choose your music service/i)).not.toBeInTheDocument()
     expect(localStorage.getItem('spotify_client_id')).toBeNull()
   })
 

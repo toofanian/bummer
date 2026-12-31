@@ -132,7 +132,8 @@ describe('Spotify connection check', () => {
     const retry = await screen.findByRole('button', { name: 'Try again' })
     down = false
     await userEvent.click(retry)
-    expect(await screen.findByText(/choose your music service/i)).toBeInTheDocument()
+    // No service connected (#397): straight into the app.
+    expect((await screen.findAllByText('Connect a streaming service to play')).length).toBeGreaterThan(0)
   })
 })
 

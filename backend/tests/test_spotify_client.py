@@ -53,7 +53,7 @@ def test_get_spotify_for_user_no_tokens_raises():
     mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
     with pytest.raises(HTTPException) as exc_info:
         get_spotify_for_user("user-123", mock_db)
-    assert exc_info.value.status_code == 401
+    assert exc_info.value.status_code == 409
 
 
 def test_get_spotify_for_user_refreshes_expired_token():
@@ -85,13 +85,43 @@ def _spotify_error_response(status_code, body):
     return response
 
 
-def test_no_tokens_raises_reauth_required():
-    from spotify_client import SpotifyReauthRequired, get_spotify_for_user
+def test_no_tokens_raises_no_service():
+    """No music_tokens row is a normal state (#397): no service connected."""
+    from spotify_client import (
+        NoServiceConnected,
+        SpotifyReauthRequired,
+        get_spotify_for_user,
+    )
 
     mock_db = MagicMock()
     mock_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
-    with pytest.raises(SpotifyReauthRequired):
+    with pytest.raises(NoServiceConnected) as exc:
         get_spotify_for_user("user-123", mock_db)
+    assert not isinstance(exc.value, SpotifyReauthRequired)
+
+
+def test_no_service_returned_as_409_with_code():
+    from fastapi.testclient import TestClient
+
+    from auth_middleware import get_current_user
+    from main import app
+    from spotify_client import NoServiceConnected
+
+    app.dependency_overrides[get_current_user] = lambda: {"user_id": "user-123"}
+    try:
+        with (
+            patch("routers.auth.get_service_db", return_value=MagicMock()),
+            patch(
+                "routers.auth.get_spotify_for_user",
+                side_effect=NoServiceConnected(),
+            ),
+        ):
+            response = TestClient(app).post("/auth/refresh-spotify-token")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "no_service"
 
 
 def test_refresh_invalid_grant_deletes_row_and_raises_reauth():

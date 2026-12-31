@@ -312,6 +312,14 @@ def test_put_progress_upserts_for_current_user():
     assert "updated_at" in row
 
 
+def test_put_progress_takes_the_one_screen_form_step_and_the_old_names():
+    db = MagicMock()
+    with patch("routers.onboarding.get_service_db", return_value=db):
+        for step in ("create", "details", "redirect", "save", "test"):
+            response = client.put("/onboarding/progress", json={"step": step})
+            assert response.status_code == 200, step
+
+
 def test_put_progress_rejects_unknown_step():
     db = MagicMock()
     with patch("routers.onboarding.get_service_db", return_value=db):

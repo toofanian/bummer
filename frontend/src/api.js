@@ -4,14 +4,21 @@ const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 // the stored Spotify token is missing or dead and the user has to reconnect.
 export const SPOTIFY_REAUTH_EVENT = 'spotify-reauth-required'
 
+// Fired on window when the backend answers 409 { code: 'no_service' } (#397):
+// no streaming service is connected, a normal state. The app stops calling
+// Spotify-backed routes; nothing is shown.
+export const NO_SERVICE_EVENT = 'no-streaming-service'
+
 async function signalIfReauthRequired(res) {
-  if (res?.status !== 401 || typeof res.clone !== 'function') return
+  if ((res?.status !== 401 && res?.status !== 409) || typeof res.clone !== 'function') return
   try {
     const body = await res.clone().json()
-    if (body?.code === 'spotify_reauth_required') {
+    if (res.status === 401 && body?.code === 'spotify_reauth_required') {
       window.dispatchEvent(new Event(SPOTIFY_REAUTH_EVENT))
+    } else if (res.status === 409 && body?.code === 'no_service') {
+      window.dispatchEvent(new Event(NO_SERVICE_EVENT))
     }
-  } catch { /* non-JSON 401 — not ours */ }
+  } catch { /* non-JSON — not ours */ }
 }
 
 // Fired on window when the backend answers 503 with a Spotify rate-limit code

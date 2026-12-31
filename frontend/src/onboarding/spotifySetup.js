@@ -2,8 +2,18 @@
 // parsing, redirect URI choice and saved progress. Nothing here talks to the
 // network; the wizard component does that.
 
-// Must match `Step` in backend/routers/onboarding.py.
-export const STEPS = ['why', 'login', 'details', 'redirect', 'save', 'client_id', 'connect', 'test']
+// Must be in `Step` in backend/routers/onboarding.py, which also keeps the
+// older names for clients that haven't updated.
+export const STEPS = ['why', 'login', 'create', 'client_id', 'connect']
+
+// Steps saved before Spotify's form went on one screen (#433). The old Test
+// step is gone: a connection is checked as soon as Spotify sends you back.
+const OLD_STEPS = { details: 'create', redirect: 'create', save: 'create' }
+
+function knownStep(step) {
+  const s = OLD_STEPS[step] ?? step
+  return STEPS.includes(s) ? s : null
+}
 
 export const DASHBOARD_URL = 'https://developer.spotify.com/dashboard'
 export const CREATE_APP_URL = 'https://developer.spotify.com/dashboard/create'
@@ -74,8 +84,9 @@ const LOCAL_KEY = 'bummer_onboarding'
 export function loadLocalProgress() {
   try {
     const data = JSON.parse(localStorage.getItem(LOCAL_KEY))
-    if (!data || !STEPS.includes(data.step)) return null
-    return { step: data.step, clientId: data.clientId ?? null, updatedAt: Number(data.updatedAt) || 0 }
+    const step = knownStep(data?.step)
+    if (!step) return null
+    return { step, clientId: data.clientId ?? null, updatedAt: Number(data.updatedAt) || 0 }
   } catch {
     return null
   }
@@ -94,8 +105,9 @@ export function clearLocalProgress() {
 // Local progress vs. the server's copy: whichever moved last wins, so a user
 // who went ahead on their computer resumes there on their phone, and back.
 export function pickNewerProgress(local, server) {
-  const serverProgress = server && STEPS.includes(server.step)
-    ? { step: server.step, clientId: server.client_id ?? null, updatedAt: Date.parse(server.updated_at) || 0 }
+  const serverStep = knownStep(server?.step)
+  const serverProgress = serverStep
+    ? { step: serverStep, clientId: server.client_id ?? null, updatedAt: Date.parse(server.updated_at) || 0 }
     : null
   if (!serverProgress) return local ?? null
   if (!local) return serverProgress

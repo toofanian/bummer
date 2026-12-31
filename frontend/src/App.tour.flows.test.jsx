@@ -86,6 +86,9 @@ describe('first-time walkthrough (#355)', () => {
     await tourCard('Library')
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Library view' })).toBeVisible())
     await user.click(tourButton('Next'))
+    await tourCard('Search')
+    expect(document.querySelector('[data-tour="library-search"]')).toBeVisible()
+    await user.click(tourButton('Next'))
     await tourCard('Filter')
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Library view' })).toBeVisible())
     await user.click(tourButton('Skip tour'))
@@ -96,6 +99,30 @@ describe('first-time walkthrough (#355)', () => {
     await screen.findAllByRole('button', { name: 'Library' }, { timeout: 5000 })
     await new Promise(r => setTimeout(r, 300))
     expect(screen.queryByRole('dialog', { name: 'Welcome to Bummer' })).not.toBeInTheDocument()
+  })
+
+  it('after connecting a service, someone who took the tour gets only the Playback step (#397)', async () => {
+    localStorage.setItem('bummer_tour_pending', 'playback')
+    const user = userEvent.setup()
+    render(<App />)
+    await tourCard('Playback')
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Bummer' })).not.toBeInTheDocument()
+    await user.click(tourButton('Done'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Playback' })).not.toBeInTheDocument())
+    expect(localStorage.getItem('bummer_tour_pending')).toBeNull()
+  })
+
+  it('a new account\'s tour shows its Abbey Road (#397)', async () => {
+    demo.backend.startNew()
+    localStorage.removeItem('spotify_client_id')
+    localStorage.setItem('bummer_tour_pending', '1')
+    const user = userEvent.setup()
+    render(<App />)
+    await tourCard('Welcome to Bummer')
+    while (tourTitle() !== 'Albums') await user.click(tourButton('Next'))
+    expect(document.querySelector('[data-tour="album-tile"]')).toHaveAttribute('data-testid', 'album-item-mb:9162580e-5df4-32de-80cc-f45a8d8a9b1d')
+    while (tourTitle() !== 'Rotation') await user.click(tourButton('Next'))
+    expect(document.querySelector('[data-tour="rotation"]')).not.toBeNull()
   })
 
   it('opens again from Settings', async () => {

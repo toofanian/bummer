@@ -88,38 +88,47 @@ describe('OnboardingWizard', () => {
     window.history.replaceState({}, '', '/')
   })
 
-  describe('service selector', () => {
-    it('asks which music service first', () => {
-      renderWizard()
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument()
-      expect(screen.getByText('Spotify')).toBeInTheDocument()
-      expect(screen.getByText('Apple Music')).toBeInTheDocument()
-    })
+  it('has a Cancel back to the app when opened from it (#397)', () => {
+    const onCancel = vi.fn()
+    renderWizard({ onCancel })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onCancel).toHaveBeenCalled()
+  })
 
-    it('opens the Spotify intro after picking Spotify', async () => {
+  it('has no Cancel without onCancel', () => {
+    renderWizard()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+  })
+
+  describe('services (#433)', () => {
+    it('goes straight to the Spotify setup: no service list with a dead option', async () => {
       renderWizard()
-      fireEvent.click(screen.getByText('Spotify'))
       expect(await screen.findByTestId('step-why')).toBeInTheDocument()
+      expect(screen.queryByText(/apple music/i)).toBeNull()
+      expect(screen.queryByText(/choose your music service/i)).toBeNull()
     })
 
-    it('shows Apple Music as coming soon, with a way back', () => {
+    it('does the same for someone who once picked Apple Music', async () => {
       localStorage.setItem('music_service_type', 'apple_music')
       renderWizard()
-      expect(screen.getByText(/coming soon/i)).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: /back/i }))
-      expect(screen.getByText(/choose your music service/i)).toBeInTheDocument()
+      expect(await screen.findByTestId('step-why')).toBeInTheDocument()
     })
   })
 
   describe('intro', () => {
-    beforeEach(() => localStorage.setItem('music_service_type', 'spotify'))
+    it('says in two short lines what it takes and what Bummer gets', async () => {
+      renderWizard()
+      const step = await screen.findByTestId('step-why')
+      expect(step.querySelectorAll('p')).toHaveLength(2)
+      expect(step).toHaveTextContent(/premium/i)
+      expect(step).toHaveTextContent(/never your password/i)
+      expect(step).not.toHaveTextContent(/rule, not ours/i)
+    })
 
-    it('explains why a developer app is needed and what it takes', async () => {
+    it('has a sentence-case title, not all caps', async () => {
       renderWizard()
       await screen.findByTestId('step-why')
-      expect(screen.getByText(/five/i)).toBeInTheDocument()
-      expect(screen.getAllByText(/premium/i).length).toBeGreaterThan(0)
-      expect(screen.getByText(/never your spotify password/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Connect Spotify' }).className).not.toMatch(/uppercase/)
     })
 
     it('offers a hand-off to a computer on a phone', async () => {
@@ -144,12 +153,12 @@ describe('OnboardingWizard', () => {
       expect(screen.queryByText(/easier on a computer/i)).not.toBeInTheDocument()
     })
 
-    it('shows the step counter once past the intro', async () => {
+    it('counts only the real steps once past the intro', async () => {
       renderWizard()
       await screen.findByTestId('step-why')
       next(/let's go/i)
       expect(await screen.findByTestId('step-login')).toBeInTheDocument()
-      expect(screen.getByText(/step 1 of 7/i)).toBeInTheDocument()
+      expect(screen.getByText(/step 1 of 4/i)).toBeInTheDocument()
     })
   })
 
@@ -160,40 +169,34 @@ describe('OnboardingWizard', () => {
       expect(link).toHaveAttribute('href', 'https://developer.spotify.com/dashboard')
       expect(link).toHaveAttribute('target', '_blank')
       expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'))
-      expect(screen.getByText(/same spotify account you listen/i)).toBeInTheDocument()
+      expect(screen.getByText(/account you listen on/i)).toBeInTheDocument()
     })
 
-    it('coaches people who do not know their Spotify login', async () => {
+    it('keeps the login help in one quiet "Need help?" fold', async () => {
       await goToStep('login')
-      const help = screen.getByText(/don't know your spotify login\?/i).closest('details')
+      expect(screen.getAllByText(/need help\?/i)).toHaveLength(1)
+      expect(screen.queryByText(/stuck\?/i)).toBeNull()
+      const help = screen.getByText(/need help\?/i).closest('details')
       expect(help).not.toHaveAttribute('open')
-      fireEvent.click(screen.getByText(/don't know your spotify login\?/i))
-      expect(help).toHaveAttribute('open')
+      fireEvent.click(screen.getByText(/need help\?/i))
       const text = help.textContent
       expect(text).toMatch(/settings and privacy/i)
-      expect(text).toMatch(/code/i)
       expect(text).toMatch(/google, apple, facebook/i)
-      expect(text).toMatch(/phone number/i)
       expect(text).toMatch(/inbox/i)
+      expect(text).toMatch(/verification email/i)
+      expect(text).toMatch(/premium/i)
     })
 
-    it('needs one paste for both required fields, name and description', async () => {
+    it('puts the whole create-app form on one screen, each field with a copy button', async () => {
       const writeText = vi.fn().mockResolvedValue()
       Object.assign(navigator, { clipboard: { writeText } })
-      await goToStep('details')
+      await goToStep('create')
       expect(screen.getByRole('link', { name: /open the create app form/i }))
         .toHaveAttribute('href', 'https://developer.spotify.com/dashboard/create')
-      expect(screen.getAllByRole('button', { name: /^copy/i })).toHaveLength(1)
-      expect(screen.getByText(/paste it into both/i)).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: /copy app name/i }))
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith('Bummer'))
-    })
-
-    it('shows the exact redirect URI with a copy button and "Copied" feedback', async () => {
-      const writeText = vi.fn().mockResolvedValue()
-      Object.assign(navigator, { clipboard: { writeText } })
-      await goToStep('redirect')
+      expect(screen.getAllByRole('button', { name: /^copy/i }).map(b => b.getAttribute('aria-label')))
+        .toEqual(['Copy app name', 'Copy app description', 'Copy redirect URI'])
       expect(screen.getByText(REDIRECT_URI)).toBeInTheDocument()
+      expect(screen.getByTestId('step-create')).toHaveTextContent(/web api/i)
       fireEvent.click(screen.getByRole('button', { name: /copy redirect uri/i }))
       await waitFor(() => expect(writeText).toHaveBeenCalledWith(REDIRECT_URI))
       expect(await screen.findByRole('button', { name: /copy redirect uri/i })).toHaveTextContent(/copied/i)
@@ -201,35 +204,34 @@ describe('OnboardingWizard', () => {
 
     it('tells the user to select the text by hand when copying fails', async () => {
       Object.assign(navigator, { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('no')) } })
-      await goToStep('redirect')
+      await goToStep('create')
       fireEvent.click(screen.getByRole('button', { name: /copy redirect uri/i }))
       expect(await screen.findByText(/select it and copy/i)).toBeInTheDocument()
-    })
-
-    it('has troubleshooting help on each step', async () => {
-      await goToStep('save')
-      expect(screen.getByText(/stuck\?/i)).toBeInTheDocument()
     })
 
     it('walks forward and back through the steps', async () => {
       await goToStep('login')
       next(/i'm signed in/i)
-      await screen.findByTestId('step-details')
+      await screen.findByTestId('step-create')
+      next(/it's saved/i)
+      await screen.findByTestId('step-client_id')
       next(/^back$/i)
-      await screen.findByTestId('step-login')
+      await screen.findByTestId('step-create')
     })
   })
 
-  describe('layout (#395)', () => {
-    it('keeps the step buttons in a fixed footer outside the scrolling middle', async () => {
+  describe('layout (#395, #433)', () => {
+    it('puts the step buttons right under the content, outside the scrolling middle', async () => {
       await goToStep('login')
       const footer = screen.getByTestId('wizard-footer')
       const middle = screen.getByTestId('wizard-scroll')
       expect(footer).toContainElement(screen.getByRole('button', { name: /i'm signed in/i }))
       expect(footer).toContainElement(screen.getByRole('button', { name: /^back$/i }))
       expect(middle).not.toContainElement(screen.getByRole('button', { name: /i'm signed in/i }))
-      expect(middle).toContainElement(screen.getByText(/sign in to spotify for developers/i))
-      expect(screen.getByTestId('wizard-header')).toHaveTextContent(/step 1 of 7/i)
+      // Not pinned to the bottom of the screen: the middle doesn't stretch.
+      expect(middle.className).not.toMatch(/flex-1/)
+      expect(middle.nextElementSibling).toBe(footer)
+      expect(screen.getByTestId('wizard-header')).toHaveTextContent(/step 1 of 4/i)
     })
 
     it('submits the Client ID from the footer button', async () => {
@@ -241,37 +243,31 @@ describe('OnboardingWizard', () => {
       fireEvent.click(submit)
       expect(await screen.findByTestId('step-connect')).toBeInTheDocument()
     })
-
-    it('lists the listening history permission on the approve step (#419)', async () => {
-      routes['POST /onboarding/check-client-id'] = () => [200, { status: 'ok' }]
-      await goToStep('client_id')
-      fireEvent.change(screen.getByLabelText(/client id/i), { target: { value: ID } })
-      fireEvent.click(screen.getByRole('button', { name: /check with spotify/i }))
-      const step = await screen.findByTestId('step-connect')
-      expect(step).toHaveTextContent("See what you've listened to recently")
-    })
   })
 
   describe('saved progress', () => {
-    beforeEach(() => localStorage.setItem('music_service_type', 'spotify'))
-
     it('saves each step locally and to the server', async () => {
-      await goToStep('details')
-      next(/next: redirect uri/i)
-      await screen.findByTestId('step-redirect')
-      expect(JSON.parse(localStorage.getItem('bummer_onboarding')).step).toBe('redirect')
+      await goToStep('login')
+      next(/i'm signed in/i)
+      await screen.findByTestId('step-create')
+      expect(JSON.parse(localStorage.getItem('bummer_onboarding')).step).toBe('create')
       await waitFor(() => expect(calls('PUT', '/onboarding/progress').length).toBeGreaterThan(0))
       const put = calls('PUT', '/onboarding/progress').at(-1)
-      expect(JSON.parse(put[1].body)).toEqual({ step: 'redirect', client_id: null })
+      expect(JSON.parse(put[1].body)).toEqual({ step: 'create', client_id: null })
       expect(put[1].headers.Authorization).toBe('Bearer supabase-jwt')
     })
 
-    it('resumes where the user left off, skipping the service picker', async () => {
-      localStorage.removeItem('music_service_type')
-      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'save', clientId: null, updatedAt: Date.now() }))
+    it('resumes where the user left off', async () => {
+      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'create', clientId: null, updatedAt: Date.now() }))
       renderWizard()
-      expect(await screen.findByTestId('step-save')).toBeInTheDocument()
+      expect(await screen.findByTestId('step-create')).toBeInTheDocument()
       expect(screen.getByText(/picking up where you left off/i)).toBeInTheDocument()
+    })
+
+    it('resumes a setup saved under the old three form steps on the one form screen', async () => {
+      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'redirect', clientId: null, updatedAt: Date.now() }))
+      renderWizard()
+      expect(await screen.findByTestId('step-create')).toBeInTheDocument()
     })
 
     it('resumes from the server when another device got further', async () => {
@@ -282,9 +278,9 @@ describe('OnboardingWizard', () => {
     })
 
     it('can start over', async () => {
-      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'save', clientId: null, updatedAt: Date.now() }))
+      localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'create', clientId: null, updatedAt: Date.now() }))
       renderWizard()
-      await screen.findByTestId('step-save')
+      await screen.findByTestId('step-create')
       fireEvent.click(screen.getByRole('button', { name: /start over/i }))
       expect(await screen.findByTestId('step-why')).toBeInTheDocument()
     })
@@ -391,12 +387,11 @@ describe('OnboardingWizard', () => {
   })
 
   describe('connect step', () => {
-    it('lists the permissions in plain words and starts the Spotify sign-in', async () => {
+    it('starts the Spotify sign-in, without repeating the permission list Spotify shows', async () => {
       localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: ID, updatedAt: Date.now() }))
       renderWizard()
-      await screen.findByTestId('step-connect')
-      expect(screen.getByText(/see your saved albums/i)).toBeInTheDocument()
-      expect(screen.getByText(/control playback/i)).toBeInTheDocument()
+      const step = await screen.findByTestId('step-connect')
+      expect(step.querySelectorAll('li')).toHaveLength(0)
       next(/connect spotify/i)
       await waitFor(() => expect(mockInitiateLogin).toHaveBeenCalledWith('supabase-jwt', { clientId: ID }))
       expect(localStorage.getItem('music_service_type')).toBe('spotify')
@@ -409,29 +404,47 @@ describe('OnboardingWizard', () => {
     })
   })
 
-  describe('returning from Spotify', () => {
+  describe('returning from Spotify (no Test screen, #433)', () => {
     beforeEach(() => {
       localStorage.setItem('bummer_onboarding', JSON.stringify({ step: 'connect', clientId: ID, updatedAt: Date.now() }))
     })
 
-    it('stores the tokens, clears saved progress and tests the connection', async () => {
+    function returnFromSpotify(testResult) {
       mockHandleCallback.mockResolvedValue({ access_token: 'acc', refresh_token: 'ref', expires_in: 3600, client_id: ID })
       routes['POST /auth/spotify-token'] = () => [200, { status: 'ok' }]
-      routes['GET /onboarding/test-connection'] = () => [200, { ok: true, display_name: 'Alex', saved_albums: 1234 }]
+      routes['GET /onboarding/test-connection'] = testResult
       window.history.replaceState({}, '', `/auth/spotify/callback?code=abc&state=st`)
       const onComplete = vi.fn()
       renderWizard({ onComplete })
-      expect(await screen.findByText(/connected as alex/i)).toBeInTheDocument()
-      expect(screen.getByText(/1,234 saved albums/i)).toBeInTheDocument()
+      return onComplete
+    }
+
+    it('stores the tokens, clears saved progress and opens the library when the connection works', async () => {
+      const onComplete = returnFromSpotify(() => [200, { ok: true, display_name: 'Alex', saved_albums: 1234 }])
+      await waitFor(() => expect(onComplete).toHaveBeenCalled())
       expect(mockHandleCallback).toHaveBeenCalledWith('abc', 'st')
       expect(window.location.search).toBe('')
       const body = JSON.parse(calls('POST', '/auth/spotify-token')[0][1].body)
       expect(body).toEqual({ client_id: ID, access_token: 'acc', refresh_token: 'ref', expires_in: 3600 })
       expect(calls('DELETE', '/onboarding/progress')).toHaveLength(1)
       expect(localStorage.getItem('bummer_onboarding')).toBeNull()
+      expect(screen.queryByText(/test the connection/i)).toBeNull()
+    })
+
+    it('opens the library too when Spotify could not be reached for the check', async () => {
+      const onComplete = returnFromSpotify(() => [200, { ok: false, code: 'spotify_error' }])
+      await waitFor(() => expect(onComplete).toHaveBeenCalled())
+    })
+
+    it('a wrong account shows one line and one Reconnect button', async () => {
+      const onComplete = returnFromSpotify(() => [200, { ok: false, code: 'account_not_allowed' }])
+      const step = await screen.findByTestId('step-wrong-account')
+      expect(step.querySelectorAll('p')).toHaveLength(1)
+      expect(step).toHaveTextContent(/account that made the app/i)
+      expect(screen.getByTestId('wizard-footer')).toContainElement(screen.getByRole('button', { name: 'Reconnect' }))
       expect(onComplete).not.toHaveBeenCalled()
-      next(/open my library/i)
-      expect(onComplete).toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+      await waitFor(() => expect(mockInitiateLogin).toHaveBeenCalledWith('supabase-jwt', { clientId: ID }))
     })
 
     it('shows why a cancelled sign-in matters, back on the connect step', async () => {
@@ -466,46 +479,14 @@ describe('OnboardingWizard', () => {
       expect(onComplete).not.toHaveBeenCalled()
     })
 
-    it('after a preview proxy sign-in goes straight to the connection test', async () => {
+    it('after a preview proxy sign-in checks the connection and opens the library', async () => {
       routes['GET /onboarding/test-connection'] = () => [200, { ok: true, display_name: 'Alex', saved_albums: 3 }]
       window.history.replaceState({}, '', '/auth/spotify/callback?proxy_success=true')
-      renderWizard()
-      expect(await screen.findByText(/connected as alex/i)).toBeInTheDocument()
+      const onComplete = vi.fn()
+      renderWizard({ onComplete })
+      await waitFor(() => expect(onComplete).toHaveBeenCalled())
       expect(mockFinishProxyLogin).toHaveBeenCalled()
       expect(calls('POST', '/auth/spotify-token')).toHaveLength(0)
-    })
-  })
-
-  describe('connection test', () => {
-    async function renderTest(result) {
-      routes['GET /onboarding/test-connection'] = result
-      routes['POST /auth/spotify-token'] = () => [200, { status: 'ok' }]
-      mockHandleCallback.mockResolvedValue({ access_token: 'acc', refresh_token: 'ref', expires_in: 3600, client_id: ID })
-      window.history.replaceState({}, '', '/auth/spotify/callback?code=abc&state=st')
-      renderWizard()
-      await screen.findByTestId('step-test')
-    }
-
-    it('explains a Spotify account that is not allowed to use the app', async () => {
-      await renderTest(() => [200, { ok: false, code: 'account_not_allowed' }])
-      expect(await screen.findByText(/different spotify account/i)).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: /sign out of spotify/i })).toBeInTheDocument()
-      expect(screen.getByText(/don't know your spotify login\?/i)).toBeInTheDocument()
-      expect(screen.getByTestId('wizard-footer')).toContainElement(screen.getByRole('button', { name: /reconnect/i }))
-      fireEvent.click(screen.getByRole('button', { name: /reconnect/i }))
-      await waitFor(() => expect(mockInitiateLogin).toHaveBeenCalledWith('supabase-jwt', { clientId: ID }))
-    })
-
-    it('offers a retry when Spotify could not be reached', async () => {
-      let n = 0
-      await renderTest(() => (++n === 1 ? [200, { ok: false, code: 'spotify_error' }] : [200, { ok: true, display_name: 'A', saved_albums: 1 }]))
-      fireEvent.click(await screen.findByRole('button', { name: /try again/i }))
-      expect(await screen.findByText(/connected as a/i)).toBeInTheDocument()
-    })
-
-    it('says so when the library is empty', async () => {
-      await renderTest(() => [200, { ok: true, display_name: 'A', saved_albums: 0 }])
-      expect(await screen.findByText(/no saved albums yet/i)).toBeInTheDocument()
     })
   })
 

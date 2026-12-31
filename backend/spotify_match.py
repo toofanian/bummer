@@ -2,8 +2,10 @@
 
 In order: the Spotify link MusicBrainz has for the album, the barcode, then a
 search by title and artist that only takes a near-exact match (same title and
-first artist once case, accents and punctuation are set aside). Editions with
-another title ("Deluxe", "Live") are other albums and never match.
+first artist once case, accents and punctuation are set aside). A trailing
+remaster note ("Remastered 2003", "2009 Remaster") is set aside too: it's the
+same album. Editions with another title ("Deluxe", "Live") are other albums
+and never match.
 """
 
 import re
@@ -22,6 +24,18 @@ def normalize(text: str | None) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", plain).split())
 
 
+# A remaster note at the end of a normalized title: "remastered",
+# "2009 remaster", "remastered 2015 version", "digitally remastered".
+_REMASTER = re.compile(
+    r"\s+(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?"
+    r"(?:\s+(?:version|edition))?$"
+)
+
+
+def _title(text: str | None) -> str:
+    return _REMASTER.sub("", normalize(text))
+
+
 def _artist_name(artist) -> str:
     return artist.get("name", "") if isinstance(artist, dict) else str(artist or "")
 
@@ -29,7 +43,7 @@ def _artist_name(artist) -> str:
 def title_key(album: dict) -> tuple[str, str]:
     """(title, first artist), normalized: the same album under another id."""
     artists = album.get("artists") or []
-    return normalize(album.get("name")), normalize(
+    return _title(album.get("name")), normalize(
         _artist_name(artists[0]) if artists else ""
     )
 

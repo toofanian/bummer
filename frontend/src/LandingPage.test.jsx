@@ -245,6 +245,16 @@ describe('LandingPage (#368)', () => {
     expect(screen.getByText(/no ads, no tracking/i)).toBeInTheDocument()
   })
 
+  it('a streaming service is optional: only Google to start, a service brings your library and plays (#397)', () => {
+    render(<LandingPage />)
+    const start = document.getElementById('start')
+    expect(within(start).getByText('You only need a Google account.')).toBeInTheDocument()
+    expect(within(start).queryByText(/streaming account/)).toBeNull()
+    expect(within(start).getByRole('heading', { name: 'Save albums' })).toBeInTheDocument()
+    expect(screen.getByText('Do I need a streaming service?')).toBeInTheDocument()
+    expect(screen.queryByText(/Your streaming library as/)).toBeNull()
+  })
+
   it('has no scroll listeners or scroll-driven animation', () => {
     const src = readFileSync(resolve(__dirname, 'LandingPage.jsx'), 'utf8')
     const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8')

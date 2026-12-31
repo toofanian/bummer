@@ -256,7 +256,7 @@ describe('App layout', () => {
     await waitFor(() => screen.getByTestId('mobile-content-area'))
     await userEvent.click(screen.getByRole('button', { name: 'Library' }))
     await waitFor(() => screen.getByRole('button', { name: 'Filter: All albums' }))
-    const home = screen.getByText('Start playing albums to see your listening history here.')
+    const home = document.querySelector('[data-tour="home-rows"]')
     expect(home.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(home.closest('[inert]')).not.toBeNull()
   })

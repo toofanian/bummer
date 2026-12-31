@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from auth_middleware import get_authed_db, get_current_user
 from db import Client
 from routers.library import _get_supabase_cache, get_album_cache
-from spotify_client import get_user_spotify
+from spotify_client import get_optional_user_spotify
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +57,8 @@ def _fetch_albums(album_ids: list[str], sp: spotipy.Spotify) -> dict[str, dict]:
     are left out.
     """
     fetched = {}
+    if sp is None:  # no streaming service connected (#397)
+        return fetched
     for chunk in _chunks(album_ids, _ALBUM_BATCH_SIZE):
         try:
             response = sp.albums(chunk)
@@ -117,6 +119,8 @@ def _resolve_artist_images(
     left out, so callers don't cache a failure as "no image".
     """
     result = {}
+    if sp is None:  # no streaming service connected (#397)
+        return result
     name_by_id = {}
     names_without_id = []
     for name, artist_id in artist_names_and_ids:
@@ -202,7 +206,7 @@ def _resolve_artist_genres(
 
 @router.get("/history")
 def get_history(
-    sp: spotipy.Spotify = Depends(get_user_spotify),
+    sp: spotipy.Spotify | None = Depends(get_optional_user_spotify),
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -286,7 +290,7 @@ def _history_gaps(db: Client, cutoff: str) -> list[dict]:
 
 @router.get("/stats")
 def get_stats(
-    sp: spotipy.Spotify = Depends(get_user_spotify),
+    sp: spotipy.Spotify | None = Depends(get_optional_user_spotify),
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
@@ -379,7 +383,7 @@ def get_stats(
 
 @router.get("/changelog")
 def get_changelog(
-    sp: spotipy.Spotify = Depends(get_user_spotify),
+    sp: spotipy.Spotify | None = Depends(get_optional_user_spotify),
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):

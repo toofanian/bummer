@@ -58,8 +58,9 @@ async function fetchPage(api, offset) {
 
 /**
  * api(path, options) → Response. Returns { skipped: true, albums: null } when
- * the library is unchanged, else { skipped: false, albums } with the fresh list
- * (artists not yet flattened).
+ * the library is unchanged, else { skipped: false, albums, joined } with the
+ * fresh list (artists not yet flattened) and the saved albums joined to it,
+ * as [{ key, album_id }].
  */
 export async function syncLibrary(api, { userId, hasServerCache, now = Date.now() }) {
   const first = await fetchPage(api, 0)
@@ -98,6 +99,15 @@ export async function syncLibrary(api, { userId, hasServerCache, now = Date.now(
     if (fresh?.albums) albums = fresh.albums
   } catch { /* keep what we fetched */ }
 
+  // Saved albums the server found in this library and joined to it (#397).
+  let joined = []
+  if (commit?.ok) {
+    try {
+      const body = await commit.json()
+      if (Array.isArray(body?.joined)) joined = body.joined
+    } catch { /* nothing joined that we know of */ }
+  }
+
   if (commit?.ok && userId) writeFingerprint(userId, { ...fingerprint, syncedAt: now })
-  return { skipped: false, albums }
+  return { skipped: false, albums, joined }
 }

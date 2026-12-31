@@ -118,7 +118,7 @@ describe('library', () => {
     expect(all.length).toBe(total)
     expect(page.spotify_total).toBe(total)
     expect(call('POST', '/library/sync', { offset: 7 }).status).toBe(400)
-    expect(call('POST', '/library/sync-complete', { albums: all }).body).toEqual({ total })
+    expect(call('POST', '/library/sync-complete', { albums: all }).body).toEqual({ total, joined: [] })
   })
 
   it('lists album tracks', () => {
@@ -487,6 +487,41 @@ describe('persistence and misc', () => {
     const { beta } = call('GET', '/release-notes').body
     expect(beta).toEqual(expect.objectContaining({ new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
     expect(beta.new.length + beta.improved.length + beta.fixed.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a new account (#397)', () => {
+  it('starts with only Abbey Road saved, no tags and no streaming service', () => {
+    backend.startNew()
+    const startup = call('GET', '/startup').body
+    expect(startup.library.albums).toEqual([])
+    expect(startup.saved_albums.map(a => [a.name, a.starter])).toEqual([['Abbey Road', true]])
+    expect(startup.collections).toEqual([])
+    expect(startup.folders).toEqual([])
+    expect(startup.services).toEqual([])
+    expect(call('GET', '/auth/spotify-status').body).toEqual({ has_credentials: false, client_id: null })
+    const home = call('GET', '/home').body
+    expect(home.recently_played).toEqual([])
+  })
+
+  it('moves saved albums with a Spotify link into the library once Spotify is connected', () => {
+    backend.startNew()
+    const base = { artists: [{ id: 'mb:a', name: 'A' }] }
+    call('POST', '/library/albums', { album: { ...base, service_id: 'mb:1', name: 'One' }, spotify_id: '4sb0eMpDn3upAFfyi4q2rw' })
+    call('POST', '/library/albums', { album: { ...base, service_id: 'mb:2', name: 'Two' } })
+    expect(call('POST', '/library/albums/to-spotify', {}).status).toBe(409)
+    call('POST', '/auth/spotify-token', { client_id: 'x', access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+    const body = call('POST', '/library/albums/to-spotify', {}).body
+    // The starter album stays in Bummer, left out of the count.
+    expect(body).toMatchObject({ kept: 1, next: null })
+    expect(body.added.map(m => [m.key, m.album.service_id])).toEqual([['mb:1', '4sb0eMpDn3upAFfyi4q2rw']])
+    const startup = call('GET', '/startup').body
+    expect(startup.saved_albums.map(a => a.name)).toEqual(['Two', 'Abbey Road'])
+    expect(startup.library.albums.map(a => a.service_id)).toEqual(['4sb0eMpDn3upAFfyi4q2rw'])
+  })
+
+  it('says which services are connected on startup', () => {
+    expect(call('GET', '/startup').body.services).toEqual(['spotify'])
   })
 })
 

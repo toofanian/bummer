@@ -20,6 +20,16 @@ function formatDay(iso) {
   })
 }
 
+const SERVICE_NAMES = {
+  spotify: 'Spotify',
+  apple_music: 'Apple Music',
+  bandcamp: 'Bandcamp',
+  youtube_music: 'YouTube Music',
+  youtube: 'YouTube',
+  tidal: 'Tidal',
+  deezer: 'Deezer',
+}
+
 function Row({ label, children, testId }) {
   return (
     <div className="flex gap-3 py-1.5 text-sm">
@@ -198,6 +208,8 @@ export default function AlbumPage({
   adding = false,
   // Takes the album out of the library, and out of Spotify (#397).
   onRemoveFromLibrary,
+  // Where the album can be heard, from MusicBrainz (#397): [{ service, url }].
+  links = [],
   listenCount = null,
 }) {
   const artistNames = (album.artists || []).map(a => (typeof a === 'string' ? a : a.name))
@@ -344,6 +356,17 @@ export default function AlbumPage({
                   {released && <Row label="Released">{released}</Row>}
                   {album.label && <Row label="Label"><NameLinks names={splitLabels(album.label)} onClick={onLabelClick} /></Row>}
                   {type && <Row label="Type">{type}</Row>}
+                  {links.length > 0 && (
+                    <Row label="Open in" testId="album-open-in">
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        {links.map(l => (
+                          <a key={l.service} href={l.url} target="_blank" rel="noopener noreferrer" className="text-text underline decoration-border underline-offset-2 hover:decoration-text">
+                            {SERVICE_NAMES[l.service] ?? l.service}
+                          </a>
+                        ))}
+                      </span>
+                    </Row>
+                  )}
                   {trackCount != null && (
                     <Row label="Tracks" testId="album-tracks-summary">
                       {trackCount} {trackCount === 1 ? 'track' : 'tracks'}{length ? ` · ${length}` : ''}

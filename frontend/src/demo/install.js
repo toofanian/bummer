@@ -10,6 +10,7 @@ import { enterBetaDemo, exitBetaDemo, restoreRealAccount } from './betaDemo'
 import { createCoverRasterizer } from './rasterCovers'
 import { registerFullSize } from '../lib/albumArt'
 import { createDemoBackend } from './backend'
+import { markTourPending } from '../tour/tourState'
 import { SIMULATIONS, SIMULATE_KEY, SLOW_DELAY_MS, resolveSimulation, simulatedFailure } from './simulate'
 
 export const DEMO_SESSION = Object.freeze({
@@ -204,6 +205,7 @@ export function demoActions() {
       },
       reset: () => resetAndReload(getBackend(), defaultReload),
       onboarding: () => window.location.assign('/?demo=onboarding'),
+      newAccount: () => { window.location.search = '?demo=new' },
       simulation: currentSimulation(),
       setSimulation,
     }
@@ -211,6 +213,7 @@ export function demoActions() {
   return {
     reset: () => resetAndReload(getBackend(), defaultReload),
     onboarding: () => window.location.assign('/?demo=onboarding'),
+    newAccount: () => { window.location.search = '?demo=new' },
     realLogin: () => { window.location.search = '?demo=off' },
     simulation: currentSimulation(),
     setSimulation,
@@ -300,11 +303,22 @@ export function activateDemo() {
       SPOTIFY_KEYS.forEach(k => window.localStorage.removeItem(k))
       window.history.replaceState({}, '', window.location.pathname)
     }
+    if (new URLSearchParams(window.location.search).get('demo') === 'new') {
+      // A brand-new account (#397): no albums, no streaming service.
+      window.sessionStorage.removeItem(ONBOARDING_KEY)
+      backend.startNew()
+      SPOTIFY_KEYS.forEach(k => window.localStorage.removeItem(k))
+      window.localStorage.removeItem(ALBUMS_CACHE_KEY)
+      // A new account sees the tour, as a real one does.
+      markTourPending()
+      window.history.replaceState({}, '', window.location.pathname)
+    }
     onboarding = window.sessionStorage.getItem(ONBOARDING_KEY) === '1'
   } catch { /* storage blocked: no onboarding demo */ }
   // Otherwise skip the Spotify connect step: the app treats a stored client
-  // id and a fresh access token as "already connected".
-  if (!onboarding) {
+  // id and a fresh access token as "already connected". An account with no
+  // service connected (#397) stays without one.
+  if (!onboarding && backend.state.spotifyConnected !== false) {
     try {
       window.localStorage.setItem('spotify_client_id', 'demo-client-id')
       window.localStorage.setItem('spotify_access_token', 'demo-spotify-access-token')

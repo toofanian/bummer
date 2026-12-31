@@ -64,7 +64,7 @@ function VinylRecord({ isPlaying, albumImageUrl, size = 180 }) {
 // Same mark as the phone player's track list.
 const PlayingBars = () => <svg data-playing-bars width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="1" y="5" width="2.5" height="8" rx="1" /><rect x="5.75" y="1" width="2.5" height="12" rx="1" /><rect x="10.5" y="7" width="2.5" height="6" rx="1" /></svg>
 
-export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum }) {
+export default function NowPlayingPane({ state, open, onClose, onFetchTracks, albumServiceId, albumImageUrl, onPlayTrack, detailsAlbum, onOpenAlbum, onConnect = null }) {
   const [tracks, setTracks] = useState([])
   const [tracksLoading, setTracksLoading] = useState(false)
 
@@ -147,7 +147,20 @@ export default function NowPlayingPane({ state, open, onClose, onFetchTracks, al
           )}
         </div>
       ) : (
-        <div className="p-4 text-sm text-text-dim">Nothing playing.</div>
+        onConnect ? (
+          <div className="p-4 flex flex-col items-start gap-3">
+            <p className="m-0 text-sm text-text-dim">Connect a streaming service to play</p>
+            <button
+              type="button"
+              onClick={onConnect}
+              className="px-4 min-h-9 rounded-full border-0 bg-accent text-on-accent text-sm font-semibold cursor-pointer hover:bg-accent hover:brightness-110"
+            >
+              Connect
+            </button>
+          </div>
+        ) : (
+          <div className="p-4 text-sm text-text-dim">Nothing playing.</div>
+        )
       )}
 
       {/* Track list */}

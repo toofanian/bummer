@@ -40,12 +40,12 @@ const STEPS = [
     body: 'Open Bummer and sign in with Google.',
   },
   {
-    title: 'Connect your streaming service',
-    body: ['Spotify today', 'Apple Music soon'],
+    title: 'Save albums',
+    body: ['Search any album and save it', 'Or connect Spotify to bring your library'],
   },
   {
     title: 'Start listening',
-    body: ['Your albums load', 'On iPhone, add it to your home screen'],
+    body: ['Connect Spotify Premium to play', 'On iPhone, add it to your home screen'],
   },
 ]
 
@@ -55,12 +55,16 @@ const FAQ = [
     a: 'No. Bummer uses your streaming service to play your music.',
   },
   {
+    q: 'Do I need a streaming service?',
+    a: 'No. Save and sort albums without one. Connect one to bring in your library and to play.',
+  },
+  {
     q: 'What does Bummer keep about me?',
     a: 'Only what you add: tags, rotation and plays. No ads, no tracking. Export it all as CSV any time.',
   },
   {
     q: 'Which services and plans work?',
-    a: 'Spotify Premium today. Apple Music soon.',
+    a: 'For playing, Spotify Premium today. Apple Music soon.',
   },
   {
     q: 'Which devices does it work on?',
@@ -409,7 +413,7 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
               <p className="lp-label">An album-first app for your music library</p>
               <h1 className="lp-h1">The death of shuffle.</h1>
               <p className="lp-hero-lead">
-                Your streaming library as an album collection. Sort it, tag it, play it with intention.
+                Your music as an album collection. Save it, sort it, tag it, play it with intention.
               </p>
               <div className="lp-actions">
                 <OpenButton />
@@ -434,7 +438,7 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
           <section id="start" className="lp-section">
             <div className="lp-wrap">
               <SectionHead label="Get started" title="Set up in a few minutes.">
-                You need a Google account and a streaming account.
+                You only need a Google account.
               </SectionHead>
               <ol className="lp-steps">
                 {STEPS.map((s, i) => (

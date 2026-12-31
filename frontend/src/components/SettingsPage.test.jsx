@@ -32,6 +32,36 @@ describe('SettingsPage', () => {
     vi.clearAllMocks()
   })
 
+  describe('streaming service (#433)', () => {
+    it('offers to connect one when none is connected', () => {
+      const onConnectService = vi.fn()
+      render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected={false} onConnectService={onConnectService} />)
+      const row = screen.getByText('Streaming service').closest('[data-settings-row]')
+      expect(row).toHaveTextContent('Not connected')
+      fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
+      expect(onConnectService).toHaveBeenCalled()
+    })
+
+    it('names the connected service and disconnects only after a second tap', async () => {
+      const onDisconnectService = vi.fn().mockResolvedValue()
+      render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected onDisconnectService={onDisconnectService} />)
+      const row = screen.getByText('Streaming service').closest('[data-settings-row]')
+      expect(row).toHaveTextContent('Spotify')
+      fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
+      expect(onDisconnectService).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+      expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+      await waitFor(() => expect(onDisconnectService).toHaveBeenCalled())
+    })
+
+    it('has no row when the app gives no way to connect', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={null} />)
+      expect(screen.queryByText('Streaming service')).toBeNull()
+    })
+  })
+
   it('has no Demo data section outside demo builds (#281)', () => {
     render(<SettingsPage onLogout={vi.fn()} session={null} />)
     expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()

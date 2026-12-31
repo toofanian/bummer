@@ -141,11 +141,11 @@ function VolumeSlider({ value, onChange }) {
  */
 export default function PlaybackBar({
   state,
-  onPlay,
+  onPlay: onPlayProp,
   onPause,
-  onPrevious,
-  onNext,
-  onSetVolume,
+  onPrevious: onPreviousProp,
+  onNext: onNextProp,
+  onSetVolume: onSetVolumeProp,
   onSeek,
   paneOpen,
   onTogglePane,
@@ -153,8 +153,16 @@ export default function PlaybackBar({
   message,
   nowPlayingServiceId,
   onFocusAlbum,
-  onOpenDevicePicker,
+  onOpenDevicePicker: onOpenDevicePickerProp,
+  invite = null,
 }) {
+  // No streaming service connected (#397): the bar stays, as an invitation.
+  // Play, the device button and the line open the connect screen.
+  const onPlay = invite ? invite.onConnect : onPlayProp
+  const onOpenDevicePicker = invite ? invite.onConnect : onOpenDevicePickerProp
+  const onPrevious = invite ? undefined : onPreviousProp
+  const onNext = invite ? undefined : onNextProp
+  const onSetVolume = invite ? null : onSetVolumeProp
   const { is_playing, track, device } = state
   const [volume, setVolume] = useState(state?.device?.volume_percent ?? 50)
 
@@ -209,7 +217,13 @@ export default function PlaybackBar({
           tabIndex={track && nowPlayingServiceId ? 0 : undefined}
           onKeyDown={track && nowPlayingServiceId ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onFocusAlbum(nowPlayingServiceId) } } : undefined}
         >
-          {albumImageUrl ? (
+          {invite?.album?.image_url && !track ? (
+            <img
+              {...albumArtProps(invite.album.image_url, 40)}
+              alt="Album art"
+              className="w-10 h-10 bg-surface-2 rounded flex-shrink-0 object-cover"
+            />
+          ) : albumImageUrl ? (
             <img
               {...albumArtProps(albumImageUrl, 40)}
               alt="Album art"
@@ -225,6 +239,14 @@ export default function PlaybackBar({
                 <MarqueeText data-player-title className="text-sm font-semibold text-text">{playerLines(track).title}</MarqueeText>
                 <PlayerSubtitle track={track} className="text-xs text-text-dim" />
               </>
+            ) : invite ? (
+              <button
+                className="bg-transparent border-none cursor-pointer p-0 text-left flex flex-col hover:bg-transparent min-w-0"
+                onClick={invite.onConnect}
+              >
+                <span className="text-sm font-semibold text-text truncate">{invite.album?.name ?? 'Not playing'}</span>
+                <span className="text-xs text-text-dim hover:text-text truncate">Connect a streaming service to play</span>
+              </button>
             ) : (!device && !is_playing && onOpenDevicePicker) ? (
               <button
                 className="bg-transparent border-none cursor-pointer p-0 text-left flex flex-col hover:bg-transparent"

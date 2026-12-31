@@ -35,7 +35,7 @@ const mb = vi.hoisted(() => {
       getLabelAlbums: vi.fn(async () => []),
       getAlbum: vi.fn(async mbid => {
         const a = albums.find(x => x.service_id === `mb:${mbid}`)
-        return { album: { ...a, label: 'Hinterland', total_tracks: 2 }, tracks: [], links: [] }
+        return { album: { ...a, label: 'Hinterland', total_tracks: 2 }, tracks: [], links: [{ service: 'bandcamp', url: 'https://moreau.bandcamp.com/album/x' }] }
       }),
     },
   }
@@ -51,6 +51,7 @@ vi.mock('./supabaseClient', async () => {
 })
 
 import App from './App'
+import { STARTER_KEY } from './demo/starterAlbum'
 
 vi.setConfig({ testTimeout: 20_000 })
 configure({ asyncUtilTimeout: 3000 })
@@ -114,6 +115,7 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   expect(within(albumPage).getByRole('button', { name: 'Back' })).toHaveTextContent('Artist')
   // Details fetched from the catalog: the label.
   await within(albumPage).findByText('Hinterland')
+  expect(await within(albumPage).findByRole('link', { name: 'Bandcamp' })).toHaveAttribute('href', 'https://moreau.bandcamp.com/album/x')
   await user.click(within(albumPage).getByRole('button', { name: 'Add to library' }))
 
   await waitFor(() => expect(within(albumPage).queryByRole('button', { name: 'Add to library' })).toBeNull())
@@ -188,4 +190,94 @@ it('saves an album Spotify has in Spotify, as one copy, and removes it again', a
   await user.click(within(savedPage).getByRole('button', { name: 'Remove' }))
   await waitFor(() => expect(harness.calls.some(c => c.method === 'DELETE' && c.path === `/library/albums/${SPOTIFY_ID}`)).toBe(true))
   expect(demo.backend.state.albums.some(a => a.service_id === SPOTIFY_ID)).toBe(false)
+})
+
+it('a new account gets the usual app, empty, and saves from More music (#397)', async () => {
+  demo.backend.startNew()
+  localStorage.removeItem('spotify_client_id')
+  render(<App />)
+  const user = userEvent.setup()
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  // The same controls as a full library, with nothing in it.
+  expect(await screen.findByRole('complementary', { name: 'Filter' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Search albums' })).toBeNull()
+  expect(screen.queryByText(/Spotify library/)).toBeNull()
+  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  expect(screen.getByRole('heading', { name: 'More music' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Your library' })).toBeNull()
+  const tile = await screen.findByTestId(`spotify-album-${mb.albums[0].service_id}`)
+  await user.click(within(tile).getByRole('button', { name: `Add ${mb.albums[0].name} to library` }))
+  await waitFor(() => expect(demo.backend.state.savedAlbums.map(a => a.service_id)).toEqual([mb.albums[0].service_id, STARTER_KEY]))
+  expect(screen.queryByText('Choose your music service')).toBeNull()
+})
+
+it('just after connecting Spotify, asks once to add the saved albums there (#397)', async () => {
+  demo.backend.startNew()
+  const artists = [{ id: 'mb:a', name: 'Moreau & Fils' }]
+  demo.backend.handle('POST', '/library/albums', { album: { service_id: 'mb:1', name: 'Premier Étage', artists }, spotify_id: '4sb0eMpDn3upAFfyi4q2rw' })
+  demo.backend.handle('POST', '/library/albums', { album: { service_id: 'mb:2', name: 'Rez-de-chaussée', artists } })
+  demo.backend.handle('POST', '/auth/spotify-token', { client_id: 'demo-client-id', access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+  localStorage.setItem('bummer_offer_spotify_add', '1')
+  render(<App />)
+  const user = userEvent.setup()
+  await screen.findByText('Add your 2 saved albums to your Spotify library too?')
+  expect(localStorage.getItem('bummer_offer_spotify_add')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(screen.queryByText(/saved albums to your Spotify/)).toBeNull())
+  // Abbey Road, which every account starts with, stays out of it.
+  expect(demo.backend.state.savedAlbums.map(a => a.service_id)).toEqual(['mb:2', STARTER_KEY])
+  expect(demo.backend.state.albums.map(a => a.service_id)).toEqual(['4sb0eMpDn3upAFfyi4q2rw'])
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  expect(await screen.findAllByText('Premier Étage')).not.toHaveLength(0)
+  expect(screen.getAllByText('Rez-de-chaussée')).not.toHaveLength(0)
+})
+
+it('does not ask when nothing was saved before connecting, Abbey Road included (#397)', async () => {
+  demo.backend.startNew()
+  demo.backend.handle('POST', '/auth/spotify-token', { client_id: 'demo-client-id', access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+  localStorage.setItem('bummer_offer_spotify_add', '1')
+  render(<App />)
+  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
+  await waitFor(() => expect(localStorage.getItem('bummer_offer_spotify_add')).toBeNull())
+  expect(screen.queryByText(/to your Spotify library too/)).toBeNull()
+})
+
+it('starting empty, then connecting a Spotify library that has a saved album: one copy, tags kept, then asks about the rest (#397)', async () => {
+  demo.backend.startNew()
+  const artists = [{ id: 'mb:a', name: 'Moreau & Fils' }]
+  demo.backend.handle('POST', '/library/albums', { album: { service_id: 'mb:1', name: 'Premier Étage', artists } })
+  demo.backend.handle('POST', '/library/albums', { album: { service_id: 'mb:2', name: 'Rez-de-chaussée', artists } })
+  const tag = demo.backend.handle('POST', '/collections', { name: 'Late night' }).body
+  demo.backend.handle('POST', `/collections/${tag.id}/albums`, { service_id: 'mb:1' })
+  demo.backend.handle('PUT', '/metadata/mb:1/rotation', { rotation: 'core' })
+  // Their Spotify library: 70 albums, one of them "Premier Étage" (remastered).
+  const spotify = (i, name, artist = `Artist ${i}`) => ({
+    service_id: `sp${String(i).padStart(20, '0')}`, name, artists: [{ id: `a${i}`, name: artist }],
+    release_date: '1970', total_tracks: 8, image_url: null, added_at: '2026-01-01T00:00:00Z',
+  })
+  const SP = spotify(0, 'Premier Étage (Remastered 2011)', 'Moreau & Fils')
+  demo.backend.state.albums = [SP, ...Array.from({ length: 69 }, (_, i) => spotify(i + 1, `Record ${i + 1}`))]
+  demo.backend.handle('POST', '/auth/spotify-token', { client_id: 'demo-client-id', access_token: 'a', refresh_token: 'r', expires_in: 3600 })
+  localStorage.setItem('bummer_offer_spotify_add', '1')
+  render(<App />)
+  const user = userEvent.setup()
+  // Asked only about the album Spotify's library doesn't already have.
+  await screen.findByText('Add your 1 saved album to your Spotify library too?')
+  expect(demo.backend.state.savedAlbums.map(a => a.service_id)).toEqual(['mb:2', STARTER_KEY])
+  await user.click(screen.getByRole('button', { name: 'Not now' }))
+  // Not now: it stays in Bummer, and isn't asked again.
+  expect(localStorage.getItem('bummer_offer_spotify_add')).toBeNull()
+  await user.click(nav().getByRole('button', { name: 'Library' }))
+  await user.type(screen.getByPlaceholderText('Search…'), 'premier')
+  // One copy, the Spotify one, with the tag and rotation it had.
+  const row = await screen.findByTestId(`library-row-${SP.service_id}`)
+  expect(document.querySelectorAll('[data-testid^="library-row-"]')).toHaveLength(1)
+  expect(screen.queryByTestId('library-row-mb:1')).toBeNull()
+  expect(demo.backend.state.collectionAlbums[tag.id]).toEqual([SP.service_id])
+  expect(demo.backend.state.rotations).toMatchObject({ [SP.service_id]: 'core' })
+  expect(demo.backend.state.rotations['mb:1']).toBeUndefined()
+  await user.click(within(row).getAllByText(/Premier Étage/)[0])
+  const page = await screen.findByTestId('album-page')
+  expect(within(page).getAllByText('Late night').length).toBeGreaterThan(0)
 })
