@@ -101,12 +101,15 @@ def _track_gaps(db: Client, user_id: str, items: list[dict]) -> None:
         )
         gap = find_gap(items, synced)
         if gap:
-            db.table("history_gaps").insert(
+            # Racing syncs find the same gap: the unique key keeps one (#516).
+            db.table("history_gaps").upsert(
                 {
                     "user_id": user_id,
                     "started_at": gap["started_at"].isoformat(),
                     "ended_at": gap["ended_at"].isoformat(),
-                }
+                },
+                on_conflict="user_id,started_at,ended_at",
+                ignore_duplicates=True,
             ).execute()
         newest = newest_played_at(items)
         if newest and (synced is None or newest > synced):
@@ -153,9 +156,20 @@ def sync_history(
             }
         )
         known.append((play["album_id"], play["counted_at"]))
-    if new_rows:
-        db.table("play_history").insert(new_rows).execute()
-    return {"logged": len(new_rows)}
+    if not new_rows:
+        return {"logged": 0}
+    # Another device syncing the same list at the same moment writes the same
+    # rows (played_at comes from Spotify): the unique key keeps one (#516).
+    inserted = (
+        db.table("play_history")
+        .upsert(
+            new_rows,
+            on_conflict="user_id,album_id,played_at",
+            ignore_duplicates=True,
+        )
+        .execute()
+    ).data
+    return {"logged": len(inserted or [])}
 
 
 def _build_album_lookup(album_cache):
