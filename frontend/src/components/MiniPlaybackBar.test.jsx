@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MiniPlaybackBar from './MiniPlaybackBar'
 
@@ -341,5 +341,129 @@ describe('MiniPlaybackBar with no streaming service (#397)', () => {
     render(<MiniPlaybackBar state={idle} invite={{ album, onConnect: vi.fn() }} onPlayPause={vi.fn()} onExpand={vi.fn()} />)
     expect(screen.getByText('Minuit')).toBeInTheDocument()
     expect(screen.getByText('Connect a streaming service to play')).toBeInTheDocument()
+  })
+})
+
+describe('MiniPlaybackBar sliding words (#492)', () => {
+  const track = { service_id: 't2', name: 'Two', artists: ['Band'], album: 'Record', progress_ms: 10_000 }
+  const after = { service_id: 't3', name: 'Three', artists: ['Band'], progress_ms: 0 }
+  const before = { service_id: 't1', name: 'One', artists: ['Band'], progress_ms: 0 }
+  const t = (x, y) => ({ touches: [{ clientX: x, clientY: y }], changedTouches: [{ clientX: x, clientY: y }] })
+  let now
+  beforeEach(() => {
+    now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200) // + 16 px gap = 216
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  const peek = (next = after, prev = before) => delta => (delta > 0 ? next : prev)
+  function ui(props = {}, tr = track) {
+    return (
+      <MiniPlaybackBar
+        state={{ is_playing: true, track: tr, device: null }}
+        onPlayPause={vi.fn()} onExpand={vi.fn()} onNext={vi.fn()} onPrevious={vi.fn()}
+        peekSkip={peek()}
+        {...props}
+      />
+    )
+  }
+  const strip = () => screen.getByTestId('mini-text-strip')
+  function drag(el, points) {
+    const [[x0, y0, t0], ...rest] = points
+    now = t0
+    fireEvent.touchStart(el, t(x0, y0))
+    let last = [x0, y0]
+    for (const [x, y, tt] of rest) { now = tt; fireEvent.touchMove(el, t(x, y)); last = [x, y] }
+    fireEvent.touchEnd(el, t(...last))
+  }
+
+  it('the next and previous songs wait beside the current one, hidden from screen readers', () => {
+    render(ui())
+    expect(screen.getByTestId('mini-text-next')).toHaveTextContent('Three')
+    expect(screen.getByTestId('mini-text-next')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('mini-text-prev')).toHaveTextContent('One')
+  })
+
+  it('a neighbour that is not known stays empty: nothing is made up', () => {
+    render(ui({ peekSkip: () => null }))
+    expect(screen.getByTestId('mini-text-next')).toHaveTextContent('')
+    expect(screen.getByTestId('mini-text-prev')).toHaveTextContent('')
+  })
+
+  it('the words move with the finger while the cover still tilts', () => {
+    render(ui())
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(200, 20))
+    now = 50; fireEvent.touchMove(bar, t(160, 20))
+    expect(strip().style.transform).toBe('translateX(-40px)')
+    expect(screen.getByTestId('mini-playback-art').style.transform).toMatch(/^rotate\(4.29deg\)/)
+  })
+
+  it('a short drag springs the words back', () => {
+    render(ui())
+    drag(screen.getByTestId('mini-playback-bar'), [[200, 20, 0], [180, 20, 300], [170, 20, 600], [170, 20, 900]])
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('swiping left slides the words out to the left, so the next song lands in place', () => {
+    render(ui())
+    drag(screen.getByTestId('mini-playback-bar'), [[300, 20, 0], [200, 20, 50]])
+    expect(strip().style.transform).toBe('translateX(-216px)')
+  })
+
+  it('swiping right slides them out to the right', () => {
+    render(ui())
+    drag(screen.getByTestId('mini-playback-bar'), [[100, 20, 0], [200, 20, 50]])
+    expect(strip().style.transform).toBe('translateX(216px)')
+  })
+
+  it('when the track changes mid-slide, the new song carries on from where it was and settles in place', () => {
+    const { rerender } = render(ui())
+    drag(screen.getByTestId('mini-playback-bar'), [[300, 20, 0], [200, 20, 50]])
+    rerender(ui({ peekSkip: peek(null, { ...track, progress_ms: 0 }) }, { ...after, album: 'Record' }))
+    expect(screen.getByTestId('mini-text-current')).toHaveTextContent('Three')
+    expect(screen.getByTestId('mini-text-prev')).toHaveTextContent('Two')
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('with no next song known, the words slide out and the real song slides in once it arrives', () => {
+    const { rerender } = render(ui({ peekSkip: () => null }))
+    drag(screen.getByTestId('mini-playback-bar'), [[300, 20, 0], [200, 20, 50]])
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(strip().style.transform).toBe('translateX(-216px)')
+    rerender(ui({ peekSkip: () => null }, { ...after, album: 'Record' }))
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('if the song never changes, the words come back after a few seconds', () => {
+    render(ui({ peekSkip: () => null }))
+    drag(screen.getByTestId('mini-playback-bar'), [[300, 20, 0], [200, 20, 50]])
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(strip().style.transform).toBe('translateX(-216px)')
+    act(() => { vi.advanceTimersByTime(4000) })
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('Previous that restarts the song slides the same song in and settles without waiting', () => {
+    // Spotify restarts a song more than 3 s in: the guess is the same song.
+    render(ui({ peekSkip: peek(after, { progress_ms: 0 }) }))
+    expect(screen.getByTestId('mini-text-prev')).toHaveTextContent('Two')
+    drag(screen.getByTestId('mini-playback-bar'), [[100, 20, 0], [200, 20, 50]])
+    expect(strip().style.transform).toBe('translateX(216px)')
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('with reduced motion the words stay put', () => {
+    const mm = window.matchMedia
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+    render(ui())
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(200, 20))
+    now = 50; fireEvent.touchMove(bar, t(160, 20))
+    expect(strip().style.transform).toBe('')
+    window.matchMedia = mm
   })
 })

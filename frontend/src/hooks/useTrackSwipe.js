@@ -12,6 +12,11 @@ import { useCallback, useEffect, useRef } from 'react'
 //   where the top of the Now Playing sheet should be, so the sheet rises with
 //   the finger, then onUpEnd(open) on release: true past DISTANCE or after a
 //   flick up, false to drop it back.
+// - onSideDrag(dx) / onSideEnd(dir), when given, let the words beside the
+//   cover follow a sideways drag (#492): onSideDrag with each move, then
+//   onSideEnd(-1) for a skip to next, (+1) for previous, (0) to spring back.
+//   onSideEnd comes just before onNext/onPrevious. While a skip spin runs a
+//   drag is ignored for the text too, same as the cover.
 // Styling is imperative (no re-render per touchmove). The element gets
 // data-own-swipe so other swipe handlers (the left-edge back swipe) leave
 // touches that start on it alone. The click a browser may send after a drag
@@ -67,9 +72,11 @@ function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 }
 
-export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, enabled = true }) {
-  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd })
-  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd } })
+export default function useTrackSwipe(ref, {
+  contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled = true,
+}) {
+  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd })
+  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd } })
   const skipRef = useRef(null)
 
   useEffect(() => {
@@ -183,6 +190,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
         if (!restTimer) {
           if (anim || spinning) stop()
           set(tiltFor(dx))
+          latest.current.onSideDrag?.(dx)
         }
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
@@ -200,13 +208,22 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
         latest.current.onUpEnd?.(-d > UP_DISTANCE || (v < -FLICK && d < 0))
         return
       }
-      if (d < -DISTANCE || (v < -FLICK && d < 0)) skip(-1)
-      else if (d > DISTANCE || (v > FLICK && d > 0)) skip(1)
-      else if (!restTimer) turn(0, reducedMotion() ? 0 : 250)
+      const dir = d < -DISTANCE || (v < -FLICK && d < 0) ? -1
+        : d > DISTANCE || (v > FLICK && d > 0) ? 1 : 0
+      if (dir) {
+        latest.current.onSideEnd?.(dir)
+        skip(dir)
+      } else if (!restTimer) {
+        latest.current.onSideEnd?.(0)
+        turn(0, reducedMotion() ? 0 : 250)
+      }
     }
 
     function cancel() {
-      if (g?.mode === 'side' && !restTimer) turn(0, 250)
+      if (g?.mode === 'side' && !restTimer) {
+        latest.current.onSideEnd?.(0)
+        turn(0, 250)
+      }
       if (g?.mode === 'up') latest.current.onUpEnd?.(false)
       g = null
     }
