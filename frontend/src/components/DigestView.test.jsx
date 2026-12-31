@@ -199,6 +199,12 @@ describe('DigestView', () => {
     expect(row('Old Album').querySelector('[aria-label="Not played, not tagged, no rotation"]')).not.toBeNull()
   })
 
+  it('shows the day only, no time of day, on library changes (#469)', async () => {
+    render(<DigestView onPlay={() => {}} />)
+    const row = (await screen.findByText('New Album')).closest('[data-curation]')
+    expect(row.textContent).not.toMatch(/\d:\d\d\s?(AM|PM)/)
+  })
+
   it('shows every album unmarked while the curation data has not loaded (#469)', async () => {
     render(<DigestView onPlay={() => {}} />)
     await screen.findByText('New Album')

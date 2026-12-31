@@ -108,11 +108,6 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true, listenCou
   const { data, loading, error, retry } = useDigestData('/digest/changelog', session, active)
   const days = data?.days ?? EMPTY
 
-  function formatTime(isoString) {
-    const d = new Date(isoString)
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-  }
-
   const allEvents = useMemo(() => {
     const flat = []
     for (const day of days) {
@@ -162,7 +157,6 @@ function ChangesSection({ onPlay, session, onOpenAlbum, active = true, listenCou
                 tagged={(albumCollectionMap?.[id]?.length ?? 0) > 0}
                 rotation={rotationMap?.[id] ?? null}
               />
-              <span className="text-xs text-text-dim flex-shrink-0 w-14 text-right">{formatTime(event.changed_at)}</span>
             </DigestAlbumRow>
           </div>
         )
