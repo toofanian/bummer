@@ -19,6 +19,11 @@ issues or PRs labelled `internal`. Three groups: New (label `feature`: a new
 app feature, like rotation levels), Fixed (label `bug`, or a title starting
 "Fix") and Improved (everything else: UX and UI changes). Version: minor
 bump when a new feature ships, patch bump otherwise.
+
+Beta notes (#458): `release_notes.py --beta <rc-sha> <production-ref> <dir>`
+writes `notes.md` for what the rc branch has that production lacks (same
+rules), or nothing when there is none. The Beta notes workflow publishes it
+as the `beta` prerelease, which the app shows above the releases.
 """
 
 import json
@@ -33,7 +38,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 IGNORE_SCRIPT = REPO_ROOT / "scripts" / "vercel-ignore-build.sh"
 REPO = os.environ.get("GITHUB_REPOSITORY", "toofanian/bummer")
 
-SUBJECT = re.compile(r"^(?:#(\d+):\s*)?(.*?)((?:\s*\(#\d+\))*)$")
+SUBJECT = re.compile(r"^(?:#(\d+)((?:,\s*#\d+)*):\s*)?(.*?)((?:\s*\(#\d+\))*)$")
+# "(main copy of #445)" on a backport of an rc-only fix: not part of the title.
+COPY_NOTE = re.compile(r"\s*\((?:main copy|copy|backport) of #\d+\)", re.I)
 VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 SKIP_LABEL = "internal"
 FIX_LABEL = "bug"
@@ -50,9 +57,9 @@ def parse_subject(subject):
     cherry-pick merged through a second PR has two). Without a leading
     `#N:`, the first of two or more refs is taken as the issue.
     """
-    m = SUBJECT.match(subject.strip())
-    issue, title, tail = m.groups()
-    refs = [int(n) for n in re.findall(r"#(\d+)", tail)]
+    m = SUBJECT.match(COPY_NOTE.sub("", subject.strip()))
+    issue, more, title, tail = m.groups()
+    refs = [int(n) for n in re.findall(r"#(\d+)", (more or "") + tail)]
     if issue:
         issue = int(issue)
     elif len(refs) > 1:
@@ -76,7 +83,9 @@ def user_facing(files, pattern):
 
 
 def latest_version(tags):
-    versions = [tuple(int(x) for x in m.groups()) for t in tags if (m := VERSION.match(t))]
+    versions = [
+        tuple(int(x) for x in m.groups()) for t in tags if (m := VERSION.match(t))
+    ]
     return max(versions) if versions else None
 
 
@@ -193,7 +202,28 @@ def main(sha, out_dir):
     print(f"{prev_tag or '(none)'} -> {tag}: {counts}")
 
 
+def beta_main(sha, production, out_dir):
+    """Beta notes (#458): what <sha> (the rc branch) has that <production>
+    lacks, by the same rules as a release. Writes `notes.md`, or nothing when
+    beta has nothing user-facing that production lacks."""
+    released = git("log", "--format=%s", production).splitlines()
+    groups = collect(shipped_commits(production, sha), github_labels, released)
+    counts = ", ".join(f"{len(v)} {k}" for k, v in groups.items())
+    print(f"beta {sha} vs {production}: {counts}")
+    if not any(groups.values()):
+        return
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "notes.md").write_text(render_body(groups))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: release_notes.py <sha> <output-dir>")
-    main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 5 and sys.argv[1] == "--beta":
+        beta_main(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) == 3:
+        main(sys.argv[1], sys.argv[2])
+    else:
+        sys.exit(
+            "usage: release_notes.py <sha> <output-dir>\n"
+            "       release_notes.py --beta <rc-sha> <production-ref> <output-dir>"
+        )

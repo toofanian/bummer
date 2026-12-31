@@ -440,6 +440,12 @@ describe('persistence and misc', () => {
     expect(roadmap.map(m => m.label)).toEqual(['Next', 'After', 'Later', 'Someday'])
     expect(releases[0]).toEqual(expect.objectContaining({ version: expect.any(String), new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
   })
+
+  it('shows a beta section in the release notes (#458)', () => {
+    const { beta } = call('GET', '/release-notes').body
+    expect(beta).toEqual(expect.objectContaining({ new: expect.any(Array), improved: expect.any(Array), fixed: expect.any(Array) }))
+    expect(beta.new.length + beta.improved.length + beta.fixed.length).toBeGreaterThan(0)
+  })
 })
 
 describe('onboarding (#239)', () => {

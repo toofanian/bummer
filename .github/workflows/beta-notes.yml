@@ -1,0 +1,56 @@
+name: Beta notes
+
+# Release notes' Beta section (#458): what beta (the rc branch) has that
+# production doesn't yet, published as the GitHub prerelease tagged `beta`.
+# Runs on every push to rc (a new beta) and to production (a ship empties
+# beta). The prerelease is replaced each time and removed when beta has
+# nothing user-facing that production lacks. Same rules as a release
+# (scripts/release_notes.py --beta). Backend GET /release-notes reads it.
+
+on:
+  push:
+    branches: [rc, production]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: beta-notes
+  cancel-in-progress: true
+
+jobs:
+  beta-notes:
+    name: Publish beta notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Write the notes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch --no-tags origin rc production
+          python3 scripts/release_notes.py --beta origin/rc origin/production "$RUNNER_TEMP/beta"
+
+      - name: Replace the beta prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete beta --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          if [ ! -f "$RUNNER_TEMP/beta/notes.md" ]; then
+            echo "Beta has nothing production lacks; no beta notes."
+            exit 0
+          fi
+          cat "$RUNNER_TEMP/beta/notes.md"
+          gh release create beta \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse origin/rc)" \
+            --title "Beta" \
+            --prerelease \
+            --latest=false \
+            --notes-file "$RUNNER_TEMP/beta/notes.md"
