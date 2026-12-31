@@ -36,6 +36,13 @@ describe('LandingPage (#368)', () => {
     expect(within(footer).getByRole('link', { name: /release notes/i })).toHaveAttribute('href', '/releases')
   })
 
+  it('opens the FAQ by saying Bummer is not a streaming service', () => {
+    render(<LandingPage />)
+    const first = document.querySelector('.lp-faq details')
+    expect(first.querySelector('summary')).toHaveTextContent('Is Bummer a streaming service?')
+    expect(first.querySelector('p')).toHaveTextContent('No. Bummer uses your streaming service to play your music.')
+  })
+
   it('has no backlog link in the footer', () => {
     render(<LandingPage />)
     const footer = screen.getByRole('navigation', { name: /links/i })

@@ -46,8 +46,8 @@ const STEPS = [
 
 const FAQ = [
   {
-    q: 'Does Bummer replace my streaming service?',
-    a: 'No. Bummer uses it to play your music.',
+    q: 'Is Bummer a streaming service?',
+    a: 'No. Bummer uses your streaming service to play your music.',
   },
   {
     q: 'What does Bummer keep about me?',
