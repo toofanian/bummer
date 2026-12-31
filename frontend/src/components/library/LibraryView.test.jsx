@@ -93,7 +93,7 @@ describe('LibraryView (desktop)', () => {
     expect(row).toHaveTextContent('Dec 14, 2026')
     expect(row).toHaveTextContent('3')
     expect(within(row).getByRole('button', { name: '2 tags' })).toHaveTextContent('2')
-    expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' })).toHaveTextContent('+')
+    expect(within(screen.getByTestId('library-row-a3')).getByRole('button', { name: 'Add tag' }).querySelector('[data-placeholder="tag"]')).not.toBeNull()
   })
 
   it('links the artist and the label separately', () => {
@@ -285,7 +285,10 @@ describe('LibraryView (desktop)', () => {
     expect(cell).not.toHaveTextContent('Core')
     expect(cell.querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
     expect(cell.parentElement.nextElementSibling).toContainElement(within(row).getByRole('button', { name: '2 tags' }))
-    expect(within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })).toBeInTheDocument()
+    const none = within(screen.getByTestId('library-row-a2')).getByRole('button', { name: 'Rotation: none' })
+    // A faint rotation symbol, not a dash (#472).
+    expect(none).not.toHaveTextContent('—')
+    expect(none.querySelector('[data-rotation-symbol="none"]')).not.toBeNull()
     fireEvent.click(cell)
     // Opening the menu doesn't open the album.
     expect(h.onOpenAlbum).not.toHaveBeenCalled()
@@ -515,6 +518,20 @@ describe('LibraryView (desktop)', () => {
 
 describe('LibraryView (phone)', () => {
   beforeEach(() => setMobile(true))
+
+  it('pressing the tag or rotation button in a row lights the button, not the whole row (#472)', () => {
+    renderView({ rotationMap: { a1: 'core' }, onSetRotation: vi.fn() })
+    const row = screen.getByTestId('library-row-a1')
+    // The row's pressed colour is skipped while one of its buttons is the one pressed.
+    expect(row.className).not.toMatch(/(^|\s)active:bg-selected/)
+    expect(row.className).toContain('[&:active:not(:has(button:active))]:bg-selected')
+    for (const name of [/^Rotation:/, /tags?$/]) {
+      // The icon itself flashes (amber, a little smaller); no box behind it.
+      const cls = within(row).getByRole('button', { name }).className
+      expect(cls).toContain('active:scale-90')
+      expect(cls).not.toMatch(/active:bg-(?!transparent)/)
+    }
+  })
 
   it('shows full-width tabs, then the filter button and Organize by in one row, no sidebar', () => {
     renderView()
