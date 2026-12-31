@@ -66,7 +66,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  mb.client.searchAlbums.mockImplementation(async () => mb.albums)
   harness.restore()
   vi.restoreAllMocks()
   localStorage.clear()
@@ -74,7 +73,7 @@ afterEach(() => {
 
 const nav = () => within(document.querySelector('nav'))
 
-it('with Spotify connected, Library search lists more music from MusicBrainz first (#551)', async () => {
+it('with Spotify connected, Library search lists more music from MusicBrainz (#551)', async () => {
   render(<App />)
   const user = userEvent.setup()
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
@@ -84,29 +83,6 @@ it('with Spotify connected, Library search lists more music from MusicBrainz fir
   expect(screen.queryByRole('heading', { name: 'More on Spotify' })).toBeNull()
   await screen.findByTestId(`spotify-album-${mb.albums[0].service_id}`)
   expect(mb.client.searchAlbums).toHaveBeenCalled()
-  expect(harness.calls.some(c => c.path.startsWith('/library/spotify-search'))).toBe(false)
-})
-
-it('with MusicBrainz busy, Spotify stands in; + saves one in Spotify and the library (#397, #551)', async () => {
-  const { CatalogBusyError } = await import('./lib/musicbrainz')
-  mb.client.searchAlbums.mockImplementation(async () => { throw new CatalogBusyError() })
-  render(<App />)
-  const user = userEvent.setup()
-  await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
-  await user.click(nav().getByRole('button', { name: 'Library' }))
-  await user.type(screen.getByPlaceholderText('Search…'), 'trio garance')
-  expect(screen.getByRole('heading', { name: 'More music' })).toBeInTheDocument()
-  const tile = (await screen.findAllByTestId(/^spotify-album-/))[0]
-  const albumId = tile.getAttribute('data-testid').replace('spotify-album-', '')
-  expect(albumId.startsWith('mb:')).toBe(false)
-  expect(demo.backend.state.albums.some(a => a.service_id === albumId)).toBe(false)
-  await user.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }))
-  await waitFor(() => expect(demo.backend.state.albums[0].service_id).toBe(albumId))
-  expect(harness.calls.some(c => c.method === 'POST' && c.path === `/library/spotify-albums/${albumId}`)).toBe(true)
-  // Now it's yours: listed under Your library, not again under More music.
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument())
-  expect(screen.getByTestId(`library-row-${albumId}`)).toBeInTheDocument()
-  expect(screen.queryByTestId(`spotify-album-${albumId}`)).toBeNull()
 })
 
 it('finds an artist in the catalogue, opens their album and adds it to the library', async () => {

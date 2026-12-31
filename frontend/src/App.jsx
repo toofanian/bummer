@@ -92,7 +92,6 @@ import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourAfterConnect, markTourSeen, pendingTour, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
-import { createSpotifySearch } from './lib/spotifySearch'
 import { createPrimarySearch } from './lib/primarySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
@@ -233,7 +232,7 @@ export default function App() {
     })
     moveRotationRef.current?.(fromId, toId)
   }, [setAlbumCollectionMap])
-  const { savedAlbums, setSavedAlbums, saveAlbum, saveSpotifyAlbum, removeAlbum, addSavedToSpotify } = useSavedAlbums({
+  const { savedAlbums, setSavedAlbums, saveAlbum, removeAlbum, addSavedToSpotify } = useSavedAlbums({
     apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums, onMoved: moveAlbumMeta,
   })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
@@ -789,15 +788,9 @@ export default function App() {
   // searched from the browser. Works with any service, or none.
   const catalogEnabled = true
   const catalog = useMemo(() => createCatalog({ client: musicbrainz }), [])
-  // Library search's "More music" (#551): MusicBrainz for everyone. With
-  // Spotify connected, Spotify's catalogue only stands in when MusicBrainz is
-  // busy, slow or finds nothing (lib/primarySearch.js).
-  const spotifySearch = useMemo(() => createSpotifySearch({ apiFetch: savedApiFetch }), [savedApiFetch])
-  const spotifyFallback = serviceConnected && serviceType === 'spotify'
-  const searchMore = useMemo(
-    () => createPrimarySearch({ primary: catalog.more, fallback: spotifyFallback ? spotifySearch : null }),
-    [catalog, spotifyFallback, spotifySearch],
-  )
+  // Library search's "More music" (#551): MusicBrainz for everyone, with or
+  // without a service connected, its answers kept for a day.
+  const searchMore = useMemo(() => createPrimarySearch({ primary: catalog.more }), [catalog])
   const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
   const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
 
@@ -1034,11 +1027,6 @@ export default function App() {
     const id = album.service_id
     setSavingIds(prev => new Set(prev).add(id))
     try {
-      // Found on Spotify (Library search): saved there and in the library.
-      if (!isMbKey(id)) {
-        await saveSpotifyAlbum(album)
-        return
-      }
       // The full album (label, track count, genres) and the hints for
       // finding it in Spotify; usually cached already.
       let full = { ...album, artists: (album.artists ?? []).map(a => (typeof a === 'string' ? { name: a } : a)) }
