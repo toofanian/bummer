@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import { apiFetch, spotifyRateLimitedUntil } from './api'
+import { fetchPlaybackDirect } from './lib/spotifyDirect'
 
 // Adaptive polling (#317). Spotify is asked often only while music plays;
 // paused or idle, a change made elsewhere (the phone) shows within
@@ -72,7 +73,15 @@ function sameTrack(track, guess) {
   return !!guess.name && track.name === guess.name
 }
 
-export function usePlayback(session = null) {
+// After the direct path hands a poll to the backend (no usable token), stay
+// on the backend this long before trying Spotify directly again.
+export const DIRECT_RETRY_MS = 5 * 60_000
+
+/**
+ * options.direct: poll Spotify from the browser instead of GET
+ * /playback/state (#533). Player commands always go through the backend.
+ */
+export function usePlayback(session = null, { direct = false } = {}) {
   const [state, setState] = useState({ is_playing: false, track: null, device: null })
   // The last snapshot from Spotify, stamped with when it was taken.
   const lastPollDataRef = useRef(null)
@@ -129,16 +138,36 @@ export function usePlayback(session = null) {
     reschedulePollRef.current?.()
   }, [holdSeek])
 
+  const directRef = useRef(direct)
+  useLayoutEffect(() => { directRef.current = direct })
+  const directOffUntilRef = useRef(0)
+
+  // The playback state: { ok: true, data } or { ok: false }. Straight from
+  // Spotify when `direct`, else (or when that can't) from the backend.
+  const readState = useCallback(async (background = true) => {
+    if (directRef.current && Date.now() >= directOffUntilRef.current) {
+      const result = await fetchPlaybackDirect(sessionRef.current)
+      if (result?.data) return { ok: true, data: result.data }
+      if (result?.failed) return { ok: false }
+      directOffUntilRef.current = Date.now() + DIRECT_RETRY_MS
+    }
+    try {
+      const res = await apiFetch('/playback/state', { background }, sessionRef.current)
+      if (!res?.ok) return { ok: false }
+      return { ok: true, data: await res.json() }
+    } catch {
+      return { ok: false }
+    }
+  }, [])
+
   // Reconciliation fetch after a control: Spotify needs a moment to apply it.
   const refreshSoon = useCallback((delayMs = 500) => {
     setTimeout(async () => {
-      try {
-        const requestedAt = Date.now()
-        const stateRes = await apiFetch('/playback/state', { background: true }, sessionRef.current)
-        if (stateRes.ok) applySnapshot(await stateRes.json(), requestedAt)
-      } catch { /* the next poll reconciles */ }
+      const requestedAt = Date.now()
+      const result = await readState()
+      if (result.ok) applySnapshot(result.data, requestedAt)
     }, delayMs)
-  }, [applySnapshot])
+  }, [applySnapshot, readState])
 
   useEffect(() => {
     if (!hasSession) return
@@ -175,12 +204,11 @@ export function usePlayback(session = null) {
       inFlight = true
       try {
         const requestedAt = Date.now()
-        const res = await apiFetch('/playback/state', { background: true }, sessionRef.current)
+        const result = await readState()
         if (!mounted) return
-        if (res.ok) {
+        if (result.ok) {
           failures = 0
-          const data = holdSeek(await res.json(), requestedAt)
-          if (!mounted) return
+          const data = holdSeek(result.data, requestedAt)
           if (pollIsNews(data, lastPollDataRef.current, Date.now())) applySnapshot(data, requestedAt, true)
         } else {
           failures++
@@ -207,7 +235,7 @@ export function usePlayback(session = null) {
       document.removeEventListener('visibilitychange', pollNowIfShown)
       window.removeEventListener('focus', pollNowIfShown)
     }
-  }, [hasSession, applySnapshot, holdSeek])
+  }, [hasSession, applySnapshot, holdSeek, readState])
 
   const startPlayback = useCallback(async (body) => {
     const res = await request('/playback/play', {
@@ -342,10 +370,10 @@ export function usePlayback(session = null) {
     }
     // Give Spotify time to process the transfer before refreshing state
     await new Promise(resolve => setTimeout(resolve, 500))
-    const res = await request('/playback/state', {}, sessionRef.current)
-    if (res?.ok) applySnapshot(await res.json())
+    const result = await readState(false)
+    if (result.ok) applySnapshot(result.data)
     return null
-  }, [applySnapshot])
+  }, [applySnapshot, readState])
 
   // Seeks show the new spot at once (#417), so the knob doesn't jump back to
   // the old one while Spotify answers; a failed seek puts the old one back.

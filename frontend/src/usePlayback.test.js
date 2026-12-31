@@ -1146,3 +1146,65 @@ describe('quick skips in a row (#413)', () => {
     expect(result.current.state.track.name).toBe('Track Three')
   })
 })
+
+// #533: each poll used to be one backend function invocation (Vercel Hobby
+// includes 1M a month). With `direct`, the browser asks Spotify itself.
+describe('usePlayback, polling Spotify directly', () => {
+  const SPOTIFY_STATE = {
+    is_playing: true,
+    progress_ms: 45000,
+    device: { id: 'device-id-abc', name: 'My Mac', type: 'Computer', volume_percent: 72 },
+    item: { id: 't1', name: 'Track One', duration_ms: 240000, artists: [{ name: 'Artist A' }], album: { id: 'a1', name: 'Some Album', images: [] } },
+  }
+  const spotifyCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).startsWith('https://api.spotify.com/'))
+  const backendStateCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).includes('/playback/state'))
+
+  beforeEach(async () => {
+    const { resetDirectPlayback } = await import('./lib/spotifyDirect')
+    resetDirectPlayback()
+    localStorage.setItem('spotify_access_token', 'sp-token')
+    localStorage.setItem('spotify_expires_at', String(Date.now() + 3_600_000))
+    fetchMock = vi.fn().mockImplementation((url) => {
+      if (String(url) === 'https://api.spotify.com/v1/me/player') {
+        return Promise.resolve(new Response(JSON.stringify(SPOTIFY_STATE), { status: 200 }))
+      }
+      if (String(url).includes('/playback/state')) {
+        return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      }
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+  })
+  afterEach(() => localStorage.clear())
+
+  it('polls Spotify, not the backend', async () => {
+    vi.useFakeTimers()
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }, { direct: true }))
+    await act(async () => {})
+    expect(result.current.state.track.name).toBe('Track One')
+    await act(async () => { await vi.advanceTimersByTimeAsync(POLL_PLAYING_MS) })
+    expect(spotifyCalls().length).toBe(2)
+    expect(backendStateCalls().length).toBe(0)
+  })
+
+  it('falls back to the backend when Spotify will not take the token', async () => {
+    fetchMock.mockImplementation((url) => {
+      if (String(url).startsWith('https://api.spotify.com/')) return Promise.resolve(new Response('{}', { status: 401 }))
+      if (String(url).includes('/auth/refresh-spotify-token')) return Promise.resolve(new Response('{}', { status: 401 }))
+      if (String(url).includes('/playback/state')) return Promise.resolve({ ok: true, json: async () => PLAYBACK_STATE })
+      return Promise.resolve({ ok: true, status: 204 })
+    })
+    const { result } = renderHook(() => usePlayback({ access_token: 'test-jwt' }, { direct: true }))
+    await act(async () => {})
+    await act(async () => {})
+    expect(backendStateCalls().length).toBe(1)
+    expect(result.current.state.track.name).toBe('Track One')
+  })
+
+  it('without `direct` it keeps using the backend', async () => {
+    renderHook(() => usePlayback({ access_token: 'test-jwt' }))
+    await act(async () => {})
+    expect(spotifyCalls().length).toBe(0)
+    expect(backendStateCalls().length).toBe(1)
+  })
+})

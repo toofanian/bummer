@@ -270,7 +270,11 @@ export default function App() {
     }
     window.location.reload()
   }, [])
-  const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(serviceConnected ? session : null)
+  // Playback is polled straight from Spotify (#533), not for Apple Music.
+  // (The demo answers Spotify's player URL from its fake player.)
+  // Read each render: connecting Apple Music mid-session must switch it off.
+  const directPlayback = localStorage.getItem('music_service_type') !== 'apple_music'
+  const { state: playback, play, playTrack, pause, previousTrack, nextTrack, setVolume, fetchDevices, seek, transferPlayback } = usePlayback(serviceConnected ? session : null, { direct: directPlayback })
   const [pendingPlayIntent, setPendingPlayIntent] = useState(null)
   // Shape: null | { type: 'album'|'track', contextUri?, trackUri?, albumId? }
   const [devicePickerOpen, setDevicePickerOpen] = useState(false)

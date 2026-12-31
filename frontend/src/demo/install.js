@@ -28,6 +28,31 @@ export const DEMO_SESSION = Object.freeze({
 
 const ALBUMS_CACHE_KEY = 'bsi_albums_cache'
 const SPOTIFY_TOKEN_URL = 'https://accounts.spotify.com/api/token'
+// The app polls playback straight from Spotify (#533): the demo answers it
+// from the fake player, in Spotify's shape.
+const SPOTIFY_PLAYER_URL = 'https://api.spotify.com/v1/me/player'
+
+function spotifyPlayerResponse(state) {
+  const track = state?.track
+  if (!track) return new Response(null, { status: 204 })
+  return jsonResponse({
+    status: 200,
+    body: {
+      is_playing: state.is_playing,
+      progress_ms: track.progress_ms,
+      context: state.context_uri ? { uri: state.context_uri } : null,
+      device: state.device,
+      item: {
+        id: track.service_id,
+        ...(track.linked_from_service_id ? { linked_from: { id: track.linked_from_service_id } } : {}),
+        name: track.name,
+        duration_ms: track.duration_ms,
+        artists: (track.artists ?? []).map(name => ({ name })),
+        album: { id: track.album_service_id, name: track.album, images: track.image_url ? [{ url: track.image_url }] : [] },
+      },
+    },
+  })
+}
 // Set by ?demo=onboarding (or the Onboarding button in Settings): show the Spotify
 // setup wizard instead of skipping it. Lasts for the tab.
 const ONBOARDING_KEY = 'bummer_demo_onboarding'
@@ -137,10 +162,11 @@ export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, si
       const t = Date.now()
       return jsonResponse({ status: 200, body: { access_token: `demo-${t}`, refresh_token: `demo-refresh-${t}`, expires_in: 3600, token_type: 'Bearer' } })
     }
-    if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) {
+    const spotifyPlayer = url.href === SPOTIFY_PLAYER_URL && (init.method || 'GET') === 'GET'
+    if (!spotifyPlayer && (url.origin !== base.origin || !url.pathname.startsWith(base.pathname))) {
       return realFetch(input, init)
     }
-    const path = '/' + url.pathname.slice(base.pathname.length)
+    const path = spotifyPlayer ? '/playback/state' : '/' + url.pathname.slice(base.pathname.length)
     const method = init.method || (isRequest ? input.method : 'GET')
     let rawBody = init.body
     if (rawBody === undefined && isRequest && !['GET', 'HEAD'].includes(method)) rawBody = await input.text()
@@ -154,7 +180,11 @@ export function createDemoFetch({ backend, apiBase, realFetch, delayMs = 120, si
     const failure = simulatedFailure(mode, method, path)
     if (failure === 'network') throw new TypeError('Failed to fetch')
     if (failure) return jsonResponse(failure)
-    const res = backend.handle(method, path + url.search, body)
+    const res = backend.handle(method, spotifyPlayer ? path : path + url.search, body)
+    if (spotifyPlayer) {
+      if (res.status !== 200) return jsonResponse(res)
+      return spotifyPlayerResponse(covers && res.body ? await covers.process(res.body) : res.body)
+    }
     // Bitmaps for the demo's SVG covers (#338, see rasterCovers.js).
     if (covers && res.body) return jsonResponse({ ...res, body: await covers.process(res.body) })
     return jsonResponse(res)
