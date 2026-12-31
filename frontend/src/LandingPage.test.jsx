@@ -43,6 +43,12 @@ describe('LandingPage (#368)', () => {
     expect(first.querySelector('p')).toHaveTextContent('No. Bummer uses your streaming service to play your music.')
   })
 
+  it('sizes phone screens inside the bezel, so screenshots are not cropped (#468)', () => {
+    const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8')
+    const rule = css.match(/\.lp-frame--phone \{[^}]*\}/)[0]
+    expect(rule).toMatch(/box-sizing:\s*content-box/)
+  })
+
   it('has no backlog link in the footer', () => {
     render(<LandingPage />)
     const footer = screen.getByRole('navigation', { name: /links/i })
@@ -91,15 +97,15 @@ describe('LandingPage (#368)', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
     const tabs = within(tour).getAllByRole('tab')
-    expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Album', 'Digest'])
+    expect(tabs.map(t => t.textContent)).toEqual(['Home', 'Library', 'Tags', 'Digest'])
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
     const visible = () => within(tour).getAllByRole('tabpanel').filter(p => !p.hasAttribute('inert'))
     expect(visible()).toHaveLength(1)
-    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'home')
+    expect(visible()[0].querySelector('[data-screen]:not([hidden])')).toHaveAttribute('data-screen', 'home-desktop')
 
     fireEvent.click(tabs[2])
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
-    expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'tags')
+    expect(visible()[0].querySelector('[data-screen]:not([hidden])')).toHaveAttribute('data-screen', 'tags')
   })
 
   it('lays the slides side by side in a swipeable scroller, and the tabs follow a swipe', () => {
@@ -134,15 +140,53 @@ describe('LandingPage (#368)', () => {
   it('steps the slideshow with next/previous buttons and arrow keys, wrapping around', () => {
     render(<LandingPage />)
     const tour = document.querySelector('#tour')
-    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hasAttribute('inert')).querySelector('[data-screen]').dataset.screen
+    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hasAttribute('inert')).querySelector('[data-screen]:not([hidden])').dataset.screen
     fireEvent.click(within(tour).getByRole('button', { name: /previous/i }))
     expect(current()).toBe('digest')
     fireEvent.click(within(tour).getByRole('button', { name: /next/i }))
-    expect(current()).toBe('home')
+    expect(current()).toBe('home-desktop')
     fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowRight' })
     expect(current()).toBe('library')
     fireEvent.keyDown(within(tour).getByRole('tablist'), { key: 'ArrowLeft' })
-    expect(current()).toBe('home')
+    expect(current()).toBe('home-desktop')
+  })
+
+  it('switches every tour slide between mobile and desktop screens', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const picker = within(tour).getByRole('radiogroup', { name: 'Device' })
+    const mobile = within(picker).getByRole('radio', { name: 'Mobile' })
+    const desktop = within(picker).getByRole('radio', { name: 'Desktop' })
+    const shown = () => within(tour).getAllByRole('tabpanel').map(p => p.querySelector('[data-screen]:not([hidden])').dataset.screen)
+    expect(desktop).toHaveAttribute('aria-checked', 'true')
+    expect(shown()).toEqual(['home-desktop', 'library', 'tags', 'digest'])
+    fireEvent.click(mobile)
+    expect(mobile).toHaveAttribute('aria-checked', 'true')
+    expect(desktop).toHaveAttribute('aria-checked', 'false')
+    expect(shown()).toEqual(['home', 'library-phone', 'tags-phone', 'digest-phone'])
+  })
+
+  it('starts on mobile screens on a phone', () => {
+    const original = window.matchMedia
+    window.matchMedia = q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })
+    try {
+      render(<LandingPage />)
+      const tour = document.querySelector('#tour')
+      expect(within(tour).getByRole('radio', { name: 'Mobile' })).toHaveAttribute('aria-checked', 'true')
+      const first = within(tour).getAllByRole('tabpanel')[0]
+      expect(first.querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('home')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
+  it('says Home brings up recent and related albums, and the Digest leads with adds and removals', () => {
+    render(<LandingPage />)
+    const [home, , , digest] = within(document.querySelector('#tour')).getAllByRole('tabpanel')
+    expect(home).toHaveTextContent(/recent/i)
+    expect(home).toHaveTextContent(/related/i)
+    expect(home).not.toHaveTextContent('Added, Played, Related and Lost.')
+    expect(digest).toHaveTextContent(/added and removed/i)
   })
 
   it('does not advance the slideshow on its own', () => {

@@ -22,12 +22,17 @@ const NAV = [
 ]
 
 const TOUR = [
-  { screen: 'home', label: 'Home', title: 'Four lists of your albums', body: 'Added, Played, Related and Lost.' },
-  { screen: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
-  { screen: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
-  { screen: 'album', label: 'Album', title: 'Play the whole record', body: 'Plays on your phone, your Mac or a speaker.' },
-  { screen: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
+  { id: 'home', phone: 'home', desktop: 'home-desktop', label: 'Home', title: 'Four lists of your albums', body: 'Your recent albums, and ones related to them.' },
+  { id: 'library', phone: 'library-phone', desktop: 'library', label: 'Library', title: 'Every saved album', body: 'Sort, filter and browse by artist or label.' },
+  { id: 'tags', phone: 'tags-phone', desktop: 'tags', label: 'Tags', title: 'Tags and folders', body: 'Tag albums your way and filter by any tag.' },
+  { id: 'digest', phone: 'digest-phone', desktop: 'digest', label: 'Digest', title: 'What changed in your library', body: 'Albums added and removed, week by week.' },
 ]
+const DEVICES = [
+  { value: 'phone', label: 'Mobile' },
+  { value: 'desktop', label: 'Desktop' },
+]
+// Phones start on the mobile screens, everything else on desktop.
+const startDevice = () => (window.matchMedia?.('(max-width: 767px)').matches ? 'phone' : 'desktop')
 
 const STEPS = [
   {
@@ -76,7 +81,7 @@ const VIDEO = /\.(mp4|webm)$/i
 
 // One screenshot (or clip). Falls back to a labelled placeholder that says
 // which file to add and at what size, until that file exists.
-export function Screen({ screen, className = '' }) {
+export function Screen({ screen, className = '', hidden = false }) {
   const [missing, setMissing] = useState(false)
   const src = `/screenshots/landing/${screen.file}`
   const frame = `lp-frame lp-frame--${screen.device} ${className}`
@@ -110,7 +115,7 @@ export function Screen({ screen, className = '' }) {
   }
 
   return (
-    <figure className={frame} data-screen={screen.id} style={ratio}>
+    <figure className={frame} data-screen={screen.id} style={ratio} hidden={hidden}>
       {media}
     </figure>
   )
@@ -139,6 +144,7 @@ function SectionHead({ label, title, id, children }) {
 // follows the finger and settles on a slide. It never advances on its own.
 function Tour({ screen }) {
   const [index, setIndex] = useState(0)
+  const [device, setDevice] = useState(startDevice)
   const track = useRef(null)
   // While a tab or arrow scrolls the track, the slides it passes are not picks.
   const target = useRef(null)
@@ -174,16 +180,30 @@ function Tour({ screen }) {
         <div role="tablist" aria-label="Screens" className="lp-show-tabs" onKeyDown={onKey}>
           {TOUR.map((t, i) => (
             <button
-              key={t.screen}
+              key={t.id}
               type="button"
               role="tab"
-              id={`lp-tab-${t.screen}`}
+              id={`lp-tab-${t.id}`}
               aria-selected={i === index}
-              aria-controls={`lp-slide-${t.screen}`}
+              aria-controls={`lp-slide-${t.id}`}
               tabIndex={i === index ? 0 : -1}
               onClick={() => go(i)}
             >
               {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="lp-show-tools">
+        <div role="radiogroup" aria-label="Device" className="lp-show-device">
+          {DEVICES.map(d => (
+            <button
+              key={d.value}
+              type="button"
+              role="radio"
+              aria-checked={d.value === device}
+              onClick={() => setDevice(d.value)}
+            >
+              {d.label}
             </button>
           ))}
         </div>
@@ -195,16 +215,17 @@ function Tour({ screen }) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>
         </div>
+        </div>
       </div>
       <div className="lp-show-track" ref={track} onScroll={onScroll}>
       {TOUR.map((t, i) => {
-        const s = screen(t.screen)
+        const s = screen(t[device])
         return (
           <div
-            key={t.screen}
+            key={t.id}
             role="tabpanel"
-            id={`lp-slide-${t.screen}`}
-            aria-labelledby={`lp-tab-${t.screen}`}
+            id={`lp-slide-${t.id}`}
+            aria-labelledby={`lp-tab-${t.id}`}
             inert={i !== index}
             className={`lp-slide lp-slide--${s.device}`}
           >
@@ -214,7 +235,9 @@ function Tour({ screen }) {
               <p className="lp-slide-count">{i + 1} / {TOUR.length}</p>
             </div>
             <div className="lp-slide-media">
-              <Screen screen={s} />
+              {DEVICES.map(d => (
+                <Screen key={d.value} screen={screen(t[d.value])} hidden={d.value !== device} />
+              ))}
             </div>
           </div>
         )
