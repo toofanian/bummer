@@ -202,6 +202,17 @@ describe('DigestView', () => {
     expect(gap.querySelectorAll('.border-dashed')).toHaveLength(2)
   })
 
+  it('names both days when a gap runs into another day (#475)', async () => {
+    const withGap = { ...historyData, gaps: [{ start: '2026-04-13T23:01:00Z', end: '2026-04-15T17:35:00Z' }] }
+    global.fetch = vi.fn((url) => Promise.resolve({ ok: true, json: () => Promise.resolve(
+      url.includes('/digest/history') ? withGap : url.includes('/digest/stats') ? statsData : changelogData) }))
+    render(<DigestView onPlay={() => {}} />)
+    const gap = await screen.findByTestId('history-gap')
+    const day = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short' })
+    const fmt = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    expect(gap).toHaveTextContent(`${day('2026-04-13T23:01:00Z')} ${fmt('2026-04-13T23:01:00Z')} – ${day('2026-04-15T17:35:00Z')} ${fmt('2026-04-15T17:35:00Z')}`)
+  })
+
   it('renders artist profile images in top artists', async () => {
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
