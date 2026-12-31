@@ -35,7 +35,9 @@ def test_encrypts_before_uploading_and_never_uploads_plain_dumps():
     steps = next(iter(data["jobs"].values()))["steps"]
     names = [s.get("name", "") for s in steps]
     encrypt = next(i for i, n in enumerate(names) if "Encrypt" in n)
-    upload = next(i for i, s in enumerate(steps) if "upload-artifact" in s.get("uses", ""))
+    upload = next(
+        i for i, s in enumerate(steps) if "upload-artifact" in s.get("uses", "")
+    )
     assert encrypt < upload
     assert steps[upload]["with"]["path"].endswith(".gpg")
     assert int(steps[upload]["with"]["retention-days"]) <= 30
