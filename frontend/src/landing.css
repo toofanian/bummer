@@ -438,6 +438,7 @@
 .lp-release-older-count { margin-left: auto; color: var(--color-text-dim); font-size: 0.9rem; }
 .lp-release-older > .lp-releases { padding-bottom: 8px; }
 .lp-releases-wrap > .lp-releases, .lp-releases-wrap > .lp-lead { margin-top: 0; }
+.lp-notes-tabs { border-bottom: 1px solid var(--color-border); margin-bottom: -12px; }
 
 /* Tour on phones (kept last so it wins over the slide rules above). */
 @media (max-width: 599px) {

@@ -233,7 +233,7 @@ describe('Release notes page (#382)', () => {
     { version: 'v1.2.1', date: '2026-12-18T23:15:00Z', new: ['New landing page'], fixed: [] },
   ]
   const ROADMAP = [{ label: 'Next', title: 'Tags and discovery', items: ['Tags section'] }]
-  const fetchOk = (releases = RELEASES, roadmap = ROADMAP) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap }) })
+  const fetchOk = (releases = RELEASES, roadmap = ROADMAP, beta = null) => vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases, roadmap, beta }) })
 
   afterEach(() => vi.unstubAllGlobals())
 
@@ -263,11 +263,20 @@ describe('Release notes page (#382)', () => {
     expect(within(nav).getByRole('link', { name: /release notes/i })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('shows the roadmap above the releases', async () => {
-    vi.stubGlobal('fetch', fetchOk())
+  it('has Prod, Beta and Roadmap tabs, opening on Prod (#458)', async () => {
+    vi.stubGlobal('fetch', fetchOk(RELEASES, ROADMAP, { date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] }))
     render(<LandingPage page="releases" />)
-    await screen.findByRole('heading', { name: 'Tags and discovery' })
-    expect(screen.getByText('Up next')).toBeInTheDocument()
+    await screen.findByRole('heading', { name: 'v1.3.0' })
+    const tabs = within(screen.getByRole('tablist', { name: /release notes/i })).getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Prod', 'Beta', 'Roadmap'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('Album plays')).toBeNull()
+    expect(screen.queryByText('Tags section')).toBeNull()
+    fireEvent.click(tabs[1])
+    expect(screen.getByText('Album plays')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'v1.3.0' })).toBeNull()
+    fireEvent.click(tabs[2])
+    expect(screen.getByRole('heading', { name: 'Tags and discovery' })).toBeInTheDocument()
     expect(screen.getByText('Tags section')).toBeInTheDocument()
   })
 

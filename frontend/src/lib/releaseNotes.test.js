@@ -8,7 +8,7 @@ const RELEASES = [
 describe('fetchReleaseNotes', () => {
   it('reads GET /release-notes from the API base', async () => {
     const fetchFn = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: RELEASES }) })
-    await expect(fetchReleaseNotes({ apiBase: '/api/', fetchFn })).resolves.toEqual({ releases: RELEASES, roadmap: [] })
+    await expect(fetchReleaseNotes({ apiBase: '/api/', fetchFn })).resolves.toEqual({ releases: RELEASES, roadmap: [], beta: null })
     expect(fetchFn).toHaveBeenCalledWith('/api/release-notes')
   })
 
@@ -46,6 +46,24 @@ describe('roadmap', () => {
       { label: 'Next', title: 'Tags and discovery', items: ['Tags section'] },
       { label: null, title: 'Apple Music', items: [] },
     ])
+  })
+})
+
+describe('beta (#458)', () => {
+  it('reads what is on beta, grouped like a release', async () => {
+    const fetchFn = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ releases: [], beta: { date: '2026-12-27T19:50:00Z', new: ['Album plays', 3], fixed: null } }),
+    })
+    const { beta } = await fetchReleaseNotes({ apiBase: '', fetchFn })
+    expect(beta).toEqual({ date: '2026-12-27T19:50:00Z', new: ['Album plays'], improved: [], fixed: [] })
+  })
+
+  it('is null when beta has nothing new or the answer has no beta', async () => {
+    const empty = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: [], beta: { new: [], improved: [], fixed: [] } }) })
+    expect((await fetchReleaseNotes({ apiBase: '', fetchFn: empty })).beta).toBeNull()
+    const none = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ releases: [] }) })
+    expect((await fetchReleaseNotes({ apiBase: '', fetchFn: none })).beta).toBeNull()
   })
 })
 

@@ -28,6 +28,13 @@ GITHUB = [
         "body": "### New\n- Not yet\n",
     },
     {
+        "tag_name": "beta",
+        "published_at": "2026-12-27T19:50:00Z",
+        "draft": False,
+        "prerelease": True,
+        "body": "### New\n- Album plays\n\n### Fixed\n- Tag sheet scroll\n",
+    },
+    {
         "tag_name": "v1.2.1",
         "published_at": "2026-12-18T23:15:00Z",
         "draft": False,
@@ -211,3 +218,25 @@ def test_split_milestone_title(title, expected):
 )
 def test_parse_body(body, expected):
     assert release_notes.parse_body(body) == expected
+
+
+def test_beta_section_comes_from_the_beta_prerelease():
+    with patch.object(release_notes.requests, "get", side_effect=fake_github()):
+        res = client.get("/release-notes")
+    assert res.json()["beta"] == {
+        "date": "2026-12-27T19:50:00Z",
+        "new": ["Album plays"],
+        "improved": [],
+        "fixed": ["Tag sheet scroll"],
+    }
+    versions = [r["version"] for r in res.json()["releases"]]
+    assert "beta" not in versions
+
+
+def test_beta_is_null_when_beta_matches_production():
+    releases = [r for r in GITHUB if r["tag_name"] != "beta"]
+    with patch.object(
+        release_notes.requests, "get", side_effect=fake_github(releases=releases)
+    ):
+        res = client.get("/release-notes")
+    assert res.json()["beta"] is None

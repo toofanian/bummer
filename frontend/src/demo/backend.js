@@ -95,6 +95,14 @@ const DEMO_RELEASES = [
   },
 ]
 
+// What's on beta but not yet released (#458).
+const DEMO_BETA = {
+  date: '2026-12-27T19:50:00Z',
+  new: ['Album plays counted from what you actually listened to'],
+  improved: ['Tags in the Library filter', 'Gaps in listening history shown in Digest'],
+  fixed: ['Lists inside a bottom sheet scroll on the phone'],
+}
+
 const DEMO_ROADMAP = [
   { label: 'Next', title: 'Tags', items: ['Tags in the Library filter, combined with genres, decades and rotation'] },
   { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
@@ -447,7 +455,7 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
     ['GET', '/health', () => ok({ status: 'ok', sha: 'demo' })],
 
     // release notes (#382): fixed sample entries and roadmap; the real ones come from GitHub.
-    ['GET', '/release-notes', () => ok({ releases: DEMO_RELEASES, roadmap: DEMO_ROADMAP })],
+    ['GET', '/release-notes', () => ok({ releases: DEMO_RELEASES, roadmap: DEMO_ROADMAP, beta: DEMO_BETA })],
 
     // auth
     ['GET', '/auth/spotify-status', () => (state.spotifyConnected === false

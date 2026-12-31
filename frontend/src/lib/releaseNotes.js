@@ -53,7 +53,13 @@ export async function fetchReleaseNotes({ apiBase = API, fetchFn = (...a) => fet
   const roadmap = (Array.isArray(data?.roadmap) ? data.roadmap : [])
     .filter(m => m && typeof m.title === 'string' && m.title)
     .map(m => ({ label: typeof m.label === 'string' ? m.label : null, title: m.title, items: strings(m.items) }))
-  return { releases, roadmap }
+  // What's on beta but not yet released (#458): null when beta matches production.
+  const b = data?.beta
+  const beta = b && typeof b === 'object'
+    ? { date: typeof b.date === 'string' ? b.date : null, new: strings(b.new), improved: strings(b.improved), fixed: strings(b.fixed) }
+    : null
+  const hasBeta = beta && (beta.new.length || beta.improved.length || beta.fixed.length)
+  return { releases, roadmap, beta: hasBeta ? beta : null }
 }
 
 const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -64,18 +70,18 @@ export function formatReleaseDate(iso) {
   return Number.isNaN(d.getTime()) ? '' : DATE.format(d)
 }
 
-// { releases: null while loading, [] when none, roadmap, failed: true on error }.
+// { releases: null while loading, [] when none, roadmap, beta, failed: true on error }.
 // Loads once `enabled` turns true (Settings asks only when the sheet opens).
 export function useReleaseNotes(enabled = true) {
-  const [state, setState] = useState({ releases: null, roadmap: [], failed: false })
+  const [state, setState] = useState({ releases: null, roadmap: [], beta: null, failed: false })
   const [started, setStarted] = useState(false)
   if (enabled && !started) setStarted(true)
   useEffect(() => {
     if (!started) return undefined
     let live = true
     fetchReleaseNotes()
-      .then(({ releases, roadmap }) => { if (live) setState({ releases, roadmap, failed: false }) })
-      .catch(() => { if (live) setState({ releases: [], roadmap: [], failed: true }) })
+      .then(({ releases, roadmap, beta }) => { if (live) setState({ releases, roadmap, beta, failed: false }) })
+      .catch(() => { if (live) setState({ releases: [], roadmap: [], beta: null, failed: true }) })
     return () => { live = false }
   }, [started])
   return state
