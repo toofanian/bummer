@@ -5,6 +5,7 @@ Replaces seven first-load requests (/library/albums, /collections,
 /library/listen-counts) and reads the library cache once instead of twice.
 """
 
+import pytest
 from fastapi.testclient import TestClient
 
 from auth_middleware import get_authed_db, get_current_user
@@ -108,8 +109,20 @@ DATA = {
 }
 
 
+_service_db = [None]
+
+
+@pytest.fixture(autouse=True)
+def _service_db_is_the_fake(monkeypatch):
+    # music_tokens is read with the service key (#519): same fake data.
+    import routers.startup as startup_module
+
+    monkeypatch.setattr(startup_module, "get_service_db", lambda: _service_db[0])
+
+
 def _setup(data=DATA, broken=()):
     db = FakeDB(data, broken)
+    _service_db[0] = db
     app.dependency_overrides[get_authed_db] = lambda: db
     app.dependency_overrides[get_current_user] = lambda: USER
     return db
