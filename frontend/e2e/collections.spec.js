@@ -1,6 +1,6 @@
 // Tags (UI name for collections) and folders, managed from the Library
 // filter (#263).
-import { test, expect, openCollections, openLibrary, albumRow, albumRows, albumPage, waitForSaved, tagRow, tagMenu, newFromFilter, filterTree } from './fixtures'
+import { test, expect, openCollections, openLibrary, albumRow, albumRows, waitForSaved, tagRow, tagMenu, newFromFilter, filterTree } from './fixtures'
 
 const hasCollection = name => state => state.collections.some(c => c.name === name)
 
