@@ -195,3 +195,38 @@ describe('sortLabelGroups', () => {
     expect(names('era')).toEqual(['Beta', 'Alpha', 'Charlie', 'Unknown'])
   })
 })
+
+describe('label name cache (#496)', () => {
+  it('normalizes each spelling once: the same answer object for the same input', () => {
+    expect(normalizeLabel('Warp Records')).toBe(normalizeLabel('Warp Records'))
+    expect(normalizeLabel('Warp Records')).toEqual({ key: 'warp', name: 'Warp' })
+  })
+
+  it('splitLabels hands out its own copy each time', () => {
+    const a = splitLabels('Warp / Bleep')
+    a.push('x')
+    expect(splitLabels('Warp / Bleep')).toEqual(['Warp', 'Bleep'])
+  })
+})
+
+describe('groupByLabel reuse (#496)', () => {
+  const albums = [
+    { service_id: 'a', name: 'A', artists: ['X'], label: 'Warp Records' },
+    { service_id: 'b', name: 'B', artists: ['Y'], label: 'Warp' },
+  ]
+  it('groups the same list once for the same aliases, handing out its own array', () => {
+    const aliases = {}
+    const first = groupByLabel(albums, aliases)
+    const again = groupByLabel(albums, aliases)
+    expect(again).not.toBe(first)
+    expect(again[0]).toBe(first[0])
+    first.pop()
+    expect(groupByLabel(albums, aliases)).toHaveLength(1)
+  })
+  it('groups afresh for a new list or other aliases', () => {
+    const aliases = {}
+    const first = groupByLabel(albums, aliases)
+    expect(groupByLabel([...albums], aliases)[0]).not.toBe(first[0])
+    expect(groupByLabel(albums, { warp: 'Bleep' })[0].name).toBe('Bleep')
+  })
+})
