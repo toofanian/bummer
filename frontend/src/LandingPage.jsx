@@ -60,11 +60,11 @@ const FAQ = [
   },
   {
     q: 'What does Bummer keep about me?',
-    a: 'Only what you add: tags, rotation and plays. No ads, no tracking. Export it all as CSV any time.',
+    a: 'Your Google email, what you add, your plays and, if you connect a service, a copy of your library. No ads, no outside trackers. Export it any time.',
   },
   {
     q: 'Which services and plans work?',
-    a: 'For playing, Spotify Premium today. Apple Music soon.',
+    a: 'For playing, Spotify Premium today, plus a free Spotify developer app (a few minutes to set up). Apple Music soon.',
   },
   {
     q: 'Which devices does it work on?',
@@ -486,6 +486,7 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
           <div>
             <Logo />
             <p className="lp-footer-tag">The death of shuffle.</p>
+            <p className="lp-footer-note">Not affiliated with Spotify or Apple.</p>
           </div>
           <nav aria-label="Links" className="lp-footer-links">
             <a href={APP_URL}>Open Bummer</a>

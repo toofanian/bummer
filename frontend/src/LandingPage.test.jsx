@@ -242,7 +242,27 @@ describe('LandingPage (#368)', () => {
   it('folds the data commitments into one FAQ answer', () => {
     render(<LandingPage />)
     expect(screen.getByText(/what does bummer keep about me/i)).toBeInTheDocument()
-    expect(screen.getByText(/no ads, no tracking/i)).toBeInTheDocument()
+    expect(screen.getByText(/no ads, no outside trackers/i)).toBeInTheDocument()
+  })
+
+  // Launch review (#514): the FAQ says what is really kept, export is JSON,
+  // connecting Spotify needs a developer app, and no Spotify endorsement.
+  it('the data answer is accurate: account, library copy, JSON export (#514)', () => {
+    render(<LandingPage />)
+    const text = document.body.textContent
+    expect(text).not.toMatch(/Only what you add/)
+    expect(text).not.toMatch(/CSV/)
+    expect(text).toMatch(/copy of your library/i)
+  })
+
+  it('says playing needs a Spotify developer app, before setup (#514)', () => {
+    render(<LandingPage />)
+    expect(screen.getByText(/developer app/i)).toBeInTheDocument()
+  })
+
+  it('says Bummer is not affiliated with Spotify (#514)', () => {
+    render(<LandingPage />)
+    expect(screen.getByText(/not affiliated with Spotify/i)).toBeInTheDocument()
   })
 
   it('a streaming service is optional: only Google to start, a service brings your library and plays (#397)', () => {
