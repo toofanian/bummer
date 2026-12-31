@@ -36,7 +36,7 @@ describe('SettingsPage', () => {
     it('offers to connect one when none is connected', () => {
       const onConnectService = vi.fn()
       render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected={false} onConnectService={onConnectService} />)
-      const row = screen.getByText('Streaming service').closest('[data-settings-row]')
+      const row = screen.getByText('Streaming service').closest('[data-settings-tile]')
       expect(row).toHaveTextContent('Not connected')
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
       expect(onConnectService).toHaveBeenCalled()
@@ -45,7 +45,7 @@ describe('SettingsPage', () => {
     it('names the connected service and disconnects only after a second tap', async () => {
       const onDisconnectService = vi.fn().mockResolvedValue()
       render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected onDisconnectService={onDisconnectService} />)
-      const row = screen.getByText('Streaming service').closest('[data-settings-row]')
+      const row = screen.getByText('Streaming service').closest('[data-settings-tile]')
       expect(row).toHaveTextContent('Spotify')
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
       expect(onDisconnectService).not.toHaveBeenCalled()
@@ -327,11 +327,13 @@ describe('SettingsPage', () => {
       expect(screen.getByTestId('settings-header')).toHaveTextContent('0Albums')
     })
 
-    it('names rows in the display font with an amber icon', () => {
+    it('shows each item as a tile: amber icon on top, name in the display font below (#493)', () => {
       page()
-      const row = screen.getByRole('button', { name: 'Export library' }).closest('[data-settings-row]')
-      expect(row.querySelector('[data-settings-title]').className).toMatch(/font-display/)
-      expect(row.querySelector('[data-settings-icon]').className).toMatch(/text-accent/)
+      const tile = screen.getByRole('button', { name: 'Export library' })
+      expect(tile).toHaveAttribute('data-settings-tile')
+      expect(tile.querySelector('[data-settings-title]').className).toMatch(/font-display/)
+      expect(tile.querySelector('[data-settings-icon]').className).toMatch(/text-accent/)
+      expect(tile.firstElementChild).toHaveAttribute('data-settings-icon')
     })
 
     it('has no section headings or rounded groups', () => {
@@ -376,20 +378,19 @@ describe('SettingsPage', () => {
       expect(e.prompt).toHaveBeenCalled()
     })
 
-    it('rows are one column, and the whole row is the tap', () => {
+    it('tiles sit two to a row, and the whole tile is the tap (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByTestId('settings-rows').className).not.toMatch(/grid-cols-2/)
-      const btn = screen.getByRole('button', { name: /export library/i })
-      expect(btn).toHaveAttribute('data-settings-row')
+      expect(screen.getByTestId('settings-tiles').className).toMatch(/grid-cols-2/)
+      expect(screen.getByRole('button', { name: /export library/i })).toHaveAttribute('data-settings-tile')
     })
   })
 
   describe('desktop', () => {
     beforeEach(() => resetInstallPromptForTests())
 
-    it('lays rows out in two columns', () => {
+    it('lays tiles out four to a row (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByTestId('settings-rows').className).toMatch(/grid-cols-2/)
+      expect(screen.getByTestId('settings-tiles').className).toMatch(/grid-cols-4/)
     })
 
     it('is left-aligned, not a centered column', () => {
@@ -397,11 +398,16 @@ describe('SettingsPage', () => {
       expect(screen.getByTestId('settings-page').className).not.toMatch(/mx-auto/)
     })
 
-    it('gives each action a real button with a short label', () => {
+    it('makes the whole tile the button, named by the item, with no separate small button (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('button', { name: 'Export library' })).toHaveTextContent(/^Export$/)
-      expect(screen.getByRole('button', { name: 'Log out' })).toHaveTextContent(/^Log out$/)
-      expect(screen.getByRole('link', { name: 'Send feedback' })).toHaveTextContent(/Open/)
+      const exp = screen.getByRole('button', { name: 'Export library' })
+      expect(exp).toHaveAttribute('data-settings-tile')
+      expect(exp).toHaveTextContent('Export library')
+      expect(screen.getByRole('button', { name: 'Log out' })).toHaveAttribute('data-settings-tile')
+      const feedback = screen.getByRole('link', { name: /send feedback/i })
+      expect(feedback).toHaveAttribute('data-settings-tile')
+      expect(feedback).toHaveAttribute('target', '_blank')
+      expect(screen.queryByRole('button', { name: /^export$/i })).toBeNull()
     })
 
     it('has no install row when the browser offers no install prompt', () => {
@@ -603,12 +609,6 @@ describe('SettingsPage', () => {
       await screen.findByRole('dialog', { name: /release notes/i })
       fireEvent.click(screen.getByRole('button', { name: /done/i }))
       await waitFor(() => expect(screen.queryByRole('dialog', { name: /release notes/i })).not.toBeInTheDocument())
-    })
-
-    it('has a View button on desktop', async () => {
-      answerReleases()
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByRole('button', { name: /release notes/i })).toHaveTextContent('View')
     })
 
     it('stays quiet when the notes cannot load', async () => {

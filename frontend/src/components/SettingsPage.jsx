@@ -1,7 +1,7 @@
 import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, DesktopRow, Chevron } from './SettingsList'
+import { SettingsTiles, SettingsTile } from './SettingsTiles'
 import SettingsHeader from './SettingsHeader'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useInstallPrompt } from '../lib/installPrompt'
@@ -9,7 +9,7 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, ExternalIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
+import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
 
 // Already running from the Home Screen (or as an installed desktop app):
 // nothing to install.
@@ -40,29 +40,20 @@ function getInstallInstructions() {
 
 // Streaming service (#433): connect one, or disconnect Spotify (asked twice;
 // the library and tags stay).
-function ServiceRow({ connected, onConnect, onDisconnect }) {
+function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   if (!connected) {
-    return (
-      <SettingsRow
-        icon={<SpeakerIcon />}
-        title="Streaming service"
-        subtitle="Not connected"
-        action="Connect"
-        trailing={<Chevron />}
-        onClick={onConnect}
-      />
-    )
+    return <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service" subtitle="Not connected" onClick={onConnect} />
   }
   if (confirming) {
     return (
-      <DesktopRow icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify">
+      <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service">
         <button
           type="button"
           disabled={busy}
           onClick={async () => { setBusy(true); try { await onDisconnect() } finally { setBusy(false) } }}
-          className="min-h-9 px-3 rounded-lg border-none bg-surface-2 text-sm font-semibold text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 cursor-pointer disabled:opacity-60"
+          className="h-8 px-3 rounded border-none bg-surface-2 text-[13px] font-semibold text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 cursor-pointer disabled:opacity-60"
         >
           Disconnect
         </button>
@@ -70,23 +61,14 @@ function ServiceRow({ connected, onConnect, onDisconnect }) {
           type="button"
           disabled={busy}
           onClick={() => setConfirming(false)}
-          className="min-h-9 px-3 rounded-lg border-none bg-transparent text-sm font-semibold text-text cursor-pointer"
+          className="h-8 px-2 rounded border-none bg-transparent text-[13px] font-semibold text-text cursor-pointer"
         >
           Keep
         </button>
-      </DesktopRow>
+      </SettingsTile>
     )
   }
-  return (
-    <SettingsRow
-      icon={<SpeakerIcon />}
-      title="Streaming service"
-      subtitle="Spotify"
-      action="Disconnect"
-      trailing={<Chevron />}
-      onClick={() => setConfirming(true)}
-    />
-  )
+  return <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify" onClick={() => setConfirming(true)} />
 }
 
 function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService }) {
@@ -136,18 +118,19 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   if (!isInstalled()) {
     if (installPrompt.available) {
       install = (
-        <SettingsRow
+        <SettingsTile
+          desktop={desktop}
           aria-label="Install app"
           icon={<AddToHomeIcon />}
           title="Install Bummer"
-          action="Install"
-          trailing={<Chevron />}
           onClick={installPrompt.install}
         />
       )
     } else if (!desktop) {
       install = (
-        <SettingsInfo
+        <SettingsTile
+          desktop={desktop}
+          info
           icon={<AddToHomeIcon />}
           title="Install Bummer"
           subtitle={getInstallInstructions()}
@@ -157,7 +140,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   }
 
   return (
-    <SettingsLayout desktop={desktop}>
+    <>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
         <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
           <SettingsHeader
@@ -166,80 +149,58 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
             desktop={desktop}
           />
 
-          <div
-            data-testid="settings-rows"
-            className={desktop ? 'grid grid-cols-2 gap-x-12 px-8 pt-2' : 'flex flex-col px-4 pt-1'}
-          >
-
-            {install && <SettingsSection>{install}</SettingsSection>}
+          <SettingsTiles data-testid="settings-tiles" desktop={desktop}>
+            {install}
 
             {(serviceConnected ? onDisconnectService : onConnectService) && (
-              <SettingsSection>
-                <ServiceRow connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
-              </SettingsSection>
+              <ServiceTile desktop={desktop} connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
             )}
 
-            <SettingsSection>
-              <SettingsRow
-                icon={<DownloadIcon />}
-                title="Export library"
-                action="Export"
-                subtitle="Albums and tags as one JSON file"
-                trailing={<Chevron />}
-                onClick={() => setExportOpen(true)}
-              />
-            </SettingsSection>
+            <SettingsTile
+              desktop={desktop}
+              icon={<DownloadIcon />}
+              title="Export library"
+              subtitle="Albums and tags as one JSON file"
+              onClick={() => setExportOpen(true)}
+            />
 
             {onStartTour && (
-              <SettingsSection>
-                <SettingsRow
-                  data-tour="help"
-                  icon={<CompassIcon />}
-                  title="Take the tour"
-                  action="Start"
-                  subtitle="A quick walk through the app"
-                  trailing={<Chevron />}
-                  onClick={onStartTour}
-                />
-              </SettingsSection>
+              <SettingsTile
+                desktop={desktop}
+                data-tour="help"
+                icon={<CompassIcon />}
+                title="Take the tour"
+                subtitle="A quick walk through the app"
+                onClick={onStartTour}
+              />
             )}
 
-            <SettingsSection>
-              <SettingsRow
-                icon={<NotesIcon />}
-                title="Release notes"
-                action="View"
-                subtitle="What's new and what's next"
-                trailing={<Chevron />}
-                onClick={() => setNotesOpen(true)}
-              />
-            </SettingsSection>
+            <SettingsTile
+              desktop={desktop}
+              icon={<NotesIcon />}
+              title="Release notes"
+              subtitle="What's new and what's next"
+              onClick={() => setNotesOpen(true)}
+            />
 
-            <SettingsSection>
-              <SettingsRow
-                icon={<QuestionIcon />}
-                title="How it works"
-                action="Read"
-                subtitle="Plays, Home, genres and more"
-                trailing={<Chevron />}
-                onClick={() => setHowOpen(true)}
-              />
-            </SettingsSection>
+            <SettingsTile
+              desktop={desktop}
+              icon={<QuestionIcon />}
+              title="How it works"
+              subtitle="Plays, Home, genres and more"
+              onClick={() => setHowOpen(true)}
+            />
 
-            <SettingsSection>
-              <SettingsRow
-                icon={<ChatIcon />}
-                title="Send feedback"
-                subtitle="Ideas and bugs, on GitHub"
-                trailing={<ExternalIcon />}
-                href="https://github.com/toofanian/bummer/discussions"
-              />
-            </SettingsSection>
+            <SettingsTile
+              desktop={desktop}
+              icon={<ChatIcon />}
+              title="Send feedback"
+              subtitle="Ideas and bugs, on GitHub"
+              href="https://github.com/toofanian/bummer/discussions"
+            />
 
-            <SettingsSection>
-              <SettingsRow icon={<SignOutIcon />} title="Log out" action="Log out" trailing={<Chevron />} onClick={onLogout} />
-            </SettingsSection>
-          </div>
+            <SettingsTile desktop={desktop} icon={<SignOutIcon />} title="Log out" onClick={onLogout} />
+          </SettingsTiles>
 
           <div
             data-testid="settings-footer"
@@ -327,7 +288,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
           </div>
         )}
       </div>
-    </SettingsLayout>
+    </>
   )
 }
 
