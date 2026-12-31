@@ -47,32 +47,58 @@ describe('TagPicker', () => {
     expect(h.onClose).not.toHaveBeenCalled()
   })
 
-  it('searches tags', () => {
+  it('one field finds a tag and makes one (#462)', () => {
     renderPicker()
-    fireEvent.change(screen.getByPlaceholderText('Find a tag…'), { target: { value: 'sun' } })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    expect(field).toHaveAttribute('placeholder', 'Search tags')
+    expect(field).toHaveAttribute('enterkeyhint', 'done')
+    // No second "new tag" box anywhere.
+    expect(screen.queryByRole('button', { name: 'New tag' })).not.toBeInTheDocument()
+    fireEvent.change(field, { target: { value: 'sun' } })
     expect(screen.queryByRole('checkbox', { name: 'Run club' })).not.toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Sunday coffee' })).toBeInTheDocument()
   })
 
-  it('makes a new tag from the search text', () => {
+  it('a visible Create button, right under the field, makes the typed tag', () => {
     const h = renderPicker()
-    fireEvent.change(screen.getByPlaceholderText('Find a tag…'), { target: { value: 'Late night' } })
-    fireEvent.click(screen.getByRole('button', { name: 'New tag “Late night”' }))
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    fireEvent.change(field, { target: { value: 'Late night' } })
+    const create = screen.getByRole('button', { name: 'Create tag “Late night”' })
+    // Above the list, so the phone keyboard never covers it.
+    expect(create.compareDocumentPosition(screen.getByTestId('tag-picker-list')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(create)
     expect(h.onCreate).toHaveBeenCalledWith('Late night')
+    expect(field).toHaveValue('')
   })
 
-  it('asks for a name when New tag is pressed with no search text', () => {
+  it('says nothing matches only while searching, not when folders are closed', () => {
+    render(<TagPicker album={album} collections={[{ id: 't3', name: 'Rainy' }]} tree={{ folders: [{ kind: 'folder', id: 'f1', name: 'Moods', children: [{ kind: 'tag', id: 't3', name: 'Rainy' }] }], tags: [] }} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByText('No tags match.')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'zzz' } })
+    expect(screen.getByText('No tags match.')).toBeInTheDocument()
+  })
+
+  it('Enter makes the typed tag too', () => {
     const h = renderPicker()
-    fireEvent.click(screen.getByRole('button', { name: 'New tag' }))
-    const input = screen.getByPlaceholderText('New tag name')
-    fireEvent.change(input, { target: { value: 'Car' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
+    const field = screen.getByRole('textbox', { name: 'Search tags' })
+    fireEvent.change(field, { target: { value: 'Car' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
     expect(h.onCreate).toHaveBeenCalledWith('Car')
+  })
+
+  it('no Create button when a tag already has that name: pick it instead', () => {
+    const h = renderPicker()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'sunday COFFEE' } })
+    expect(screen.queryByRole('button', { name: /^Create tag/ })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search tags' }), { key: 'Enter' })
+    expect(h.onCreate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sunday coffee' }))
+    expect(h.onToggle).toHaveBeenCalledWith('t2', true)
   })
 
   it('closes on Escape and on a click outside', () => {
     const h = renderPicker()
-    fireEvent.keyDown(screen.getByPlaceholderText('Find a tag…'), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search tags' }), { key: 'Escape' })
     expect(h.onClose).toHaveBeenCalledTimes(1)
     fireEvent.pointerDown(screen.getByTestId('tag-picker-backdrop'))
     expect(h.onClose).toHaveBeenCalledTimes(2)
@@ -125,17 +151,24 @@ describe('TagPicker with the tag tree (#354)', () => {
   it('a new tag shows open under No folder', () => {
     const onCreate = vi.fn()
     const { rerender } = render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={onCreate} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find a tag' }), { target: { value: 'Gym' } })
-    fireEvent.click(screen.getByRole('button', { name: 'New tag “Gym”' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'Gym' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create tag “Gym”' }))
     expect(onCreate).toHaveBeenCalledWith('Gym')
     const withGym = { ...tree, tags: [...tree.tags, { kind: 'tag', id: 't9', name: 'Gym' }] }
     rerender(<TagPicker album={album} collections={[...all, { id: 't9', name: 'Gym' }]} tree={withGym} albumCollectionMap={{ a1: ['t9'] }} onToggle={vi.fn()} onCreate={onCreate} onClose={vi.fn()} />)
     expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked()
   })
 
-  it('search keeps the folders of the tags that match', () => {
+  it('search shows each match on one line, its folders as a breadcrumb (#462)', () => {
     render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
-    fireEvent.change(screen.getByRole('textbox', { name: 'Find a tag' }), { target: { value: 'sun' } })
-    expect(rows()).toEqual(['Moods', 'Calm', 'Sunday coffee'])
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'sun' } })
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['Sunday coffee'])
+    const row = screen.getAllByTestId('tag-picker-row')[0]
+    expect(within(row).getByTestId('tag-path')).toHaveTextContent('Moods›Calm')
+    // No folder rows while searching; loose tags have no breadcrumb.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'r' } })
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['Run club', 'Rainy'])
+    expect(screen.queryByRole('button', { name: 'Moods' })).toBeNull()
+    expect(within(screen.getAllByTestId('tag-picker-row')[0]).queryByTestId('tag-path')).toBeNull()
   })
 })
