@@ -251,7 +251,7 @@
     var(--color-bg); }
 
 /* Tour: slideshow */
-.lp-show { margin-top: 0; }
+.lp-show { margin-top: 32px; }
 .lp-show-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   border-bottom: 1px solid var(--color-border);
@@ -277,7 +277,7 @@
 .lp-show-arrows button:hover { border-color: var(--color-accent); color: var(--color-accent-text); }
 .lp-show-arrows svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 599px) { .lp-show-arrows { display: none; } }
-.lp-slide { display: grid; gap: 20px; }
+.lp-slide { display: grid; gap: 20px; touch-action: pan-y; }
 .lp-slide[hidden] { display: none; }
 .lp-slide-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
 .lp-slide-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-text-dim); margin-top: 12px; }

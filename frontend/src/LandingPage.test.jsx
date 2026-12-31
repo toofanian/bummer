@@ -42,11 +42,11 @@ describe('LandingPage (#368)', () => {
     expect(within(footer).queryByRole('link', { name: /backlog/i })).toBeNull()
   })
 
-  it('opens the tour straight on the slideshow, with no section heading', () => {
+  it('heads the tour with an album-first title, not a generic one', () => {
     render(<LandingPage />)
-    const tour = screen.getByRole('region', { name: 'Tour' })
+    const tour = screen.getByRole('region', { name: 'Built around the album.' })
     expect(tour.id).toBe('tour')
-    expect(within(tour).queryByRole('heading', { level: 2 })).toBeNull()
+    expect(within(tour).getByRole('heading', { level: 2 })).toHaveTextContent('Built around the album.')
     expect(tour).not.toHaveTextContent(/the main screens/i)
   })
 
@@ -93,6 +93,28 @@ describe('LandingPage (#368)', () => {
     fireEvent.click(tabs[2])
     expect(tabs[2]).toHaveAttribute('aria-selected', 'true')
     expect(visible()[0].querySelector('[data-screen]')).toHaveAttribute('data-screen', 'tags')
+  })
+
+  it('swipes between slides on touch, ignoring vertical scrolls and short drags', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const current = () => within(tour).getAllByRole('tabpanel').find(p => !p.hidden)
+    const swipe = (dx, dy = 0) => {
+      const el = current()
+      fireEvent.touchStart(el, { touches: [{ clientX: 200, clientY: 300 }] })
+      fireEvent.touchEnd(el, { changedTouches: [{ clientX: 200 + dx, clientY: 300 + dy }] })
+    }
+    const shown = () => current().querySelector('[data-screen]').dataset.screen
+    swipe(-120)
+    expect(shown()).toBe('library')
+    swipe(120)
+    expect(shown()).toBe('home')
+    swipe(120)
+    expect(shown()).toBe('digest')
+    swipe(-20)
+    expect(shown()).toBe('digest')
+    swipe(-80, 200)
+    expect(shown()).toBe('digest')
   })
 
   it('steps the slideshow with next/previous buttons and arrow keys, wrapping around', () => {

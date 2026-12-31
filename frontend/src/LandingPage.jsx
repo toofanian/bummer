@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
 import { formatReleaseDate, groupByMajor, releaseCount, useReleaseNotes } from './lib/releaseNotes.js'
 import { pageFor } from './landing/pageFor.js'
@@ -124,11 +124,11 @@ function OpenButton({ className = '' }) {
   return <a href={APP_URL} className={`lp-button lp-button--primary ${className}`}>Open Bummer</a>
 }
 
-function SectionHead({ label, title, children }) {
+function SectionHead({ label, title, id, children }) {
   return (
     <header className="lp-section-head">
       <p className="lp-label">{label}</p>
-      <h2 className="lp-h2">{title}</h2>
+      <h2 className="lp-h2" id={id}>{title}</h2>
       {children && <p className="lp-lead">{children}</p>}
     </header>
   )
@@ -142,6 +142,23 @@ function Tour({ screen }) {
   const onKey = e => {
     if (e.key === 'ArrowRight') go(index + 1)
     else if (e.key === 'ArrowLeft') go(index - 1)
+  }
+  // Swipe left/right on a slide to step through. Mostly-vertical drags are
+  // page scrolls and short ones are taps, so both are left alone.
+  const touch = useRef(null)
+  const onTouchStart = e => {
+    const t = e.touches[0]
+    touch.current = { x: t.clientX, y: t.clientY }
+  }
+  const onTouchEnd = e => {
+    const start = touch.current
+    touch.current = null
+    const t = e.changedTouches[0]
+    if (!start || !t) return
+    const dx = t.clientX - start.x
+    const dy = t.clientY - start.y
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return
+    go(dx < 0 ? index + 1 : index - 1)
   }
 
   return (
@@ -182,6 +199,8 @@ function Tour({ screen }) {
             aria-labelledby={`lp-tab-${t.screen}`}
             hidden={i !== index}
             className={`lp-slide lp-slide--${s.device}`}
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
           >
             <div className="lp-slide-text">
               <h3 className="lp-h3">{t.title}</h3>
@@ -320,8 +339,9 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
             </div>
           </div>
 
-          <section id="tour" aria-label="Tour" className="lp-section lp-section--alt">
+          <section id="tour" aria-labelledby="lp-tour-title" className="lp-section lp-section--alt">
             <div className="lp-wrap">
+              <SectionHead label="Tour" title="Built around the album." id="lp-tour-title" />
               <Tour screen={screen} />
             </div>
           </section>
