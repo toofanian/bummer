@@ -264,20 +264,19 @@ describe('SettingsPage', () => {
       { service_id: 'mid', name: 'Mid', image_url: 'mid.jpg', added_at: '2024-06-01T00:00:00Z' },
     ]
     const collections = [{ id: 't1' }, { id: 't2' }]
-    const folders = [{ id: 'f1' }]
     const page = (props = {}) => render(
       <SettingsPage onLogout={vi.fn()} session={{ ...fakeSession, user: { email: 'alex@example.com' } }}
-        albums={albums} collections={collections} folders={folders} {...props} />,
+        albums={albums} collections={collections} {...props} />,
     )
 
     beforeEach(() => resetInstallPromptForTests())
 
-    it('shows album, tag and folder counts in the header', () => {
+    it('shows only the album count in the header (#474)', () => {
       page()
       const header = screen.getByTestId('settings-header')
       expect(header).toHaveTextContent('3Albums')
-      expect(header).toHaveTextContent('2Tags')
-      expect(header).toHaveTextContent('1Folders')
+      expect(header).not.toHaveTextContent(/Tags/)
+      expect(header).not.toHaveTextContent(/Folders/)
     })
 
     it('shows who is signed in in the header', () => {
