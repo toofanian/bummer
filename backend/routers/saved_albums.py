@@ -236,11 +236,19 @@ def save_album(
         album["spotify_id"] = body.spotify_id
     if body.barcode:
         album["barcode"] = body.barcode
-    db.table("user_albums").upsert(
-        {"user_id": user_id, "album_key": key, "album": album, "saved_at": saved_at},
-        on_conflict="user_id,album_key",
-    ).execute()
-    if not existing:
+    row = {"user_id": user_id, "album_key": key, "album": album, "saved_at": saved_at}
+    if existing:
+        db.table("user_albums").upsert(row, on_conflict="user_id,album_key").execute()
+        return {"album": album, "source": "musicbrainz"}
+    # Two devices saving it at once: only the one whose row went in logs the
+    # change (#517); the other leaves the row as the first one wrote it.
+    inserted = (
+        db.table("user_albums")
+        .upsert(row, on_conflict="user_id,album_key", ignore_duplicates=True)
+        .execute()
+        .data
+    )
+    if inserted:
         _log_change(db, user_id, [key], [])
     return {"album": album, "source": "musicbrainz"}
 

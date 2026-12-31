@@ -1,5 +1,7 @@
 import logging
 import os
+import random
+import time
 from datetime import date
 
 import requests
@@ -97,31 +99,78 @@ def normalize_spotify_album(album: dict, added_at: str | None) -> dict:
     return _normalize_album({"album": album, "added_at": added_at})
 
 
+# Tries before a library write gives up because the library kept changing.
+_LIBRARY_WRITE_TRIES = 12
+
+
+def _change_library(db: Client, user_id: str, change):
+    """Apply change(albums) -> (new albums or None for no change, result) to
+    the synced library, safely against other writers.
+
+    Two devices saving or removing at once each read the library and wrote
+    it all back, so the last write dropped the other's change (#517). The
+    write now only lands if the row is as it was read (same synced_at);
+    otherwise it reads again and retries.
+    """
+    for attempt in range(_LIBRARY_WRITE_TRIES):
+        row = _get_supabase_cache(db, user_id=user_id, columns="albums, synced_at")
+        albums = (row or {}).get("albums") or []
+        new, result = change(albums)
+        if new is None:
+            return result
+        values = {"albums": new, "total": len(new), "synced_at": "now()"}
+        if row is None:
+            written = (
+                db.table("library_cache")
+                .upsert(
+                    {"id": user_id, "user_id": user_id, **values},
+                    ignore_duplicates=True,
+                )
+                .execute()
+                .data
+            )
+        else:
+            written = (
+                db.table("library_cache")
+                .update(values)
+                .eq("id", user_id)
+                .eq("synced_at", row.get("synced_at"))
+                .execute()
+                .data
+            )
+        if written:
+            return result
+        time.sleep(random.uniform(0.01, 0.05) * (attempt + 1))
+    logger.warning("Library write kept conflicting: user=%s", user_id)
+    raise HTTPException(status_code=409, detail="Library changed, try again.")
+
+
 def add_to_library_cache(db: Client, user_id: str, album: dict) -> tuple[dict, bool]:
     """Put an album at the top of the synced library (newest first, like Spotify).
 
     Returns (the cached album, whether it was added); an album already there
     is left as it is.
     """
-    row = _get_supabase_cache(db, user_id=user_id, columns="albums") or {}
-    albums = row.get("albums") or []
-    for cached in albums:
-        if cached.get("service_id") == album["service_id"]:
-            return cached, False
-    albums = [album, *albums]
-    _save_supabase_cache(db, albums, len(albums), user_id)
-    return album, True
+
+    def change(albums):
+        for cached in albums:
+            if cached.get("service_id") == album["service_id"]:
+                return None, (cached, False)
+        return [album, *albums], (album, True)
+
+    return _change_library(db, user_id, change)
 
 
 def remove_from_library_cache(db: Client, user_id: str, album_id: str) -> bool:
     """Take an album out of the synced library. True if it was there."""
-    row = _get_supabase_cache(db, user_id=user_id, columns="albums") or {}
-    albums = row.get("albums") or []
-    kept = [a for a in albums if a.get("service_id") != album_id]
-    if len(kept) == len(albums):
-        return False
-    _save_supabase_cache(db, kept, len(kept), user_id)
-    return True
+
+    def change(albums):
+        kept = [a for a in albums if a.get("service_id") != album_id]
+        if len(kept) == len(albums):
+            return None, False
+        return kept, True
+
+    return _change_library(db, user_id, change)
 
 
 def _normalize_album(item: dict) -> dict:

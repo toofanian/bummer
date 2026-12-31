@@ -48,8 +48,9 @@ class _Query:
         self.order_ = (col, desc)
         return self
 
-    def upsert(self, payload, **_k):
+    def upsert(self, payload, ignore_duplicates=False, **_k):
         self.op, self.payload = "upsert", payload
+        self.ignore_duplicates = ignore_duplicates
         return self
 
     def insert(self, payload, **_k):
@@ -73,6 +74,8 @@ class _Query:
                 for r in rows
                 if not all(r.get(c) == self.payload.get(c) for c in cols)
             ]
+            if self.ignore_duplicates and len(keyed) < len(rows):
+                return _Result([])  # ON CONFLICT DO NOTHING
             self.db.data[self.table] = keyed + [dict(self.payload)]
             return _Result([self.payload])
         if self.op == "insert":
