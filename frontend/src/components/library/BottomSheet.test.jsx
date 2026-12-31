@@ -298,6 +298,12 @@ describe('BottomSheet', () => {
       expect(screen.getByTestId('sheet-subject')).toHaveAttribute('aria-hidden', 'false')
     })
 
+    it('a sheet that grows (the Tags sheet) pulls up even when its list fits (#464)', () => {
+      render(<BottomSheet title="Tags" subject={subject} grow onClose={() => {}}><div style={{ overflowY: 'auto' }}>x</div></BottomSheet>)
+      drag(400, 250)
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-expanded', 'true')
+    })
+
     it('folds when a list inside the sheet scrolls on its own, like the Tags list', () => {
       render(<BottomSheet title="Tags" subject={subject} onClose={() => {}}><div data-testid="list" style={{ overflowY: 'auto' }}>x</div></BottomSheet>)
       const list = screen.getByTestId('list')

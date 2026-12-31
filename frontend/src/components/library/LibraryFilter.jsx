@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ROTATION_LEVELS, UNASSIGNED, rotationLabel } from '../../lib/rotation'
 import { FILTER_TABS, picksIn, pickOf, togglePick } from '../../lib/libraryFilter'
-import { NO_FOLDER, noFolderDrop, tagsInFolder, withNoFolder } from '../../lib/tagTree'
+import { NO_FOLDER, hasTagNamed, noFolderDrop, tagMatches, tagsInFolder, withNoFolder } from '../../lib/tagTree'
 import { plural } from '../../lib/libraryGroups'
 import { useScrollPager } from '../../hooks/useScrollPager'
 import { FolderIcon, MoreIcon, PlusIcon, TagIcon } from '../icons'
@@ -11,6 +11,7 @@ import BottomSheet, { SheetTitleActions } from './BottomSheet'
 import { useSheetTitleSlot } from './sheetTitleSlot'
 import TagTree from './TagTree'
 import { Menu, NameInput } from './TagMenus'
+import TagSearch, { TagPath } from './TagSearch'
 import { RotationSymbol } from './RotationMenu'
 
 
@@ -239,7 +240,10 @@ export default function LibraryFilter({
   const sheet = variant === 'sheet'
   const titleSlot = useSheetTitleSlot()
   const picks = selected ?? []
-  const [naming, setNaming] = useState(null) // 'tag' | 'folder' | null
+  const [naming, setNaming] = useState(null) // 'folder' | null
+  // One field finds tags and makes them (#462).
+  const [query, setQuery] = useState('')
+  const [focusAsk, setFocusAsk] = useState(0)
   const [tagMenu, setTagMenu] = useState(null) // tag id
   const [editing, setEditing] = useState(false)
 
@@ -249,7 +253,10 @@ export default function LibraryFilter({
     .map(t => ({ ...t, count: picksIn(picks, GROUP_OF[t.id]).length }))
   const tabIds = tabs.map(t => t.id)
   const activeTab = tabIds.includes(tab) ? tab : 'tags'
+  const searching = !!query.trim()
   const tree = useMemo(() => withNoFolder(realTree), [realTree])
+  // Searching lists matches flat, one line each with a folder breadcrumb (#462).
+  const matches = useMemo(() => tagMatches(realTree, query), [realTree, query])
   const hasTags = realTree.folders.length > 0 || realTree.tags.length > 0
   const canEdit = !!onTreeDrop && hasTags
   const isEditing = editing && canEdit && activeTab === 'tags'
@@ -267,6 +274,8 @@ export default function LibraryFilter({
 
   const pick = filter => onSelect(togglePick(picks, filter, scope))
   const tagPicks = picksIn(picks, 'tags')
+  // New tags and folders are made inside the folder that is picked, if one is.
+  const pickedFolderId = () => tagPicks.filter(p => p.kind === 'folder').at(-1)?.id ?? null
 
   // Tags -----------------------------------------------------------------------
   const rowDetail = node => {
@@ -306,8 +315,14 @@ export default function LibraryFilter({
     )
   }
 
+  function focusSearch() {
+    setNaming(null)
+    setFocusAsk(n => n + 1)
+  }
+
   const addItems = [
-    onCreateTag && { label: 'New tag', onSelect: () => setNaming('tag') },
+    // New tag goes to the find-or-make field (#462).
+    onCreateTag && { label: 'New tag', onSelect: focusSearch },
     onCreateFolder && { label: 'New folder', onSelect: () => setNaming('folder') },
     onManageFolders && { label: 'Manage folders', onSelect: onManageFolders },
   ].filter(Boolean)
@@ -322,7 +337,7 @@ export default function LibraryFilter({
       editing={isEditing}
       addItems={addItems}
       onToggleEdit={() => {
-        if (!isEditing) { setNaming(null); setTagMenu(null) }
+        if (!isEditing) { setNaming(null); setTagMenu(null); setQuery('') }
         setEditing(!isEditing)
       }}
     />
@@ -330,16 +345,25 @@ export default function LibraryFilter({
   const tagsPane = (
     <>
       {!inTitle && controls}
+      {!isEditing && (onCreateTag || hasTags) && (
+        <TagSearch
+          className={`flex-shrink-0 ${sheet ? 'px-4 pt-3' : 'px-1 pb-1.5'}`}
+          focusAsk={focusAsk}
+          value={query}
+          onChange={setQuery}
+          exists={!onCreateTag || hasTagNamed(realTree, query)}
+          onCreate={name => onCreateTag(name, pickedFolderId())}
+          big={sheet}
+        />
+      )}
       <div className={sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain pt-2 pb-4' : ''}>
         {naming && (
           <div className={sheet ? 'px-4' : 'px-1'}>
             <NameInput
-              placeholder={naming === 'tag' ? 'New tag name' : 'New folder name'}
-              onSubmit={name => {
-                // Made inside the folder that is picked, if one is.
-                const folderId = tagPicks.filter(p => p.kind === 'folder').at(-1)?.id ?? null
-                return naming === 'tag' ? onCreateTag(name, folderId) : onCreateFolder(name, folderId)
-              }}
+              placeholder="New folder name"
+              what="folder"
+              big={sheet}
+              onSubmit={name => onCreateFolder(name, pickedFolderId())}
               onDone={() => setNaming(null)}
             />
           </div>
@@ -351,6 +375,31 @@ export default function LibraryFilter({
               <button type="button" className="p-0 bg-transparent border-none text-accent underline hover:bg-transparent" onClick={onRetryTags}>Retry</button>
             )}
           </div>
+        ) : searching ? (
+          matches.length ? (
+            <ul aria-label="Matching tags" className={`m-0 p-0 list-none ${sheet ? '' : 'flex flex-col gap-px'}`}>
+              {matches.map(m => {
+                const on = pickOf(picks, { kind: 'tag', id: m.id })
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      className={`w-full flex items-center gap-2.5 text-left bg-transparent border-none rounded-none hover:bg-hover active:bg-hover ${
+                        sheet ? 'min-h-12 px-4 text-[15px]' : 'min-h-7 px-1.5 text-[13px] rounded'
+                      } ${on ? 'text-accent font-semibold' : 'text-text'}`}
+                      onClick={() => pick({ kind: 'tag', id: m.id })}
+                    >
+                      <span className="flex-shrink-0 flex text-accent"><TagIcon size={sheet ? 18 : 12} /></span>
+                      <span className={`min-w-0 truncate ${m.path.length ? 'flex-shrink-0 max-w-[60%]' : 'flex-1'}`}>{m.name}</span>
+                      {m.path.length > 0 && <TagPath path={m.path} className={`flex-1 font-normal ${sheet ? 'text-[12px]' : 'text-[11px]'}`} />}
+                      <span className={`flex-shrink-0 tabular-nums text-text-dim font-normal ${sheet ? 'text-[13px]' : 'text-[11px]'}`}>{counts.tags.get(m.id) ?? 0}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className={`m-0 text-text-dim ${dim}`}>No tags match.</p>
         ) : hasTags ? (
           <TagTree
             tree={tree}
