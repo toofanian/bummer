@@ -12,6 +12,7 @@ import useTrackSwipe from '../hooks/useTrackSwipe'
 import MarqueeText from './ui/MarqueeText'
 import ProgressLine from './ui/ProgressLine'
 import { useLiveProgress } from '../hooks/useLiveProgress'
+import SpotifyAttribution from './SpotifyAttribution'
 
 function ChevronDown() {
   return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 9l6 6 6-6" /></svg>
@@ -362,6 +363,9 @@ export default function FullScreenNowPlaying({
           <div className="w-full mt-7 text-center">
             <h2 data-player-title className="font-display font-extrabold text-[28px] leading-[1.1] tracking-normal normal-case text-text truncate">{track ? playerLines(track).title : 'Nothing playing'}</h2>
             {track && <PlayerSubtitle track={track} className="block text-[15px] text-text-dim mt-1" />}
+            {track && albumSpotifyId && (
+              <SpotifyAttribution url={`https://open.spotify.com/album/${albumSpotifyId}`} className="mt-1" />
+            )}
           </div>
 
           {/* Progress */}

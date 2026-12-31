@@ -552,6 +552,23 @@ describe('AlbumPage — Open in links (#397)', () => {
   })
 })
 
+// Spotify's Developer Policy (II) and design guidelines: Spotify metadata and
+// cover art carry the Spotify logo and link back to the album on Spotify (#511).
+describe('AlbumPage — Spotify attribution (#511)', () => {
+  it('a Spotify album links back to it on Spotify, with the Spotify logo', () => {
+    renderPage()
+    const link = screen.getByRole('link', { name: 'Listen on Spotify' })
+    expect(link).toHaveAttribute('href', 'https://open.spotify.com/album/alb1')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(within(link).getByRole('img', { name: 'Spotify' })).toBeInTheDocument()
+  })
+
+  it('an album from the catalogue (not Spotify) has no Spotify attribution', () => {
+    renderPage({ album: { ...ALBUM, service_id: 'mb:9162580e-5df4-32de-80cc-f45a8d8a9b1d' } })
+    expect(screen.queryByRole('link', { name: 'Listen on Spotify' })).toBeNull()
+  })
+})
+
 describe('AlbumPage — curation marks beside Play (#472)', () => {
   function header() { return screen.getByTestId('album-page-header') }
 
