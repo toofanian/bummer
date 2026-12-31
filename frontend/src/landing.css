@@ -314,12 +314,32 @@
 /* Desktop: words on the left, screenshots on the right. Phone: screenshot,
    then the counter row, then the words. */
 .lp-show-stage { display: grid; gap: 20px; }
-.lp-show-text { order: 2; }
+.lp-show-text { order: 2; position: relative; z-index: 1; }
 .lp-slide { padding: 0 24px; scroll-snap-align: start; scroll-snap-stop: always; }
 .lp-show-text > p:not(.lp-slide-count) { color: var(--color-text-dim); }
 .lp-slide-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-text-dim); margin-top: 12px; }
 /* Every slide takes the same space, so switching never moves the page. */
-.lp-slide-media { aspect-ratio: 1512 / 908; display: flex; justify-content: center; min-width: 0; }
+.lp-slide-media {
+  aspect-ratio: 1512 / 908; display: flex; justify-content: center; min-width: 0; width: 100%;
+  padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: zoom-in;
+}
+.lp-slide-media:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+
+/* Tapped screenshot, full window. */
+.lp-zoom {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 0.88); cursor: zoom-out;
+}
+.lp-zoom-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+.lp-zoom-img--phone { border-radius: 24px; }
+.lp-zoom-close {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px;
+  width: 44px; height: 44px; display: grid; place-items: center;
+  border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.14); color: #fff; cursor: pointer;
+}
+.lp-zoom-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .lp-slide-media .lp-frame { height: 100%; width: auto; max-width: 100%; }
 .lp-slide-media .lp-frame--phone { height: calc(100% - 12px); max-width: calc(100% - 12px); }
 @media (min-width: 900px) {

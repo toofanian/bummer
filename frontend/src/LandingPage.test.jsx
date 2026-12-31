@@ -189,6 +189,26 @@ describe('LandingPage (#368)', () => {
     expect(within(tour).getAllByRole('tabpanel')[1].querySelector('[data-screen]:not([hidden])').dataset.screen).toBe('library-phone')
   })
 
+  it('keeps the phone switch above the swipe area so taps reach it', () => {
+    const css = readFileSync(resolve(__dirname, 'landing.css'), 'utf8')
+    expect(css).toMatch(/\.lp-show-text\s*\{[^}]*position:\s*relative[^}]*z-index:\s*1/)
+  })
+
+  it('opens a tapped screenshot large, and closes it with the button or Escape', () => {
+    render(<LandingPage />)
+    const tour = document.querySelector('#tour')
+    const panel = within(tour).getAllByRole('tabpanel')[0]
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enlarge screenshot' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.querySelector('img').getAttribute('src')).toContain('home-desktop')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Enlarge screenshot' }))
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('starts on mobile screens on a phone', () => {
     const original = window.matchMedia
     window.matchMedia = q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })

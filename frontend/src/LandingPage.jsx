@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
 import { formatReleaseDate, groupByMajor, releaseCount, useReleaseNotes } from './lib/releaseNotes.js'
 import { pageFor } from './landing/pageFor.js'
@@ -145,6 +145,8 @@ function SectionHead({ label, title, id, children }) {
 function Tour({ screen }) {
   const [index, setIndex] = useState(0)
   const [device, setDevice] = useState(startDevice)
+  // The screenshot shown large after a tap, or null.
+  const [zoom, setZoom] = useState(null)
   const track = useRef(null)
   // While a tab or arrow scrolls the track, the slides it passes are not picks.
   const target = useRef(null)
@@ -234,11 +236,16 @@ function Tour({ screen }) {
               inert={i !== index}
               className="lp-slide"
             >
-              <div className="lp-slide-media">
+              <button
+                type="button"
+                className="lp-slide-media"
+                aria-label="Enlarge screenshot"
+                onClick={() => setZoom(screen(t[device]))}
+              >
                 {DEVICES.map(d => (
                   <Screen key={d.value} screen={screen(t[d.value])} hidden={d.value !== device} />
                 ))}
-              </div>
+              </button>
             </div>
           ))}
         </div>
@@ -252,6 +259,36 @@ function Tour({ screen }) {
           </div>
         </div>
       </div>
+      {zoom && <Zoom screen={zoom} onClose={() => setZoom(null)} />}
+    </div>
+  )
+}
+
+// A tapped tour screenshot, as large as the window allows.
+function Zoom({ screen, onClose }) {
+  const close = useRef(null)
+  useEffect(() => {
+    close.current?.focus()
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    const root = document.documentElement
+    const overflow = root.style.overflow
+    root.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      root.style.overflow = overflow
+    }
+  }, [onClose])
+  return (
+    <div className="lp-zoom" role="dialog" aria-modal="true" aria-label={screen.alt} onClick={onClose}>
+      <img
+        className={`lp-zoom-img lp-zoom-img--${screen.device}`}
+        src={`/screenshots/landing/${screen.file}`}
+        alt={screen.alt}
+      />
+      <button type="button" className="lp-zoom-close" aria-label="Close" ref={close} onClick={onClose}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
   )
 }
