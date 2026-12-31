@@ -1065,17 +1065,6 @@ export default function App() {
     removeAlbum(album.service_id)
   }
 
-  // A tag link anywhere (album page) opens the Library's Albums filtered to
-  // that tag (#283, #439).
-  function handleOpenTag(id) {
-    navPush()
-    closeAlbum()
-    setView('library')
-    setLibrarySubView('albums')
-    setLibraryPage(null)
-    setLibraryFilter([{ kind: 'tag', id }])
-  }
-
   // Re-fetch the folder tree from the backend. Used after any folder change so the
   // browser / folder manager / picker all reflect the new state.
   const refreshFolders = useCallback(async () => {
@@ -1673,7 +1662,6 @@ export default function App() {
         inLibrary={!catalogEnabled || albums.some(a => a.service_id === detailsAlbumId)}
         onAddToLibrary={catalogEnabled ? onAddToLibrary : undefined}
         adding={savingIds.has(detailsAlbumId)}
-        onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
         onCopyLink={copyAlbumLink}
