@@ -119,6 +119,15 @@ export const HOW_IT_WORKS = [
     sources: ['frontend/src/lib/primarySearch.js', 'frontend/src/lib/catalog.js'],
   },
   {
+    id: 'all-albums',
+    question: 'What\u2019s in the All list on an artist or label page?',
+    answer: [
+      'Every album and EP MusicBrainz lists for that artist or label, including ones you don\u2019t have. It starts loading when you open the page, and more loads as you scroll. The count shows a + until the whole list has loaded.',
+      'When several labels share a name, Bummer picks the one that released music by the artists in your library.',
+    ],
+    sources: ['frontend/src/lib/catalog.js', 'frontend/src/lib/musicbrainz.js', 'frontend/src/components/GroupPage.jsx'],
+  },
+  {
     id: 'genres',
     question: 'Where do genres and decades come from?',
     answer: [

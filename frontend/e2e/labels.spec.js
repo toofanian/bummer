@@ -25,7 +25,7 @@ test('a label page shows a slim header and its albums', async ({ page }) => {
   await openLabels(page)
   await page.getByTestId('label-row-Blue Lantern').click()
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
-  await expect(page.getByTestId('label-meta')).toHaveText('14 albums')
+  await expect(page.getByRole('tab', { name: 'In your library · 14' })).toBeVisible()
   expect(await albumRows(page).count()).toBeGreaterThan(0)
   await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Make a collection' })).toHaveCount(0)

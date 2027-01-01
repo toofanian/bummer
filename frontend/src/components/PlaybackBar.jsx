@@ -114,8 +114,8 @@ function VolumeSlider({ value, onChange }) {
         style={{ position: 'relative', width: '100px', height: `${THUMB}px`, cursor: 'pointer', display: 'flex', alignItems: 'center', flexShrink: 0 }}
       >
         <div style={{ position: 'absolute', left: 0, right: 0, height: '4px', background: 'color-mix(in srgb, var(--color-text-dim) 25%, transparent)', borderRadius: '2px' }} />
-        <div style={{ position: 'absolute', left: 0, width: `calc(${pct} * 100%)`, height: '4px', background: 'var(--color-accent)', borderRadius: '2px' }} />
-        <div style={{ position: 'absolute', left: `calc(${pct} * (100% - ${THUMB}px))`, width: `${THUMB}px`, height: `${THUMB}px`, borderRadius: '50%', background: 'var(--color-accent)' }} />
+        <div style={{ position: 'absolute', left: 0, width: `calc(${pct} * 100%)`, height: '4px', background: 'var(--color-text)', borderRadius: '2px' }} />
+        <div style={{ position: 'absolute', left: `calc(${pct} * (100% - ${THUMB}px))`, width: `${THUMB}px`, height: `${THUMB}px`, borderRadius: '50%', background: 'var(--color-text)' }} />
       </div>
     </div>
   )
