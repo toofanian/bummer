@@ -15,7 +15,7 @@ A plain outage (the app is down, Spotify is down) is not a security incident: ro
 
 ## First hour
 
-1. **Stop the harm.** If a deploy caused it, roll back: Vercel → Deployments → the last good production deployment → Instant Rollback. If the database is being damaged, pause the project in Supabase (Project settings → General → Pause) rather than letting it continue.
+1. **Stop the harm.** If a deploy caused it, roll back: Vercel → Deployments → the last good production deployment → Instant Rollback. If the database is being damaged, pause the project in Supabase (Project settings → General → Pause) rather than letting it continue. If the anonymous health stats are involved, set `USAGE_STATS` to anything but `on` in Vercel and redeploy: collection stops, and the rest of the app keeps working.
 2. **Write down the time** you noticed and what you saw. Notification deadlines count from when you knew.
 3. **Rotate whatever leaked** (table below). Rotate first, investigate second.
 4. **Keep the evidence.** Don't delete logs or rows yet. Vercel runtime logs and Supabase logs are short-lived on free plans, so copy the relevant ones out now.
@@ -32,7 +32,7 @@ A plain outage (the app is down, Spotify is down) is not a security incident: ro
 | `TOKEN_ENCRYPTION_KEY` | Vercel env (sensitive) | Generate a new Fernet key | Every stored refresh token becomes unreadable. Follow "TOKEN_ENCRYPTION_KEY and rotation" in `CLAUDE.md` (re-encrypt, or wipe and let users reconnect). |
 | Google OAuth client secret | Supabase → Authentication → Providers → Google | Google Cloud console → Credentials | Sign-in breaks until both sides match. |
 | `VERCEL_TOKEN`, `GITHUB_TOKEN` | GitHub repo secrets / Vercel env | Vercel → Account → Tokens; GitHub → Settings → Tokens | Previews stop until replaced. |
-| `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` | GitHub repo secrets (nightly backup) | Supabase → Database → reset password; new passphrase | Old backups still need the old passphrase; keep it until they expire (14 days). |
+| `SUPABASE_DB_URL`, `BACKUP_PASSPHRASE` | GitHub repo secrets (nightly backup, once PR 527 is merged and set up) | Supabase → Database → reset password; new passphrase | Old backups still need the old passphrase; keep it until they expire (14 days). |
 | `FANART_TV_API_KEY` | Vercel env | fanart.tv account | Label logos stop until replaced. |
 
 After rotating, redeploy `production` and `rc` so they pick up the new values.
@@ -40,13 +40,13 @@ After rotating, redeploy `production` and `rc` so they pick up the new values.
 ## Who to tell, and by when
 
 - **Spotify: within 24 hours** of learning of an incident that involves Spotify data or the Spotify integration (tokens, library data, the developer account). Email security@spotify.com. Spotify Developer Terms, last updated 2026-12-08.
-- **Affected users**: tell them what happened, what data, what you did and what they should do (for example reconnect Spotify). Send it from the address named on the privacy page. US state laws set their own deadlines and thresholds, and the EU/UK GDPR sets 72 hours to the regulator if EU/UK users are affected. **Ask a lawyer which apply** before relying on this line.
+- **Affected users**: tell them what happened, what data, what you did and what they should do (for example reconnect Spotify). Send it from the contact address the privacy page names (not chosen yet: the page currently points to Settings → Send feedback, so pick one before launch). US state laws set their own deadlines and thresholds, and the EU/UK GDPR sets 72 hours to the regulator if EU/UK users are affected. **Ask a lawyer which apply** before relying on this line.
 - **Google**: if the Google OAuth client was misused, report it through the Google Cloud console.
 - Post a short note in the app (Release notes) or on the landing site if many users are affected.
 
 ## Restoring data
 
-If rows were lost, follow `docs/runbooks/backup-restore.md`. Restore into a scratch database first and copy back only what was lost; never restore over the live database without checking.
+Supabase's free plan keeps no backups of its own. Once the nightly backup (PR 527) is merged and its secrets are set, follow `docs/runbooks/backup-restore.md`; until then, lost rows can't be restored. Restore into a scratch database first and copy back only what was lost; never restore over the live database without checking.
 
 ## Afterwards
 
