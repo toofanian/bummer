@@ -12,6 +12,14 @@ import { useCallback, useEffect, useRef } from 'react'
 //   where the top of the Now Playing sheet should be, so the sheet rises with
 //   the finger, then onUpEnd(open) on release: true past DISTANCE or after a
 //   flick up, false to drop it back.
+// - onSideDrag(dx) / onSideEnd(dir), when given, let the words beside the
+//   cover follow a sideways drag (#492): onSideDrag with each move, then
+//   onSideEnd(-1) for a skip to next, (+1) for previous, (0) to spring back.
+//   onSideEnd comes just before onNext/onPrevious. While a skip spin runs a
+//   drag is ignored for the text too, same as the cover.
+// - spin: false keeps the cover still (no tilt, no spin) while swipes still
+//   skip: the mini player, where only the words slide (Alex, #492). The
+//   full-screen player keeps the spin.
 // Styling is imperative (no re-render per touchmove). The element gets
 // data-own-swipe so other swipe handlers (the left-edge back swipe) leave
 // touches that start on it alone. The click a browser may send after a drag
@@ -67,9 +75,11 @@ function reducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
 }
 
-export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, enabled = true }) {
-  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd })
-  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd } })
+export default function useTrackSwipe(ref, {
+  contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled = true, spin: spinOn = true,
+}) {
+  const latest = useRef({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, spinOn })
+  useEffect(() => { latest.current = { onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, spinOn } })
   const skipRef = useRef(null)
 
   useEffect(() => {
@@ -96,6 +106,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
     // Set the cover's angle, shrunk so its turned corners stay inside the
     // square it started as (Alex: keep the old square's outer bounds).
     function set(deg, rest = 0) {
+      if (!latest.current.spinOn) return
       const c = content()
       if (c) c.style.transform = transformAt(deg, rest)
     }
@@ -121,7 +132,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
     // along the way (a CSS transition would only blend the two ends).
     function turn(to, ms = 0) {
       const c = content()
-      if (!c) return
+      if (!c || !latest.current.spinOn) return
       const from = currentAngle(c)
       anim?.cancel()
       anim = null
@@ -138,7 +149,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
       // dir -1: swiped left (next), +1: swiped right (previous)
       if (dir < 0) latest.current.onNext?.()
       else latest.current.onPrevious?.()
-      if (reducedMotion()) { stop(); set(0); return }
+      if (reducedMotion() || !latest.current.spinOn) { stop(); set(0); return }
       // Finish the turn: one full spin, forward for next, back for previous,
       // then rest upright (360deg looks the same as 0deg). A skip during a
       // spin adds another full turn to where that spin was headed and carries
@@ -183,6 +194,7 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
         if (!restTimer) {
           if (anim || spinning) stop()
           set(tiltFor(dx))
+          latest.current.onSideDrag?.(dx)
         }
       } else {
         latest.current.onUpDrag?.(Math.max(0, g.top + dy))
@@ -200,13 +212,22 @@ export default function useTrackSwipe(ref, { contentRef, onNext, onPrevious, onU
         latest.current.onUpEnd?.(-d > UP_DISTANCE || (v < -FLICK && d < 0))
         return
       }
-      if (d < -DISTANCE || (v < -FLICK && d < 0)) skip(-1)
-      else if (d > DISTANCE || (v > FLICK && d > 0)) skip(1)
-      else if (!restTimer) turn(0, reducedMotion() ? 0 : 250)
+      const dir = d < -DISTANCE || (v < -FLICK && d < 0) ? -1
+        : d > DISTANCE || (v > FLICK && d > 0) ? 1 : 0
+      if (dir) {
+        latest.current.onSideEnd?.(dir)
+        skip(dir)
+      } else if (!restTimer) {
+        latest.current.onSideEnd?.(0)
+        turn(0, reducedMotion() ? 0 : 250)
+      }
     }
 
     function cancel() {
-      if (g?.mode === 'side' && !restTimer) turn(0, 250)
+      if (g?.mode === 'side' && !restTimer) {
+        latest.current.onSideEnd?.(0)
+        turn(0, 250)
+      }
       if (g?.mode === 'up') latest.current.onUpEnd?.(false)
       g = null
     }
