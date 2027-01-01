@@ -21,6 +21,15 @@ function LabelPage({
   // Only a real label can be looked up (not "Self-released" or "Unknown").
   const searchable = !!catalog && group.kind === 'label'
   const load = useCallback(() => catalog.label(name), [catalog, name])
+  // Drawn big in the header and small in the phone's pinned strip (#565).
+  const picture = (
+    logo
+      ? <LabelLogo logo={logo} />
+      : logoPending
+        // Not known yet: blank, so the mosaic doesn't show and get swapped (#425).
+        ? <div data-testid="label-logo-pending" className="album-cover bg-surface-2 w-full h-full aspect-square" />
+        : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />
+  )
   return (
     <GroupPage
       title="Label info"
@@ -28,14 +37,10 @@ function LabelPage({
       italic={group.kind !== 'label'}
       art={(
         <div className="w-56 h-56 md:w-full md:h-auto md:aspect-square rounded-[3px] overflow-hidden flex-shrink-0 shadow-lg">
-          {logo
-            ? <LabelLogo logo={logo} />
-            : logoPending
-              // Not known yet: blank, so the mosaic doesn't show and get swapped (#425).
-              ? <div data-testid="label-logo-pending" className="album-cover bg-surface-2 w-full h-full aspect-square" />
-              : <CoverMosaic covers={group.albums.map(a => ({ key: a.service_id, src: a.image_url, alt: a.name }))} />}
+          {picture}
         </div>
       )}
+      thumb={<div className="w-10 h-10 rounded-[2px] overflow-hidden flex-shrink-0">{picture}</div>}
       related={{ label: artists.length === 1 ? 'Artist' : 'Artists', names: artists, onClick: tableProps.onArtistClick }}
       metaTestId="label-meta"
       albums={group.albums}

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ArtistPage from './ArtistPage'
@@ -137,5 +137,53 @@ describe('ArtistPage — album menu (#348)', () => {
     fireEvent.contextMenu(row)
     expect(onAlbumMenu).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'a2' }), row)
     expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+  })
+})
+
+describe('ArtistPage — pinned compact header (#565)', () => {
+  // jsdom has no layout: place the name heading by hand, then scroll.
+  async function scrollTo(top, headingTop) {
+    const { act } = await import('react')
+    const pane = screen.getByTestId('group-page-scroll')
+    const heading = screen.getByRole('heading', { name: 'Radiohead' })
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    heading.getBoundingClientRect = () => ({ top: headingTop, bottom: headingTop + 24, left: 0, right: 393, width: 393, height: 24 })
+    act(() => {
+      pane.scrollTop = top
+      pane.dispatchEvent(new Event('scroll'))
+    })
+  }
+
+  it('is hidden while the name is on screen', async () => {
+    setup({ imageUrl: '/rh.jpg' })
+    await scrollTo(100, 200)
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    expect(compact).toHaveAttribute('inert')
+  })
+
+  it('pins a small photo, the name and the album count once the name scrolls away', async () => {
+    setup({ imageUrl: '/rh.jpg' })
+    await scrollTo(300, 40)
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(within(compact).getByText('Radiohead')).toBeInTheDocument()
+    expect(within(compact).getByText('3 albums')).toBeInTheDocument()
+    expect(compact.querySelector('img').src).toContain('/rh.jpg')
+  })
+
+  it('hides again when scrolled back up', async () => {
+    setup()
+    await scrollTo(300, 40)
+    await scrollTo(20, 280)
+    expect(screen.getByTestId('group-compact-header')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('sits outside the scroll pane and is phone only, like the album page', () => {
+    setup()
+    const compact = screen.getByTestId('group-compact-header')
+    expect(screen.getByTestId('group-page-scroll').contains(compact)).toBe(false)
+    expect(compact.className).toMatch(/\bmd:hidden\b/)
+    expect(compact).toHaveClass('h-14')
   })
 })

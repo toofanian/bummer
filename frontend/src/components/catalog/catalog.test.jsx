@@ -1,4 +1,4 @@
-import { render, screen, act } from '@testing-library/react'
+import { render, screen, act, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { CatalogProvider } from './CatalogContext'
@@ -157,5 +157,24 @@ describe('SpotifyGroupPage', () => {
     expect(screen.getByText('Label info')).toBeInTheDocument()
     await screen.findByText('Nocturnes')
     expect(label).toHaveBeenCalledWith('Maison Bleue')
+  })
+
+  it('pins a slim header with the name once it scrolls away, like the album page (#565)', async () => {
+    const artist = vi.fn(async () => ({ artist: { id: 'J1', name: 'Jeanne Moreau', image_url: null }, albums: [sp('j1', 'Jules et Jim', 'album', 'Jeanne Moreau')] }))
+    wrap(<SpotifyGroupPage kind="artist" id="J1" name="Jeanne Moreau" onBack={() => {}} />, { catalog: { artist } })
+    await screen.findByText('Jules et Jim')
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    const pane = screen.getByTestId('group-page-scroll')
+    expect(pane.contains(compact)).toBe(false)
+    const heading = screen.getByRole('heading', { name: 'Jeanne Moreau' })
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    heading.getBoundingClientRect = () => ({ top: 30, bottom: 54, left: 0, right: 393, width: 393, height: 24 })
+    act(() => {
+      pane.scrollTop = 300
+      pane.dispatchEvent(new Event('scroll'))
+    })
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(within(compact).getByText('Jeanne Moreau')).toBeInTheDocument()
   })
 })

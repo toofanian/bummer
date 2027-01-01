@@ -30,6 +30,7 @@ function ArtistPage({
       title="Artist info"
       name={group.name}
       art={<ArtistProfileImage name={group.name} imageUrl={imageUrl} size={isMobile ? 224 : 292} />}
+      thumb={<ArtistProfileImage name={group.name} imageUrl={imageUrl} size={40} />}
       related={{ label: labels.length === 1 ? 'Label' : 'Labels', names: labels, onClick: onLabelClick }}
       metaTestId="artist-meta"
       albums={group.albums}

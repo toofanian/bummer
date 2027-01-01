@@ -213,3 +213,34 @@ describe('LabelPage — All albums (#365, #397)', () => {
     expect(screen.getByText('Radiohead · Album')).toBeInTheDocument()
   })
 })
+
+describe('LabelPage — pinned compact header (#565)', () => {
+  async function scrollTo(top, headingTop) {
+    const { act } = await import('react')
+    const pane = screen.getByTestId('group-page-scroll')
+    const heading = screen.getByRole('heading', { name: 'Parlophone' })
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    heading.getBoundingClientRect = () => ({ top: headingTop, bottom: headingTop + 24, left: 0, right: 393, width: 393, height: 24 })
+    act(() => {
+      pane.scrollTop = top
+      pane.dispatchEvent(new Event('scroll'))
+    })
+  }
+
+  it('pins the label name and album count once the name scrolls away', async () => {
+    setup()
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    await scrollTo(300, 40)
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(within(compact).getByText('Parlophone')).toBeInTheDocument()
+    expect(within(compact).getByText('3 albums')).toBeInTheDocument()
+  })
+
+  it('shows the label logo small when there is one', async () => {
+    setup({ logo: { url: 'https://l/p.png', dark: false } })
+    await scrollTo(300, 40)
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact.querySelector('img')).toHaveAttribute('src', 'https://l/p.png')
+  })
+})
