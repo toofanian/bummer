@@ -30,6 +30,7 @@ import PlaybackBar from './components/PlaybackBar'
 import { syncLibrary, QUIET_RETRY_DELAYS_MS, SYNC_FINGERPRINT_KEY } from './librarySync'
 import { cachedTracks, peekTracks } from './trackCache'
 import { skipGuess } from './lib/skipGuess'
+import { configureUsage, recordOpen, recordSync, recordView, setUsageSession } from './lib/usage'
 import {
   ArtistPage,
   LabelPage,
@@ -207,6 +208,10 @@ export default function App() {
   }
   const sessionRef = useRef(session)
   sessionRef.current = session
+  // App health stats (#508): sent with this session, only once /startup says
+  // collection is on.
+  useEffect(() => { setUsageSession(session) }, [session])
+  useEffect(() => { recordOpen() }, [])
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
   // A save that went to Spotify, or a removal, changes the synced library:
   // kept on this device too, so the next open doesn't show the old list.
@@ -388,6 +393,7 @@ export default function App() {
         return {}
       })
 
+      if (startup.usage) configureUsage(startup.usage)
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
       const noService = Array.isArray(startup.services) && startup.services.length === 0
       if (Array.isArray(startup.services)) setServiceConnected(!noService)
@@ -444,10 +450,15 @@ export default function App() {
       // no streaming service connected (#397).
       if (noService || !serviceConnectedRef.current) return
       setSyncing(true)
+      const syncStarted = Date.now()
       const { albums: syncedAlbums, joined } = await syncLibrary(
         (path, options) => apiFetch(path, { ...options, background }, sessionRef.current),
         { userId: sessionRef.current?.user?.id ?? null, hasServerCache: serverAlbums.length > 0 },
-      )
+      ).catch(err => {
+        recordSync({ ok: false, ms: Date.now() - syncStarted, count: serverAlbums.length })
+        throw err
+      })
+      recordSync({ ok: true, ms: Date.now() - syncStarted, count: syncedAlbums?.length ?? serverAlbums.length })
       // Saved albums found in the Spotify library joined it (#397): one copy.
       if (joined?.length) {
         const gone = new Set(joined.map(j => j.key))
@@ -1559,6 +1570,16 @@ export default function App() {
     switchTab(tab)
   })
   const manageFolders = useCallback(() => setView('folder-manager'), [])
+  // Which screen is showing, as a slug, for the health stats (#508). Never
+  // what's on it: no album, artist, label or search text.
+  const screenSlug = nowPlayingOpen
+    ? 'now-playing'
+    : detailsAlbumId
+      ? 'album'
+      : view === 'library'
+        ? (libraryPage?.kind ?? (search ? 'library-search' : `library-${librarySubView}`))
+        : view
+  useEffect(() => { recordView(screenSlug) }, [screenSlug])
   const artistGroups = useMemo(
     () => (libraryPage?.kind === 'artist' ? groupByArtist(albums) : null),
     [libraryPage?.kind, albums],
