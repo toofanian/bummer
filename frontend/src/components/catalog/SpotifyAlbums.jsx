@@ -27,19 +27,19 @@ function TypeChips({ value, onChange, types }) {
   )
 }
 
-// Stands in for the album grid when there is nothing to show: a panel the
-// size of a row of covers, with a record mark, the message and any action.
+// Stands in for the album grid when there is nothing to show: a slim
+// panel with a record mark, the message and any action.
 function ListNotice({ testId, text, children }) {
   return (
     <div
       role="status"
       data-testid={testId}
-      className="flex flex-col items-center justify-center text-center min-h-48 px-6 py-10 rounded-xl border border-dashed border-border bg-surface-2/40"
+      className="flex items-center gap-3 px-4 py-3 rounded-xl border border-dashed border-border bg-surface-2/40"
     >
-      <svg viewBox="0 0 24 24" className="w-10 h-10 text-text-dim opacity-70" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="w-6 h-6 flex-shrink-0 text-text-dim opacity-70" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
         <circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="0.6" fill="currentColor" />
       </svg>
-      <p className="mt-3 text-sm font-semibold text-text">{text}</p>
+      <p className="flex-1 min-w-0 text-sm font-semibold text-text">{text}</p>
       {children}
     </div>
   )
@@ -85,7 +85,7 @@ export default function SpotifyAlbums({ load, showArtist = false, emptyText = 'N
         <button
           type="button"
           onClick={() => setAttempt(n => n + 1)}
-          className="mt-4 px-4 min-h-9 rounded-full border border-solid border-border bg-transparent text-text text-sm font-semibold cursor-pointer hover:bg-hover"
+          className="flex-shrink-0 px-4 min-h-9 rounded-full border border-solid border-border bg-transparent text-text text-sm font-semibold cursor-pointer hover:bg-hover"
         >
           Try again
         </button>

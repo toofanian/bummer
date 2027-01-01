@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import LabelPage from './LabelPage'
@@ -149,6 +149,29 @@ describe('LabelPage — "+N more" artists (#279)', () => {
 })
 
 describe('LabelPage — All albums (#365, #397)', () => {
+  it('keeps the pager as tall as the open list at rest, and the taller one mid-swipe (#549)', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const spy = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function () {
+      return this.dataset?.tab === 'library' ? 200 : this.dataset?.tab === 'spotify' ? 600 : 0
+    })
+    try {
+      const label = vi.fn(async () => ({ albums: [] }))
+      const groups = groupByLabel(ALBUMS, {})
+      render(
+        <CatalogProvider value={{ catalog: { label }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+          <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+        </CatalogProvider>,
+      )
+      const pager = screen.getByTestId('group-album-pager')
+      expect(pager.style.height).toBe('200px')
+      fireEvent.touchStart(pager, { touches: [{ clientX: 300, clientY: 10 }] })
+      expect(pager.style.height).toBe('600px')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('starts loading All as the page opens, before the tab is picked', async () => {
     const { CatalogProvider } = await import('./catalog/CatalogContext')
     const { libraryIndex } = await import('../lib/catalog')

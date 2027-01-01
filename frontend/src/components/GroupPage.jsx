@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import PageBar from './PageBar'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
@@ -66,26 +66,66 @@ export default function GroupPage({
   const [spotifyCount, setSpotifyCount] = useState(null)
   const [pager, setPager] = useState(null)
   const pagerRef = useScrollPager({ tabs: SCOPES, activeTab: scope, onChange: setScope, enabled: !!spotify })
-  // The two lists sit side by side; the pager is as tall as the open one, so
-  // a short list doesn't leave the other one's length below it.
-  const [pagerHeight, setPagerHeight] = useState(null)
+  // The two lists sit side by side. At rest the pager is as tall as the
+  // open one, so a short list leaves no gap below it; while a swipe (or the
+  // slide after a tap) is under way it is as tall as the taller one, so
+  // neither is cut off mid-swipe. The height change is animated.
+  const [heights, setHeights] = useState({})
+  const [moving, setMoving] = useState(false)
   useLayoutEffect(() => {
-    const pane = pager?.querySelector(`[data-tab="${scope}"]`)
-    if (!pane) return
-    const measure = () => setPagerHeight(pane.offsetHeight || null)
+    if (!pager) return
+    const panes = SCOPES.map(id => pager.querySelector(`[data-tab="${id}"]`)).filter(Boolean)
+    const measure = () => setHeights(Object.fromEntries(panes.map(p => [p.dataset.tab, p.offsetHeight || 0])))
     measure()
     if (typeof ResizeObserver !== 'function') return
     const ro = new ResizeObserver(measure)
-    ro.observe(pane)
+    panes.forEach(p => ro.observe(p))
     return () => ro.disconnect()
   }, [pager, scope])
+  useEffect(() => {
+    if (!pager) return
+    let touching = false
+    let timer = null
+    const onPage = () => {
+      const w = pager.clientWidth
+      return !w || Math.abs(pager.scrollLeft / w - Math.round(pager.scrollLeft / w)) < 0.01
+    }
+    const check = () => {
+      clearTimeout(timer)
+      if (!touching && onPage()) setMoving(false)
+      else timer = setTimeout(check, 150)
+    }
+    const onTouchStart = () => { touching = true; setMoving(true) }
+    const onTouchEnd = e => { if (!e.touches?.length) { touching = false; check() } }
+    const onScroll = () => {
+      if (!onPage()) setMoving(true)
+      clearTimeout(timer)
+      timer = setTimeout(check, 150)
+    }
+    pager.addEventListener('touchstart', onTouchStart, { passive: true })
+    pager.addEventListener('touchend', onTouchEnd, { passive: true })
+    pager.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    pager.addEventListener('scroll', onScroll, { passive: true })
+    pager.addEventListener('scrollend', check, { passive: true })
+    return () => {
+      clearTimeout(timer)
+      pager.removeEventListener('touchstart', onTouchStart)
+      pager.removeEventListener('touchend', onTouchEnd)
+      pager.removeEventListener('touchcancel', onTouchEnd)
+      pager.removeEventListener('scroll', onScroll)
+      pager.removeEventListener('scrollend', check)
+    }
+  }, [pager])
+  const pagerHeight = (moving ? Math.max(0, ...Object.values(heights)) : heights[scope]) || null
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
     <div data-testid="group-page" className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
-      {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
+      {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291).
+          No scroll anchoring: the album pager changes height while swiping,
+          and the page would jump to keep the details below it in place. */}
       <PageBar title={title} backLabel={backLabel} onBack={onBack} right={menu} />
-      <div data-testid="group-page-scroll" data-nav-scroll="group" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <div data-testid="group-page-scroll" data-nav-scroll="group" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain [overflow-anchor:none] md:overflow-hidden md:flex md:flex-col">
         <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
           <aside data-nav-scroll="group-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
             <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
@@ -136,7 +176,7 @@ export default function GroupPage({
                   ref={el => { pagerRef(el); setPager(el) }}
                   paged
                   className="items-start mt-3"
-                  style={pagerHeight ? { height: pagerHeight } : undefined}
+                  style={pagerHeight ? { height: pagerHeight, transition: 'height 200ms ease-out' } : undefined}
                   testId="group-album-pager"
                 >
                   <TabPane tabId="library" paged active={scope === 'library'} className="self-start" testId="group-albums-library">
