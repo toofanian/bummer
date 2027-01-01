@@ -2,6 +2,7 @@
 request and response limit, and a sync that stops partway changes nothing."""
 
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,7 +61,9 @@ class _Query:
             self.db.rows[self.table] = [
                 r for r in rows if (r["user_id"], r["sync_id"], r["idx"]) != key
             ]
-            row.setdefault("created_at", "2026-12-31T10:00:00+00:00")
+            # Like the column default: now() (a fixed date broke once it
+            # was over an hour old, and chunk 0 cleared it as abandoned).
+            row.setdefault("created_at", datetime.now(UTC).isoformat())
             self.db.rows[self.table].append(row)
             self.db.upserts.append((self.table, row))
             return type("R", (), {"data": []})()

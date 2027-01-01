@@ -339,3 +339,41 @@ describe('apiFetch background requests (#327)', () => {
     expect(fetch.mock.calls[0][1]).not.toHaveProperty('background')
   })
 })
+
+// App health stats (#508): every request's route, status and time.
+describe('apiFetch usage stats', () => {
+  beforeEach(() => {
+    vi.resetModules()
+  })
+
+  it('reports each answered request', async () => {
+    const res = { ok: false, status: 502, clone: () => ({ json: () => Promise.resolve({}) }) }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res))
+    const usage = await import('./lib/usage')
+    const spy = vi.spyOn(usage, 'recordResponse')
+    const { apiFetch } = await import('./api')
+    await apiFetch('/library/albums/abc/tracks', { method: 'GET' }, { access_token: 't' })
+    expect(spy).toHaveBeenCalledWith('GET', '/library/albums/abc/tracks', res, expect.any(Number))
+  })
+
+  it('reports a timeout or a dropped connection as status 0', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const usage = await import('./lib/usage')
+    const spy = vi.spyOn(usage, 'recordCall')
+    const { apiFetch } = await import('./api')
+    await expect(apiFetch('/playback/state', {}, null)).rejects.toThrow()
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ method: 'GET', path: '/playback/state', status: 0, code: 'network' }))
+  })
+
+  it('leaves out requests the caller cancelled', async () => {
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abort))
+    const usage = await import('./lib/usage')
+    const spy = vi.spyOn(usage, 'recordCall')
+    const { apiFetch } = await import('./api')
+    const controller = new AbortController()
+    controller.abort()
+    await expect(apiFetch('/playback/state', { signal: controller.signal }, null)).rejects.toThrow()
+    expect(spy).not.toHaveBeenCalled()
+  })
+})

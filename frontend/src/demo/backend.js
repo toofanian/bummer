@@ -8,7 +8,6 @@
 
 import { starterAlbum } from './starterAlbum'
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
-import { createDemoCatalog } from './catalog'
 
 const ROTATIONS = ['core', 'high', 'low', 'situational']
 
@@ -135,8 +134,6 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
 
   // Albums saved from the catalogue (#397); saved states from before have none.
   const savedAlbums = () => (state.savedAlbums ||= [])
-  // The fake Spotify catalogue (#397), built from the library as it is now.
-  const catalog = createDemoCatalog(() => state.albums)
   const albumById = id => state.albums.find(a => a.service_id === id) || savedAlbums().find(a => a.service_id === id)
   const anyAlbumById = id => albumById(id) || state.removedAlbums.find(a => a.service_id === id)
   const collectionById = id => state.collections.find(c => c.id === id)
@@ -536,8 +533,12 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         label_logos_stale: [],
         // Streaming services connected (#397); none is a normal state.
         services: state.spotifyConnected === false ? [] : ['spotify'],
+        // Health stats (#508): nothing is collected in demo mode.
+        usage: { collect: false },
       })
     }],
+    // App health stats (#508): accepted and dropped.
+    ['POST', '/usage', () => noContent()],
     ['GET', '/library/albums', (_, __, query) => {
       const offset = Number(query.get('offset') ?? 0)
       const albums = query.has('limit')
@@ -657,26 +658,8 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       state.savedAlbums = savedAlbums().filter(a => a.service_id !== id)
       return ok({ removed: state.savedAlbums.length < before })
     }],
-    // "More on Spotify" in Library search (#397), like routers/saved_albums.py.
-    ['GET', '/library/spotify-search', (_, __, query) => {
-      const q = (query.get('q') ?? '').trim()
-      const type = query.get('type')
-      if (!q || !['album', 'artist'].includes(type)) return error(422, 'Bad search')
-      if (state.spotifyConnected === false) return error(409, { code: 'no_service' })
-      const found = catalog.search(q)
-      return ok(type === 'artist' ? { artists: found.artists } : { albums: found.albums })
-    }],
-    ['POST', '/library/spotify-albums/:id', ({ id }) => {
-      const have = state.albums.find(a => a.service_id === id)
-      if (have) return ok({ album: have, source: 'spotify' })
-      const album = catalog.album(id)
-      if (!album) return error(404, 'Album not found')
-      const synced = { ...album, added_at: iso(now()) }
-      state.albums = [synced, ...state.albums]
-      return ok({ album: synced, source: 'spotify' })
-    }],
     ['GET', '/library/albums/:id/tracks', ({ id }) => {
-      const album = albumById(id) || catalog.album(id)
+      const album = albumById(id)
       if (!album) return error(404, 'Album not found')
       return ok({
         tracks: tracksFor(album).map(t => ({

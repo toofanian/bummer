@@ -4,7 +4,7 @@
 
 const REPO_URL = 'https://github.com/toofanian/bummer'
 const CONTACT_URL = `${REPO_URL}/issues/new?template=bug.yml`
-const UPDATED = 'December 27, 2026'
+const UPDATED = 'January 1, 2027'
 
 function Privacy() {
   return (
@@ -19,13 +19,19 @@ function Privacy() {
         <li>A copy of your saved albums and their artist and label details, so the app opens fast.</li>
         <li>What you add: tags, folders, collections, rotation and label names.</li>
         <li>Album plays: an album and the time you listened to it, worked out from your recently played tracks. The tracks themselves aren&rsquo;t kept.</li>
+        <li>Anonymous app health stats, under a random id instead of your account: which screens and features are used, how long requests take, which errors happen and whether library syncs work. Nothing you type or save. Each is deleted after 30 days.</li>
       </ul>
 
       <h2>What Bummer doesn&rsquo;t do</h2>
       <ul>
         <li>We do not sell your data or share it with advertisers.</li>
-        <li>No ads, no analytics trackers.</li>
+        <li>No ads, no outside analytics or trackers.</li>
         <li>Bummer only reads your library and listening history and controls playback. It doesn&rsquo;t change your saved albums or playlists.</li>
+      </ul>
+
+      <h2>What is public</h2>
+      <ul>
+        <li>Totals from the health stats are public at <a href="/health">thedeathofshuffle.com/health</a>: how many people are active, where setup stops, errors and speed. No ids and no one person&rsquo;s activity; anything fewer than 5 people share is left out or shown as &lt;5.</li>
       </ul>
 
       <h2>Where it lives</h2>

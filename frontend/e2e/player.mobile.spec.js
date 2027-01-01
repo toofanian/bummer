@@ -26,8 +26,10 @@ async function drag(page, locator, dx, dy, { steps = 10, hold = false } = {}) {
   return null
 }
 
+// The song playing (the bar also holds the next and previous songs' words,
+// off to the sides, for the swipe: #492).
 async function trackName(page) {
-  return (await miniBar(page).textContent()).trim()
+  return (await miniBar(page).getByTestId('mini-text-current').textContent()).trim()
 }
 
 // The angle in the cover's transform right now, mid-animation included.
@@ -51,6 +53,32 @@ test('swiping the mini player left skips to the next track, right goes back (#34
   await drag(page, miniBar(page), 150, 0)
   await expect.poll(() => trackName(page)).toBe(first)
   await expect(nowPlaying(page)).toBeHidden()
+})
+
+test('the words follow a sideways drag, with the next song coming in from the right (#492)', async ({ page }) => {
+  await openApp(page)
+  await expect(miniBar(page)).toContainText('Atlas (Interlude)')
+  const strip = miniBar(page).getByTestId('mini-text-strip')
+  const next = miniBar(page).getByTestId('mini-text-next')
+  await expect(next).not.toBeEmpty()
+  const release = await drag(page, miniBar(page), -60, 0, { steps: 12, hold: true })
+  const x = await strip.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)
+  expect(x).toBeLessThan(-40)
+  // The next song's words are showing, clipped at the text area's edge.
+  const nextBox = await next.boundingBox()
+  const area = await miniBar(page).getByTestId('mini-text').boundingBox()
+  expect(nextBox.x).toBeLessThan(area.x + area.width)
+  await release()
+})
+
+test('swiping left lands the next song\'s words in place (#492)', async ({ page }) => {
+  await openApp(page)
+  await expect(miniBar(page)).toContainText('Atlas (Interlude)')
+  await expect(miniBar(page).getByTestId('mini-text-next')).not.toBeEmpty()
+  const upcoming = (await miniBar(page).getByTestId('mini-text-next').textContent()).trim()
+  await drag(page, miniBar(page), -150, 0)
+  await expect.poll(() => trackName(page)).toBe(upcoming)
+  await expect(miniBar(page).getByTestId('mini-text-strip')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
 })
 
 test('a short sideways nudge on the mini player does not skip (#344)', async ({ page }) => {

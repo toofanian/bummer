@@ -10,6 +10,7 @@
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/privacy", "destination": "/landing.html" },
     { "source": "/terms", "destination": "/landing.html" },
+    { "source": "/health", "destination": "/landing.html" },
     {
       "source": "/((?!api/).*)",
       "has": [{ "type": "host", "value": "thedeathofshuffle.com" }],

@@ -612,23 +612,3 @@ describe('rotation (#312)', () => {
   })
 })
 
-describe('More on Spotify (#397)', () => {
-  it('searches the fake Spotify catalogue for albums and artists, including ones outside the library', () => {
-    const albums = call('GET', '/library/spotify-search?q=trio&type=album').body.albums
-    const artists = call('GET', '/library/spotify-search?q=trio&type=artist').body.artists
-    expect(artists.map(a => a.name)).toContain('Trio Garance')
-    expect(albums.length).toBeGreaterThan(0)
-    expect(albums.length).toBeLessThanOrEqual(10)
-    const library = new Set(call('GET', '/library/albums').body.albums.map(a => a.service_id))
-    expect(albums.some(a => !library.has(a.service_id))).toBe(true)
-    expect(call('GET', '/library/spotify-search?q=trio&type=label').status).toBe(422)
-  })
-
-  it('saves a catalogue album to the library, and its tracks load', () => {
-    const [album] = call('GET', '/library/spotify-search?q=trio garance&type=album').body.albums
-    expect(call('GET', `/library/albums/${album.service_id}/tracks`).body.tracks.length).toBeGreaterThan(0)
-    const res = call('POST', `/library/spotify-albums/${album.service_id}`)
-    expect(res.body.source).toBe('spotify')
-    expect(call('GET', '/library/albums').body.albums[0].service_id).toBe(album.service_id)
-  })
-})
