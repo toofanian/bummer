@@ -422,6 +422,12 @@ export default function LibraryFilter({
   // Genres, Decades, Rotation --------------------------------------------------
   const scroll = sheet ? 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain' : ''
   const faded = n => (n ? '' : 'opacity-40')
+  // Decade and rotation cards share one look.
+  const card = `border text-left transition-colors duration-150 ${sheet ? 'h-[76px] rounded-xl px-3.5 py-3' : 'h-[52px] rounded-lg px-2.5 py-2'}`
+  const cardOn = 'bg-accent border-accent text-on-accent hover:bg-accent'
+  const cardOff = n => `bg-surface-2/40 border-border text-text hover:bg-hover ${faded(n)}`
+  const cardName = `font-display font-extrabold leading-none tracking-tight ${sheet ? 'text-[22px]' : 'text-[16px]'}`
+  const cardCount = `tabular-nums leading-none ${sheet ? 'text-[12px]' : 'text-[11px]'}`
 
   const genresPane = (
     <div className={scroll}>
@@ -461,13 +467,12 @@ export default function LibraryFilter({
               key={d.id}
               type="button"
               aria-pressed={on}
-              className={`flex flex-col items-start justify-between border text-left transition-colors duration-150 ${
-                sheet ? 'h-[76px] rounded-xl px-3.5 py-3' : 'h-[52px] rounded-lg px-2.5 py-2'
-              } ${on ? 'bg-accent border-accent text-on-accent hover:bg-accent' : `bg-surface-2/40 border-border text-text hover:bg-hover ${faded(n)}`}`}
+              data-filter-card=""
+              className={`${card} flex flex-col items-start justify-between ${on ? cardOn : cardOff(n)}`}
               onClick={() => pick({ kind: 'decade', id: d.id })}
             >
-              <span className={`font-display font-extrabold leading-none tracking-tight ${sheet ? 'text-[22px]' : 'text-[16px]'}`}><DecadeName decade={d.decade} /></span>
-              <span aria-hidden="true" className={`tabular-nums leading-none ${sheet ? 'text-[12px]' : 'text-[11px]'} ${on ? 'opacity-75' : 'text-text-dim'}`}>{n}</span>
+              <span data-filter-card-name="" className={cardName}><DecadeName decade={d.decade} /></span>
+              <span aria-hidden="true" className={`${cardCount} ${on ? 'opacity-75' : 'text-text-dim'}`}>{n}</span>
             </button>
           )
         })}
@@ -475,9 +480,10 @@ export default function LibraryFilter({
     </div>
   )
 
+  // One full-width card per level, in the decade cards' style (#560).
   const rotationPane = (
     <div className={scroll}>
-      <div role="group" aria-label="Rotation" className={sheet ? 'py-2' : 'flex flex-col gap-px pt-1'}>
+      <div role="group" aria-label="Rotation" className={`grid grid-cols-1 ${sheet ? 'gap-2.5 px-4 pt-3 pb-4' : 'gap-1.5 px-0.5 pt-1'}`}>
         {ROTATION_IDS.map(id => {
           const on = pickOf(picks, { kind: 'rotation', id })
           const n = counts.rotation.get(id) ?? 0
@@ -486,18 +492,19 @@ export default function LibraryFilter({
               key={id}
               type="button"
               aria-pressed={on}
-              className={`w-full flex items-center bg-transparent border-none rounded-none text-left text-text hover:bg-hover ${
-                sheet ? 'min-h-12 gap-3.5 px-5 text-[15px]' : 'h-[29px] gap-2 px-1.5 rounded text-[13px]'
-              } ${on ? '!bg-selected font-semibold' : faded(n)}`}
+              data-filter-card=""
+              className={`${card} flex items-center justify-between gap-3 ${on ? cardOn : cardOff(n)}`}
               onClick={() => pick({ kind: 'rotation', id })}
             >
-              <span className={`flex-shrink-0 flex items-center justify-center ${sheet ? 'w-5' : 'w-4'} ${on ? 'text-accent' : 'text-text-dim'}`}>
-                {id === UNASSIGNED
-                  ? <span className={`block rounded-full border border-dashed border-current ${sheet ? 'w-3.5 h-3.5' : 'w-3 h-3'}`} />
-                  : <RotationSymbol level={id} size={sheet ? 18 : 14} />}
+              <span className="flex flex-col items-start justify-between h-full min-w-0">
+                <span data-filter-card-name="" className={cardName}>{rotationLabel(id)}</span>
+                <span aria-hidden="true" className={`${cardCount} ${on ? 'opacity-75' : 'text-text-dim'}`}>{n}</span>
               </span>
-              <span className={`flex-1 min-w-0 truncate ${on ? 'text-accent' : ''}`}>{rotationLabel(id)}</span>
-              <span aria-hidden="true" className={`tabular-nums text-text-dim ${sheet ? 'text-[13px]' : 'text-[11px]'}`}>{n}</span>
+              <span aria-hidden="true" className={`flex-shrink-0 flex items-center justify-center ${on ? '' : 'text-text-dim'}`}>
+                {id === UNASSIGNED
+                  ? <span className={`block rounded-full border-2 border-dashed border-current ${sheet ? 'w-6 h-6' : 'w-4 h-4'}`} />
+                  : <RotationSymbol level={id} size={sheet ? 28 : 18} />}
+              </span>
             </button>
           )
         })}

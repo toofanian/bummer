@@ -55,6 +55,15 @@ export function builtInFilters(albums = [], artistGenres = {}) {
   return { genres, decades }
 }
 
+/**
+ * The genres and decade the Library filter files one album under (#498),
+ * for the album page: { genres: [name], decade: 1990 | null }.
+ */
+export function filedUnder(album, builtIn) {
+  const genres = (builtIn?.genres ?? []).filter(g => g.albumIds.has(album.service_id)).map(g => g.name)
+  return { genres, decade: decadeOf(album) }
+}
+
 /** The filter's tabs (#439): the user's tags, then the built-in groups. */
 export const FILTER_TABS = [
   { id: 'tags', label: 'Tags' },

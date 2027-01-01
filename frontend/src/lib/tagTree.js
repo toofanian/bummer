@@ -166,3 +166,21 @@ export function tagMatches(tree, query) {
   const starts = m => (m.name.toLowerCase().startsWith(q) ? 0 : 1)
   return out.map((m, i) => [m, i]).sort((a, b) => starts(a[0]) - starts(b[0]) || a[1] - b[1]).map(([m]) => m)
 }
+
+/**
+ * The tags with these ids, in the Tags page's order (folders first, loose
+ * tags last), each once with the folder path it is first found under (#554).
+ */
+export function tagsIn(tree, ids) {
+  const out = []
+  const seen = new Set()
+  const walk = (nodes, path) => nodes.forEach(n => {
+    if (n.kind === 'folder') return walk(n.children ?? [], [...path, n.name])
+    if (seen.has(n.id) || !ids.has(n.id)) return
+    seen.add(n.id)
+    out.push({ id: n.id, name: n.name, path })
+  })
+  walk(tree.folders, [])
+  walk(tree.tags, [])
+  return out
+}
