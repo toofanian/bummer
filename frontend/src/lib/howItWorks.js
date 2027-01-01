@@ -105,6 +105,20 @@ export const HOW_IT_WORKS = [
     sources: ['backend/dedup.py'],
   },
   {
+    id: 'search-source',
+    question: 'Where do search results beyond my library come from?',
+    answer: [
+      'From MusicBrainz, an open music database, whether or not a music service is connected.',
+      {
+        bullets: [
+          'An album already in your library isn\u2019t listed again, even when one copy has a remaster note in its title.',
+          'A search you\u2019ve made in the last day answers right away.',
+        ],
+      },
+    ],
+    sources: ['frontend/src/lib/primarySearch.js', 'frontend/src/lib/catalog.js'],
+  },
+  {
     id: 'genres',
     question: 'Where do genres and decades come from?',
     answer: [

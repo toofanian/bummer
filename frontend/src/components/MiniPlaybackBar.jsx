@@ -5,20 +5,53 @@ import { albumArtProps } from '../lib/albumArt'
 import { DeviceTypeIcon } from './DevicePicker'
 import { PlayIcon, PauseIcon, SpeakerIcon } from './icons'
 import useTrackSwipe from '../hooks/useTrackSwipe'
+import useSlideText from '../hooks/useSlideText'
 import MarqueeText from './ui/MarqueeText'
 import ProgressLine from './ui/ProgressLine'
 
-// Swipes (#344): left/right turns the cover like a record and skips (onNext/onPrevious), up raises the Now
+// Swipes (#344): left/right skips (onNext/onPrevious), up raises the Now
 // Playing sheet with the finger (onExpandDrag(top), then onExpandEnd(open)).
+// The words follow a sideways swipe too, with the next/previous song's words
+// coming in from the side (#492). peekSkip(+1 / -1) gives the guess of that
+// song (lib/skipGuess, the same guess a skip shows), or null when it isn't
+// known: then that side stays empty.
+const songKey = t => (t ? t.service_id ?? t.name ?? '' : '')
+
+function SongLines({ track, marquee = false }) {
+  if (!track) return null
+  const title = playerLines(track).title
+  return (
+    <>
+      {marquee
+        ? <MarqueeText data-player-title className="text-sm font-semibold text-text">{title}</MarqueeText>
+        : <span className="text-sm font-semibold text-text truncate">{title}</span>}
+      <PlayerSubtitle track={track} className="text-xs text-text-dim" />
+    </>
+  )
+}
+
 export default function MiniPlaybackBar({
   state, albumImageUrl, onPlayPause, onExpand, onOpenDevicePicker,
-  onNext, onPrevious, onExpandDrag, onExpandEnd, invite = null,
+  onNext, onPrevious, onExpandDrag, onExpandEnd, peekSkip, invite = null,
 }) {
   const { is_playing, track, device } = state
   const barRef = useRef(null)
   const contentRef = useRef(null)
+  const stripRef = useRef(null)
+  const guess = delta => {
+    const g = track ? peekSkip?.(delta) : null
+    return g ? { ...track, ...g } : null
+  }
+  const nextSong = guess(1)
+  const prevSong = guess(-1)
+  const slide = useSlideText(stripRef, songKey(track))
+  // Previous more than 3 s in restarts the song: the same song slides in.
+  const prevRestarts = !!prevSong && songKey(prevSong) === songKey(track)
   useTrackSwipe(barRef, {
     contentRef, onNext, onPrevious, onUpDrag: onExpandDrag, onUpEnd: onExpandEnd, enabled: !!track,
+    spin: false, // only the words slide here; the full-screen player spins the cover (Alex, #492)
+    onSideDrag: slide.drag,
+    onSideEnd: dir => slide.release(dir, dir > 0 && prevRestarts),
   })
 
   // No streaming service connected (#397): the player stays, as an
@@ -102,9 +135,18 @@ export default function MiniPlaybackBar({
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col">
-          <MarqueeText data-player-title className="text-sm font-semibold text-text">{playerLines(track).title}</MarqueeText>
-          <PlayerSubtitle track={track} className="text-xs text-text-dim" />
+        <div data-testid="mini-text" className="flex-1 min-w-0 overflow-hidden">
+          <div ref={stripRef} data-testid="mini-text-strip" className="relative">
+            <div data-testid="mini-text-prev" aria-hidden="true" className="absolute inset-y-0 right-full mr-4 w-full flex flex-col">
+              <SongLines track={prevSong} />
+            </div>
+            <div data-testid="mini-text-current" className="flex flex-col">
+              <SongLines track={track} marquee />
+            </div>
+            <div data-testid="mini-text-next" aria-hidden="true" className="absolute inset-y-0 left-full ml-4 w-full flex flex-col">
+              <SongLines track={nextSong} />
+            </div>
+          </div>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useEffect } from 'react'
 import { act, render, screen, fireEvent } from '@testing-library/react'
-import useEdgeSwipeBack, { EDGE } from './useEdgeSwipeBack'
+import useEdgeSwipeBack, { EDGE, hasSystemBackSwipe } from './useEdgeSwipeBack'
 
 const WIDTH = 400
 
@@ -309,5 +309,60 @@ describe('useEdgeSwipeBack', () => {
     fireEvent.touchEnd(body, touch(300))
     vi.runAllTimers()
     expect(onBack).not.toHaveBeenCalled()
+  })
+
+  describe('on an iPhone, which has its own back swipe (#546)', () => {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
+    beforeEach(() => { vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE) })
+
+    it('leaves the edge swipe to iOS: the screen does not move and it does not go back', () => {
+      const onBack = vi.fn()
+      render(<Screen onBack={onBack} />)
+      const body = screen.getByTestId('body')
+      fireEvent.touchStart(body, touch(5))
+      now += 16
+      const notPrevented = fireEvent.touchMove(body, touch(25))
+      now += 16
+      fireEvent.touchMove(body, touch(225))
+      fireEvent.touchEnd(body, touch(225))
+      vi.runAllTimers()
+      expect(notPrevented).toBe(true)
+      expect(screen.getByTestId('screen').style.transform).toBe('')
+      expect(onBack).not.toHaveBeenCalled()
+    })
+
+    it('still slides pages in, and out on Back', () => {
+      const onBack = vi.fn()
+      render(<Screen onBack={onBack} />)
+      act(() => { api.animateIn() })
+      expect(screen.getByTestId('screen').style.transform).toBe('translate3d(0px, 0, 0)')
+      vi.runAllTimers()
+      let animated
+      act(() => { animated = api.animateBack() })
+      expect(animated).toBe(true)
+      vi.runAllTimers()
+      expect(onBack).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('knows which phones have a system back swipe', () => {
+    const ua = vi.spyOn(navigator, 'userAgent', 'get')
+    const platform = vi.spyOn(navigator, 'platform', 'get')
+    let touchPoints = 0
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => touchPoints, configurable: true })
+    const points = { mockReturnValue: n => { touchPoints = n } }
+    platform.mockReturnValue('iPhone'); points.mockReturnValue(5)
+    ua.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
+    expect(hasSystemBackSwipe()).toBe(true)
+    // iPad in desktop mode says Macintosh but has touch
+    platform.mockReturnValue('MacIntel')
+    ua.mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15')
+    expect(hasSystemBackSwipe()).toBe(true)
+    points.mockReturnValue(0)
+    expect(hasSystemBackSwipe()).toBe(false) // a real Mac
+    platform.mockReturnValue('Linux armv8l'); points.mockReturnValue(5)
+    ua.mockReturnValue('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36')
+    expect(hasSystemBackSwipe()).toBe(false)
+    delete navigator.maxTouchPoints
   })
 })
