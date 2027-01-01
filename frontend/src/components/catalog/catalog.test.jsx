@@ -1,4 +1,4 @@
-import { render, screen, act, within } from '@testing-library/react'
+import { render, screen, act, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { CatalogProvider } from './CatalogContext'
@@ -93,9 +93,14 @@ describe('SpotifyAlbums', () => {
       })
     })
     afterEach(() => { vi.unstubAllGlobals() })
-    const reachEnd = () => act(() => {
-      for (const o of observers.filter(o => !o.gone && o.el)) o.cb([{ isIntersecting: true, target: o.el }])
-    })
+    // The observer is set up in an effect after the list shows, which can
+    // run a moment after the text is on screen: wait for it first.
+    const reachEnd = async () => {
+      await waitFor(() => expect(observers.some(o => !o.gone && o.el)).toBe(true))
+      act(() => {
+        for (const o of observers.filter(o => !o.gone && o.el)) o.cb([{ isIntersecting: true, target: o.el }])
+      })
+    }
 
     it('loads the next page when the end of the list comes into view, and says when it has all', async () => {
       const onLoaded = vi.fn()
@@ -107,7 +112,7 @@ describe('SpotifyAlbums', () => {
       expect(screen.getByTestId('spotify-albums-more')).toBeInTheDocument()
       expect(onLoaded).toHaveBeenLastCalledWith(1, false)
       expect(more).not.toHaveBeenCalled()
-      reachEnd()
+      await reachEnd()
       expect(await screen.findByText('Two')).toBeInTheDocument()
       expect(more).toHaveBeenCalledTimes(1)
       expect(screen.queryByTestId('spotify-albums-more')).not.toBeInTheDocument()
@@ -119,13 +124,13 @@ describe('SpotifyAlbums', () => {
       const more = vi.fn(async () => { if (fail) throw new Error('x'); return { albums: [sp('1', 'One'), sp('2', 'Two')], more: null } })
       wrap(<SpotifyAlbums load={async () => ({ albums: [sp('1', 'One')], more })} />)
       await screen.findByText('One')
-      reachEnd()
+      await reachEnd()
       const retry = await screen.findByRole('button', { name: 'Try again' })
       expect(screen.getByText('One')).toBeInTheDocument()
       fail = false
       await userEvent.click(retry)
       // A fresh observer reports the end, still in view, at once.
-      reachEnd()
+      await reachEnd()
       expect(await screen.findByText('Two')).toBeInTheDocument()
     })
   })
