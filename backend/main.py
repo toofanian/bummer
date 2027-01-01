@@ -1,6 +1,7 @@
 import logging
 import os
 
+import anyio.to_thread
 import httpx
 import requests
 from dotenv import load_dotenv
@@ -27,6 +28,7 @@ from routers import (
     release_notes,
     saved_albums,
     startup,
+    usage,
 )
 from spotify_client import (
     NoServiceConnected,
@@ -174,6 +176,22 @@ async def spotify_reauth_required_handler(request, exc):
     )
 
 
+# Sync routes run in anyio's worker threads, 40 by default. When Spotify is
+# slow, Spotify-backed requests took all 40 and routes that never call it
+# (Home, Digest) queued behind them for 30-55 s in the load test (#534).
+# The threads mostly wait on the network, so allow more. Set on the first
+# request of each event loop: Vercel's ASGI shim may not run lifespan events.
+WORKER_THREADS = 100
+
+
+@app.middleware("http")
+async def widen_thread_pool(request: Request, call_next):
+    limiter = anyio.to_thread.current_default_thread_limiter()
+    if limiter.total_tokens < WORKER_THREADS:
+        limiter.total_tokens = WORKER_THREADS
+    return await call_next(request)
+
+
 @app.middleware("http")
 async def unhandled_error_middleware(request: Request, call_next):
     # Registered before CORSMiddleware, so it sits inside it: an unhandled
@@ -215,6 +233,7 @@ app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
 app.include_router(release_notes.router)
+app.include_router(usage.router)
 
 
 @app.get("/health")

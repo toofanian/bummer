@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import ArtistPage from './ArtistPage'
@@ -110,18 +110,22 @@ describe('ArtistPage — All albums (#365, #397)', () => {
         <ArtistPage group={groups.find(g => g.name === 'Radiohead')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
       </CatalogProvider>,
     )
-    expect(screen.getByRole('radio', { name: 'In your library · 3' })).toHaveAttribute('aria-checked', 'true')
-    expect(artist).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('radio', { name: 'All' }))
+    expect(screen.getByRole('tab', { name: 'In your library · 3' })).toHaveAttribute('aria-selected', 'true')
+    // The counts are on the tabs (#549), so the separate album count goes.
+    expect(screen.queryByTestId('artist-meta')).not.toBeInTheDocument()
+    // All starts loading as the page opens, so it's ready when picked.
+    expect(artist).toHaveBeenCalledWith({ id: null, name: 'Radiohead' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'All · 2' }))
     expect(await screen.findByText('Amnesiac')).toBeInTheDocument()
     expect(artist).toHaveBeenCalledWith({ id: null, name: 'Radiohead' })
     expect(screen.getByLabelText('OK Computer is in your library')).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'All · 2' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'All · 2' })).toBeInTheDocument()
   })
 
   it('has no switch without the catalog (Apple Music, tests)', () => {
     setup()
-    expect(screen.queryByRole('radiogroup', { name: 'Show albums' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('artist-meta')).toHaveTextContent(/^3 albums$/)
+    expect(screen.queryByRole('tablist', { name: 'Show albums' })).not.toBeInTheDocument()
   })
 })
 
@@ -133,5 +137,53 @@ describe('ArtistPage — album menu (#348)', () => {
     fireEvent.contextMenu(row)
     expect(onAlbumMenu).toHaveBeenCalledWith(expect.objectContaining({ service_id: 'a2' }), row)
     expect(row.querySelector('[data-tile-cover]')).not.toBeNull()
+  })
+})
+
+describe('ArtistPage — pinned compact header (#565)', () => {
+  // jsdom has no layout: place the name heading by hand, then scroll.
+  async function scrollTo(top, headingTop) {
+    const { act } = await import('react')
+    const pane = screen.getByTestId('group-page-scroll')
+    const heading = screen.getByRole('heading', { name: 'Radiohead' })
+    pane.getBoundingClientRect = () => ({ top: 44, bottom: 852, left: 0, right: 393, width: 393, height: 808 })
+    heading.getBoundingClientRect = () => ({ top: headingTop, bottom: headingTop + 24, left: 0, right: 393, width: 393, height: 24 })
+    act(() => {
+      pane.scrollTop = top
+      pane.dispatchEvent(new Event('scroll'))
+    })
+  }
+
+  it('is hidden while the name is on screen', async () => {
+    setup({ imageUrl: '/rh.jpg' })
+    await scrollTo(100, 200)
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).toHaveAttribute('aria-hidden', 'true')
+    expect(compact).toHaveAttribute('inert')
+  })
+
+  it('pins a small photo, the name and the album count once the name scrolls away', async () => {
+    setup({ imageUrl: '/rh.jpg' })
+    await scrollTo(300, 40)
+    const compact = screen.getByTestId('group-compact-header')
+    expect(compact).not.toHaveAttribute('aria-hidden')
+    expect(within(compact).getByText('Radiohead')).toBeInTheDocument()
+    expect(within(compact).getByText('3 albums')).toBeInTheDocument()
+    expect(compact.querySelector('img').src).toContain('/rh.jpg')
+  })
+
+  it('hides again when scrolled back up', async () => {
+    setup()
+    await scrollTo(300, 40)
+    await scrollTo(20, 280)
+    expect(screen.getByTestId('group-compact-header')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('sits outside the scroll pane and is phone only, like the album page', () => {
+    setup()
+    const compact = screen.getByTestId('group-compact-header')
+    expect(screen.getByTestId('group-page-scroll').contains(compact)).toBe(false)
+    expect(compact.className).toMatch(/\bmd:hidden\b/)
+    expect(compact).toHaveClass('h-14')
   })
 })

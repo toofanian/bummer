@@ -44,4 +44,5 @@ done
 "${psql[@]}" -f "$here/rls_security_test.sql"
 "${psql[@]}" -f "$here/limits_test.sql"
 "${psql[@]}" -f "$here/unique_names_test.sql"
+"${psql[@]}" -f "$here/usage_stats_test.sql"
 echo "RLS tests passed"

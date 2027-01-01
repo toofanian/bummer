@@ -100,27 +100,6 @@ export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSy
     }
   }, [apiFetch, notify, setSynced])
 
-  // An album found on Spotify (Library search, #397): saved in Spotify and
-  // added to the synced library, shown at once.
-  const saveSpotifyAlbum = useCallback(async album => {
-    const id = album.service_id
-    const shown = flatten({ ...album, added_at: new Date().toISOString() })
-    setSynced(list => (list.some(a => a.service_id === id) ? list : [shown, ...list]))
-    try {
-      const res = await apiFetch(`/library/spotify-albums/${encodeURIComponent(id)}`, { method: 'POST' })
-      if (!res.ok) throw new Error(`save failed: ${res.status}`)
-      const { album: stored } = await res.json()
-      const one = flatten(stored)
-      setSynced(list => list.map(a => (a.service_id === id ? one : a)))
-      return one.service_id
-    } catch {
-      setSynced(list => list.filter(a => a !== shown))
-      notify(`Couldn't add ${album.name} to your library.`, { key: `save-${id}` })
-      return null
-    }
-  }, [apiFetch, notify, setSynced])
-
-
   // After connecting Spotify, when the person says yes (#397): each saved
   // album Spotify has is saved there and moves into the synced library; the
   // rest stay here. Resolves to { added, kept }, or null if it failed (what
@@ -160,5 +139,5 @@ export function useSavedAlbums({ apiFetch, notify = () => {}, synced = [], setSy
     }
   }, [apiFetch, setSynced, onMoved])
 
-  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, saveSpotifyAlbum, removeAlbum, addSavedToSpotify }
+  return { savedAlbums, setSavedAlbums, isSaved, saveAlbum, removeAlbum, addSavedToSpotify }
 }

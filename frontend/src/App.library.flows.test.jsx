@@ -256,3 +256,23 @@ describe('albums saved from the catalogue (#397)', () => {
     await waitFor(() => expect(rowCounts('artist')).toContainEqual({ name: 'Catalogue Test Artist', count: 1 }))
   })
 })
+
+describe('album page: how it is filed (#498)', () => {
+  it('names the genres and decade the Library filter puts the album under', async () => {
+    const { builtInFilters, filedUnder } = await import('./lib/libraryFilter')
+    const { artistGenresFor } = await import('./demo/seed')
+    render(<App />)
+    const user = await goTo('Library')
+    await waitFor(() => expect(harness.callsTo('GET', '/library/artist-genres').length).toBeGreaterThan(0))
+    const albums = demo.backend.state.albums
+    const builtIn = builtInFilters(albums, artistGenresFor(albums))
+    const album = albums.find(a => filedUnder(a, builtIn).genres.length > 0)
+    const want = filedUnder(album, builtIn)
+
+    await user.type(screen.getByPlaceholderText('Search…'), album.name)
+    await user.click(await screen.findByTestId(`library-row-${album.service_id}`))
+    const page = await screen.findByTestId('album-page')
+    await waitFor(() => expect(within(page).getByTestId('album-genres')).toHaveTextContent(want.genres.join(', ')))
+    expect(within(page).getByTestId('album-decade')).toHaveTextContent(`${want.decade}s`)
+  })
+})

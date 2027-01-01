@@ -23,6 +23,8 @@ export const USER_DATA_KEYS = [
   'bummer_onboarding',
   // First-time walkthrough still to show (#355).
   'bummer_tour_pending',
+  // Library search answers kept for a day (#551): they show what was searched.
+  'bummer_search_answers_v1',
 ]
 
 export function clearUserData(storage = globalThis.localStorage) {

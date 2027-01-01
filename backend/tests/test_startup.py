@@ -287,3 +287,13 @@ def test_label_logos_part_is_null_when_the_library_cache_fails():
 
     assert body["label_logos"] is None
     assert body["label_logos_stale"] is None
+
+
+def test_says_whether_to_send_usage_stats(monkeypatch):
+    """#508: the app sends health stats only when they are switched on."""
+    _setup()
+    monkeypatch.delenv("USAGE_STATS", raising=False)
+    assert client.get("/startup").json()["usage"] == {"collect": False}
+
+    monkeypatch.setenv("USAGE_STATS", "on")
+    assert client.get("/startup").json()["usage"] == {"collect": True}
