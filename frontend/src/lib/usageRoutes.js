@@ -58,8 +58,6 @@ export const ROUTES = [
   'GET /library/artist-images',
   'POST /library/label-logos',
   'GET /library/listen-counts',
-  'POST /library/spotify-albums/{album_id}',
-  'GET /library/spotify-search',
   'POST /library/sync',
   'POST /library/sync-complete',
   'GET /metadata/all',

@@ -12,7 +12,6 @@ export const FEATURES = [
   ['DELETE /collections/{collection_id}/albums/{album_id}', 'Untag an album'],
   ['POST /collections', 'Make a tag'],
   ['PUT /metadata/{album_id}/rotation', 'Set rotation'],
-  ['GET /library/spotify-search', 'Search the catalogue'],
   ['POST /library/albums', 'Save an album'],
   ['DELETE /library/albums/{album_key}', 'Remove an album'],
   ['POST /library/albums/to-spotify', 'Add to Spotify'],

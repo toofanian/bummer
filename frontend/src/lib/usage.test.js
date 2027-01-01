@@ -18,7 +18,7 @@ describe('routePattern', () => {
     expect(routePattern('GET', '/library/albums/4aawyAB9vmqN3uQ7FjRGTy/tracks')).toBe('GET /library/albums/{album_id}/tracks')
     expect(routePattern('put', '/labels/aliases/Sub%20Pop')).toBe('PUT /labels/aliases/{raw_key}')
     expect(routePattern('PUT', '/labels/aliases/a/b')).toBe('PUT /labels/aliases/{raw_key}')
-    expect(routePattern('GET', '/library/spotify-search?q=beatles&type=album')).toBe('GET /library/spotify-search')
+    expect(routePattern('GET', '/digest/history?days=30')).toBe('GET /digest/history')
     expect(routePattern('GET', '/collections/album-index')).toBe('GET /collections/album-index')
     expect(routePattern('PUT', '/collections/reorder')).toBe('PUT /collections/reorder')
     expect(routePattern('GET', '/nope')).toBeNull()

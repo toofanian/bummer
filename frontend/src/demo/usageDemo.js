@@ -37,7 +37,6 @@ const ROUTES = [
   ['DELETE /collections/{collection_id}/albums/{album_id}', 0.3, 190, 0],
   ['POST /collections', 0.4, 230, 0],
   ['PUT /metadata/{album_id}/rotation', 1.1, 200, 0],
-  ['GET /library/spotify-search', 1.4, 950, 0.12],
   ['POST /library/albums', 0.5, 380, 0.01],
   ['DELETE /library/albums/{album_key}', 0.1, 300, 0],
   ['PUT /playback/transfer', 0.6, 700, 0.06],
@@ -65,7 +64,7 @@ const ERRORS = [
   ['sync_failed', 22, 31, 'library'],
   ['network', 64, 340, 'GET /playback/state'],
   ['crash:TypeError', 9, 14, 'render'],
-  ['spotify_rate_limited', 6, 19, 'GET /library/spotify-search'],
+  ['spotify_rate_limited', 6, 19, 'POST /library/label-logos'],
   ['server_error', 5, 7, 'POST /collections/{collection_id}/albums'],
   ['http_404', 3, 4, 'PUT /playback/play'],
 ]
