@@ -2,13 +2,31 @@ import { test as base, expect } from '@playwright/test'
 
 // Every test opens the app in demo mode and fails if the page throws or logs
 // a console error: a blank screen or a crash should never pass quietly.
+//
+// MusicBrainz is outside the demo (#551: Library search asks it first), and
+// often answers 503 "busy": the tests get a quiet empty catalogue instead,
+// so they never depend on it and its 503s never reach the console.
+function fakeMusicBrainz(url) {
+  const path = new URL(url).pathname.replace(/^\/ws\/2\//, '')
+  if (/^release-group\/[0-9a-f-]{36}$/.test(path)) return { id: path.split('/')[1], title: '', 'artist-credit': [], releases: [], genres: [], relations: [] }
+  if (/^release\/[0-9a-f-]{36}$/.test(path)) return { media: [], 'label-info': [] }
+  return { 'release-groups': [], artists: [], labels: [], releases: [] }
+}
+
 export const test = base.extend({
-  // The catalogue (MusicBrainz, cover art) is never reached from a test:
-  // label and artist pages look it up as they open (#549), and a busy 503
-  // from the real service would fail the test above. It answers empty.
-  page: async ({ page }, run) => {
-    await page.route(/^https:\/\/(musicbrainz\.org|coverartarchive\.org)\//, route => route.fulfill({ json: {} }))
-    await run(page)
+  page: async ({ page }, provide) => {
+    await page.route('https://musicbrainz.org/**', route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify(fakeMusicBrainz(route.request().url())),
+    }))
+    await page.route('https://coverartarchive.org/**', route => route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
+    }))
+    await provide(page)
   },
   errors: [async ({ page }, use) => {
     const errors = []

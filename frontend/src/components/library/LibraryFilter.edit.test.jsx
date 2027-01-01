@@ -154,3 +154,14 @@ describe('the Filter sheet while editing (#439)', () => {
     await vi.waitFor(() => expect(onTabChange).toHaveBeenCalledWith('rotation'))
   })
 })
+
+describe('slim New and Edit pills in the Filter sheet (#495)', () => {
+  it('keeps the pills short with a full-size tap area', () => {
+    renderFilter({ variant: 'sheet', selected: [], total: 0, onDone: vi.fn() })
+    for (const name of ['Add tag or folder', 'Edit tags']) {
+      const b = screen.getByRole('button', { name })
+      expect(b.className).toContain('h-[26px]')
+      expect(b.className).toContain('tap-target')
+    }
+  })
+})
