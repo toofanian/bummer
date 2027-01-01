@@ -1,69 +1,33 @@
 import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { SettingsLayout, SettingsSection, SettingsRow, SettingsInfo, DesktopRow, Chevron } from './SettingsList'
+import { SettingsTiles, SettingsGroup, SettingsTile } from './SettingsTiles'
+import ServiceLogo from './ServiceLogo'
 import SettingsHeader from './SettingsHeader'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
 import FeedbackSheet from './FeedbackSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
-
-// Already running from the Home Screen (or as an installed desktop app):
-// nothing to install.
-function isInstalled() {
-  try {
-    return window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true
-  } catch {
-    return false
-  }
-}
-
-function getInstallInstructions() {
-  const ua = navigator.userAgent
-  if (/iPad|iPhone|iPod/.test(ua)) {
-    return 'In Safari, tap Share, then Add to Home Screen.'
-  }
-  if (/Android/.test(ua)) {
-    return 'Open the browser menu and choose Add to Home Screen or Install app.'
-  }
-  if (/Chrome/.test(ua)) {
-    return 'Click the install icon in the address bar.'
-  }
-  if (/Firefox/.test(ua)) {
-    return 'Firefox can\'t install web apps. Open this page in Chrome or Edge to install it.'
-  }
-  return 'Look for Install or Add to Home Screen in the browser menu.'
-}
+import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
 
 // Streaming service (#433): connect one, or disconnect Spotify (asked twice;
-// the library and tags stay).
-function ServiceRow({ connected, onConnect, onDisconnect }) {
+// the library and tags stay). Connected shows the service's own logo (#493).
+function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
   if (!connected) {
-    return (
-      <SettingsRow
-        icon={<SpeakerIcon />}
-        title="Streaming service"
-        subtitle="Not connected"
-        action="Connect"
-        trailing={<Chevron />}
-        onClick={onConnect}
-      />
-    )
+    return <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service" subtitle="Not connected" onClick={onConnect} />
   }
   if (confirming) {
     return (
-      <DesktopRow icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify">
+      <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service">
         <button
           type="button"
           disabled={busy}
           onClick={async () => { setBusy(true); try { await onDisconnect() } finally { setBusy(false) } }}
-          className="min-h-9 px-3 rounded-lg border-none bg-surface-2 text-sm font-semibold text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 cursor-pointer disabled:opacity-60"
+          className="h-8 px-3 rounded border-none bg-surface-2 text-[13px] font-semibold text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 cursor-pointer disabled:opacity-60"
         >
           Disconnect
         </button>
@@ -71,20 +35,25 @@ function ServiceRow({ connected, onConnect, onDisconnect }) {
           type="button"
           disabled={busy}
           onClick={() => setConfirming(false)}
-          className="min-h-9 px-3 rounded-lg border-none bg-transparent text-sm font-semibold text-text cursor-pointer"
+          className="h-8 px-2 rounded border-none bg-transparent text-[13px] font-semibold text-text cursor-pointer"
         >
           Keep
         </button>
-      </DesktopRow>
+      </SettingsTile>
     )
   }
   return (
-    <SettingsRow
+    <SettingsTile
+      desktop={desktop}
       icon={<SpeakerIcon />}
       title="Streaming service"
-      subtitle="Spotify"
-      action="Disconnect"
-      trailing={<Chevron />}
+      subtitle={(
+        <span className="flex items-center gap-2.5">
+          <ServiceLogo service="spotify" width={desktop ? 84 : 72} />
+          <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <span className={desktop ? 'text-[12px] text-text-dim' : 'sr-only'}>Connected</span>
+        </span>
+      )}
       onClick={() => setConfirming(true)}
     />
   )
@@ -131,135 +100,71 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
 
   const email = session?.user?.email
   const desktop = !useIsMobile()
-  const installPrompt = useInstallPrompt()
-
-  // Install: the browser's own prompt when it offers one. Without it, phones
-  // get the Home Screen steps (iOS has no prompt); desktop shows nothing.
-  let install = null
-  if (!isInstalled()) {
-    if (installPrompt.available) {
-      install = (
-        <SettingsRow
-          aria-label="Install app"
-          icon={<AddToHomeIcon />}
-          title="Install Bummer"
-          action="Install"
-          trailing={<Chevron />}
-          onClick={installPrompt.install}
-        />
-      )
-    } else if (!desktop) {
-      install = (
-        <SettingsInfo
-          icon={<AddToHomeIcon />}
-          title="Install Bummer"
-          subtitle={getInstallInstructions()}
-        />
-      )
-    }
-  }
 
   return (
-    <SettingsLayout desktop={desktop}>
+    <>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
+        <div data-testid="settings-page" className={`min-h-full flex flex-col ${desktop ? 'pb-24' : 'pb-4'}`}>
           <SettingsHeader
             albums={albums}
             email={email}
             desktop={desktop}
           />
 
-          <div
-            data-testid="settings-rows"
-            className={desktop ? 'grid grid-cols-2 gap-x-12 px-8 pt-2' : 'flex flex-col px-4 pt-1'}
-          >
-
-            {install && <SettingsSection>{install}</SettingsSection>}
-
-            {(serviceConnected ? onDisconnectService : onConnectService) && (
-              <SettingsSection>
-                <ServiceRow connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
-              </SettingsSection>
-            )}
-
-            <SettingsSection>
-              <SettingsRow
+          <SettingsTiles data-testid="settings-tiles" desktop={desktop}>
+            <SettingsGroup desktop={desktop}>
+              {(serviceConnected ? onDisconnectService : onConnectService) && (
+                <ServiceTile desktop={desktop} connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
+              )}
+              <SettingsTile
+                desktop={desktop}
                 icon={<DownloadIcon />}
                 title="Export library"
-                action="Export"
-                subtitle="Albums and tags as one JSON file"
-                trailing={<Chevron />}
+                subtitle="Albums and tags as JSON"
                 onClick={() => setExportOpen(true)}
               />
-            </SettingsSection>
+            </SettingsGroup>
 
-            {onStartTour && (
-              <SettingsSection>
-                <SettingsRow
+            <SettingsGroup desktop={desktop}>
+              {onStartTour && (
+                <SettingsTile
+                  desktop={desktop}
                   data-tour="help"
                   icon={<CompassIcon />}
                   title="Take the tour"
-                  action="Start"
-                  subtitle="A quick walk through the app"
-                  trailing={<Chevron />}
+                  subtitle="A walk through the app"
                   onClick={onStartTour}
                 />
-              </SettingsSection>
-            )}
-
-            <SettingsSection>
-              <SettingsRow
+              )}
+              <SettingsTile
+                desktop={desktop}
                 icon={<NotesIcon />}
                 title="Release notes"
-                action="View"
                 subtitle="What's new and what's next"
-                trailing={<Chevron />}
                 onClick={() => setNotesOpen(true)}
               />
-            </SettingsSection>
-
-            <SettingsSection>
-              <SettingsRow
+              <SettingsTile
+                desktop={desktop}
                 icon={<QuestionIcon />}
                 title="How it works"
-                action="Read"
-                subtitle="Plays, Home, genres and more"
-                trailing={<Chevron />}
+                subtitle="Plays, Home and genres"
                 onClick={() => setHowOpen(true)}
               />
-            </SettingsSection>
-
-            <SettingsSection>
-              <SettingsRow
+              <SettingsTile
+                desktop={desktop}
                 icon={<ChatIcon />}
                 title="Send feedback"
-                action="Write"
                 subtitle="Problems, ideas, anything"
-                trailing={<Chevron />}
                 onClick={() => setFeedbackOpen(true)}
               />
-            </SettingsSection>
+            </SettingsGroup>
 
-            <SettingsSection>
-              <SettingsRow icon={<SignOutIcon />} title="Log out" action="Log out" trailing={<Chevron />} onClick={onLogout} />
-            </SettingsSection>
-          </div>
+            <SettingsGroup desktop={desktop}>
+              <SettingsTile desktop={desktop} icon={<SignOutIcon />} title="Log out" onClick={onLogout} />
+              <SettingsTile desktop={desktop} danger icon={<TrashIcon />} title="Delete account" onClick={() => setDeleteModalOpen(true)} />
+            </SettingsGroup>
+          </SettingsTiles>
 
-          <div
-            data-testid="settings-footer"
-            className={`flex items-center justify-between gap-4 pt-5 text-[13px] ${desktop ? 'px-8' : 'px-4'}`}
-          >
-            <p data-testid="settings-version" className="m-0 text-text-dim">
-              Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
-            </p>
-            <button
-              type="button"
-              onClick={() => setDeleteModalOpen(true)}
-              className="h-8 px-0 text-[13px] bg-transparent border-none text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 hover:underline cursor-pointer"
-            >
-              Delete account
-            </button>
-          </div>
         </div>
 
         {exportOpen && (
@@ -333,7 +238,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
           </div>
         )}
       </div>
-    </SettingsLayout>
+    </>
   )
 }
 

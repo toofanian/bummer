@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER, hasTagNamed, tagMatches } from './tagTree'
+import { buildTagTree, tagIdsForFilter, filterAlbumsByTag, filterName, albumsByTag, tagsInFolder, withNoFolder, noFolderDrop, NO_FOLDER, hasTagNamed, tagMatches, tagsIn } from './tagTree'
 
 const folders = [
   { id: 'f-moods', name: 'Moods', parent_tag_id: null, position: 0 },
@@ -131,5 +131,27 @@ describe('tag search (#462)', () => {
   it('finds a tag by its exact name', () => {
     expect(hasTagNamed(tree, ' driving ')).toBe(true)
     expect(hasTagNamed(tree, 'driv')).toBe(false)
+  })
+})
+
+describe('an album\'s tags (#554)', () => {
+  const tree = {
+    folders: [
+      { kind: 'folder', id: 'f1', name: 'Moods', children: [
+        { kind: 'folder', id: 'f2', name: 'Calm', children: [{ kind: 'tag', id: 't1', name: 'Sunday drive' }] },
+        { kind: 'tag', id: 't2', name: 'Rainy' },
+      ] },
+      { kind: 'folder', id: 'f3', name: 'Road', children: [{ kind: 'tag', id: 't1', name: 'Sunday drive' }] },
+    ],
+    tags: [{ kind: 'tag', id: 't3', name: 'Driving' }, { kind: 'tag', id: 't4', name: 'Gym' }],
+  }
+
+  it('lists the given tags in the Tags page order (folders first, loose tags last), each once, with its folder path', () => {
+    expect(tagsIn(tree, new Set(['t4', 't1', 't3']))).toEqual([
+      { id: 't1', name: 'Sunday drive', path: ['Moods', 'Calm'] },
+      { id: 't3', name: 'Driving', path: [] },
+      { id: 't4', name: 'Gym', path: [] },
+    ])
+    expect(tagsIn(tree, new Set())).toEqual([])
   })
 })

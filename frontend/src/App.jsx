@@ -61,7 +61,7 @@ import { useCollectionMembership } from './hooks/useCollectionMembership'
 import LibraryView from './components/library/LibraryView'
 import { planTreeDrop, applyFolderPlan, applyTagOrder } from './lib/tagTreeDrop'
 import { buildTagTree } from './lib/tagTree'
-import { asPicks } from './lib/libraryFilter'
+import { asPicks, builtInFilters, filedUnder } from './lib/libraryFilter'
 import TagPicker from './components/library/TagPicker'
 import AlbumContextMenu from './components/library/AlbumContextMenu'
 import AddToSpotifySheet from './components/AddToSpotifySheet'
@@ -92,7 +92,7 @@ import { tourSteps } from './tour/tourSteps'
 import { useHistorySync } from './useHistorySync'
 import { clearTourPending, markTourAfterConnect, markTourSeen, pendingTour, tourRequestedInUrl, tourSeen } from './tour/tourState'
 import { createCatalog, libraryIndex } from './lib/catalog'
-import { createSpotifySearch } from './lib/spotifySearch'
+import { createPrimarySearch } from './lib/primarySearch'
 import { isMbKey, mbidFromKey, musicbrainz, spotifyIdFromLinks } from './lib/musicbrainz'
 import { CatalogProvider } from './components/catalog/CatalogContext'
 import SpotifyGroupPage from './components/catalog/SpotifyGroupPage'
@@ -232,7 +232,7 @@ export default function App() {
     })
     moveRotationRef.current?.(fromId, toId)
   }, [setAlbumCollectionMap])
-  const { savedAlbums, setSavedAlbums, saveAlbum, saveSpotifyAlbum, removeAlbum, addSavedToSpotify } = useSavedAlbums({
+  const { savedAlbums, setSavedAlbums, saveAlbum, removeAlbum, addSavedToSpotify } = useSavedAlbums({
     apiFetch: savedApiFetch, notify, synced: syncedAlbums, setSynced: updateSyncedAlbums, onMoved: moveAlbumMeta,
   })
   const albums = useMemo(() => mergeSaved(syncedAlbums, savedAlbums), [syncedAlbums, savedAlbums])
@@ -543,23 +543,6 @@ export default function App() {
     fetchLogos: fetchLabelLogos,
   })
 
-  // Fetch artist genres (for the Genres filter) when the Library opens, and
-  // again when the library grows (new artists are looked up and cached
-  // server-side).
-  const artistGenresFetchedFor = useRef(null)
-  useEffect(() => {
-    if (view !== 'library' || albums.length === 0) return
-    if (!serviceConnected) return
-    if (artistGenresFetchedFor.current === albums.length) return
-    artistGenresFetchedFor.current = albums.length
-    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
-      .then(jsonOrThrow)
-      .then(data => setArtistGenres(data.artist_genres || {}))
-      .catch(() => {
-        artistGenresFetchedFor.current = null
-        setArtistGenres(prev => prev ?? {})
-      })
-  }, [view, albums.length, serviceConnected])
 
 
   async function handleCreateCollection(name) {
@@ -651,6 +634,30 @@ export default function App() {
   // view; Back returns to that view as it was. Library-cache fields render at
   // once; tracks and play stats load when the page opens.
   const [detailsAlbumId, setDetailsAlbumId] = useState(null)
+  // Fetch artist genres (for the Genres filter, and the album page's Genre
+  // row, #498) when the Library or an album page opens, and
+  // again when the library grows (new artists are looked up and cached
+  // server-side).
+  const artistGenresFetchedFor = useRef(null)
+  useEffect(() => {
+    if ((view !== 'library' && !detailsAlbumId) || albums.length === 0) return
+    if (!serviceConnected) return
+    if (artistGenresFetchedFor.current === albums.length) return
+    artistGenresFetchedFor.current = albums.length
+    apiFetch('/library/artist-genres', { background: true }, sessionRef.current)
+      .then(jsonOrThrow)
+      .then(data => setArtistGenres(data.artist_genres || {}))
+      .catch(() => {
+        artistGenresFetchedFor.current = null
+        setArtistGenres(prev => prev ?? {})
+      })
+  }, [view, detailsAlbumId, albums.length, serviceConnected])
+  // The Library filter's genres and decades, so the album page can name the
+  // ones it files an album under (#498).
+  const builtInForAlbumPage = useMemo(
+    () => (detailsAlbumId ? builtInFilters(albums, artistGenres ?? EMPTY_OBJECT) : null),
+    [detailsAlbumId, albums, artistGenres],
+  )
   // Album object from the caller, used when the album is not in the library
   // cache (e.g. a Home "Related" tile).
   const [detailsFallback, setDetailsFallback] = useState(null)
@@ -788,10 +795,9 @@ export default function App() {
   // searched from the browser. Works with any service, or none.
   const catalogEnabled = true
   const catalog = useMemo(() => createCatalog({ client: musicbrainz }), [])
-  // Library search's "More on Spotify" (#397): Spotify's own catalogue when
-  // it's connected; MusicBrainz ("More music") otherwise.
-  const spotifySearch = useMemo(() => createSpotifySearch({ apiFetch: savedApiFetch }), [savedApiFetch])
-  const searchMore = serviceConnected && serviceType === 'spotify' ? spotifySearch : catalog.more
+  // Library search's "More music" (#551): MusicBrainz for everyone, with or
+  // without a service connected, its answers kept for a day.
+  const searchMore = useMemo(() => createPrimarySearch({ primary: catalog.more }), [catalog])
   const catalogIndex = useMemo(() => libraryIndex(albums), [albums])
   const libraryArtists = useMemo(() => new Set(albums.flatMap(a => a.artists ?? [])), [albums])
 
@@ -908,6 +914,8 @@ export default function App() {
   // (#344). Arguments from the caller (a click event) are ignored.
   const skipGuessRef = useRef(null)
   skipGuessRef.current = delta => skipGuess(peekTracks(nowPlayingServiceId), playback.track, delta)
+  // The song a skip would land on, for the mini player's sliding words (#492).
+  const peekSkip = useCallback(delta => skipGuessRef.current(delta), [])
   const guardedPrevious = useMemo(
     () => guardControl(() => previousTrack(skipGuessRef.current(-1))), [guardControl, previousTrack])
   const guardedNext = useMemo(
@@ -1028,11 +1036,6 @@ export default function App() {
     const id = album.service_id
     setSavingIds(prev => new Set(prev).add(id))
     try {
-      // Found on Spotify (Library search): saved there and in the library.
-      if (!isMbKey(id)) {
-        await saveSpotifyAlbum(album)
-        return
-      }
       // The full album (label, track count, genres) and the hints for
       // finding it in Spotify; usually cached already.
       let full = { ...album, artists: (album.artists ?? []).map(a => (typeof a === 'string' ? { name: a } : a)) }
@@ -1056,17 +1059,6 @@ export default function App() {
   function handleRemoveFromLibrary(album) {
     if (detailsAlbumIdRef.current === album.service_id) albumBack()
     removeAlbum(album.service_id)
-  }
-
-  // A tag link anywhere (album page) opens the Library's Albums filtered to
-  // that tag (#283, #439).
-  function handleOpenTag(id) {
-    navPush()
-    closeAlbum()
-    setView('library')
-    setLibrarySubView('albums')
-    setLibraryPage(null)
-    setLibraryFilter([{ kind: 'tag', id }])
   }
 
   // Re-fetch the folder tree from the backend. Used after any folder change so the
@@ -1643,6 +1635,7 @@ export default function App() {
   if (detailsAlbum) {
     const memberIds = albumCollectionMap[detailsAlbumId] || []
     const detailsCollections = collections.filter(c => memberIds.includes(c.id))
+    const filed = filedUnder(detailsAlbum, builtInForAlbumPage)
     albumPage = (
       <AlbumPage
         key={detailsAlbumId}
@@ -1665,7 +1658,6 @@ export default function App() {
         inLibrary={!catalogEnabled || albums.some(a => a.service_id === detailsAlbumId)}
         onAddToLibrary={catalogEnabled ? onAddToLibrary : undefined}
         adding={savingIds.has(detailsAlbumId)}
-        onOpenCollection={handleOpenTag}
         rotation={rotationMap[detailsAlbumId] ?? null}
         onSetRotation={setRotation}
         onCopyLink={copyAlbumLink}
@@ -1673,6 +1665,8 @@ export default function App() {
         onRemoveFromLibrary={catalogEnabled ? handleRemoveFromLibrary : undefined}
         links={albumLinks.id === detailsAlbumId ? albumLinks.links : EMPTY_LINKS}
         listenCount={listenCounts?.[detailsAlbumId] ?? null}
+        genres={filed.genres}
+        decade={filed.decade}
       />
     )
   }
@@ -1906,6 +1900,7 @@ export default function App() {
           onExpand={() => setNowPlayingOpen(true)}
           onNext={guardedNext}
           onPrevious={guardedPrevious}
+          peekSkip={peekSkip}
           onExpandDrag={expandDrag}
           onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
