@@ -1,3 +1,5 @@
+import { recordCall, recordResponse } from './lib/usage'
+
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
 
 // Fired on window when the backend answers 401 { code: 'spotify_reauth_required' }:
@@ -137,9 +139,13 @@ function send(path, options, session) {
     clearTimeout(timer)
     callerSignal?.removeEventListener?.('abort', onCallerAbort)
   }
+  // App health stats (#508): route pattern, status and time only.
+  const method = rest.method ?? 'GET'
+  const started = Date.now()
   return fetch(`${API}${path}`, { ...rest, headers, signal: controller.signal }).then(
     res => {
       cleanup()
+      recordResponse(method, path, res, Date.now() - started)
       signalIfReauthRequired(res)
       signalIfRateLimited(res, background)
       signalIfSpotifyUnavailable(res, background)
@@ -147,6 +153,9 @@ function send(path, options, session) {
     },
     err => {
       cleanup()
+      if (timedOut || err?.name !== 'AbortError') {
+        recordCall({ method, path, status: 0, ms: Date.now() - started, code: timedOut ? 'timeout' : 'network' })
+      }
       throw timedOut ? timeoutError() : err
     },
   )

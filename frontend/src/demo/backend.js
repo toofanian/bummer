@@ -529,8 +529,12 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         label_logos_stale: [],
         // Streaming services connected (#397); none is a normal state.
         services: state.spotifyConnected === false ? [] : ['spotify'],
+        // Health stats (#508): nothing is collected in demo mode.
+        usage: { collect: false },
       })
     }],
+    // App health stats (#508): accepted and dropped.
+    ['POST', '/usage', () => noContent()],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
     ['POST', '/library/sync', (_, body) => {
       const offset = body?.offset
