@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { recordCrash } from '../lib/usage'
 
 const ALBUMS_CACHE_KEY = 'bsi_albums_cache'
 const defaultReload = () => window.location.reload()
@@ -19,6 +20,7 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    recordCrash(error, 'render')
     console.error('Render crash caught by ErrorBoundary:', error, info?.componentStack)
   }
 

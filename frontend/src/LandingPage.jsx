@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { SCREENS, screenById } from './landing/screens.js'
 import { formatReleaseDate, groupByMajor, releaseCount, useReleaseNotes } from './lib/releaseNotes.js'
 import { pageFor } from './landing/pageFor.js'
+import HealthStats from './landing/HealthStats.jsx'
 
 const RELEASES_PATH = '/releases'
+const HEALTH_PATH = '/health'
 
 // The public one-pager at thedeathofshuffle.com (#368). Plain sections, no
 // scroll-driven effects: nothing listens to scroll and nothing animates in.
@@ -385,13 +387,14 @@ function ReleaseEntry({ release: r }) {
 
 export default function LandingPage({ screens = SCREENS, page = pageFor(window.location.pathname) }) {
   const screen = id => screenById(screens, id)
-  const home = page !== 'releases'
+  const home = page === 'home'
+  const mainId = home ? 'tour' : page
   // Section links only work on the home page; elsewhere they go back to it.
   const navHref = n => (n.href.startsWith('#') && !home ? `/${n.href}` : n.href)
 
   return (
     <div className="lp">
-      <a href={home ? '#tour' : '#releases'} className="lp-skip">Skip to content</a>
+      <a href={`#${mainId}`} className="lp-skip">Skip to content</a>
 
       <header className="lp-topbar">
         <div className="lp-wrap lp-topbar-inner">
@@ -469,6 +472,16 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
             </div>
           </section>
         </main>
+      ) : page === 'health' ? (
+        <main id="health" className="lp-section lp-section--first">
+          <div className="lp-wrap">
+            <header className="lp-section-head">
+              <p className="lp-label">How it&apos;s going</p>
+              <h1 className="lp-h2">Health</h1>
+            </header>
+            <HealthStats />
+          </div>
+        </main>
       ) : (
         <main id="releases" className="lp-section lp-section--first">
           <div className="lp-wrap lp-split">
@@ -493,6 +506,7 @@ export default function LandingPage({ screens = SCREENS, page = pageFor(window.l
             <a href={LINKS.bug} target="_blank" rel="noopener noreferrer">Report a bug</a>
             <a href={LINKS.idea} target="_blank" rel="noopener noreferrer">Suggest an idea</a>
             <a href={RELEASES_PATH}>Release notes</a>
+            <a href={HEALTH_PATH}>Health</a>
             <a href="/privacy">Privacy</a>
             <a href="/terms">Terms</a>
           </nav>
