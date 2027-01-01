@@ -123,6 +123,15 @@ describe('polish (#324)', () => {
     value: () => ({ left: 0, width: 200, top: 0, bottom: 10, right: 200 }),
   })
 
+  it('volume slider looks different from the progress slider (#569)', () => {
+    render(<FullScreenNowPlaying {...props} onSeek={vi.fn()} />)
+    const volume = screen.getByRole('slider', { name: 'Volume' })
+    const progress = screen.getByRole('slider', { name: 'Track progress' })
+    expect(volume.querySelector('.bg-accent')).toBeNull()
+    expect(volume.querySelector('.bg-text')).not.toBeNull()
+    expect(progress.querySelector('.bg-accent')).not.toBeNull()
+  })
+
   it('has no browser-default range input', () => {
     const { container } = render(<FullScreenNowPlaying {...props} />)
     expect(container.querySelector('input[type="range"]')).toBeNull()

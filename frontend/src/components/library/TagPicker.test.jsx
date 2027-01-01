@@ -38,6 +38,14 @@ describe('TagPicker', () => {
     expect(picker).toHaveTextContent('15')
   })
 
+  it('the album count sits flush right, after the check, like the folder chevrons (#553)', () => {
+    renderPicker()
+    for (const row of screen.getAllByTestId('tag-picker-row')) {
+      expect(row.lastElementChild).toHaveAttribute('data-testid', 'tag-count')
+    }
+    expect(screen.getAllByTestId('tag-count').map(c => c.textContent)).toEqual(['15', '12'])
+  })
+
   it('adds and removes a tag', () => {
     const h = renderPicker()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sunday coffee' }))
@@ -126,8 +134,38 @@ describe('TagPicker with the tag tree (#354)', () => {
 
   it('starts with folders closed, in the Tags page order, loose tags under No folder', () => {
     render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{ a1: ['t1'] }} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
-    expect(rows()).toEqual(['Moods', 'No folder'])
+    // The album's own tag shows first (#554), then the closed folders.
+    expect(rows()).toEqual(['Run club', 'Moods', 'No folder'])
     expect(screen.getByRole('button', { name: 'Moods' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('shows the tags the album is in at the top, checked, with their folder path (#554)', () => {
+    const onToggle = vi.fn()
+    render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{ a1: ['t2', 't1'] }} onToggle={onToggle} onCreate={vi.fn()} onClose={vi.fn()} />)
+    expect(rows()).toEqual(['Sunday coffeeMoods›Calm', 'Run club', 'Moods', 'No folder'])
+    expect(screen.getByRole('separator')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Sunday coffee' })).toBeChecked()
+    // Unchecking keeps the row in place, so a slip can be undone.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sunday coffee' }))
+    expect(onToggle).toHaveBeenCalledWith('t2', false)
+  })
+
+  it('a row unchecked from the top stays there until the sheet is opened again (#554)', () => {
+    const props = { album, collections: all, tree, onToggle: vi.fn(), onCreate: vi.fn(), onClose: vi.fn() }
+    const { rerender } = render(<TagPicker {...props} albumCollectionMap={{ a1: ['t3'] }} />)
+    rerender(<TagPicker {...props} albumCollectionMap={{ a1: [] }} />)
+    expect(rows()).toEqual(['RainyMoods', 'Moods', 'No folder'])
+    expect(screen.getByRole('checkbox', { name: 'Rainy' })).not.toBeChecked()
+  })
+
+  it('no top section for an album with no tags, nor while searching (#554)', () => {
+    const { rerender } = render(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{}} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
+    expect(rows()).toEqual(['Moods', 'No folder'])
+    expect(screen.queryByRole('separator')).toBeNull()
+    rerender(<TagPicker album={album} collections={all} tree={tree} albumCollectionMap={{ a1: ['t1'] }} onToggle={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search tags' }), { target: { value: 'run' } })
+    expect(screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))).toEqual(['Run club'])
+    expect(screen.queryByRole('separator')).toBeNull()
   })
 
   it('a tap opens a folder and a second tap closes it', () => {

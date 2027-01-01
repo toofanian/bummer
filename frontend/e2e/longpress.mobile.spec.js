@@ -87,9 +87,12 @@ test('Tags from the menu tags the album from a sheet (#348)', async ({ page }) =
   await albumMenu(page).getByRole('menuitem', { name: 'Tags' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Tags' }).last()
   await expect(sheet).toBeVisible()
-  // Folders start closed (#354): open the first one.
+  // The album's own tags show first, checked (#554).
+  await expect(sheet.getByRole('checkbox').first()).toBeChecked()
+  // Folders start closed (#354): open the first one and tick a tag in it.
   await sheet.locator('button[aria-expanded="false"]').first().tap()
-  const box = sheet.getByRole('checkbox').first()
+  const name = await sheet.getByRole('checkbox', { checked: false }).first().getAttribute('aria-label')
+  const box = sheet.getByRole('checkbox', { name, exact: true }).first()
   await expect(box).not.toBeChecked()
   await box.tap()
   await expect(box).toBeChecked()
@@ -136,12 +139,22 @@ test('the tag sheet list scrolls and takes taps with real touch (#410)', async (
     await page.waitForTimeout(150)
     return a === await list.evaluate(el => el.scrollTop)
   }).toBe(true)
-  let box = null
+  // Tap a tag below the top of the scrolled list. How far the fling goes
+  // depends on the machine's speed, and the window can land on folder rows
+  // only, so bring that tag fully into the list if it isn't yet.
+  const inside = (b, l) => b && b.y > l.y + 10 && b.y + b.height < l.y + l.height - 10
   let cb = null
   for (const c of await sheet.getByRole('checkbox').all()) {
     const b = await c.boundingBox()
-    if (b && b.y > lb.y + 10 && b.y + b.height < lb.y + lb.height - 10) { box = b; cb = c; break }
+    if (b && b.y > lb.y + 10) { cb = c; break }
   }
+  expect(cb, 'a tag below the top of the scrolled list').not.toBeNull()
+  let box = await cb.boundingBox()
+  if (!inside(box, lb)) {
+    await cb.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    box = await cb.boundingBox()
+  }
+  expect(inside(box, lb), 'the tag is fully inside the list').toBe(true)
   const before = await cb.isChecked()
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

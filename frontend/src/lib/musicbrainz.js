@@ -7,8 +7,9 @@
 //
 // One queue for every call: one request in flight, at least MIN_GAP_MS apart.
 // A search still waiting when a newer search of the same kind comes in is
-// dropped (SupersededError). 503 backs off 2 s, then 4 s, then gives up with
-// CatalogBusyError. Answers are cached for the session; album lookups also
+// dropped (SupersededError). MusicBrainz sheds load with 503 "busy" (often
+// several in a row, #549), so a 503 is retried with growing waits (at least
+// its Retry-After) for about 25 s before giving up with CatalogBusyError. Answers are cached for the session; album lookups also
 // in localStorage for 30 days.
 //
 // Albums come back in Bummer's own album shape (see demo/seed.js addAlbum)
@@ -18,7 +19,11 @@
 export const MB_BASE = 'https://musicbrainz.org/ws/2'
 export const COVER_BASE = 'https://coverartarchive.org/release-group'
 export const MIN_GAP_MS = 1100
-export const BACKOFF_MS = [2000, 4000]
+// Browse page size: MusicBrainz's largest.
+const PAGE = 100
+const nextOffset = (offset, got, count) => (got > 0 && Number.isFinite(count) && offset + got < count ? offset + got : null)
+
+export const BACKOFF_MS = [1000, 2000, 2000, 3000, 3000, 4000, 5000, 5000]
 export const ALBUM_TTL_MS = 30 * 24 * 3600 * 1000
 export const SEARCH_LIMIT = 25
 const STORAGE_PREFIX = 'bummer_mb_album_v1_'
@@ -166,7 +171,8 @@ export function createMusicBrainz({
       const res = await spacedFetch(url)
       if (res.status === 503) {
         if (attempt >= backoffMs.length) throw new CatalogBusyError()
-        await sleep(backoffMs[attempt])
+        const retryAfter = Number(res.headers?.get?.('retry-after')) * 1000 || 0
+        await sleep(Math.max(backoffMs[attempt], retryAfter))
         continue
       }
       if (!res.ok) throw new Error(`MusicBrainz answered ${res.status}`)
@@ -228,17 +234,26 @@ export function createMusicBrainz({
       return (data?.labels || []).map(l => ({ id: mbKey(l.id), name: l.name, disambiguation: l.disambiguation || '' }))
     },
 
-    async getArtistAlbums(mbid) {
-      const data = await get('release-group', { artist: mbid, type: 'album|ep', limit: 100 })
-      return (data?.['release-groups'] || []).map(rg => albumFromReleaseGroup(rg))
+    // Browses come a page of PAGE at a time (#562); next is the offset of
+    // the following page, or null when there is none.
+    async getArtistAlbums(mbid, { offset = 0 } = {}) {
+      const data = await get('release-group', { artist: mbid, type: 'album|ep', limit: PAGE, offset })
+      const groups = data?.['release-groups'] || []
+      return {
+        albums: groups.map(rg => albumFromReleaseGroup(rg)),
+        next: nextOffset(offset, groups.length, data?.['release-group-count']),
+      }
     },
 
     // Albums and EPs on a label: its releases, grouped to release groups.
-    async getLabelAlbums(mbid) {
-      const data = await get('release', { label: mbid, inc: 'release-groups+artist-credits', limit: 100 })
+    // A page of releases can repeat a group from an earlier page; the
+    // catalogue drops those.
+    async getLabelAlbums(mbid, { offset = 0 } = {}) {
+      const data = await get('release', { label: mbid, inc: 'release-groups+artist-credits', limit: PAGE, offset })
+      const releases = data?.releases || []
       const seen = new Set()
       const out = []
-      for (const r of data?.releases || []) {
+      for (const r of releases) {
         const rg = r['release-group']
         if (!rg?.id || seen.has(rg.id)) continue
         const type = (rg['primary-type'] || '').toLowerCase()
@@ -246,7 +261,24 @@ export function createMusicBrainz({
         seen.add(rg.id)
         out.push(albumFromReleaseGroup({ ...rg, 'artist-credit': rg['artist-credit'] || r['artist-credit'] }))
       }
-      return out
+      return { albums: out, next: nextOffset(offset, releases.length, data?.['release-count']) }
+    },
+
+    // Labels that released records by these artists, most often first:
+    // tells apart labels that share a name (#562).
+    async labelIdsForArtists(labelName, artistNames) {
+      const names = artistNames.filter(Boolean).slice(0, 5)
+      if (!names.length) return []
+      const query = `label:"${escapeLucene(labelName)}" AND (${names.map(n => `artist:"${escapeLucene(n)}"`).join(' OR ')})`
+      const data = await get('release', { query, limit: PAGE })
+      const counts = new Map()
+      for (const r of data?.releases || []) {
+        for (const li of r['label-info'] || []) {
+          const id = li.label?.id
+          if (id) counts.set(id, (counts.get(id) || 0) + 1)
+        }
+      }
+      return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => mbKey(id))
     },
 
     async getAlbum(mbid) {
