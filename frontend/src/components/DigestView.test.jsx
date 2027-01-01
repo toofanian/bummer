@@ -190,13 +190,13 @@ describe('DigestView', () => {
     const row = (name) => screen.getByText(name).closest('[data-curation]')
     await screen.findByText('New Album')
     const marks = (name) => [...row(name).querySelectorAll('[data-mark]')].map(m => `${m.dataset.mark}:${m.dataset.on}`)
-    expect(marks('New Album')).toEqual(['played:true', 'tagged:true', 'rotation:true'])
-    expect(marks('Old Album')).toEqual(['played:false', 'tagged:false', 'rotation:false'])
-    expect(marks('Tried Album')).toEqual(['played:false', 'tagged:true', 'rotation:false'])
+    expect(marks('New Album')).toEqual(['played:true', 'rotation:true', 'tagged:true'])
+    expect(marks('Old Album')).toEqual(['played:false', 'rotation:false', 'tagged:false'])
+    expect(marks('Tried Album')).toEqual(['played:false', 'rotation:false', 'tagged:true'])
     // The level's own symbol stands in the rotation slot.
     expect(row('New Album').querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
-    expect(row('New Album').querySelector('[aria-label="Played, tagged, in rotation"]')).not.toBeNull()
-    expect(row('Old Album').querySelector('[aria-label="Not played, not tagged, no rotation"]')).not.toBeNull()
+    expect(row('New Album').querySelector('[aria-label="Played, in rotation, tagged"]')).not.toBeNull()
+    expect(row('Old Album').querySelector('[aria-label="Not played, no rotation, not tagged"]')).not.toBeNull()
   })
 
   it('shows the day only, no time of day, on library changes (#469)', async () => {

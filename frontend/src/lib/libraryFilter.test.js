@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asPicks, togglePick, picksIn, livePicks, pickOf, facetCounts, builtInFilters, filterLibraryAlbums, filterLabel, filterExistsIn, genreLabel, sameFilter } from './libraryFilter'
+import { asPicks, togglePick, picksIn, livePicks, pickOf, facetCounts, builtInFilters, filterLibraryAlbums, filterLabel, filterExistsIn, genreLabel, sameFilter, filedUnder } from './libraryFilter'
 
 const a = (id, year, artists = ['X']) => ({ service_id: id, name: id, artists, release_date: year ? `${year}-01-01` : null })
 const albums = [a('a1', 2012, ['Miles']), a('a2', 2015, ['Miles']), a('a3', 2019, ['Miles']), a('a4', 1975, ['Joni']), a('a5', null, ['Joni'])]
@@ -141,5 +141,26 @@ describe('combined picks (#439)', () => {
     expect(counts.genre.get('genre:jazz')).toBe(1)
     // The tag group itself counts over every album.
     expect(counts.tags.get('t1')).toBe(2)
+  })
+})
+
+describe('filedUnder (#498)', () => {
+  const albums = [
+    { service_id: 'a', artists: ['X'], release_date: '1997-06-16' },
+    { service_id: 'b', artists: ['X'], release_date: '1999' },
+    { service_id: 'c', artists: ['Y'], release_date: '2001' },
+  ]
+  const artistGenres = { X: ['art rock', 'dub'], Y: ['art rock'] }
+
+  it('names the filter genres the album is in and its decade', () => {
+    const builtIn = builtInFilters(albums, artistGenres)
+    // dub has two albums, under the three a genre needs, so it is no filter.
+    expect(filedUnder(albums[0], builtIn)).toEqual({ genres: ['Art Rock'], decade: 1990 })
+    expect(filedUnder(albums[2], builtIn)).toEqual({ genres: ['Art Rock'], decade: 2000 })
+  })
+
+  it('has no genres or decade for an album without them', () => {
+    const builtIn = builtInFilters([], {})
+    expect(filedUnder({ service_id: 'z', artists: [] }, builtIn)).toEqual({ genres: [], decade: null })
   })
 })
