@@ -915,6 +915,8 @@ export default function App() {
   // (#344). Arguments from the caller (a click event) are ignored.
   const skipGuessRef = useRef(null)
   skipGuessRef.current = delta => skipGuess(peekTracks(nowPlayingServiceId), playback.track, delta)
+  // The song a skip would land on, for the mini player's sliding words (#492).
+  const peekSkip = useCallback(delta => skipGuessRef.current(delta), [])
   const guardedPrevious = useMemo(
     () => guardControl(() => previousTrack(skipGuessRef.current(-1))), [guardControl, previousTrack])
   const guardedNext = useMemo(
@@ -1904,6 +1906,7 @@ export default function App() {
           onExpand={() => setNowPlayingOpen(true)}
           onNext={guardedNext}
           onPrevious={guardedPrevious}
+          peekSkip={peekSkip}
           onExpandDrag={expandDrag}
           onExpandEnd={expandEnd}
           onOpenDevicePicker={() => { setDevicePickerOpen(true); setPickerRestrictedDevice(false) }}
