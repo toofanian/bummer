@@ -16,13 +16,25 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
-from postgrest import SyncPostgrestClient
+from postgrest import SyncPostgrestClient, base_request_builder
+from postgrest._sync import request_builder
 
 # Type for a database client in route signatures.
 Client = SyncPostgrestClient
 
-# Same default as supabase-py's PostgREST client.
-_TIMEOUT_SECONDS = 120
+# Well under the function's 60 s maxDuration (vercel.json): a hung database
+# answers 503 database_unavailable (main.py) instead of the function being
+# killed with no CORS headers. supabase-py's default is 120 s (#534).
+_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
+
+# postgrest-py retries a GET that gets 503/520 or a dropped connection 3
+# times, sleeping 1, 2 and 4 s in the worker thread: in an outage every
+# request held a thread for 7 s and the instance stalled. One quick retry
+# still covers a stale pooled connection (#534).
+_RETRIES = 1
+_RETRY_DELAY_SECONDS = 0.25
+base_request_builder.MAX_RETRIES = _RETRIES
+request_builder.get_retry_delay = lambda _attempt: _RETRY_DELAY_SECONDS
 
 _lock = threading.RLock()
 _http_client: httpx.Client | None = None
@@ -36,7 +48,7 @@ def _shared_http_client() -> httpx.Client:
         with _lock:
             if _http_client is None:
                 _http_client = httpx.Client(
-                    timeout=_TIMEOUT_SECONDS,
+                    timeout=_TIMEOUT,
                     follow_redirects=True,
                     # HTTP/1.1 keep-alive pool, safe to share across the
                     # threadpool. retries=1 retries a failed connect only.
@@ -113,7 +125,9 @@ def get_auth_admin():
     return _auth_admin
 
 
-_executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix="db")
+# /startup runs 9 queries at once: 16 threads let only one or two app opens
+# run together on an instance (#534). The threads mostly wait on the network.
+_executor = ThreadPoolExecutor(max_workers=64, thread_name_prefix="db")
 
 
 def run_concurrently(*calls):
