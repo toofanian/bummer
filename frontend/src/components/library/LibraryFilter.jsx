@@ -145,8 +145,9 @@ export function ActivePicks({ picks, labelOf, onRemove, size = 'sheet' }) {
 function TagControls({ sheet, inTitle = false, canEdit, editing, onToggleEdit, addItems }) {
   const [menu, setMenu] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
-  // Small pill buttons, edges lined up with the rows' icons and counts.
-  const control = `flex items-center gap-1.5 rounded-full border bg-transparent font-semibold hover:bg-hover active:bg-hover ${inTitle ? 'h-8 px-3 text-[13px]' : sheet ? 'h-9 px-3.5 text-[14px]' : 'h-7 px-2.5 text-[12px]'}`
+  // Small pill buttons, edges lined up with the rows' icons and counts. On
+  // the phone they stay slim (#495); .tap-target keeps a 44px hit area.
+  const control = `flex items-center gap-1 rounded-full border bg-transparent font-semibold leading-none hover:bg-hover active:bg-hover ${sheet ? 'tap-target h-[26px] px-2.5 text-[13px]' : 'h-7 px-2.5 text-[12px]'}`
   return (
     <div className={`flex items-center justify-between ${inTitle ? 'flex-1 !pointer-events-none [&>*]:pointer-events-auto' : `flex-shrink-0 ${sheet ? 'px-3 pt-3 pb-3' : 'px-1.5 pb-2'}`}`}>
       {/* Hidden, not removed, while editing, so the row doesn't shift. */}
@@ -160,7 +161,7 @@ function TagControls({ sheet, inTitle = false, canEdit, editing, onToggleEdit, a
             className={`${control} border-border text-text`}
             onClick={() => { if (sheet) setNewOpen(true); setMenu(v => !v) }}
           >
-            <span className="flex text-accent"><PlusIcon size={sheet ? 14 : 11} /></span>
+            <span className="flex text-accent"><PlusIcon size={sheet ? 12 : 11} /></span>
             New
           </button>
         )}
