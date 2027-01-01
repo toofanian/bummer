@@ -8,6 +8,7 @@ import requests
 import spotipy
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from postgrest.types import CountMethod, ReturnMethod
 from pydantic import BaseModel, ConfigDict, Field
 from slowapi import Limiter
 
@@ -103,6 +104,11 @@ def normalize_spotify_album(album: dict, added_at: str | None) -> dict:
 _LIBRARY_WRITE_TRIES = 12
 
 
+# Writes report how many rows they changed instead of sending the whole album
+# list back (#539 keeps database traffic down).
+_ROW_COUNT_ONLY = {"returning": ReturnMethod.minimal, "count": CountMethod.exact}
+
+
 def _change_library(db: Client, user_id: str, change):
     """Apply change(albums) -> (new albums or None for no change, result) to
     the synced library, safely against other writers.
@@ -120,25 +126,24 @@ def _change_library(db: Client, user_id: str, change):
             return result
         values = {"albums": new, "total": len(new), "synced_at": "now()"}
         if row is None:
-            written = (
+            res = (
                 db.table("library_cache")
                 .upsert(
                     {"id": user_id, "user_id": user_id, **values},
                     ignore_duplicates=True,
+                    **_ROW_COUNT_ONLY,
                 )
                 .execute()
-                .data
             )
         else:
-            written = (
+            res = (
                 db.table("library_cache")
-                .update(values)
+                .update(values, **_ROW_COUNT_ONLY)
                 .eq("id", user_id)
                 .eq("synced_at", row.get("synced_at"))
                 .execute()
-                .data
             )
-        if written:
+        if res.count:
             return result
         time.sleep(random.uniform(0.01, 0.05) * (attempt + 1))
     logger.warning("Library write kept conflicting: user=%s", user_id)

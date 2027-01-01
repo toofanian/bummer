@@ -500,3 +500,26 @@ def test_adding_to_spotify_skips_the_save_for_an_album_already_in_the_library():
     assert [a["key"] for a in body["added"]] == [KEY]
     assert writes(sp) == []
     assert db.data["user_albums"] == []
+
+
+def test_library_writes_do_not_send_the_whole_library_back():
+    """A save or remove writes the album list; the database needn't return it
+    (#539 keeps database traffic down). New row and existing row both."""
+    sp = FakeSpotify(albums=[spotify_album()])
+    db = _setup(spotify=sp)
+    assert (
+        client.post(
+            "/library/albums", json={"album": snapshot(), "spotify_id": SP_ID}
+        ).status_code
+        == 200
+    )
+    assert client.delete(f"/library/albums/{SP_ID}").status_code == 200
+    db.data["library_cache"][0]["albums"] = [{"service_id": "keep"}]
+    assert (
+        client.post(
+            "/library/albums", json={"album": snapshot(), "spotify_id": SP_ID}
+        ).status_code
+        == 200
+    )
+    assert cached_ids(db) == [SP_ID, "keep"]
+    assert db.returned.get("library_cache", 0) == 0
