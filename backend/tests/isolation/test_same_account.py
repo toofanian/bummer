@@ -63,7 +63,8 @@ def test_history_syncs_racing_record_a_gap_once(make_user):
 
 
 def test_saves_racing_keep_every_album(make_user):
-    """Saving albums from Spotify search on two devices at once."""
+    """Saving albums that Spotify has, on two devices at once: each is saved
+    in Spotify and joins the synced library."""
     user = make_user("saver")
     user.connect_spotify()
     user.ok(
@@ -80,8 +81,20 @@ def test_saves_racing_keep_every_album(make_user):
             "expected_total": 1,
         },
     )
-    ids = [f"sv{i:02d}" for i in range(RACERS)]
-    _at_once(RACERS, lambda i: user.ok("POST", f"/library/spotify-albums/{ids[i]}"))
+    ids = [f"racingsave{i:02d}abcdefghij" for i in range(RACERS)]  # 22 chars
+
+    def save(i):
+        body = {
+            "album": {
+                "service_id": f"mb:{uuid.uuid4()}",
+                "name": ids[i],
+                "artists": [],
+            },
+            "spotify_id": ids[i],
+        }
+        return user.ok("POST", "/library/albums", json=body)
+
+    _at_once(RACERS, save)
     library = user.ok("GET", "/startup")["library"]["albums"]
     assert sorted(a["service_id"] for a in library) == sorted(ids + ["seed"])
 
