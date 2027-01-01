@@ -209,7 +209,7 @@ export default function GroupPage({
       <div className="relative flex-1 min-h-0 flex flex-col">
       <PinnedHeader testId="group-compact-header" shown={pinned || tabsLocked} thumb={thumb} title={name} italic={italic} subtitle={plural(albums.length, 'album')} />
       {tabsLocked && (
-        <div ref={lockedTabsRef} data-testid="group-tabs-pinned" className="md:hidden absolute inset-x-0 z-[4] bg-bar" style={{ top: PINNED_HEADER_H }}>
+        <div ref={lockedTabsRef} data-testid="group-tabs-pinned" className="md:hidden absolute inset-x-0 z-[4] bg-bg" style={{ top: PINNED_HEADER_H }}>
           <TabBar
             tabs={scopeTabs}
             activeTab={scope}

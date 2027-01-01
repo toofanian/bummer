@@ -197,6 +197,7 @@ describe('LabelPage — All albums (#365, #397)', () => {
       pane.scrollTop = 360
       fireEvent.scroll(pane)
       const pinned = await screen.findByTestId('group-tabs-pinned')
+      expect(pinned).toHaveClass('bg-bg')
       expect(screen.getByTestId('group-compact-header')).not.toHaveAttribute('aria-hidden')
       await userEvent.click(within(pinned).getByRole('tab', { name: /^All/ }))
       expect(within(pinned).getByRole('tab', { name: /^All/ })).toHaveAttribute('aria-selected', 'true')
