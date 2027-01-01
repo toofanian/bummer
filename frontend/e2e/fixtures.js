@@ -3,6 +3,13 @@ import { test as base, expect } from '@playwright/test'
 // Every test opens the app in demo mode and fails if the page throws or logs
 // a console error: a blank screen or a crash should never pass quietly.
 export const test = base.extend({
+  // The catalogue (MusicBrainz, cover art) is never reached from a test:
+  // label and artist pages look it up as they open (#549), and a busy 503
+  // from the real service would fail the test above. It answers empty.
+  page: async ({ page }, use) => {
+    await page.route(/^https:\/\/(musicbrainz\.org|coverartarchive\.org)\//, route => route.fulfill({ json: {} }))
+    await use(page)
+  },
   errors: [async ({ page }, use) => {
     const errors = []
     page.on('pageerror', err => errors.push(`pageerror: ${err.message}`))

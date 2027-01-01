@@ -416,7 +416,7 @@ test('Back from a label opened on an album returns to the album, scrolled as it 
   expect(scrolled).toBeGreaterThan(50)
 
   await label.tap()
-  await expect(page.getByTestId('label-meta')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Show albums' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toContainText('Album')
   await page.getByRole('button', { name: 'Back', exact: true }).tap()
   await expect(album.getByRole('heading', { name: 'Brass Republic', level: 2 })).toBeVisible()
