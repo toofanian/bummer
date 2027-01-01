@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import PageBar from './PageBar'
+import PinnedHeader from './PinnedHeader'
+import usePinnedHeader from '../hooks/usePinnedHeader'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
@@ -37,6 +39,8 @@ function SectionTitle({ children }) {
  * labels of an artist, the artists of a label), with an optional onClick(name)
  * that opens that name's page (#279).
  *
+ * thumb is the picture drawn small in the phone's pinned strip (#565).
+ *
  * spotify is { load, showArtist, emptyText } when the catalog is available
  * (#365): a switch above the albums then shows everything Spotify has.
  */
@@ -45,6 +49,7 @@ export default function GroupPage({
   name,
   italic = false,
   art = null,
+  thumb = null,
   menu = null,
   metaTestId,
   albums,
@@ -61,17 +66,23 @@ export default function GroupPage({
   const [spotifyCount, setSpotifyCount] = useState(null)
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
+  // Phone (#565): the pinned strip shows once the name reaches the top.
+  const scrollRef = useRef(null)
+  const nameRef = useRef(null)
+  const pinned = usePinnedHeader(scrollRef, nameRef)
   return (
     <div data-testid="group-page" className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291). */}
       <PageBar title={title} backLabel={backLabel} onBack={onBack} right={menu} />
-      <div data-testid="group-page-scroll" data-nav-scroll="group" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <PinnedHeader testId="group-compact-header" shown={pinned} thumb={thumb} title={name} italic={italic} subtitle={plural(albums.length, 'album')} />
+      <div ref={scrollRef} data-testid="group-page-scroll" data-nav-scroll="group" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain md:overflow-hidden md:flex md:flex-col">
         <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
           <aside data-nav-scroll="group-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
             <div className="order-1 px-5 md:px-0 pt-4 md:pt-0">
               <div className="mt-1 flex justify-center md:block">{art}</div>
               <div className="text-center md:text-left">
-                <h2 className={`font-display font-normal text-[22px] uppercase tracking-[0.02em] leading-[1.1] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
+                <h2 ref={nameRef} className={`font-display font-normal text-[22px] uppercase tracking-[0.02em] leading-[1.1] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
                 <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
               </div>
             </div>
@@ -123,6 +134,7 @@ export default function GroupPage({
             )}
           </section>
         </div>
+      </div>
       </div>
     </div>
   )
