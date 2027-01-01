@@ -429,7 +429,7 @@ function LibraryView({
               onClick={() => openSheet('filter')}
               className={`w-9 h-9 -ml-1 p-0 flex items-center justify-center bg-transparent border-none rounded-none hover:bg-transparent ${filter ? 'text-accent' : 'text-text-dim'}`}
             >
-              <FilterIcon size={16} />
+              <FilterIcon size={18} />
             </button>
             <input
               ref={searchInputRef}
@@ -445,7 +445,7 @@ function LibraryView({
             <button
               type="button"
               onClick={closeSearch}
-              className="h-9 px-1 -mr-1 bg-transparent border-none rounded-none text-sm font-medium text-accent hover:bg-transparent"
+              className="h-9 px-1 -mr-1 bg-transparent border-none rounded-none text-base font-normal text-accent hover:bg-transparent"
             >
               Cancel
             </button>

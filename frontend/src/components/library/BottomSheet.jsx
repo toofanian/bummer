@@ -154,27 +154,46 @@ export default function BottomSheet({ title, onClose, open = true, top = null, t
     const scrim = scrimRef.current
     const sheet = sheetRef.current
     const body = bodyRef.current
-    // Scrollable: the body, or a list inside it that scrolls on its own (the
-    // tag picker's list, #410), from the finger up.
-    function scrollsUnder(target) {
+    // Scrollable in the drag's direction: the body, or a list inside it that
+    // scrolls on its own (the tag picker's list, #410), from the finger up.
+    // A row that scrolls sideways (the Filter and Release notes tabs, #439)
+    // takes only sideways drags: an up-and-down drag on a short tab would
+    // otherwise reach the app behind (#482). `axis` is null when the drag's
+    // direction isn't known, and then either kind counts.
+    function scrollsUnder(target, axis) {
       if (!body || !body.contains(target)) return false
       for (let el = target; el; el = el.parentElement) {
-        if (el.scrollHeight > el.clientHeight + 1 && (el === body || /auto|scroll/.test(getComputedStyle(el).overflowY))) return true
-        // A row that scrolls sideways (the Filter sheet's tabs, #439).
-        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
+        if (axis !== 'x' && el.scrollHeight > el.clientHeight + 1 && (el === body || /auto|scroll/.test(getComputedStyle(el).overflowY))) return true
+        if (axis !== 'y' && el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true
         if (el === body) return false
       }
       return false
     }
+    // Where the finger went down, and the direction its drag settled on.
+    let start = null
+    let axis = null
+    function onStart(e) {
+      const t = e.touches?.[0]
+      start = t ? { x: t.clientX, y: t.clientY } : null
+      axis = null
+    }
     function block(e) {
-      if (!scrollsUnder(e.target) && e.cancelable) e.preventDefault()
+      const t = e.touches?.[0]
+      if (start && t && !axis) {
+        const dx = Math.abs(t.clientX - start.x)
+        const dy = Math.abs(t.clientY - start.y)
+        if (dx !== dy) axis = dx > dy ? 'x' : 'y'
+      }
+      if (!scrollsUnder(e.target, axis) && e.cancelable) e.preventDefault()
     }
     const opts = { passive: false }
+    sheet?.addEventListener('touchstart', onStart, { passive: true })
     scrim?.addEventListener('touchmove', block, opts)
     sheet?.addEventListener('touchmove', block, opts)
     return () => {
       scrim?.removeEventListener('touchmove', block, opts)
       sheet?.removeEventListener('touchmove', block, opts)
+      sheet?.removeEventListener('touchstart', onStart, { passive: true })
     }
   }, [])
 
