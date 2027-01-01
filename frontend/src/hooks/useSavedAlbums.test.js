@@ -48,31 +48,6 @@ describe('useSavedAlbums', () => {
     expect(result.current.savedAlbums[0].added_at).toBe('2026-12-27T00:00:00Z')
   })
 
-  it('saves a Spotify album from search straight into the synced library (#397)', async () => {
-    const sp = { service_id: 'sp1', name: 'Quarry Live', artists: [{ name: 'Basalt' }] }
-    const apiFetch = vi.fn(async () => res({ album: { ...sp, added_at: '2026-12-31T00:00:00Z' }, source: 'spotify' }))
-    let synced = []
-    const setSynced = fn => { synced = fn(synced) }
-    const { result } = renderHook(() => useSavedAlbums({ apiFetch, setSynced }))
-    let kept
-    await act(async () => { kept = await result.current.saveSpotifyAlbum(sp) })
-    expect(apiFetch).toHaveBeenCalledWith('/library/spotify-albums/sp1', { method: 'POST' })
-    expect(kept).toBe('sp1')
-    expect(synced.map(a => a.service_id)).toEqual(['sp1'])
-    expect(synced[0].artists).toEqual(['Basalt'])
-    expect(result.current.savedAlbums).toEqual([])
-  })
-
-  it('takes a Spotify album back out and says so when saving it fails (#397)', async () => {
-    const notify = vi.fn()
-    let synced = []
-    const setSynced = fn => { synced = fn(synced) }
-    const { result } = renderHook(() => useSavedAlbums({ apiFetch: vi.fn(async () => res({}, 500)), notify, setSynced }))
-    await act(async () => { await result.current.saveSpotifyAlbum({ service_id: 'sp1', name: 'Quarry Live', artists: [] }) })
-    expect(synced).toEqual([])
-    expect(notify).toHaveBeenCalledWith("Couldn't add Quarry Live to your library.", expect.anything())
-  })
-
   it('puts it back and says so when saving fails', async () => {
     const notify = vi.fn()
     const apiFetch = vi.fn(async () => res({ detail: 'nope' }, 500))

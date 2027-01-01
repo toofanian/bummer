@@ -3,10 +3,10 @@ import { useRef } from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import useTrackSwipe from './useTrackSwipe'
 
-function Probe({ onNext, onPrevious, onUpDrag, onUpEnd, onClick, enabled }) {
+function Probe({ onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, onClick, enabled, spin }) {
   const ref = useRef(null)
   const contentRef = useRef(null)
-  useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, enabled })
+  useTrackSwipe(ref, { contentRef, onNext, onPrevious, onUpDrag, onUpEnd, onSideDrag, onSideEnd, enabled, spin })
   return (
     <div ref={ref} data-testid="area" onClick={onClick}>
       <div ref={contentRef} data-testid="content">Song</div>
@@ -40,6 +40,56 @@ describe('useTrackSwipe', () => {
     }
     fireEvent.touchEnd(el, t(...last))
   }
+
+  it('reports a sideways drag as it moves, so the text can follow the finger (#492)', () => {
+    const onSideDrag = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onSideDrag={onSideDrag} />)
+    const area = screen.getByTestId('area')
+    now = 0; fireEvent.touchStart(area, t(200, 50))
+    now = 50; fireEvent.touchMove(area, t(160, 50))
+    expect(onSideDrag).toHaveBeenLastCalledWith(-40)
+  })
+
+  it('on release it says which way the text should go: -1 next, +1 previous, 0 back (#492)', () => {
+    const onSideEnd = vi.fn(); const onNext = vi.fn()
+    const order = []
+    onSideEnd.mockImplementation(d => order.push(`end ${d}`))
+    onNext.mockImplementation(() => order.push('next'))
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} onSideEnd={onSideEnd} />)
+    const area = screen.getByTestId('area')
+    drag(area, [[300, 50, 0], [200, 50, 50]])
+    expect(order).toEqual(['end -1', 'next'])
+    act(() => { vi.advanceTimersByTime(1000) })
+    drag(area, [[100, 50, 2000], [200, 50, 2050]])
+    expect(onSideEnd).toHaveBeenLastCalledWith(1)
+    act(() => { vi.advanceTimersByTime(1000) })
+    drag(area, [[200, 50, 4000], [180, 50, 4300], [170, 50, 4600], [170, 50, 4900]])
+    expect(onSideEnd).toHaveBeenLastCalledWith(0)
+  })
+
+  it('an up swipe does not move the text (#492)', () => {
+    const onSideDrag = vi.fn(); const onSideEnd = vi.fn()
+    render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} onUpDrag={vi.fn()} onUpEnd={vi.fn()} onSideDrag={onSideDrag} onSideEnd={onSideEnd} />)
+    drag(screen.getByTestId('area'), [[200, 300, 0], [200, 100, 50]])
+    expect(onSideDrag).not.toHaveBeenCalled()
+    expect(onSideEnd).not.toHaveBeenCalled()
+  })
+
+  it('with spin off, swipes still skip but nothing turns (#492: mini player)', () => {
+    const onNext = vi.fn()
+    render(<Probe onNext={onNext} onPrevious={vi.fn()} spin={false} />)
+    const area = screen.getByTestId('area')
+    const content = screen.getByTestId('content')
+    now = 0; fireEvent.touchStart(area, t(300, 50))
+    now = 30; fireEvent.touchMove(area, t(260, 50))
+    expect(content.style.transform).toBe('')
+    now = 50; fireEvent.touchMove(area, t(200, 50))
+    fireEvent.touchEnd(area, t(200, 50))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(content.style.transform).toBe('')
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(content.style.transform).toBe('')
+  })
 
   it('marks the area as owning its swipes', () => {
     render(<Probe onNext={vi.fn()} onPrevious={vi.fn()} />)
