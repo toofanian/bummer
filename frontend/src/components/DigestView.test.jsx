@@ -79,13 +79,9 @@ describe('DigestView', () => {
     vi.restoreAllMocks()
     useIsMobile.mockReturnValue(false)
     mockFetchForAllEndpoints()
-    // The fixtures are from 2026; pin "now" there so dates show without a year.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-05-01T12:00:00Z'))
   })
 
   afterEach(() => {
-    vi.useRealTimers()
     delete global.fetch
   })
 
