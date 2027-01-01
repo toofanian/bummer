@@ -139,12 +139,16 @@ test('the tag sheet list scrolls and takes taps with real touch (#410)', async (
     await page.waitForTimeout(150)
     return a === await list.evaluate(el => el.scrollTop)
   }).toBe(true)
+  // Measure the list again: the sheet can still be settling its height after
+  // the folders opened, so the first box may be stale.
+  const now = await list.boundingBox()
   let box = null
   let cb = null
   for (const c of await sheet.getByRole('checkbox').all()) {
     const b = await c.boundingBox()
-    if (b && b.y > lb.y + 10 && b.y + b.height < lb.y + lb.height - 10) { box = b; cb = c; break }
+    if (b && b.y > now.y + 10 && b.y + b.height < now.y + now.height - 10) { box = b; cb = c; break }
   }
+  expect(cb, 'a tag checkbox fully inside the scrolled list').not.toBeNull()
   const before = await cb.isChecked()
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 40, y: box.y + box.height / 2 }] })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
