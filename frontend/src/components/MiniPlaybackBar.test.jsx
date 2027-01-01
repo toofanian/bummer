@@ -403,6 +403,57 @@ describe('MiniPlaybackBar sliding words (#492)', () => {
     expect(strip().style.transform).toBe('translateX(-40px)')
   })
 
+  it('dragging past where the next song rests stops there, in both directions (Alex, #492)', () => {
+    render(ui())
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(350, 20))
+    now = 50; fireEvent.touchMove(bar, t(50, 20)) // 300 px, more than one 216 px panel
+    expect(strip().style.transform).toBe('translateX(-216px)')
+    fireEvent.touchEnd(bar, t(50, 20))
+    act(() => { vi.advanceTimersByTime(5000) })
+    now = 6000; fireEvent.touchStart(bar, t(20, 20))
+    now = 6050; fireEvent.touchMove(bar, t(380, 20))
+    expect(strip().style.transform).toBe('translateX(216px)')
+  })
+
+  it('the new song only starts once the finger lets go: none while held, one on release (Alex, #492)', () => {
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(ui({ onNext, onPrevious }))
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(350, 20))
+    for (let i = 1; i <= 10; i++) { now = i * 50; fireEvent.touchMove(bar, t(350 - i * 30, 20)) } // full drag, held
+    expect(strip().style.transform).toBe('translateX(-216px)')
+    expect(onNext).not.toHaveBeenCalled()
+    now = 600; fireEvent.touchEnd(bar, t(50, 20))
+    expect(onNext).toHaveBeenCalledTimes(1)
+    expect(onPrevious).not.toHaveBeenCalled()
+  })
+
+  it('dragging back before letting go does not skip', () => {
+    const onNext = vi.fn(); const onPrevious = vi.fn()
+    render(ui({ onNext, onPrevious }))
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(300, 20))
+    now = 100; fireEvent.touchMove(bar, t(150, 20))
+    now = 600; fireEvent.touchMove(bar, t(280, 20))
+    now = 900; fireEvent.touchMove(bar, t(290, 20))
+    now = 1200; fireEvent.touchEnd(bar, t(290, 20))
+    expect(onNext).not.toHaveBeenCalled()
+    expect(onPrevious).not.toHaveBeenCalled()
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
+  it('a cancelled touch (the system took it) does not skip and springs back', () => {
+    const onNext = vi.fn()
+    render(ui({ onNext }))
+    const bar = screen.getByTestId('mini-playback-bar')
+    now = 0; fireEvent.touchStart(bar, t(300, 20))
+    now = 50; fireEvent.touchMove(bar, t(100, 20))
+    fireEvent.touchCancel(bar)
+    expect(onNext).not.toHaveBeenCalled()
+    expect(strip().style.transform).toBe('translateX(0px)')
+  })
+
   it('a short drag springs the words back', () => {
     render(ui())
     drag(screen.getByTestId('mini-playback-bar'), [[200, 20, 0], [180, 20, 300], [170, 20, 600], [170, 20, 900]])

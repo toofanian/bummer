@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 // next or previous song's words waiting just off each side, the way music
 // apps do it (#492). The strip holds three panels: previous (one width to the
 // left), current, next (one width to the right).
-// - drag(dx): the strip follows the finger.
+// - drag(dx): the strip follows the finger, up to one panel either way.
 // - release(dir, sameSong): -1 slides one width left (the next song lands in
 //   place), +1 one width right (the previous one), 0 springs back. sameSong:
 //   the song sliding in is the one playing (Previous restarting it), so once
@@ -51,11 +51,15 @@ export default function useSlideText(stripRef, songKey) {
 
   useEffect(() => clear, [clear])
 
+  // Follows the finger, but no further than one panel: once the next or
+  // previous song is in place it stays there (Alex, #492).
   const drag = useCallback(dx => {
-    if (reducedMotion()) return
+    const el = stripRef.current
+    if (!el || reducedMotion()) return
     clear()
-    place(dx)
-  }, [clear, place])
+    const w = el.offsetWidth + GAP
+    place(Math.max(-w, Math.min(w, dx)))
+  }, [stripRef, clear, place])
 
   const release = useCallback((dir, sameSong = false) => {
     const el = stripRef.current
