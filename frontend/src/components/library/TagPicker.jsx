@@ -6,7 +6,7 @@ import { plural } from '../../lib/libraryGroups'
 import BottomSheet from './BottomSheet'
 import { albumSubject, artistNames } from '../../lib/sheetSubject'
 import { CheckIcon, ChevronIcon, FolderIcon } from '../icons'
-import { NO_FOLDER, tagMatches, withNoFolder } from '../../lib/tagTree'
+import { NO_FOLDER, tagMatches, tagsIn, withNoFolder } from '../../lib/tagTree'
 import TagSearch, { TagPath } from './TagSearch'
 
 const WIDTH = 300
@@ -45,6 +45,9 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
   )
   const exact = q && collections.some(c => c.name.toLowerCase() === q)
   const [openKeys, setOpenKeys] = useState(() => new Set())
+  // The tags the album is in when the sheet opens show first (#554). The
+  // list is fixed while it is open, so an unchecked row stays put.
+  const [ownIds] = useState(() => new Set(memberIds))
   const toggleFolder = key => setOpenKeys(prev => {
     const next = new Set(prev)
     if (next.has(key)) next.delete(key)
@@ -59,8 +62,11 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
       const byId = new Map(collections.map(c => [c.id, c]))
       return tagMatches(tree, q).filter(m => byId.has(m.id)).map(m => ({ kind: 'tag', key: m.id, depth: 0, c: byId.get(m.id), path: m.path }))
     }
-    return treeRows(tree, new Map(collections.map(c => [c.id, c])), q, openKeys)
-  }, [tree, shown, collections, q, openKeys])
+    const byId = new Map(collections.map(c => [c.id, c]))
+    const own = tagsIn(tree, ownIds).filter(m => byId.has(m.id))
+      .map(m => ({ kind: 'tag', key: `own:${m.id}`, depth: 0, c: byId.get(m.id), path: m.path }))
+    return [...own, ...(own.length ? [{ kind: 'separator', key: 'own-end' }] : []), ...treeRows(tree, byId, q, openKeys)]
+  }, [tree, shown, collections, q, openKeys, ownIds])
   const indent = depth => ({ paddingLeft: `calc(${isMobile ? '1rem' : '0.75rem'} + ${depth * 16}px)` })
   const text = isMobile ? 'text-[15px]' : 'text-[13px]'
   // One side padding for every part of the picker, so everything lines up.
@@ -95,6 +101,7 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
       />
       <div data-testid="tag-picker-list" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
         {rows.map(row => {
+          if (row.kind === 'separator') return <div key={row.key} role="separator" className={`my-1 ${isMobile ? 'mx-4' : 'mx-3'} border-t border-border`} />
           if (row.kind === 'folder') {
             return (
               <button
@@ -133,10 +140,11 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
               />
               <span className={`min-w-0 truncate ${row.path?.length ? 'flex-shrink-0 max-w-[65%]' : 'flex-1'} ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
               {row.path?.length > 0 && <TagPath path={row.path} className="flex-1 text-xs" />}
-              {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
               <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
                 {checked && <CheckIcon size={isMobile ? 18 : 14} />}
               </span>
+              {/* The count ends the row, flush right like the folder chevrons (#553). */}
+              {c.album_count != null && <span data-testid="tag-count" className="min-w-5 flex-shrink-0 text-right text-xs tabular-nums text-text-dim">{c.album_count}</span>}
             </label>
           )
         })}

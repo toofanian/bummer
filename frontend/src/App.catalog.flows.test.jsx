@@ -111,7 +111,8 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   await user.click(within(albumPage).getByRole('button', { name: 'Add to library' }))
 
   await waitFor(() => expect(within(albumPage).queryByRole('button', { name: 'Add to library' })).toBeNull())
-  expect(within(albumPage).getByText('Your library')).toBeInTheDocument()
+  // Saved: the page shows the library's marks beside Play.
+  expect(albumPage.querySelector('[data-mark="tagged"]')).not.toBeNull()
   expect(demo.backend.state.savedAlbums.some(a => a.service_id === albumId && a.label === 'Hinterland')).toBe(true)
   expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true)
   // The artist came from MusicBrainz search, so their page needs no lookup by name.
@@ -170,7 +171,7 @@ it('saves an album Spotify has in Spotify, as one copy, and removes it again', a
 
   await waitFor(() => expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true))
   // The page follows the album to its Spotify id.
-  await waitFor(() => expect(screen.getByTestId('album-page')).toHaveTextContent('Your library'))
+  await waitFor(() => expect(screen.getByTestId('album-page').querySelector('[data-mark="tagged"]')).not.toBeNull())
   const save = harness.calls.find(c => c.method === 'POST' && c.path === '/library/albums')
   expect(save.body).toMatchObject({ spotify_id: SPOTIFY_ID, barcode: '123456789012' })
   // One copy: the Spotify album in the synced library, nothing kept aside.
@@ -271,5 +272,7 @@ it('starting empty, then connecting a Spotify library that has a saved album: on
   expect(demo.backend.state.rotations['mb:1']).toBeUndefined()
   await user.click(within(row).getAllByText(/Premier Étage/)[0])
   const page = await screen.findByTestId('album-page')
-  expect(within(page).getAllByText('Late night').length).toBeGreaterThan(0)
+  // The tag and rotation it had are marked beside Play.
+  expect(within(page).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
+  expect(within(page).getByRole('button', { name: 'Rotation: Core' })).toBeInTheDocument()
 })

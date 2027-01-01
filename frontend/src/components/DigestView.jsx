@@ -15,8 +15,8 @@ import { buildTimeline, localDay } from '../lib/historyTimeline'
 import { PlayIcon, TagIcon } from './icons'
 import { RotationSymbol, NoRotationSymbol } from './library/RotationMenu'
 
-// What the user did with a changed album (#469): played it, tagged it, gave
-// it a rotation level. Lit when done, faint when not, so albums added and
+// What the user did with a changed album (#469): played it, gave it a
+// rotation level, tagged it. Lit when done, faint when not, so albums added and
 // never touched stand out.
 function Mark({ name, on, children }) {
   return (
@@ -28,12 +28,12 @@ function Mark({ name, on, children }) {
 }
 
 function CurationMarks({ played, tagged, rotation }) {
-  const label = `${played ? 'Played' : 'Not played'}, ${tagged ? 'tagged' : 'not tagged'}, ${rotation ? 'in rotation' : 'no rotation'}`
+  const label = `${played ? 'Played' : 'Not played'}, ${rotation ? 'in rotation' : 'no rotation'}, ${tagged ? 'tagged' : 'not tagged'}`
   return (
     <span role="img" aria-label={label} className="flex items-center gap-1.5 flex-shrink-0">
       <Mark name="played" on={played}><PlayIcon size={11} /></Mark>
-      <Mark name="tagged" on={tagged}><TagIcon size={13} /></Mark>
       <Mark name="rotation" on={!!rotation}>{rotation ? <RotationSymbol level={rotation} size={14} /> : <NoRotationSymbol size={14} />}</Mark>
+      <Mark name="tagged" on={tagged}><TagIcon size={13} /></Mark>
     </span>
   )
 }
