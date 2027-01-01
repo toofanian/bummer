@@ -149,6 +149,27 @@ describe('LabelPage — "+N more" artists (#279)', () => {
 })
 
 describe('LabelPage — All albums (#365, #397)', () => {
+  it('on phone keeps Your library inside the In your library tab, not under All (#549)', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const mm = window.matchMedia
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+    try {
+      const label = vi.fn(async () => ({ albums: [] }))
+      const groups = groupByLabel(ALBUMS, {})
+      render(
+        <CatalogProvider value={{ catalog: { label }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+          <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+        </CatalogProvider>,
+      )
+      const plays = screen.getByTestId('group-plays-total')
+      expect(screen.getByTestId('group-albums-library')).toContainElement(plays)
+      expect(screen.getByTestId('group-albums-all')).not.toContainElement(plays)
+    } finally {
+      window.matchMedia = mm
+    }
+  })
+
   it('keeps the pager as tall as the open list at rest, and the taller one mid-swipe (#549)', async () => {
     const { CatalogProvider } = await import('./catalog/CatalogContext')
     const { libraryIndex } = await import('../lib/catalog')

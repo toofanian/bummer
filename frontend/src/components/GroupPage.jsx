@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import PageBar from './PageBar'
 import PinnedHeader from './PinnedHeader'
 import usePinnedHeader from '../hooks/usePinnedHeader'
+import { useIsMobile } from '../hooks/useIsMobile'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
@@ -128,6 +129,33 @@ export default function GroupPage({
   const scrollRef = useRef(null)
   const nameRef = useRef(null)
   const pinned = usePinnedHeader(scrollRef, nameRef)
+  const isMobile = useIsMobile()
+  // On the phone, with the Library/All tabs, the details belong to the
+  // library: they sit at the end of the In your library tab, so All shows
+  // only the catalogue (#549). On a wide screen they stay in the side column.
+  const detailsInTab = !!spotify && isMobile
+  const details = (
+    <section>
+      <SectionTitle>Your library</SectionTitle>
+      <dl>
+        <Row label="Plays" testId="group-plays-total">{plays}</Row>
+        {latest && <Row label="Last added">{formatDay(latest)}</Row>}
+        {related?.names?.length > 0 && (
+          <Row label={related.label} testId="group-related">
+            <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
+            {!showAllRelated && related.names.length > RELATED_MAX && (
+              <>
+                {' '}
+                <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
+                  {`+${related.names.length - RELATED_MAX} more`}
+                </span>
+              </>
+            )}
+          </Row>
+        )}
+      </dl>
+    </section>
+  )
   return (
     <div data-testid="group-page" className="flex-1 min-h-0 h-full flex flex-col overflow-hidden">
       {/* The bar stays outside the scroll pane so an iOS bounce can't drag it down (#291).
@@ -147,28 +175,11 @@ export default function GroupPage({
               </div>
             </div>
 
-            <div className="order-3 px-5 md:px-0 pb-40 md:pb-0">
-              <section>
-                <SectionTitle>Your library</SectionTitle>
-                <dl>
-                  <Row label="Plays" testId="group-plays-total">{plays}</Row>
-                  {latest && <Row label="Last added">{formatDay(latest)}</Row>}
-                  {related?.names?.length > 0 && (
-                    <Row label={related.label} testId="group-related">
-                      <NameLinks names={showAllRelated ? related.names : related.names.slice(0, RELATED_MAX)} onClick={related.onClick} />
-                      {!showAllRelated && related.names.length > RELATED_MAX && (
-                        <>
-                          {' '}
-                          <span role="button" tabIndex={0} className={`text-text-dim ${LINK_CLASS}`} onClick={() => setShowAllRelated(true)} onKeyDown={(e) => { if (e.key === 'Enter') setShowAllRelated(true) }}>
-                            {`+${related.names.length - RELATED_MAX} more`}
-                          </span>
-                        </>
-                      )}
-                    </Row>
-                  )}
-                </dl>
-              </section>
-            </div>
+            {!detailsInTab && (
+              <div className="order-3 px-5 md:px-0 pb-40 md:pb-0">
+                {details}
+              </div>
+            )}
           </aside>
 
           <section aria-label="Albums" data-nav-scroll="group-albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
@@ -200,9 +211,10 @@ export default function GroupPage({
                       defaultSort={NEWEST_FIRST}
                       {...tableProps}
                     />
+                    {detailsInTab && <div className="px-5 pt-2 pb-8">{details}</div>}
                   </TabPane>
                   {/* Built with the page, so its catalogue lookup starts at once. */}
-                  <TabPane tabId="spotify" paged eager active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-2 md:pb-8" testId="group-albums-all">
+                  <TabPane tabId="spotify" paged eager active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-8" testId="group-albums-all">
                     <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
                   </TabPane>
                 </TabStack>
