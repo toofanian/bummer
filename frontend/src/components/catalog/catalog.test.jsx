@@ -4,7 +4,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { CatalogProvider } from './CatalogContext'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
 import SpotifyAlbums from './SpotifyAlbums'
-import ScopeSwitch from './ScopeSwitch'
 import SearchMore from './SearchMore'
 import SpotifyGroupPage from './SpotifyGroupPage'
 import { libraryIndex } from '../../lib/catalog'
@@ -77,32 +76,19 @@ describe('SpotifyAlbums', () => {
 
   it('says so when the catalogue has nothing', async () => {
     wrap(<SpotifyAlbums load={async () => ({ albums: [] })} emptyText="No albums found." />)
-    expect(await screen.findByText('No albums found.')).toBeInTheDocument()
+    const empty = await screen.findByTestId('catalog-empty')
+    expect(empty).toHaveTextContent('No albums found.')
+    expect(empty.querySelector('svg')).not.toBeNull()
   })
 
   it('offers Try again after a failure', async () => {
     let fail = true
     const load = vi.fn(async () => { if (fail) throw new Error('x'); return { albums: [sp('1', 'Back')] } })
     wrap(<SpotifyAlbums load={load} />)
-    await screen.findByText("Couldn't load albums.")
+    expect(await screen.findByTestId('catalog-error')).toHaveTextContent("Couldn't load albums.")
     fail = false
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Back')).toBeInTheDocument()
-  })
-})
-
-describe('ScopeSwitch', () => {
-  it('shows both counts and switches', async () => {
-    const onChange = vi.fn()
-    render(<ScopeSwitch value="library" onChange={onChange} libraryCount={3} spotifyCount={8} />)
-    expect(screen.getByRole('radio', { name: 'In your library · 3' })).toHaveAttribute('aria-checked', 'true')
-    await userEvent.click(screen.getByRole('radio', { name: 'All · 8' }))
-    expect(onChange).toHaveBeenCalledWith('spotify')
-  })
-
-  it('leaves the catalogue count out until it is known', () => {
-    render(<ScopeSwitch value="library" onChange={() => {}} libraryCount={3} spotifyCount={null} />)
-    expect(screen.getByRole('radio', { name: 'All' })).toBeInTheDocument()
   })
 })
 

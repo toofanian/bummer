@@ -7,8 +7,9 @@
 //
 // One queue for every call: one request in flight, at least MIN_GAP_MS apart.
 // A search still waiting when a newer search of the same kind comes in is
-// dropped (SupersededError). 503 backs off 2 s, then 4 s, then gives up with
-// CatalogBusyError. Answers are cached for the session; album lookups also
+// dropped (SupersededError). MusicBrainz sheds load with 503 "busy" (often
+// several in a row, #549), so a 503 is retried with growing waits (at least
+// its Retry-After) for about 25 s before giving up with CatalogBusyError. Answers are cached for the session; album lookups also
 // in localStorage for 30 days.
 //
 // Albums come back in Bummer's own album shape (see demo/seed.js addAlbum)
@@ -18,7 +19,7 @@
 export const MB_BASE = 'https://musicbrainz.org/ws/2'
 export const COVER_BASE = 'https://coverartarchive.org/release-group'
 export const MIN_GAP_MS = 1100
-export const BACKOFF_MS = [2000, 4000]
+export const BACKOFF_MS = [1000, 2000, 2000, 3000, 3000, 4000, 5000, 5000]
 export const ALBUM_TTL_MS = 30 * 24 * 3600 * 1000
 export const SEARCH_LIMIT = 25
 const STORAGE_PREFIX = 'bummer_mb_album_v1_'
@@ -166,7 +167,8 @@ export function createMusicBrainz({
       const res = await spacedFetch(url)
       if (res.status === 503) {
         if (attempt >= backoffMs.length) throw new CatalogBusyError()
-        await sleep(backoffMs[attempt])
+        const retryAfter = Number(res.headers?.get?.('retry-after')) * 1000 || 0
+        await sleep(Math.max(backoffMs[attempt], retryAfter))
         continue
       }
       if (!res.ok) throw new Error(`MusicBrainz answered ${res.status}`)
