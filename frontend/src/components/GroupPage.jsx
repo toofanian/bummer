@@ -264,7 +264,7 @@ export default function GroupPage({
                   </TabPane>
                   {/* Built with the page, so its catalogue lookup starts at once. */}
                   <TabPane tabId="spotify" paged eager active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-8" testId="group-albums-all">
-                    <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
+                    <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={(n, complete) => setSpotifyCount(complete === false ? `${n}+` : n)} />
                   </TabPane>
                 </TabStack>
               </div>

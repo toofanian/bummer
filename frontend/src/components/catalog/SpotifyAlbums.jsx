@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ALBUM_TYPES, filterByType } from '../../lib/catalog'
 import { CoverGridSkeleton } from '../ui/Skeleton'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
+
+const GRID = 'grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3'
 
 function TypeChips({ value, onChange, types }) {
   return (
@@ -51,33 +53,64 @@ function ListNotice({ testId, text, children }) {
  * list mixes albums, singles and compilations. onLoaded(count) reports the size.
  */
 export default function SpotifyAlbums({ load, showArtist = false, emptyText = 'No albums found.', onLoaded }) {
-  const [state, setState] = useState({ status: 'loading', albums: [] })
+  // more: loads the next page (#562), null once the list is complete.
+  const [state, setState] = useState({ status: 'loading', albums: [], more: null })
   const [attempt, setAttempt] = useState(0)
   const [type, setType] = useState('all')
+  const [paging, setPaging] = useState('idle') // idle | loading | error
+  const endRef = useRef(null)
+  // Bumped for each new list, so a page that arrives for an older one is dropped.
+  const generation = useRef(0)
+
+  const show = res => {
+    const albums = res?.albums ?? []
+    const more = res?.more ?? null
+    setState({ status: 'done', albums, more })
+    onLoaded?.(albums.length, !more)
+  }
 
   useEffect(() => {
     let cancelled = false
+    generation.current += 1
     // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the loading state for a new request
-    setState(s => (s.status === 'loading' ? s : { status: 'loading', albums: [] }))
+    setState(s => (s.status === 'loading' ? s : { status: 'loading', albums: [], more: null }))
+    setPaging('idle')
     load().then(
-      res => {
-        if (cancelled) return
-        const albums = res?.albums ?? []
-        setState({ status: 'done', albums })
-        onLoaded?.(albums.length)
-      },
-      () => { if (!cancelled) setState({ status: 'error', albums: [] }) },
+      res => { if (!cancelled) show(res) },
+      () => { if (!cancelled) setState({ status: 'error', albums: [], more: null }) },
     )
     return () => { cancelled = true }
     // onLoaded is a report, not an input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, attempt])
 
+  // The next page loads once the end of the list comes into view. A new
+  // observer for each page, so a short page that leaves the end in view
+  // asks for the one after it too.
+  const more = state.more
+  useEffect(() => {
+    const el = endRef.current
+    if (!more || paging !== 'idle' || !el) return
+    const io = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return
+      io.disconnect()
+      const gen = generation.current
+      setPaging('loading')
+      more().then(
+        res => { if (gen === generation.current) { setPaging('idle'); show(res) } },
+        () => { if (gen === generation.current) setPaging('error') },
+      )
+    }, { rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [more, paging])
+
   const types = useMemo(() => new Set(state.albums.map(a => a.album_type)), [state.albums])
   const shown = filterByType(state.albums, types.has(type) ? type : 'all')
 
   if (state.status === 'loading') {
-    return <CoverGridSkeleton count={8} testId="spotify-albums-loading" className="grid grid-cols-2 min-[520px]:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3" />
+    return <CoverGridSkeleton count={8} testId="spotify-albums-loading" className={GRID} />
   }
   if (state.status === 'error') {
     return (
@@ -99,6 +132,23 @@ export default function SpotifyAlbums({ load, showArtist = false, emptyText = 'N
         <div className="mb-3"><TypeChips value={types.has(type) ? type : 'all'} onChange={setType} types={types} /></div>
       )}
       <SpotifyAlbumGrid albums={shown} showArtist={showArtist} />
+      {more && (paging === 'error'
+        ? (
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              onClick={() => setPaging('idle')}
+              className="px-4 min-h-9 rounded-full border border-solid border-border bg-transparent text-text text-sm font-semibold cursor-pointer hover:bg-hover"
+            >
+              Try again
+            </button>
+          </div>
+        )
+        : (
+          <div ref={endRef} className="mt-3">
+            <CoverGridSkeleton count={4} testId="spotify-albums-more" className={GRID} />
+          </div>
+        ))}
     </div>
   )
 }

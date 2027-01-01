@@ -235,6 +235,22 @@ describe('LabelPage — All albums (#365, #397)', () => {
     }
   })
 
+  it('counts All with a + while more pages are to come (#562)', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const label = vi.fn(async () => ({
+      albums: [{ service_id: 'x1', name: 'Hail to the Thief', album_type: 'album', artists: [{ name: 'Radiohead' }] }],
+      more: async () => ({ albums: [], more: null }),
+    }))
+    const groups = groupByLabel(ALBUMS, {})
+    render(
+      <CatalogProvider value={{ catalog: { label }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+        <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+      </CatalogProvider>,
+    )
+    expect(await screen.findByRole('tab', { name: 'All · 1+' })).toBeInTheDocument()
+  })
+
   it('starts loading All as the page opens, before the tab is picked', async () => {
     const { CatalogProvider } = await import('./catalog/CatalogContext')
     const { libraryIndex } = await import('../lib/catalog')
@@ -247,7 +263,7 @@ describe('LabelPage — All albums (#365, #397)', () => {
         <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
       </CatalogProvider>,
     )
-    expect(label).toHaveBeenCalledWith('Parlophone')
+    expect(label).toHaveBeenCalledWith('Parlophone', { artists: ['Radiohead', 'Coldplay'] })
     expect(await screen.findByRole('tab', { name: 'All · 1' })).toBeInTheDocument()
     // The details follow right below the list: no room left for the
     // playback bar here, the details below keep that (#549).
@@ -272,7 +288,7 @@ describe('LabelPage — All albums (#365, #397)', () => {
     expect(tabs).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'All' }))
     expect(await screen.findByText('Hail to the Thief')).toBeInTheDocument()
-    expect(label).toHaveBeenCalledWith('Parlophone')
+    expect(label).toHaveBeenCalledWith('Parlophone', { artists: ['Radiohead', 'Coldplay'] })
     expect(screen.getByText('Radiohead · Album')).toBeInTheDocument()
   })
 })
