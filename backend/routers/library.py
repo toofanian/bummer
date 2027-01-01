@@ -152,6 +152,7 @@ def _change_library(db: Client, user_id: str, change):
                 .execute()
             )
         if res.count:
+            album_cache.forget(user_id)
             return result
         time.sleep(random.uniform(0.01, 0.05) * (attempt + 1))
     logger.warning("Library write kept conflicting: user=%s", user_id)

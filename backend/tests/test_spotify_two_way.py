@@ -12,6 +12,7 @@ import pytest
 import spotipy
 from fastapi.testclient import TestClient
 
+import album_cache
 from main import app
 from tests.test_saved_albums import KEY, _setup, snapshot
 
@@ -514,7 +515,9 @@ def test_library_writes_do_not_send_the_whole_library_back():
         == 200
     )
     assert client.delete(f"/library/albums/{SP_ID}").status_code == 200
+    # Another device's sync changed the list (the fake keeps synced_at).
     db.data["library_cache"][0]["albums"] = [{"service_id": "keep"}]
+    album_cache.clear()
     assert (
         client.post(
             "/library/albums", json={"album": snapshot(), "spotify_id": SP_ID}
