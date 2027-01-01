@@ -1,45 +1,18 @@
 import { memo, useCallback, useState } from 'react'
 import supabase from '../supabaseClient'
 import { apiFetch } from '../api'
-import { SettingsTiles, SettingsTile } from './SettingsTiles'
+import { SettingsTiles, SettingsGroup, SettingsTile } from './SettingsTiles'
+import ServiceLogo from './ServiceLogo'
 import SettingsHeader from './SettingsHeader'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { useInstallPrompt } from '../lib/installPrompt'
 import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { AddToHomeIcon, ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon } from './icons'
-
-// Already running from the Home Screen (or as an installed desktop app):
-// nothing to install.
-function isInstalled() {
-  try {
-    return window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true
-  } catch {
-    return false
-  }
-}
-
-function getInstallInstructions() {
-  const ua = navigator.userAgent
-  if (/iPad|iPhone|iPod/.test(ua)) {
-    return 'In Safari, tap Share, then Add to Home Screen.'
-  }
-  if (/Android/.test(ua)) {
-    return 'Open the browser menu and choose Add to Home Screen or Install app.'
-  }
-  if (/Chrome/.test(ua)) {
-    return 'Click the install icon in the address bar.'
-  }
-  if (/Firefox/.test(ua)) {
-    return 'Firefox can\'t install web apps. Open this page in Chrome or Edge to install it.'
-  }
-  return 'Look for Install or Add to Home Screen in the browser menu.'
-}
+import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
 
 // Streaming service (#433): connect one, or disconnect Spotify (asked twice;
-// the library and tags stay).
+// the library and tags stay). Connected shows the service's own logo (#493).
 function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -68,7 +41,23 @@ function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
       </SettingsTile>
     )
   }
-  return <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service" subtitle="Spotify" onClick={() => setConfirming(true)} />
+  return (
+    <SettingsTile
+      desktop={desktop}
+      icon={<SpeakerIcon />}
+      title="Streaming service"
+      subtitle={(
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <ServiceLogo service="spotify" />
+          <span className="flex items-center gap-1.5 text-[12px] text-text-dim">
+            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />
+            Connected
+          </span>
+        </span>
+      )}
+      onClick={() => setConfirming(true)}
+    />
+  )
 }
 
 function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService }) {
@@ -110,34 +99,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
 
   const email = session?.user?.email
   const desktop = !useIsMobile()
-  const installPrompt = useInstallPrompt()
-
-  // Install: the browser's own prompt when it offers one. Without it, phones
-  // get the Home Screen steps (iOS has no prompt); desktop shows nothing.
-  let install = null
-  if (!isInstalled()) {
-    if (installPrompt.available) {
-      install = (
-        <SettingsTile
-          desktop={desktop}
-          aria-label="Install app"
-          icon={<AddToHomeIcon />}
-          title="Install Bummer"
-          onClick={installPrompt.install}
-        />
-      )
-    } else if (!desktop) {
-      install = (
-        <SettingsTile
-          desktop={desktop}
-          info
-          icon={<AddToHomeIcon />}
-          title="Install Bummer"
-          subtitle={getInstallInstructions()}
-        />
-      )
-    }
-  }
 
   return (
     <>
@@ -150,56 +111,57 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
           />
 
           <SettingsTiles data-testid="settings-tiles" desktop={desktop}>
-            {install}
-
-            {(serviceConnected ? onDisconnectService : onConnectService) && (
-              <ServiceTile desktop={desktop} connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
-            )}
-
-            <SettingsTile
-              desktop={desktop}
-              icon={<DownloadIcon />}
-              title="Export library"
-              subtitle="Albums and tags as one JSON file"
-              onClick={() => setExportOpen(true)}
-            />
-
-            {onStartTour && (
+            <SettingsGroup desktop={desktop}>
+              {(serviceConnected ? onDisconnectService : onConnectService) && (
+                <ServiceTile desktop={desktop} connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
+              )}
               <SettingsTile
                 desktop={desktop}
-                data-tour="help"
-                icon={<CompassIcon />}
-                title="Take the tour"
-                subtitle="A quick walk through the app"
-                onClick={onStartTour}
+                icon={<DownloadIcon />}
+                title="Export library"
+                subtitle="Albums and tags as one JSON file"
+                onClick={() => setExportOpen(true)}
               />
-            )}
+            </SettingsGroup>
 
-            <SettingsTile
-              desktop={desktop}
-              icon={<NotesIcon />}
-              title="Release notes"
-              subtitle="What's new and what's next"
-              onClick={() => setNotesOpen(true)}
-            />
+            <SettingsGroup desktop={desktop}>
+              {onStartTour && (
+                <SettingsTile
+                  desktop={desktop}
+                  data-tour="help"
+                  icon={<CompassIcon />}
+                  title="Take the tour"
+                  subtitle="A quick walk through the app"
+                  onClick={onStartTour}
+                />
+              )}
+              <SettingsTile
+                desktop={desktop}
+                icon={<NotesIcon />}
+                title="Release notes"
+                subtitle="What's new and what's next"
+                onClick={() => setNotesOpen(true)}
+              />
+              <SettingsTile
+                desktop={desktop}
+                icon={<QuestionIcon />}
+                title="How it works"
+                subtitle="Plays, Home, genres and more"
+                onClick={() => setHowOpen(true)}
+              />
+              <SettingsTile
+                desktop={desktop}
+                icon={<ChatIcon />}
+                title="Send feedback"
+                subtitle="Ideas and bugs, on GitHub"
+                href="https://github.com/toofanian/bummer/discussions"
+              />
+            </SettingsGroup>
 
-            <SettingsTile
-              desktop={desktop}
-              icon={<QuestionIcon />}
-              title="How it works"
-              subtitle="Plays, Home, genres and more"
-              onClick={() => setHowOpen(true)}
-            />
-
-            <SettingsTile
-              desktop={desktop}
-              icon={<ChatIcon />}
-              title="Send feedback"
-              subtitle="Ideas and bugs, on GitHub"
-              href="https://github.com/toofanian/bummer/discussions"
-            />
-
-            <SettingsTile desktop={desktop} icon={<SignOutIcon />} title="Log out" onClick={onLogout} />
+            <SettingsGroup desktop={desktop}>
+              <SettingsTile desktop={desktop} icon={<SignOutIcon />} title="Log out" onClick={onLogout} />
+              <SettingsTile desktop={desktop} danger icon={<TrashIcon />} title="Delete account" onClick={() => setDeleteModalOpen(true)} />
+            </SettingsGroup>
           </SettingsTiles>
 
           <div
@@ -209,13 +171,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
             <p data-testid="settings-version" className="m-0 text-text-dim">
               Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
             </p>
-            <button
-              type="button"
-              onClick={() => setDeleteModalOpen(true)}
-              className="h-8 px-0 text-[13px] bg-transparent border-none text-red-400 [@media(prefers-color-scheme:light)]:text-red-700 hover:underline cursor-pointer"
-            >
-              Delete account
-            </button>
           </div>
         </div>
 

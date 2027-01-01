@@ -9,7 +9,6 @@ vi.mock('../supabaseClient', () => ({
 vi.stubGlobal('fetch', vi.fn())
 
 import SettingsPage from './SettingsPage'
-import { listenForInstallPrompt, resetInstallPromptForTests } from '../lib/installPrompt'
 
 const fakeSession = { access_token: 'supabase-jwt' }
 
@@ -18,13 +17,6 @@ function asPhone() {
   const orig = window.matchMedia
   window.matchMedia = vi.fn(q => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }))
   return () => { window.matchMedia = orig }
-}
-
-function offerInstall() {
-  const e = new Event('beforeinstallprompt', { cancelable: true })
-  e.prompt = vi.fn().mockResolvedValue(undefined)
-  window.dispatchEvent(e)
-  return e
 }
 
 describe('SettingsPage', () => {
@@ -46,7 +38,8 @@ describe('SettingsPage', () => {
       const onDisconnectService = vi.fn().mockResolvedValue()
       render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected onDisconnectService={onDisconnectService} />)
       const row = screen.getByText('Streaming service').closest('[data-settings-tile]')
-      expect(row).toHaveTextContent('Spotify')
+      expect(within(row).getByRole('img', { name: 'Spotify' })).toBeInTheDocument()
+      expect(row).toHaveTextContent('Connected')
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
       expect(onDisconnectService).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
@@ -54,6 +47,13 @@ describe('SettingsPage', () => {
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
       fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
       await waitFor(() => expect(onDisconnectService).toHaveBeenCalled())
+    })
+
+    it('shows the Spotify logo in one colour, at least 70px wide (#493, Spotify design guidelines)', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={null} serviceConnected onDisconnectService={vi.fn()} />)
+      const logo = screen.getByRole('img', { name: 'Spotify' })
+      expect(parseInt(logo.style.width, 10)).toBeGreaterThanOrEqual(70)
+      expect(logo.className).toMatch(/bg-text/)
     })
 
     it('has no row when the app gives no way to connect', () => {
@@ -263,14 +263,6 @@ describe('SettingsPage', () => {
   })
 
   describe('footer, install and dialog', () => {
-    it('hides the install section when already running as an installed app', () => {
-      const orig = window.matchMedia
-      window.matchMedia = vi.fn(q => ({ matches: q.includes('standalone'), media: q, addEventListener() {}, removeEventListener() {} }))
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.queryByText(/install bummer|home screen/i)).not.toBeInTheDocument()
-      window.matchMedia = orig
-    })
-
     it('labels the build in a small footer instead of a bare hash', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
       expect(screen.getByTestId('settings-version').textContent).toMatch(/^Bummer · /)
@@ -299,7 +291,7 @@ describe('SettingsPage', () => {
         albums={albums} collections={collections} {...props} />,
     )
 
-    beforeEach(() => resetInstallPromptForTests())
+    beforeEach(() => {})
 
     it('shows only the album count in the header (#474)', () => {
       page()
@@ -336,17 +328,53 @@ describe('SettingsPage', () => {
       expect(tile.firstElementChild).toHaveAttribute('data-settings-icon')
     })
 
-    it('has no section headings or rounded groups', () => {
+    it('has no section headings', () => {
       page()
       expect(screen.queryByRole('heading', { name: 'Account' })).not.toBeInTheDocument()
-      expect(document.querySelector('[data-settings-group]')).toBeNull()
     })
 
-    it('puts Delete account in the footer beside the build label', () => {
+    it('groups the tiles: service and export; tour, notes, how it works, feedback; log out and delete account (#493)', () => {
+      page({ onStartTour: vi.fn(), serviceConnected: false, onConnectService: vi.fn() })
+      const groups = screen.getAllByTestId('settings-group')
+      const names = groups.map(g => [...g.querySelectorAll('[data-settings-title]')].map(t => t.textContent))
+      expect(names).toEqual([
+        ['Streaming service', 'Export library'],
+        ['Take the tour', 'Release notes', 'How it works', 'Send feedback'],
+        ['Log out', 'Delete account'],
+      ])
+    })
+
+    it('starts every headline at the same spot: right under the icon, not pushed to the bottom (#493)', () => {
+      page({ onStartTour: vi.fn() })
+      for (const tile of document.querySelectorAll('[data-settings-tile]')) {
+        expect(tile.className).not.toMatch(/justify-between/)
+        expect(tile.children[0]).toHaveAttribute('data-settings-icon')
+        expect(tile.children[1].querySelector('[data-settings-title]')).not.toBeNull()
+        expect(tile.children[1].firstElementChild).toHaveAttribute('data-settings-title')
+      }
+    })
+
+    it('rounds the tiles (#493)', () => {
       page()
-      const footer = screen.getByTestId('settings-footer')
-      expect(footer).toContainElement(screen.getByTestId('settings-version'))
-      expect(footer).toContainElement(screen.getByRole('button', { name: /delete account/i }))
+      for (const tile of document.querySelectorAll('[data-settings-tile]')) expect(tile.className).toMatch(/rounded-xl/)
+    })
+
+    it('has no Install tile, on phone or desktop: the browser offers installing itself (#493)', () => {
+      const original = navigator.userAgent
+      Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })
+      const restore = asPhone()
+      const e = new Event('beforeinstallprompt', { cancelable: true })
+      window.dispatchEvent(e)
+      page()
+      expect(screen.queryByText(/install bummer|home screen/i)).not.toBeInTheDocument()
+      restore()
+      Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
+    })
+
+    it('keeps the build label in a footer below the tiles', () => {
+      page()
+      expect(screen.getByTestId('settings-footer')).toContainElement(screen.getByTestId('settings-version'))
+      expect(screen.getByRole('button', { name: /delete account/i })).toHaveAttribute('data-settings-tile')
     })
 
     it('marks the tour row for the walkthrough', () => {
@@ -357,40 +385,22 @@ describe('SettingsPage', () => {
 
   describe('phone', () => {
     let restore
-    beforeEach(() => { restore = asPhone(); resetInstallPromptForTests() })
+    beforeEach(() => { restore = asPhone() })
     afterEach(() => restore())
-
-    it('shows install instructions when the browser has no install prompt', () => {
-      const original = navigator.userAgent
-      Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText('Install Bummer')).toBeInTheDocument()
-      expect(screen.getByText(/add to home screen\./i)).toBeInTheDocument()
-      Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
-    })
-
-    it('offers the browser install prompt instead of instructions when there is one', () => {
-      listenForInstallPrompt()
-      const e = offerInstall()
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.queryByText(/address bar|add to home screen\./i)).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Install app' }))
-      expect(e.prompt).toHaveBeenCalled()
-    })
 
     it('tiles sit two to a row, and the whole tile is the tap (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByTestId('settings-tiles').className).toMatch(/grid-cols-2/)
+      screen.getAllByTestId('settings-group').forEach(g => expect(g.className).toMatch(/grid-cols-2/))
       expect(screen.getByRole('button', { name: /export library/i })).toHaveAttribute('data-settings-tile')
     })
   })
 
   describe('desktop', () => {
-    beforeEach(() => resetInstallPromptForTests())
+    beforeEach(() => {})
 
     it('lays tiles out four to a row (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByTestId('settings-tiles').className).toMatch(/grid-cols-4/)
+      screen.getAllByTestId('settings-group').forEach(g => expect(g.className).toMatch(/grid-cols-4/))
     })
 
     it('is left-aligned, not a centered column', () => {
@@ -408,20 +418,6 @@ describe('SettingsPage', () => {
       expect(feedback).toHaveAttribute('data-settings-tile')
       expect(feedback).toHaveAttribute('target', '_blank')
       expect(screen.queryByRole('button', { name: /^export$/i })).toBeNull()
-    })
-
-    it('has no install row when the browser offers no install prompt', () => {
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.queryByText(/install bummer|address bar|home screen/i)).not.toBeInTheDocument()
-    })
-
-    it('offers an Install button that opens the browser prompt', () => {
-      listenForInstallPrompt()
-      const e = offerInstall()
-      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText('Install Bummer')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Install app' }))
-      expect(e.prompt).toHaveBeenCalled()
     })
   })
 
