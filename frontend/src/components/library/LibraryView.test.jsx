@@ -275,6 +275,26 @@ describe('LibraryView (desktop)', () => {
     expect(rowNames()).toEqual(['a3'])
   })
 
+  it('shows each rotation level as a full-width card, like a decade card (#560)', () => {
+    renderView({ rotationMap: { a1: 'core' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Decades' }))
+    const decade = within(screen.getByRole('group', { name: 'Decades' })).getAllByRole('button')[0]
+    fireEvent.click(screen.getByRole('tab', { name: 'Rotation' }))
+    const group = screen.getByRole('group', { name: 'Rotation' })
+    expect(group.className).toMatch(/grid-cols-1/)
+    const cards = within(group).getAllByRole('button')
+    expect(cards).toHaveLength(5)
+    for (const card of cards) {
+      expect(card).toHaveAttribute('data-filter-card')
+      expect(card.className).toMatch(/\bborder\b/)
+    }
+    expect(decade).toHaveAttribute('data-filter-card')
+    // The same name type as the decade card.
+    const nameClass = el => el.querySelector('[data-filter-card-name]').className
+    expect(nameClass(cards[0])).toBe(nameClass(decade))
+    expect(cards[0].querySelector('[data-rotation-symbol="core"]')).not.toBeNull()
+  })
+
   it('shows a Rotation column, and its menu sets or clears the level (#312)', () => {
     const onSetRotation = vi.fn()
     const h = renderView({ rotationMap: { a1: 'core' }, onSetRotation })
