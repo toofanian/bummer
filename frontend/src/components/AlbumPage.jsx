@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { isPlayingTrack } from '../lib/nowPlaying'
 import { PlayIcon } from 'lucide-react'
 import PageBar from './PageBar'
+import PinnedHeader from './PinnedHeader'
+import usePinnedHeader from '../hooks/usePinnedHeader'
 import { LinkIcon, CheckIcon, PlayIcon as PlayMark, PlusIcon, TagIcon } from './icons'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { ArtistLinks } from './MobileAlbumCard'
@@ -82,42 +84,29 @@ function CopyLinkButton({ onCopy }) {
   )
 }
 
-// Phone (#406): once the big header (cover, title, artist, Play) scrolls off
-// the top, a slim strip with the same four things slides down under the bar
-// and stays there. It sits outside the scroll pane, like the bar (#291).
-// Its contents mount the first time it shows, then stay for the fade out.
+// Phone (#406): the pinned strip (PinnedHeader) with a small cover, title,
+// artist and Play.
 function CompactHeader({ album, artistNames, shown, onPlay, onArtistClick }) {
-  const [mounted, setMounted] = useState(false)
-  if (shown && !mounted) setMounted(true)
   return (
-    <div
-      data-testid="album-compact-header"
-      aria-hidden={shown ? undefined : 'true'}
-      inert={!shown}
-      className={`md:hidden absolute top-0 inset-x-0 z-[4] flex items-center gap-3 h-14 px-4 bg-bar border-b border-border transition-[opacity,transform] duration-200 ease-out ${
-        shown ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2 pointer-events-none'
-      }`}
-    >
-      {mounted && (<>
-      {album.image_url
+    <PinnedHeader
+      testId="album-compact-header"
+      shown={shown}
+      thumb={album.image_url
         ? <img src={albumArt(album.image_url, 640)} alt="" className="w-10 h-10 rounded-[2px] object-cover flex-shrink-0" />
         : <div className="w-10 h-10 rounded-[2px] flex-shrink-0 bg-surface-2" />}
-      <div className="flex-1 min-w-0">
-        <div className="font-display text-[15px] uppercase tracking-[0.02em] leading-tight text-text truncate">{album.name}</div>
-        <div className="text-xs text-text-dim truncate">
-          <ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={() => onPlay(album.service_id)}
-        className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
-      >
-        <PlayIcon size={14} fill="currentColor" aria-hidden="true" />
-        Play
-      </button>
-      </>)}
-    </div>
+      title={album.name}
+      subtitle={<ArtistLinks artists={artistNames} onArtistClick={onArtistClick} linkClassName={LINK_CLASS} />}
+      action={(
+        <button
+          type="button"
+          onClick={() => onPlay(album.service_id)}
+          className="flex-shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-full border-none bg-accent text-on-accent font-semibold text-sm cursor-pointer hover:brightness-110 active:scale-95 transition"
+        >
+          <PlayIcon size={14} fill="currentColor" aria-hidden="true" />
+          Play
+        </button>
+      )}
+    />
   )
 }
 
@@ -244,18 +233,7 @@ export default function AlbumPage({
   // scroll pane, not after the whole header has gone.
   const scrollRef = useRef(null)
   const playRef = useRef(null)
-  const [compact, setCompact] = useState(false)
-  useEffect(() => {
-    const pane = scrollRef.current
-    function check() {
-      const play = playRef.current
-      if (!play) return
-      const past = pane.scrollTop > 0 && play.getBoundingClientRect().top <= pane.getBoundingClientRect().top
-      setCompact(past)
-    }
-    pane.addEventListener('scroll', check, { passive: true })
-    return () => pane.removeEventListener('scroll', check)
-  }, [])
+  const compact = usePinnedHeader(scrollRef, playRef)
 
   const trackList = tracks == null ? (
     <TrackRowsSkeleton />
