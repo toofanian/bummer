@@ -132,9 +132,9 @@ async function fetchPage(api, offset) {
 
 /**
  * api(path, options) → Response. Returns { skipped: true, albums: null } when
- * the library is unchanged, else { skipped: false, albums, joined } with the
- * fresh list (artists not yet flattened) and the saved albums joined to it,
- * as [{ key, album_id }].
+ * the library is unchanged, else { skipped: false, albums, joined, lastSynced }
+ * with the fresh list (artists not yet flattened), the saved albums joined to
+ * it, as [{ key, album_id }], and the server's last_synced for that list.
  */
 export async function syncLibrary(api, { userId, hasServerCache, now = Date.now() }) {
   const first = await fetchPage(api, 0)
@@ -165,12 +165,18 @@ export async function syncLibrary(api, { userId, hasServerCache, now = Date.now(
 
   // Re-read the authoritative list (the server dedupes).
   let albums = accumulated
+  let lastSynced = null
   try {
     if (accumulated.length <= LIBRARY_PAGE_ALBUMS) {
       const fresh = await api('/library/albums', {}).then(r => r.json())
-      if (fresh?.albums) albums = fresh.albums
+      if (fresh?.albums) {
+        albums = fresh.albums
+        lastSynced = fresh.last_synced ?? null
+      }
     } else {
-      albums = (await fetchLibrary(api)).albums
+      const fresh = await fetchLibrary(api)
+      albums = fresh.albums
+      lastSynced = fresh.lastSynced
     }
   } catch { /* keep what we fetched */ }
 
@@ -184,5 +190,5 @@ export async function syncLibrary(api, { userId, hasServerCache, now = Date.now(
   }
 
   if (commit?.ok && userId) writeFingerprint(userId, { ...fingerprint, syncedAt: now })
-  return { skipped: false, albums, joined }
+  return { skipped: false, albums, joined, lastSynced }
 }

@@ -20,7 +20,13 @@ function LabelPage({
   const name = group.name
   // Only a real label can be looked up (not "Self-released" or "Unknown").
   const searchable = !!catalog && group.kind === 'label'
-  const load = useCallback(() => catalog.label(name), [catalog, name])
+  // The library's artists on the label tell apart labels that share its
+  // name (#562). Joined, so a new array each render doesn't reload.
+  const artistsKey = artists.join('\n')
+  const load = useCallback(
+    () => catalog.label(name, { artists: artistsKey ? artistsKey.split('\n') : [] }),
+    [catalog, name, artistsKey],
+  )
   // Drawn big in the header and small in the phone's pinned strip (#565).
   const picture = (
     logo

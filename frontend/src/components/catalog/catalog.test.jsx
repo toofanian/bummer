@@ -1,10 +1,9 @@
-import { render, screen, act, within } from '@testing-library/react'
+import { render, screen, act, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { CatalogProvider } from './CatalogContext'
 import SpotifyAlbumGrid from './SpotifyAlbumGrid'
 import SpotifyAlbums from './SpotifyAlbums'
-import ScopeSwitch from './ScopeSwitch'
 import SearchMore from './SearchMore'
 import SpotifyGroupPage from './SpotifyGroupPage'
 import { libraryIndex } from '../../lib/catalog'
@@ -69,7 +68,7 @@ describe('SpotifyAlbums', () => {
     wrap(<SpotifyAlbums load={load} onLoaded={onLoaded} />)
     expect(screen.getByTestId('spotify-albums-loading')).toBeInTheDocument()
     await screen.findByText('Big Album')
-    expect(onLoaded).toHaveBeenCalledWith(2)
+    expect(onLoaded).toHaveBeenCalledWith(2, true)
     await userEvent.click(screen.getByRole('radio', { name: 'EPs' }))
     expect(screen.queryByText('Big Album')).not.toBeInTheDocument()
     expect(screen.getByText('Small EP')).toBeInTheDocument()
@@ -77,32 +76,73 @@ describe('SpotifyAlbums', () => {
 
   it('says so when the catalogue has nothing', async () => {
     wrap(<SpotifyAlbums load={async () => ({ albums: [] })} emptyText="No albums found." />)
-    expect(await screen.findByText('No albums found.')).toBeInTheDocument()
+    const empty = await screen.findByTestId('catalog-empty')
+    expect(empty).toHaveTextContent('No albums found.')
+    expect(empty.querySelector('svg')).not.toBeNull()
+  })
+
+  describe('further pages (#562)', () => {
+    let observers
+    beforeEach(() => {
+      observers = []
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(cb) { this.cb = cb; observers.push(this) }
+        observe(el) { this.el = el }
+        unobserve() {}
+        disconnect() { this.gone = true }
+      })
+    })
+    afterEach(() => { vi.unstubAllGlobals() })
+    // The observer is set up in an effect after the list shows, which can
+    // run a moment after the text is on screen: wait for it first.
+    const reachEnd = async () => {
+      await waitFor(() => expect(observers.some(o => !o.gone && o.el)).toBe(true))
+      act(() => {
+        for (const o of observers.filter(o => !o.gone && o.el)) o.cb([{ isIntersecting: true, target: o.el }])
+      })
+    }
+
+    it('loads the next page when the end of the list comes into view, and says when it has all', async () => {
+      const onLoaded = vi.fn()
+      const page2 = { albums: [sp('1', 'One'), sp('2', 'Two')], more: null }
+      const more = vi.fn(async () => page2)
+      wrap(<SpotifyAlbums load={async () => ({ albums: [sp('1', 'One')], more })} onLoaded={onLoaded} />)
+      await screen.findByText('One')
+      // Not complete yet: tiles stand in for what's still to come.
+      expect(screen.getByTestId('spotify-albums-more')).toBeInTheDocument()
+      expect(onLoaded).toHaveBeenLastCalledWith(1, false)
+      expect(more).not.toHaveBeenCalled()
+      await reachEnd()
+      expect(await screen.findByText('Two')).toBeInTheDocument()
+      expect(more).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('spotify-albums-more')).not.toBeInTheDocument()
+      expect(onLoaded).toHaveBeenLastCalledWith(2, true)
+    })
+
+    it('keeps the list and offers Try again when a further page fails', async () => {
+      let fail = true
+      const more = vi.fn(async () => { if (fail) throw new Error('x'); return { albums: [sp('1', 'One'), sp('2', 'Two')], more: null } })
+      wrap(<SpotifyAlbums load={async () => ({ albums: [sp('1', 'One')], more })} />)
+      await screen.findByText('One')
+      await reachEnd()
+      const retry = await screen.findByRole('button', { name: 'Try again' })
+      expect(screen.getByText('One')).toBeInTheDocument()
+      fail = false
+      await userEvent.click(retry)
+      // A fresh observer reports the end, still in view, at once.
+      await reachEnd()
+      expect(await screen.findByText('Two')).toBeInTheDocument()
+    })
   })
 
   it('offers Try again after a failure', async () => {
     let fail = true
     const load = vi.fn(async () => { if (fail) throw new Error('x'); return { albums: [sp('1', 'Back')] } })
     wrap(<SpotifyAlbums load={load} />)
-    await screen.findByText("Couldn't load albums.")
+    expect(await screen.findByTestId('catalog-error')).toHaveTextContent("Couldn't load albums.")
     fail = false
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Back')).toBeInTheDocument()
-  })
-})
-
-describe('ScopeSwitch', () => {
-  it('shows both counts and switches', async () => {
-    const onChange = vi.fn()
-    render(<ScopeSwitch value="library" onChange={onChange} libraryCount={3} spotifyCount={8} />)
-    expect(screen.getByRole('radio', { name: 'In your library · 3' })).toHaveAttribute('aria-checked', 'true')
-    await userEvent.click(screen.getByRole('radio', { name: 'All · 8' }))
-    expect(onChange).toHaveBeenCalledWith('spotify')
-  })
-
-  it('leaves the catalogue count out until it is known', () => {
-    render(<ScopeSwitch value="library" onChange={() => {}} libraryCount={3} spotifyCount={null} />)
-    expect(screen.getByRole('radio', { name: 'All' })).toBeInTheDocument()
   })
 })
 
@@ -190,5 +230,11 @@ describe('SpotifyGroupPage', () => {
     })
     expect(compact).not.toHaveAttribute('aria-hidden')
     expect(within(compact).getByText('Jeanne Moreau')).toBeInTheDocument()
+  })
+
+  it('counts with a + while the label has more pages to load (#562)', async () => {
+    const label = vi.fn(async () => ({ albums: [sp('x', 'Nocturnes', 'album', 'Élodie')], more: async () => ({ albums: [], more: null }) }))
+    wrap(<SpotifyGroupPage kind="label" name="Maison Bleue" onBack={() => {}} />, { catalog: { label } })
+    expect(await screen.findByText('Not in your library · 1+ albums')).toBeInTheDocument()
   })
 })
