@@ -103,7 +103,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   return (
     <>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-4'}`}>
+        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-6'}`}>
           <SettingsHeader
             albums={albums}
             email={email}
@@ -164,14 +164,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
             </SettingsGroup>
           </SettingsTiles>
 
-          <div
-            data-testid="settings-footer"
-            className={`flex items-center justify-between gap-4 pt-5 text-[13px] ${desktop ? 'px-8' : 'px-4'}`}
-          >
-            <p data-testid="settings-version" className="m-0 text-text-dim">
-              Bummer · {__APP_VERSION__ === 'dev' ? 'development build' : `build ${__APP_VERSION__}`}
-            </p>
-          </div>
         </div>
 
         {exportOpen && (

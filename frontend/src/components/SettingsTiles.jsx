@@ -2,14 +2,14 @@ import { ExternalIcon } from './icons'
 
 // Settings tiles (#493): each item is a rounded tile with its amber icon at
 // the top and its name in the display font right under it, so every
-// headline starts at the same spot. Tiles sit in groups under the cover
-// header (two to a row on phone, four on desktop), with space between
-// groups and no headings. The whole tile is the tap, on desktop too. A link
+// headline starts at the same spot. Each group is its own rounded panel
+// with its tiles inside, a shade lighter, and a clear gap between panels (no
+// headings). Two tiles to a row on phone, four on desktop. The whole tile is the tap, on desktop too. A link
 // tile shows the external mark in its top corner.
 
 export function SettingsTiles({ desktop, children, ...rest }) {
   return (
-    <div className={`flex flex-col ${desktop ? 'gap-6 px-8 pt-2' : 'gap-4 px-4 pt-1'}`} {...rest}>
+    <div className={`flex flex-col ${desktop ? 'gap-8 px-8 pt-2' : 'gap-5 px-4 pt-1'}`} {...rest}>
       {children}
     </div>
   )
@@ -17,13 +17,16 @@ export function SettingsTiles({ desktop, children, ...rest }) {
 
 export function SettingsGroup({ desktop, children }) {
   return (
-    <div data-testid="settings-group" className={desktop ? 'grid grid-cols-4 gap-3' : 'grid grid-cols-2 gap-2'}>
+    <div
+      data-testid="settings-group"
+      className={`grid rounded-2xl bg-surface ${desktop ? 'grid-cols-4 gap-3 p-3' : 'grid-cols-2 gap-2 p-2'}`}
+    >
       {children}
     </div>
   )
 }
 
-const frame = 'relative flex flex-col items-start gap-3 p-3.5 bg-surface text-left text-text no-underline rounded-xl border-0'
+const frame = 'relative flex flex-col items-start gap-3 p-3.5 bg-surface-2 text-left text-text no-underline rounded-xl border-0'
 const tapFrame = `${frame} cursor-pointer hover:bg-hover active:bg-selected transition-colors duration-150 disabled:opacity-60 disabled:cursor-default`
 const dangerText = 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700'
 const size = desktop => (desktop ? 'min-h-[176px] p-5' : 'min-h-[108px]')

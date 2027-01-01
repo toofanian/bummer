@@ -263,9 +263,10 @@ describe('SettingsPage', () => {
   })
 
   describe('footer, install and dialog', () => {
-    it('labels the build in a small footer instead of a bare hash', () => {
+    it('shows no build label (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByTestId('settings-version').textContent).toMatch(/^Bummer · /)
+      expect(screen.queryByText(/development build|^Bummer · /)).not.toBeInTheDocument()
+      expect(screen.queryByTestId('settings-version')).toBeNull()
     })
 
     it('the delete dialog title is plain sentence case, not display caps', () => {
@@ -371,10 +372,18 @@ describe('SettingsPage', () => {
       Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true })
     })
 
-    it('keeps the build label in a footer below the tiles', () => {
+    it('makes Delete account a tile', () => {
       page()
-      expect(screen.getByTestId('settings-footer')).toContainElement(screen.getByTestId('settings-version'))
       expect(screen.getByRole('button', { name: /delete account/i })).toHaveAttribute('data-settings-tile')
+    })
+
+    it('puts each group in its own rounded panel, tiles a shade lighter inside (#493)', () => {
+      page()
+      for (const g of screen.getAllByTestId('settings-group')) {
+        expect(g.className).toMatch(/rounded-2xl/)
+        expect(g.className).toMatch(/bg-surface(\s|$)/)
+        g.querySelectorAll('[data-settings-tile]').forEach(t => expect(t.className).toMatch(/bg-surface-2/))
+      }
     })
 
     it('marks the tour row for the walkthrough', () => {
