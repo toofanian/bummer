@@ -47,12 +47,10 @@ function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
       icon={<SpeakerIcon />}
       title="Streaming service"
       subtitle={(
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ServiceLogo service="spotify" />
-          <span className="flex items-center gap-1.5 text-[12px] text-text-dim">
-            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />
-            Connected
-          </span>
+        <span className="flex items-center gap-2.5">
+          <ServiceLogo service="spotify" width={desktop ? 84 : 72} />
+          <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />
+          <span className={desktop ? 'text-[12px] text-text-dim' : 'sr-only'}>Connected</span>
         </span>
       )}
       onClick={() => setConfirming(true)}
@@ -119,7 +117,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
                 desktop={desktop}
                 icon={<DownloadIcon />}
                 title="Export library"
-                subtitle="Albums and tags as one JSON file"
+                subtitle="Albums and tags as JSON"
                 onClick={() => setExportOpen(true)}
               />
             </SettingsGroup>
@@ -131,7 +129,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
                   data-tour="help"
                   icon={<CompassIcon />}
                   title="Take the tour"
-                  subtitle="A quick walk through the app"
+                  subtitle="A walk through the app"
                   onClick={onStartTour}
                 />
               )}
@@ -146,7 +144,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
                 desktop={desktop}
                 icon={<QuestionIcon />}
                 title="How it works"
-                subtitle="Plays, Home, genres and more"
+                subtitle="Plays, Home and genres"
                 onClick={() => setHowOpen(true)}
               />
               <SettingsTile

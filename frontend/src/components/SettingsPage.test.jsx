@@ -40,6 +40,7 @@ describe('SettingsPage', () => {
       const row = screen.getByText('Streaming service').closest('[data-settings-tile]')
       expect(within(row).getByRole('img', { name: 'Spotify' })).toBeInTheDocument()
       expect(row).toHaveTextContent('Connected')
+      expect(row).not.toHaveTextContent(/Spotify/)
       fireEvent.click(screen.getByRole('button', { name: /^streaming service/i }))
       expect(onDisconnectService).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
@@ -158,7 +159,7 @@ describe('SettingsPage', () => {
 
     it('says what it exports on the row', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-      expect(screen.getByText('Albums and tags as one JSON file')).toBeInTheDocument()
+      expect(screen.getByText('Albums and tags as JSON')).toBeInTheDocument()
     })
 
     it('opens a sheet that says what will be exported, and prepares the file', async () => {
@@ -396,6 +397,13 @@ describe('SettingsPage', () => {
     let restore
     beforeEach(() => { restore = asPhone() })
     afterEach(() => restore())
+
+    it('keeps tiles short enough for one iPhone screen: one-line subtitles (#493)', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} onStartTour={vi.fn()} />)
+      const tile = screen.getByRole('button', { name: 'Take the tour' })
+      expect(tile.className).not.toMatch(/min-h-\[/)
+      expect(tile.querySelector('.line-clamp-1')).not.toBeNull()
+    })
 
     it('tiles sit two to a row, and the whole tile is the tap (#493)', () => {
       render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)

@@ -9,7 +9,7 @@ import { ExternalIcon } from './icons'
 
 export function SettingsTiles({ desktop, children, ...rest }) {
   return (
-    <div className={`flex flex-col ${desktop ? 'gap-8 px-8 pt-2' : 'gap-5 px-4 pt-1'}`} {...rest}>
+    <div className={`flex flex-col ${desktop ? 'gap-8 px-8 pt-2' : 'gap-3 px-4 pt-1'}`} {...rest}>
       {children}
     </div>
   )
@@ -26,14 +26,15 @@ export function SettingsGroup({ desktop, children }) {
   )
 }
 
-const frame = 'relative flex flex-col items-start gap-3 p-3.5 bg-surface-2 text-left text-text no-underline rounded-xl border-0'
+const frame = 'relative flex flex-col items-start bg-surface-2 text-left text-text no-underline rounded-xl border-0'
 const tapFrame = `${frame} cursor-pointer hover:bg-hover active:bg-selected transition-colors duration-150 disabled:opacity-60 disabled:cursor-default`
 const dangerText = 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700'
-const size = desktop => (desktop ? 'min-h-[176px] p-5' : 'min-h-[108px]')
+// Phone tiles stay short so all of Settings fits one iPhone screen.
+const size = desktop => (desktop ? 'min-h-[176px] gap-3 p-5' : 'gap-2 p-3')
 
-function TileIcon({ icon, danger }) {
+function TileIcon({ icon, danger, desktop }) {
   return (
-    <span data-settings-icon className={`flex ${danger ? dangerText : 'text-accent'} [&_svg]:w-6 [&_svg]:h-6`}>
+    <span data-settings-icon className={`flex ${danger ? dangerText : 'text-accent'} ${desktop ? '[&_svg]:w-6 [&_svg]:h-6' : '[&_svg]:w-5 [&_svg]:h-5'}`}>
       {icon}
     </span>
   )
@@ -43,7 +44,7 @@ function TileTitle({ title, desktop, danger }) {
   return (
     <span
       data-settings-title
-      className={`font-display font-semibold leading-tight uppercase tracking-[0.03em] ${danger ? dangerText : 'text-text'} ${desktop ? 'text-[22px]' : 'text-[17px]'}`}
+      className={`font-display font-semibold leading-tight uppercase tracking-[0.03em] ${danger ? dangerText : 'text-text'} ${desktop ? 'text-[22px]' : 'text-[16px]'}`}
     >
       {title}
     </span>
@@ -60,16 +61,16 @@ export function SettingsTile({ icon, title, subtitle, href, onClick, disabled, d
   const label = typeof title === 'string' ? title : undefined
   const body = (
     <>
-      <TileIcon icon={icon} danger={danger} />
+      <TileIcon icon={icon} danger={danger} desktop={desktop} />
       <span className="flex flex-col min-w-0 w-full">
         <TileTitle title={title} desktop={desktop} danger={danger} />
         {typeof subtitle === 'string'
-          ? <span className="text-[12px] leading-snug text-text-dim mt-0.5 line-clamp-2">{subtitle}</span>
-          : subtitle && <span className="flex mt-1.5">{subtitle}</span>}
+          ? <span className={`text-[12px] leading-snug text-text-dim mt-0.5 ${desktop ? 'line-clamp-2' : 'line-clamp-1'}`}>{subtitle}</span>
+          : subtitle && <span className="flex mt-1">{subtitle}</span>}
         {children && <span className="flex flex-wrap items-center gap-2 mt-2">{children}</span>}
       </span>
       {href && (
-        <span className="absolute top-3.5 right-3.5 text-text-dim"><ExternalIcon size={12} /></span>
+        <span className={`absolute text-text-dim ${desktop ? 'top-5 right-5' : 'top-3 right-3'}`}><ExternalIcon size={12} /></span>
       )}
     </>
   )
