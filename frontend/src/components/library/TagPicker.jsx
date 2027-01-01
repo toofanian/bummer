@@ -133,10 +133,11 @@ function Body({ album, collections, tree, memberIds, onToggle, onCreate, autoFoc
               />
               <span className={`min-w-0 truncate ${row.path?.length ? 'flex-shrink-0 max-w-[65%]' : 'flex-1'} ${checked ? 'text-text font-semibold' : 'text-text'}`}>{c.name}</span>
               {row.path?.length > 0 && <TagPath path={row.path} className="flex-1 text-xs" />}
-              {c.album_count != null && <span className="text-xs tabular-nums text-text-dim">{c.album_count}</span>}
               <span aria-hidden="true" className="w-5 flex-shrink-0 flex justify-end text-accent peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-accent">
                 {checked && <CheckIcon size={isMobile ? 18 : 14} />}
               </span>
+              {/* The count ends the row, flush right like the folder chevrons (#553). */}
+              {c.album_count != null && <span data-testid="tag-count" className="min-w-5 flex-shrink-0 text-right text-xs tabular-nums text-text-dim">{c.album_count}</span>}
             </label>
           )
         })}
