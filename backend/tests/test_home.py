@@ -16,6 +16,10 @@ FAKE_USER = {"user_id": FAKE_USER_ID, "token": "fake-token"}
 def mock_db(recent_rows=None):
     db = MagicMock()
     db.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[])
+    # Sync inserts skip rows already there and answer the ones they wrote.
+    db.table.return_value.upsert.side_effect = lambda rows, **kw: MagicMock(
+        execute=MagicMock(return_value=MagicMock(data=rows))
+    )
     # Plays of the album in the last few minutes (log dedup, #419).
     db.table.return_value.select.return_value.eq.return_value.gte.return_value.limit.return_value.execute.return_value = MagicMock(
         data=recent_rows or []
@@ -374,14 +378,16 @@ def test_history_sync_logs_album_plays_at_the_time_they_counted():
         res = client.post("/home/history/sync")
         assert res.status_code == 200
         assert res.json() == {"logged": 1}
-        db.table.return_value.insert.assert_called_once_with(
+        db.table.return_value.upsert.assert_any_call(
             [
                 {
                     "album_id": "alb1",
                     "user_id": FAKE_USER_ID,
                     "played_at": (T0 + timedelta(minutes=16)).isoformat(),
                 }
-            ]
+            ],
+            on_conflict="user_id,album_id,played_at",
+            ignore_duplicates=True,
         )
     finally:
         clear_overrides()
@@ -477,6 +483,9 @@ def gap_db(synced_through=None):
                 t.select.return_value.gte.return_value.execute.return_value = MagicMock(
                     data=[]
                 )
+                t.upsert.side_effect = lambda rows, **kw: MagicMock(
+                    execute=MagicMock(return_value=MagicMock(data=rows))
+                )
             tables[name] = t
         return tables[name]
 
@@ -496,12 +505,14 @@ def test_history_sync_records_a_gap_when_listening_fell_off_the_list():
     try:
         res = client.post("/home/history/sync")
         assert res.status_code == 200
-        table("history_gaps").insert.assert_called_once_with(
+        table("history_gaps").upsert.assert_called_once_with(
             {
                 "user_id": FAKE_USER_ID,
                 "started_at": synced.isoformat(),
                 "ended_at": (T0 - timedelta(minutes=4)).isoformat(),
-            }
+            },
+            on_conflict="user_id,started_at,ended_at",
+            ignore_duplicates=True,
         )
         table("history_sync").upsert.assert_called_once_with(
             {
@@ -518,7 +529,7 @@ def test_history_sync_without_a_gap_only_moves_the_cursor():
     setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
     try:
         client.post("/home/history/sync")
-        table("history_gaps").insert.assert_not_called()
+        table("history_gaps").upsert.assert_not_called()
         table("history_sync").upsert.assert_called_once()
     finally:
         clear_overrides()
@@ -529,7 +540,7 @@ def test_first_history_sync_sets_the_cursor_without_a_gap():
     setup_overrides(db=db, sp=sp_with_recent(*full_recent_page(0)))
     try:
         client.post("/home/history/sync")
-        table("history_gaps").insert.assert_not_called()
+        table("history_gaps").upsert.assert_not_called()
         table("history_sync").upsert.assert_called_once()
     finally:
         clear_overrides()

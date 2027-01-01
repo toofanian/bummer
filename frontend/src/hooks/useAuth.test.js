@@ -114,4 +114,74 @@ describe('useAuth', () => {
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer fresh')
     vi.unstubAllGlobals()
   })
+
+  describe('stored data belongs to one account (#521)', () => {
+    const previous = {
+      bsi_albums_cache: '{"albums":[{"service_id":"theirs"}]}',
+      bsi_saved_albums: '[{"service_id":"mb:theirs"}]',
+      spotify_access_token: 'their-token',
+      spotify_client_id: 'their-client',
+      bummer_offer_spotify_add: '1',
+    }
+    const signedIn = id => ({ user: { id }, access_token: 'tok' })
+
+    beforeEach(() => {
+      localStorage.clear()
+      for (const [k, v] of Object.entries(previous)) localStorage.setItem(k, v)
+    })
+
+    it('clears the previous account\'s data when another account signs in', async () => {
+      localStorage.setItem('bummer_data_owner', 'alice')
+      supabase.auth.getSession.mockResolvedValue({ data: { session: signedIn('bob') } })
+      renderHook(() => useAuth())
+      await act(async () => {})
+      for (const k of Object.keys(previous)) expect(localStorage.getItem(k)).toBeNull()
+      expect(localStorage.getItem('bummer_data_owner')).toBe('bob')
+    })
+
+    it('clears it before the app can read it', async () => {
+      localStorage.setItem('bummer_data_owner', 'alice')
+      supabase.auth.getSession.mockResolvedValue({ data: { session: signedIn('bob') } })
+      const seen = []
+      renderHook(() => {
+        const auth = useAuth()
+        if (auth.session) seen.push(localStorage.getItem('bsi_albums_cache'))
+        return auth
+      })
+      await act(async () => {})
+      expect(seen.length).toBeGreaterThan(0)
+      expect(seen.every(v => v === null)).toBe(true)
+    })
+
+    it('keeps it for the same account', async () => {
+      localStorage.setItem('bummer_data_owner', 'alice')
+      supabase.auth.getSession.mockResolvedValue({ data: { session: signedIn('alice') } })
+      renderHook(() => useAuth())
+      await act(async () => {})
+      expect(localStorage.getItem('bsi_albums_cache')).toBe(previous.bsi_albums_cache)
+    })
+
+    it('adopts data stored before owners were recorded', async () => {
+      supabase.auth.getSession.mockResolvedValue({ data: { session: signedIn('alice') } })
+      renderHook(() => useAuth())
+      await act(async () => {})
+      expect(localStorage.getItem('bsi_albums_cache')).toBe(previous.bsi_albums_cache)
+      expect(localStorage.getItem('bummer_data_owner')).toBe('alice')
+    })
+
+    it('clears it when the session ends without Log out', async () => {
+      localStorage.setItem('bummer_data_owner', 'alice')
+      supabase.auth.getSession.mockResolvedValue({ data: { session: signedIn('alice') } })
+      let onChange
+      supabase.auth.onAuthStateChange.mockImplementation(cb => {
+        onChange = cb
+        return { data: { subscription: { unsubscribe: vi.fn() } } }
+      })
+      renderHook(() => useAuth())
+      await act(async () => {})
+      await act(async () => { onChange('SIGNED_OUT', null) })
+      for (const k of Object.keys(previous)) expect(localStorage.getItem(k)).toBeNull()
+      expect(localStorage.getItem('bummer_data_owner')).toBeNull()
+    })
+  })
 })

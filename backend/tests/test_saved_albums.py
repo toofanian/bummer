@@ -28,8 +28,12 @@ UPSERT_KEYS = {
 
 
 class _Result:
-    def __init__(self, data):
-        self.data = data
+    def __init__(self, data, count=None):
+        self.data, self.count = data, count
+
+
+def _is_minimal(returning):
+    return getattr(returning, "value", returning) == "minimal"
 
 
 class _Query:
@@ -48,8 +52,12 @@ class _Query:
         self.order_ = (col, desc)
         return self
 
-    def upsert(self, payload, **_k):
+    def upsert(
+        self, payload, ignore_duplicates=False, returning=None, count=None, **_k
+    ):
         self.op, self.payload = "upsert", payload
+        self.ignore_duplicates = ignore_duplicates
+        self.minimal, self.count = _is_minimal(returning), count
         return self
 
     def insert(self, payload, **_k):
@@ -60,11 +68,24 @@ class _Query:
         self.op = "delete"
         return self
 
-    def update(self, payload):
+    def update(self, payload, returning=None, count=None):
         self.op, self.payload = "update", payload
+        self.minimal, self.count = _is_minimal(returning), count
         return self
 
     def execute(self):
+        res = self._execute()
+        if self.op in ("upsert", "update"):
+            count = len(res.data) if self.count else None
+            if getattr(self, "minimal", False):
+                res = _Result([], count)
+            else:
+                res.count = count
+            self.db.returned.setdefault(self.table, 0)
+            self.db.returned[self.table] += len(res.data)
+        return res
+
+    def _execute(self):
         rows = self.db.data.setdefault(self.table, [])
         if self.op == "upsert":
             cols = UPSERT_KEYS.get(self.table, ("user_id", "album_key"))
@@ -73,6 +94,8 @@ class _Query:
                 for r in rows
                 if not all(r.get(c) == self.payload.get(c) for c in cols)
             ]
+            if self.ignore_duplicates and len(keyed) < len(rows):
+                return _Result([])  # ON CONFLICT DO NOTHING
             self.db.data[self.table] = keyed + [dict(self.payload)]
             return _Result([self.payload])
         if self.op == "insert":
@@ -100,6 +123,7 @@ class _Query:
 class FakeDB:
     def __init__(self, data=None):
         self.data = data or {}
+        self.returned = {}  # rows sent back by writes, per table
 
     def table(self, name):
         return _Query(self, name)

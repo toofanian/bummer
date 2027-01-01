@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 import album_cache
 import usage
 from auth_middleware import get_authed_db, get_current_user
-from db import Client, run_concurrently
+from db import Client, get_service_db, run_concurrently
 from routers.folders import folder_rows
 from routers.library import library_and_label_logos, listen_count_map
 from routers.metadata import (
@@ -42,10 +42,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["startup"])
 
 
-def connected_services(db: Client, user_id: str) -> list[str]:
-    """The streaming services this user has connected (#397); [] for none."""
+def connected_services(user_id: str) -> list[str]:
+    """The streaming services this user has connected (#397); [] for none.
+
+    music_tokens is closed to signed-in users (only the backend's service key
+    reads it, #238), so this reads with the service key, filtered to the
+    user (#519).
+    """
     rows = (
-        db.table("music_tokens")
+        get_service_db()
+        .table("music_tokens")
         .select("service_type")
         .eq("user_id", user_id)
         .execute()
@@ -95,7 +101,7 @@ def startup(
         _part("label_aliases", lambda: label_alias_map(db, user_id)),
         _part("listen_counts", lambda: listen_count_map(db, user_id)),
         _part("saved_albums", lambda: saved_album_list(db, user_id)),
-        _part("services", lambda: connected_services(db, user_id)),
+        _part("services", lambda: connected_services(user_id)),
     )
     library, label_logos, label_logos_stale = (
         cache if cache is not None else (None, None, None)
