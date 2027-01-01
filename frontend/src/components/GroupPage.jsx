@@ -14,6 +14,8 @@ import SpotifyAlbums from './catalog/SpotifyAlbums'
 const NEWEST_FIRST = { key: 'release_date', dir: 'desc' }
 const SCOPES = ['library', 'spotify']
 const RELATED_MAX = 5
+// The phone's pinned strip is h-14; locked tabs sit right under it.
+const PINNED_HEADER_H = 56
 
 function formatDay(iso) {
   if (!iso) return null
@@ -78,6 +80,7 @@ export default function GroupPage({
   // neither is cut off mid-swipe. The height change is animated.
   const [heights, setHeights] = useState({})
   const [moving, setMoving] = useState(false)
+  const lockedTabsRef = useRef(null)
   useLayoutEffect(() => {
     if (!pager) return
     const panes = SCOPES.map(id => pager.querySelector(`[data-tab="${id}"]`)).filter(Boolean)
@@ -104,6 +107,8 @@ export default function GroupPage({
     const onTouchStart = () => { touching = true; setMoving(true) }
     const onTouchEnd = e => { if (!e.touches?.length) { touching = false; check() } }
     const onScroll = () => {
+      const w = pager.clientWidth
+      if (w) lockedTabsRef.current?.style.setProperty('--tab-pos', String(Math.round((pager.scrollLeft / w) * 1000) / 1000))
       if (!onPage()) setMoving(true)
       clearTimeout(timer)
       timer = setTimeout(check, 150)
@@ -130,6 +135,45 @@ export default function GroupPage({
   const nameRef = useRef(null)
   const pinned = usePinnedHeader(scrollRef, nameRef)
   const isMobile = useIsMobile()
+  // Phone (#549): the tabs scroll up with the page, then lock under the
+  // pinned strip and stay on screen. The locked copy lives outside the scroll
+  // pane, beside the strip, so an iOS bounce can't pull it down (#291).
+  const tabsRef = useRef(null)
+  const [tabsLocked, setTabsLocked] = useState(false)
+  const lockTabs = !!spotify && isMobile
+  useEffect(() => {
+    const pane = scrollRef.current
+    if (!pane || !lockTabs) { setTabsLocked(false); return }
+    const check = () => {
+      const tabs = tabsRef.current
+      if (!tabs) return
+      setTabsLocked(pane.scrollTop > 0 && tabs.getBoundingClientRect().top <= pane.getBoundingClientRect().top + PINNED_HEADER_H + 1)
+    }
+    pane.addEventListener('scroll', check, { passive: true })
+    return () => pane.removeEventListener('scroll', check)
+  }, [lockTabs])
+  // Switching lists while the tabs are locked opens the new list at its top,
+  // with the tabs still locked (or as near as a short list allows).
+  const lockedRef = useRef(false)
+  useEffect(() => { lockedRef.current = tabsLocked }, [tabsLocked])
+  useEffect(() => {
+    const pane = scrollRef.current
+    const tabs = tabsRef.current
+    if (!lockedRef.current || !pane || !tabs) return
+    const offset = tabs.getBoundingClientRect().top - pane.getBoundingClientRect().top - PINNED_HEADER_H
+    pane.scrollTop += offset
+  }, [scope])
+  const scopeTabs = [
+    { id: 'library', label: `In your library · ${albums.length}` },
+    { id: 'spotify', label: spotifyCount == null ? 'All' : `All · ${spotifyCount}` },
+  ]
+  function scrollToLists() {
+    const pane = scrollRef.current
+    const tabs = tabsRef.current
+    if (!pane || !tabs) return
+    const offset = tabs.getBoundingClientRect().top - pane.getBoundingClientRect().top - PINNED_HEADER_H
+    if (offset < 0) pane.scrollTo?.({ top: pane.scrollTop + offset, behavior: 'smooth' })
+  }
   // On the phone, with the Library/All tabs, the details belong to the
   // library: they sit at the end of the In your library tab, so All shows
   // only the catalogue (#549). On a wide screen they stay in the side column.
@@ -163,7 +207,17 @@ export default function GroupPage({
           and the page would jump to keep the details below it in place. */}
       <PageBar title={title} backLabel={backLabel} onBack={onBack} right={menu} />
       <div className="relative flex-1 min-h-0 flex flex-col">
-      <PinnedHeader testId="group-compact-header" shown={pinned} thumb={thumb} title={name} italic={italic} subtitle={plural(albums.length, 'album')} />
+      <PinnedHeader testId="group-compact-header" shown={pinned || tabsLocked} thumb={thumb} title={name} italic={italic} subtitle={plural(albums.length, 'album')} />
+      {tabsLocked && (
+        <div ref={lockedTabsRef} data-testid="group-tabs-pinned" className="md:hidden absolute inset-x-0 z-[4] bg-bar" style={{ top: PINNED_HEADER_H }}>
+          <TabBar
+            tabs={scopeTabs}
+            activeTab={scope}
+            onTabChange={id => { if (id === scope) scrollToLists(); else setScope(id) }}
+            ariaLabel="Show albums"
+          />
+        </div>
+      )}
       <div ref={scrollRef} data-testid="group-page-scroll" data-nav-scroll="group" className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain [overflow-anchor:none] md:overflow-hidden md:flex md:flex-col">
         <div className="flex flex-col md:grid md:grid-cols-[340px_minmax(0,1fr)] md:flex-1 md:min-h-0">
           <aside data-nav-scroll="group-side" className="contents md:block md:col-start-1 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain md:border-r md:border-border md:px-6 md:pt-5 md:pb-8">
@@ -185,15 +239,10 @@ export default function GroupPage({
           <section aria-label="Albums" data-nav-scroll="group-albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             {spotify ? (
               <div className="md:pt-2">
-                <TabBar
-                  tabs={[
-                    { id: 'library', label: `In your library · ${albums.length}` },
-                    { id: 'spotify', label: spotifyCount == null ? 'All' : `All · ${spotifyCount}` },
-                  ]}
-                  activeTab={scope}
-                  onTabChange={setScope}
-                  ariaLabel="Show albums"
-                />
+                {/* On a wide screen the album column scrolls on its own and the tabs stick to its top. */}
+                <div ref={tabsRef} data-testid="group-tabs" className="md:sticky md:top-0 md:z-[2] md:bg-bg">
+                  <TabBar tabs={scopeTabs} activeTab={scope} onTabChange={setScope} ariaLabel="Show albums" />
+                </div>
                 <TabStack
                   ref={el => { pagerRef(el); setPager(el) }}
                   paged

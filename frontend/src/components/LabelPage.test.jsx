@@ -170,6 +170,47 @@ describe('LabelPage — All albums (#365, #397)', () => {
     }
   })
 
+  it('on phone locks the tabs under the pinned header once they reach it, and they still switch (#549)', async () => {
+    const { CatalogProvider } = await import('./catalog/CatalogContext')
+    const { libraryIndex } = await import('../lib/catalog')
+    const mm = window.matchMedia
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+    let tabsTop = 300
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      const top = this.dataset?.testid === 'group-tabs' ? tabsTop : 0
+      return { top, bottom: top + 44, left: 0, right: 390, width: 390, height: 44, x: 0, y: top }
+    })
+    try {
+      const label = vi.fn(async () => ({ albums: [] }))
+      const groups = groupByLabel(ALBUMS, {})
+      render(
+        <CatalogProvider value={{ catalog: { label }, index: libraryIndex(ALBUMS), savingIds: new Set(), onSave: vi.fn(), onOpenAlbum: vi.fn() }}>
+          <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
+        </CatalogProvider>,
+      )
+      const pane = screen.getByTestId('group-page-scroll')
+      pane.scrollTop = 100
+      fireEvent.scroll(pane)
+      expect(screen.queryByTestId('group-tabs-pinned')).toBeNull()
+
+      tabsTop = 40
+      pane.scrollTop = 360
+      fireEvent.scroll(pane)
+      const pinned = await screen.findByTestId('group-tabs-pinned')
+      expect(screen.getByTestId('group-compact-header')).not.toHaveAttribute('aria-hidden')
+      await userEvent.click(within(pinned).getByRole('tab', { name: /^All/ }))
+      expect(within(pinned).getByRole('tab', { name: /^All/ })).toHaveAttribute('aria-selected', 'true')
+
+      tabsTop = 300
+      pane.scrollTop = 50
+      fireEvent.scroll(pane)
+      expect(screen.queryByTestId('group-tabs-pinned')).toBeNull()
+    } finally {
+      rect.mockRestore()
+      window.matchMedia = mm
+    }
+  })
+
   it('keeps the pager as tall as the open list at rest, and the taller one mid-swipe (#549)', async () => {
     const { CatalogProvider } = await import('./catalog/CatalogContext')
     const { libraryIndex } = await import('../lib/catalog')
