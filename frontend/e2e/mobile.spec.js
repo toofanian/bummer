@@ -52,7 +52,9 @@ test('the mini player opens the full-screen player, which controls playback', as
   await full.first().getByRole('button', { name: 'Next track' }).tap()
   await full.first().getByRole('button', { name: 'Close now playing' }).tap()
   await expect(miniBar(page)).toBeVisible()
-  await expect(miniBar(page)).not.toContainText('Atlas (Interlude)')
+  // The words of the song playing (the bar also holds the next and previous
+  // songs' words, off to the sides, for the swipe: #492).
+  await expect(miniBar(page).getByTestId('mini-text-current')).not.toContainText('Atlas (Interlude)')
 })
 
 test('search opens a bar in the Library row and filters the list in place', async ({ page }) => {
