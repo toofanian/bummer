@@ -18,9 +18,10 @@ routes stay for refreshes after edits.
 
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 
+import album_cache
 import usage
 from auth_middleware import get_authed_db, get_current_user
 from db import Client, get_service_db, run_concurrently
@@ -76,6 +77,9 @@ def _part(name: str, load):
 def startup(
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
+    # The last_synced of the library copy the app has: when it's still
+    # current the album list is left out (#532).
+    library_since: str | None = Query(None, max_length=64),
 ):
     user_id = user["user_id"]
     (
@@ -89,7 +93,7 @@ def startup(
         saved_albums,
         services,
     ) = run_concurrently(
-        _part("library", lambda: library_and_label_logos(db, user_id)),
+        _part("library", lambda: library_and_label_logos(db, user_id, library_since)),
         _part("collections", lambda: collections_with_counts(db)),
         _part("album_index", lambda: album_index_ids(db, user_id)),
         _part("collection_folders", lambda: collection_folder_map(db, user_id)),
@@ -116,7 +120,11 @@ def startup(
         except Exception:  # noqa: BLE001 - never fail opening the app over it
             logger.exception("GET /startup: starter album failed")
     if album_index is not None:
-        add_index_covers(album_index, library["albums"] if library else [])
+        albums = (library or {}).get("albums")
+        if albums is None and library_since:
+            # Unchanged library: covers from this instance's copy, if any.
+            albums = album_cache.get(user_id, library_since)
+        add_index_covers(album_index, albums or [])
     # JSONResponse skips jsonable_encoder: it is PostgREST JSON already (#234).
     return JSONResponse(
         {

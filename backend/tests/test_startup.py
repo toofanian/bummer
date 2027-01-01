@@ -178,7 +178,8 @@ def test_reads_the_library_cache_once():
 
     client.get("/startup")
 
-    assert db.reads.count("library_cache") == 1
+    # A synced_at probe, then the album list itself, once (#532).
+    assert db.reads.count("library_cache") == 2
 
 
 def test_empty_library_matches_library_albums():
@@ -279,7 +280,8 @@ def test_label_logos_part_has_the_cached_answers_the_client_need_not_ask_for(
     )
     assert body["label_logos_stale"] == ["old"]
     assert body["library"]["total"] == 3
-    assert db.reads.count("library_cache") == 1
+    # A synced_at probe, then the album list itself, once (#532).
+    assert db.reads.count("library_cache") == 2
 
 
 def test_label_logos_part_is_empty_with_nothing_cached():
