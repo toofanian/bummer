@@ -106,7 +106,7 @@ const DEMO_BETA = {
 
 const DEMO_ROADMAP = [
   { label: 'Next', title: 'Tags', items: ['Tags in the Library filter, combined with genres, decades and rotation'] },
-  { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library', 'Find albums that aren\'t in your library yet'] },
+  { label: 'After', title: 'No streaming service needed', items: ['Sign up without a streaming service and save albums from a shared catalogue', 'A new first run that starts with an empty library'] },
   { label: 'Later', title: 'Apple Music', items: ['Use Bummer with an Apple Music library'] },
   { label: 'Someday', title: 'Ratings and reviews', items: ['Public ratings and reviews from your own collection'] },
 ]
