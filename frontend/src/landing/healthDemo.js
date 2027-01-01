@@ -1,12 +1,14 @@
-// Made-up app health stats for the demo account's dashboard (#508): about
-// 1,000 invented people over 30 days, so the dashboard can be reviewed in a
-// preview. Same shapes as GET /admin/health and /admin/health/people/{id}
-// (public.usage_dashboard / usage_person). Seeded, so a reload shows the same
-// numbers. Every id starts "de11" (demo) so it can't pass for a real one.
+// Made-up public health totals (#508): about 1,000 invented people over 30
+// days, for tests and the page's preview. Same shape as GET /public/health
+// (backend/usage.py public_totals): totals only, counts of 1-4 people hidden
+// (null), rows fewer than 5 people share left out. Seeded, so a reload shows
+// the same numbers.
 
 const DAY = 86400000
-const HOUR = 3600000
 const ACCOUNTS = 1000
+const MIN_PEOPLE = 5
+// Hidden like the backend hides them: 1-4 people could point to someone.
+const hide = v => (v > 0 && v < MIN_PEOPLE ? null : v)
 
 function rng(seed) {
   let s = seed >>> 0
@@ -17,11 +19,6 @@ function rng(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-}
-
-function demoId(i) {
-  const hex = (i * 2654435761 >>> 0).toString(16).padStart(8, '0')
-  return `de11${hex.slice(0, 4)}-0000-4000-8000-${hex}${String(i).padStart(4, '0')}`
 }
 
 const ROUTES = [
@@ -112,13 +109,13 @@ export function demoHealth(days = 7, nowMs = Date.now()) {
     returned: Math.round(signedUp * (d === 1 ? 0 : 0.36)),
   }
   const stuck = Math.round(signedUp * 0.22)
-  const setup_stops = {
+  const setup_stops = Object.fromEntries(Object.entries({
     why: Math.round(stuck * 0.12),
     login: Math.round(stuck * 0.18),
     create: Math.round(stuck * 0.41),
     client_id: Math.round(stuck * 0.21),
     connect: Math.round(stuck * 0.08),
-  }
+  }).filter(([, v]) => v >= MIN_PEOPLE))
 
   const routes = ROUTES.map(([route, perDay, avg, slowShare]) => {
     const calls = Math.round(perDay * activeDay * d * (0.85 + r() * 0.3))
@@ -138,34 +135,21 @@ export function demoHealth(days = 7, nowMs = Date.now()) {
     return { screen, people, opens: Math.round(people * perPerson * Math.max(1, d / 3)) }
   })
 
-  const errors = ERRORS.map(([key, people, times, route], i) => ({
+  const errors = ERRORS.map(([key, people, times, route]) => ({
     key,
     people: scale(people, d),
     times: scale(times, d),
-    last_at: new Date(nowMs - (i * 37 + 4) * 60000 * (1 + r() * 3)).toISOString(),
     route,
-  })).sort((a, b) => b.people - a.people || b.times - a.times)
-
-  const people = []
-  for (let i = 0; i < 25; i++) {
-    const err = ERRORS[Math.floor(r() * ERRORS.length)]
-    people.push({
-      id: demoId(i + 1),
-      problems: Math.max(2, Math.round(30 / (i + 1) + r() * 4)),
-      last_at: new Date(nowMs - (i * 53 + 2) * 60000).toISOString(),
-      last_key: err[0],
-      device: r() < 0.68 ? 'phone' : 'desktop',
-    })
-  }
-  people.sort((a, b) => b.problems - a.problems)
+  })).filter(e => e.people >= MIN_PEOPLE).sort((a, b) => b.people - a.people || b.times - a.times)
 
   const phone = Math.round(activeInPeriod * 0.68)
   return {
     days: d,
     generated_at: new Date(nowMs).toISOString(),
+    min_people: MIN_PEOPLE,
     accounts: ACCOUNTS,
     active: { day: activeDay, week: wau, month: mau },
-    daily,
+    daily: daily.map(x => ({ date: x.date, active: hide(x.active), signups: hide(x.signups) })),
     funnel,
     setup_stops,
     errors,
@@ -177,42 +161,11 @@ export function demoHealth(days = 7, nowMs = Date.now()) {
       failed: scale(31, d),
       median_ms: 3100,
       p90_ms: 11800,
-      largest: 6400,
     },
     connections: {
       connected: Math.round(ACCOUNTS * 0.56),
       reconnect_people: scale(41, d),
       rate_limited_people: scale(6, d),
     },
-    people,
   }
 }
-
-// One made-up person's last steps: open, browse, a failure, a retry.
-export function demoPerson(id, nowMs = Date.now()) {
-  const n = [...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0)
-  const r = rng(n)
-  const device = r() < 0.68 ? 'phone' : 'desktop'
-  const build = 'demo-1.4.0'
-  const out = []
-  let t = nowMs - (2 + Math.floor(r() * 50)) * 60000
-  const add = (minsBack, e) => {
-    t -= minsBack * 60000
-    out.push({ at: new Date(t).toISOString(), status: null, code: null, ms: null, count: null, device, build, ...e })
-  }
-  add(0, { kind: 'api', name: 'GET /library/albums/{album_id}/tracks', status: 502, code: 'spotify_unavailable', ms: 30000 })
-  add(1, { kind: 'view', name: 'album' })
-  add(1, { kind: 'calls', name: 'GET /playback/state', count: 14, ms: 2650 })
-  add(2, { kind: 'api', name: 'PUT /playback/play', status: 200, ms: 2210 })
-  add(1, { kind: 'view', name: 'library-albums' })
-  add(3, { kind: 'sync', name: 'library', code: r() < 0.5 ? 'failed' : 'ok', ms: 8400, count: 1200 })
-  add(0, { kind: 'api', name: 'POST /library/sync', status: 0, code: 'timeout', ms: 30000 })
-  add(1, { kind: 'view', name: 'home' })
-  add(0, { kind: 'open', name: 'app' })
-  add(9 * 60, { kind: 'api', name: 'GET /playback/state', status: 401, code: 'spotify_reauth_required', ms: 140 })
-  add(2, { kind: 'view', name: 'now-playing' })
-  add(0, { kind: 'open', name: 'app' })
-  return out
-}
-
-export { HOUR }

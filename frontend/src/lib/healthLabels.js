@@ -1,5 +1,5 @@
-// Plain names for what the health dashboard (#508) counts. Stats store route
-// patterns, screen slugs and error codes; the dashboard shows these instead.
+// Plain names for what the public health page (#508) counts. Stats store
+// route patterns, screen slugs and error codes; the page shows these instead.
 
 // Requests that mean someone used a feature. Everything else (polling,
 // loading) only counts toward speed.
@@ -40,7 +40,6 @@ const SCREENS = {
   'spotify-label': 'Catalogue label',
   'now-playing': 'Now playing',
   'folder-manager': 'Folders',
-  health: 'Health',
 }
 
 export function screenName(slug) {
@@ -108,15 +107,4 @@ export function formatMs(ms) {
   if (ms == null) return '–'
   if (ms < 1000) return `${Math.round(ms)} ms`
   return `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`
-}
-
-export function ago(iso, now = Date.now()) {
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  const m = Math.max(0, Math.round((now - t) / 60000))
-  if (m < 1) return 'now'
-  if (m < 60) return `${m}m`
-  const h = Math.round(m / 60)
-  if (h < 48) return `${h}h`
-  return `${Math.round(h / 24)}d`
 }

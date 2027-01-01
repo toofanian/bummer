@@ -14,12 +14,12 @@ modified client:
 - ``sync``: a library sync's result, time and size (rounded to the hundred).
 - ``open``: the app was opened.
 
-Two environment variables control it:
+``USAGE_STATS=on`` turns collection on. Anything else (or unset) and the
+app is told not to send, and the intake drops what arrives.
 
-- ``USAGE_STATS=on`` turns collection on. Anything else (or unset) and the
-  app is told not to send, and the intake drops what arrives.
-- ``OWNER_USER_IDS``: comma-separated Supabase user ids allowed to open the
-  dashboard. Unset: nobody can.
+The totals are public, at thedeathofshuffle.com/health (``public_totals``):
+no ids, no times, and any count of fewer than ``MIN_PEOPLE`` people is hidden,
+so a small number can't point to one person while there are few users.
 """
 
 import os
@@ -36,8 +36,9 @@ _BUILD = re.compile(r"^[A-Za-z0-9._-]{1,20}$")
 _CRASH_WHERE = {"render", "script", "promise"}
 _SYNC_CODES = {"ok", "failed"}
 _DEVICES = {"phone", "desktop"}
-# Routes the stats never describe: the intake itself and the dashboard.
-_UNREPORTED_PREFIXES = ("/usage", "/admin/")
+# Routes the stats never describe: the intake itself and the public totals.
+_UNREPORTED_PREFIXES = ("/usage", "/public/")
+MIN_PEOPLE = 5
 
 
 @lru_cache(maxsize=1)
@@ -138,15 +139,83 @@ def collecting() -> bool:
     return os.getenv("USAGE_STATS", "").strip().lower() == "on"
 
 
-def owner_ids() -> set[str]:
-    raw = os.getenv("OWNER_USER_IDS", "")
-    return {part.strip() for part in raw.split(",") if part.strip()}
+def flags() -> dict:
+    """What /startup tells the app: send stats?"""
+    return {"collect": collecting()}
 
 
-def is_owner(user_id: str | None) -> bool:
-    return bool(user_id) and user_id in owner_ids()
+# --- public totals -----------------------------------------------------------
 
 
-def flags(user_id: str) -> dict:
-    """What /startup tells the app: send stats? show the dashboard?"""
-    return {"collect": collecting(), "owner": is_owner(user_id)}
+def _count(value):
+    """A count of people, or None when it is 1-4 (0 can't point to anyone)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return None if 0 < value < MIN_PEOPLE else value
+
+
+def _shared(rows, fields):
+    """Rows at least MIN_PEOPLE people share, with only the named fields."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        people = row.get("people")
+        if isinstance(people, (int, float)) and people >= MIN_PEOPLE:
+            out.append({f: row.get(f) for f in fields})
+    return out
+
+
+def _counts(mapping, drop_small=False):
+    out = {}
+    for key, value in (mapping if isinstance(mapping, dict) else {}).items():
+        shown = _count(value)
+        if shown is None and drop_small:
+            continue
+        out[key] = shown
+    return out
+
+
+def public_totals(raw) -> dict:
+    """The dashboard numbers that are safe to show anyone (built field by
+    field, so nothing new in the database function leaks by accident)."""
+    raw = raw if isinstance(raw, dict) else {}
+    active = raw.get("active") if isinstance(raw.get("active"), dict) else {}
+    funnel = raw.get("funnel") if isinstance(raw.get("funnel"), dict) else {}
+    sync = raw.get("sync") if isinstance(raw.get("sync"), dict) else {}
+    conn = raw.get("connections") if isinstance(raw.get("connections"), dict) else {}
+    sync_shown = (
+        isinstance(sync.get("people"), (int, float)) and sync["people"] >= MIN_PEOPLE
+    )
+    return {
+        "days": raw.get("days"),
+        "generated_at": raw.get("generated_at"),
+        "min_people": MIN_PEOPLE,
+        "accounts": _count(raw.get("accounts")),
+        "active": {k: _count(active.get(k)) for k in ("day", "week", "month")},
+        "daily": [
+            {
+                "date": d.get("date"),
+                "active": _count(d.get("active")),
+                "signups": _count(d.get("signups")),
+            }
+            for d in (raw.get("daily") if isinstance(raw.get("daily"), list) else [])
+            if isinstance(d, dict)
+        ],
+        "funnel": _counts(funnel),
+        "setup_stops": _counts(raw.get("setup_stops"), drop_small=True),
+        "errors": _shared(raw.get("errors"), ("key", "people", "times", "route")),
+        "routes": _shared(
+            raw.get("routes"), ("route", "people", "calls", "avg_ms", "slow", "failed")
+        ),
+        "screens": _shared(raw.get("screens"), ("screen", "people", "opens")),
+        "devices": _counts(raw.get("devices")),
+        "sync": {
+            k: (sync.get(k) if sync_shown else None)
+            for k in ("runs", "failed", "median_ms", "p90_ms")
+        },
+        "connections": {
+            k: _count(conn.get(k))
+            for k in ("connected", "reconnect_people", "rate_limited_people")
+        },
+    }

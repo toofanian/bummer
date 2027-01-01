@@ -8,7 +8,6 @@
 
 import { starterAlbum } from './starterAlbum'
 import { artistGenresFor, createSeed, labelLogoFor, seedRotations, tracksFor } from './seed'
-import { demoHealth, demoPerson } from './usageDemo'
 
 const ROTATIONS = ['core', 'high', 'low', 'situational']
 
@@ -525,15 +524,12 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
         label_logos_stale: [],
         // Streaming services connected (#397); none is a normal state.
         services: state.spotifyConnected === false ? [] : ['spotify'],
-        // The demo account is the owner, so the health dashboard shows its
-        // made-up stats (#508); nothing is collected in demo mode.
-        usage: { collect: false, owner: true },
+        // Health stats (#508): nothing is collected in demo mode.
+        usage: { collect: false },
       })
     }],
-    // App health (#508): made-up stats for ~1,000 people.
+    // App health stats (#508): accepted and dropped.
     ['POST', '/usage', () => noContent()],
-    ['GET', '/admin/health', (_, __, query) => ok(demoHealth(Number(query.get('days')) || 7, now()))],
-    ['GET', '/admin/health/people/:id', ({ id }) => ok(demoPerson(id, now()))],
     ['GET', '/library/albums', () => ok({ albums: state.albums, total: state.albums.length, last_synced: iso(now() - 3600000) })],
     ['POST', '/library/sync', (_, body) => {
       const offset = body?.offset

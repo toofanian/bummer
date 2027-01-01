@@ -1,21 +1,22 @@
-"""App health stats intake and the owner-only dashboard (#508).
+"""App health stats intake and the public totals (#508).
 
 POST /usage takes one batch from the app and always answers 204: stats must
 never fail or slow anything the person is doing, so a bad batch, a switched-off
 intake or a database error are all dropped quietly (and logged).
 
-GET /admin/health and GET /admin/health/people/{id} answer 404 to everyone but
-the owners in OWNER_USER_IDS. The data itself is also locked in the database:
-its tables sit in a schema the REST API doesn't expose, and only the service
-role may run the functions that read them (supabase/migrations/
+GET /public/health serves the totals shown at thedeathofshuffle.com/health to
+anyone, with no sign-in: counts only, small ones hidden (usage.public_totals).
+There is no per-person view anywhere. The raw events are locked in the
+database: their tables sit in a schema the REST API doesn't expose, and only
+the service role may run the functions that read them (supabase/migrations/
 20261231090000_create_usage_stats.sql).
 """
 
 import json
 import logging
-import uuid
+import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from slowapi import Limiter
 
@@ -58,28 +59,47 @@ async def record_usage(request: Request, user: dict = Depends(get_current_user))
     return Response(status_code=204)
 
 
-def _require_owner(user: dict = Depends(get_current_user)) -> dict:
-    # 404, not 403: the dashboard doesn't exist for anyone else.
-    if not usage.is_owner(user.get("user_id")):
-        raise HTTPException(status_code=404, detail="Not Found")
-    return user
+# The public totals are built at most once per period per CACHE_SECONDS per
+# function instance, and the CDN keeps them too, so page traffic can't load
+# the database.
+CACHE_SECONDS = 600
+PERIODS = (1, 7, 30)
+_cache: dict[int, tuple[float, dict]] = {}
 
 
-@router.get("/admin/health")
-def health_dashboard(
-    days: int = Query(default=7),
-    _owner: dict = Depends(_require_owner),
-):
-    days = min(max(days, 1), 30)
-    data = get_service_db().rpc("usage_dashboard", {"p_days": days}).execute().data
-    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+def clear_cache():
+    _cache.clear()
 
 
-@router.get("/admin/health/people/{anon_id}")
-def health_person(anon_id: str, _owner: dict = Depends(_require_owner)):
-    try:
-        anon = str(uuid.UUID(anon_id))
-    except ValueError:
-        raise HTTPException(status_code=404, detail="Not Found") from None
-    data = get_service_db().rpc("usage_person", {"p_anon": anon}).execute().data
-    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+def _period(days: int) -> int:
+    return next((p for p in PERIODS if days <= p), PERIODS[-1])
+
+
+@router.get("/public/health")
+@limiter.limit("60/minute")
+def public_health(request: Request, days: int = Query(default=7)):
+    days = _period(days)
+    now = time.monotonic()
+    hit = _cache.get(days)
+    if hit is None or now - hit[0] > CACHE_SECONDS:
+        try:
+            raw = (
+                get_service_db().rpc("usage_dashboard", {"p_days": days}).execute().data
+            )
+        except Exception:  # noqa: BLE001 - the page says it's unavailable
+            logger.warning(
+                "GET /public/health: could not read the totals", exc_info=True
+            )
+            return JSONResponse(
+                {"detail": "unavailable"},
+                status_code=503,
+                headers={"Cache-Control": "public, max-age=60, s-maxage=60"},
+            )
+        hit = (now, usage.public_totals(raw))
+        _cache[days] = hit
+    return JSONResponse(
+        hit[1],
+        headers={
+            "Cache-Control": f"public, max-age=300, s-maxage={CACHE_SECONDS}, stale-while-revalidate=3600"
+        },
+    )

@@ -1,4 +1,5 @@
--- Anonymous app health stats for the owner-only dashboard (#508).
+-- Anonymous app health stats, shown as public totals at
+-- thedeathofshuffle.com/health (#508).
 --
 -- What is kept, and nothing more: a random id per account, the screen names
 -- people open, which backend routes the app called (the route pattern, like
@@ -11,14 +12,16 @@
 --   * The tables live in their own schema, `usage`, which the REST API does
 --     not expose, and the API roles get no grants on it. Only the functions
 --     below touch it, and only the service role (the backend) may run them.
---   * The dashboard shows the random id, never an email or name.
+--   * Nothing here reads out one person: usage_dashboard returns totals
+--     only, with no ids, and the backend hides any count under 5 before the
+--     totals go public (backend/usage.py public_totals).
 --   * Events older than 30 days are deleted daily (pg_cron when available,
---     and again whenever the dashboard is opened). Deleting an account
+--     and again whenever the totals are rebuilt). Deleting an account
 --     deletes its id and every event at once (ON DELETE CASCADE).
 --   * One account can add at most 1,000 events a day; the rest are dropped,
 --     so a misbehaving client can't fill the database.
 --
--- Additive only: a new schema, two tables and four functions. Nothing
+-- Additive only: a new schema, two tables and three functions. Nothing
 -- existing changes, so it is safe with the code on production.
 
 CREATE SCHEMA IF NOT EXISTS usage;
@@ -193,7 +196,6 @@ BEGIN
           'key', key,
           'people', count(DISTINCT anon_id),
           'times', count(*),
-          'last_at', max(at),
           'route', mode() WITHIN GROUP (ORDER BY name)
         ) AS x
         FROM problems GROUP BY key
@@ -230,7 +232,7 @@ BEGIN
         'failed', count(*) FILTER (WHERE code = 'failed'),
         'median_ms', percentile_disc(0.5) WITHIN GROUP (ORDER BY ms) FILTER (WHERE code = 'ok'),
         'p90_ms', percentile_disc(0.9) WITHIN GROUP (ORDER BY ms) FILTER (WHERE code = 'ok'),
-        'largest', max(count)
+        'people', count(DISTINCT anon_id)
       ) FROM ev WHERE kind = 'sync'
     ),
     'connections', jsonb_build_object(
@@ -238,54 +240,22 @@ BEGIN
       'reconnect_people', (SELECT count(DISTINCT anon_id) FROM problems WHERE key = 'spotify_reauth_required'),
       'rate_limited_people', (SELECT count(DISTINCT anon_id) FROM problems
                               WHERE key IN ('spotify_rate_limited', 'spotify_quota_exceeded'))
-    ),
-    'people', (
-      SELECT coalesce(jsonb_agg(x ORDER BY (x->>'problems')::int DESC), '[]'::jsonb) FROM (
-        SELECT jsonb_build_object(
-          'id', anon_id,
-          'problems', count(*),
-          'last_at', max(at),
-          'last_key', (array_agg(key ORDER BY at DESC))[1],
-          'device', (array_agg(device ORDER BY at DESC))[1]
-        ) AS x
-        FROM problems GROUP BY anon_id
-        ORDER BY count(*) DESC LIMIT 25
-      ) s
     )
   ) INTO v_out;
   RETURN v_out;
 END $$;
-
--- usage_person: one random id's last 300 events in the past 7 days.
-CREATE OR REPLACE FUNCTION public.usage_person(p_anon uuid) RETURNS jsonb
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT coalesce(jsonb_agg(jsonb_build_object(
-    'at', at, 'kind', kind, 'name', name, 'status', status, 'code', code,
-    'ms', ms, 'count', count, 'device', device, 'build', build
-  ) ORDER BY at DESC), '[]'::jsonb)
-  FROM (
-    SELECT * FROM usage.events
-    WHERE anon_id = p_anon AND at >= now() - interval '7 days'
-    ORDER BY at DESC LIMIT 300
-  ) e
-$$;
 
 -- Supabase grants every new public function to the API roles by default:
 -- take that back, so only the backend's service role can run these.
 REVOKE ALL ON FUNCTION public.record_usage(uuid, text, text, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.purge_usage_events() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.usage_dashboard(integer) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.usage_person(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_usage(uuid, text, text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.purge_usage_events() TO service_role;
 GRANT EXECUTE ON FUNCTION public.usage_dashboard(integer) TO service_role;
-GRANT EXECUTE ON FUNCTION public.usage_person(uuid) TO service_role;
 
 -- Daily clean-up at 04:17 UTC, where pg_cron exists (Supabase has it; the
--- local test database doesn't). The dashboard also purges when it opens.
+-- local test database doesn't). Rebuilding the totals also purges.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron') THEN

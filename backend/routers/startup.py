@@ -125,7 +125,7 @@ def startup(
             "saved_albums": saved_albums,
             "label_logos_stale": label_logos_stale,
             "services": services,
-            # Send health stats? Show the dashboard? (#508)
-            "usage": usage.flags(user_id),
+            # Send health stats? (#508)
+            "usage": usage.flags(),
         }
     )

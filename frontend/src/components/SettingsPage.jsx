@@ -9,7 +9,7 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
-import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, PulseIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
+import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
 
 // Streaming service (#433): connect one, or disconnect Spotify (asked twice;
 // the library and tags stay). Connected shows the service's own logo (#493).
@@ -58,7 +58,7 @@ function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   )
 }
 
-function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService, onOpenHealth }) {
+function SettingsPage({ onLogout, session, onStartTour, albums, collections, serviceConnected, onConnectService, onDisconnectService }) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [confirmText, setConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -112,15 +112,6 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
             <SettingsGroup desktop={desktop}>
               {(serviceConnected ? onDisconnectService : onConnectService) && (
                 <ServiceTile desktop={desktop} connected={!!serviceConnected} onConnect={onConnectService} onDisconnect={onDisconnectService} />
-              )}
-              {onOpenHealth && (
-                <SettingsTile
-                  desktop={desktop}
-                  icon={<PulseIcon />}
-                  title="Health"
-                  subtitle="Use, setup and errors"
-                  onClick={onOpenHealth}
-                />
               )}
               <SettingsTile
                 desktop={desktop}

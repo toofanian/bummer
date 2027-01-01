@@ -287,14 +287,11 @@ def test_label_logos_part_is_null_when_the_library_cache_fails():
     assert body["label_logos_stale"] is None
 
 
-def test_says_whether_to_send_usage_stats_and_who_is_owner(monkeypatch):
-    """#508: the app sends health stats only when they are switched on, and
-    shows the dashboard only to the owner."""
+def test_says_whether_to_send_usage_stats(monkeypatch):
+    """#508: the app sends health stats only when they are switched on."""
     _setup()
     monkeypatch.delenv("USAGE_STATS", raising=False)
-    monkeypatch.delenv("OWNER_USER_IDS", raising=False)
-    assert client.get("/startup").json()["usage"] == {"collect": False, "owner": False}
+    assert client.get("/startup").json()["usage"] == {"collect": False}
 
     monkeypatch.setenv("USAGE_STATS", "on")
-    monkeypatch.setenv("OWNER_USER_IDS", USER["user_id"])
-    assert client.get("/startup").json()["usage"] == {"collect": True, "owner": True}
+    assert client.get("/startup").json()["usage"] == {"collect": True}

@@ -1,4 +1,4 @@
-"""App health stats (#508): batch intake, the owner-only dashboard, the switch."""
+"""App health stats (#508): batch intake, the public totals, the switch."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +8,6 @@ from auth_middleware import get_current_user
 from main import app
 
 client = TestClient(app)
-OWNER = {"user_id": "11111111-1111-1111-1111-111111111111", "token": "t"}
 STRANGER = {"user_id": "22222222-2222-2222-2222-222222222222", "token": "t"}
 ANON = "33333333-3333-3333-3333-333333333333"
 
@@ -50,11 +49,6 @@ def as_user():
 
     yield sign_in
     app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def owner_env(monkeypatch):
-    monkeypatch.setenv("OWNER_USER_IDS", OWNER["user_id"])
 
 
 # --- cleaning a batch -------------------------------------------------------
@@ -244,59 +238,190 @@ def test_intake_needs_a_signed_in_user(monkeypatch, service):
     assert service.calls == []
 
 
-# --- dashboard: owner only ----------------------------------------------------
+# --- public totals (thedeathofshuffle.com/health) -------------------------
+
+RAW = {
+    "days": 7,
+    "generated_at": "2027-01-01T03:00:00+00:00",
+    "accounts": 1000,
+    "active": {"day": 4, "week": 120, "month": 400},
+    "daily": [
+        {"date": "2026-12-31", "active": 90, "signups": 3},
+        {"date": "2027-01-01", "active": 88, "signups": 12},
+    ],
+    "funnel": {
+        "signed_up": 60,
+        "connected": 30,
+        "has_music": 41,
+        "played": 20,
+        "organized": 2,
+        "returned": 25,
+    },
+    "setup_stops": {"client_id": 9, "login": 1},
+    "errors": [
+        {
+            "key": "spotify_unavailable",
+            "people": 14,
+            "times": 40,
+            "last_at": "x",
+            "route": "GET /playback/state",
+        },
+        {
+            "key": "crash:TypeError",
+            "people": 1,
+            "times": 30,
+            "last_at": "x",
+            "route": "TypeError",
+        },
+    ],
+    "routes": [
+        {
+            "route": "GET /startup",
+            "people": 300,
+            "calls": 2000,
+            "avg_ms": 420,
+            "slow": 12,
+            "failed": 3,
+        },
+        {
+            "route": "GET /export",
+            "people": 2,
+            "calls": 2,
+            "avg_ms": 900,
+            "slow": 0,
+            "failed": 0,
+        },
+    ],
+    "screens": [
+        {"screen": "home", "people": 280, "opens": 5000},
+        {"screen": "folder-manager", "people": 3, "opens": 4},
+    ],
+    "devices": {"phone": 250, "desktop": 3},
+    "sync": {
+        "runs": 500,
+        "failed": 6,
+        "people": 200,
+        "median_ms": 2100,
+        "p90_ms": 7000,
+        "largest": 11000,
+    },
+    "connections": {"connected": 300, "reconnect_people": 7, "rate_limited_people": 0},
+    "people": [
+        {
+            "id": ANON,
+            "problems": 30,
+            "last_at": "x",
+            "last_key": "crash:TypeError",
+            "device": "phone",
+        }
+    ],
+}
 
 
-def test_dashboard_is_not_found_for_anyone_else(owner_env, service, as_user):
-    as_user(STRANGER)
-    assert client.get("/admin/health").status_code == 404
-    assert client.get(f"/admin/health/people/{ANON}").status_code == 404
-    assert service.calls == []
+@pytest.fixture(autouse=True)
+def fresh_cache():
+    from routers import usage as usage_router
+
+    usage_router.clear_cache()
+    yield
+    usage_router.clear_cache()
 
 
-def test_dashboard_is_not_found_when_no_owner_is_set(monkeypatch, service, as_user):
-    monkeypatch.delenv("OWNER_USER_IDS", raising=False)
-    as_user(OWNER)
-    assert client.get("/admin/health").status_code == 404
-    assert service.calls == []
+def test_totals_hide_counts_under_five():
+    out = usage.public_totals(RAW)
+    assert out["active"] == {"day": None, "week": 120, "month": 400}
+    assert [d["signups"] for d in out["daily"]] == [None, 12]
+    assert out["funnel"]["organized"] is None
+    assert out["funnel"]["connected"] == 30
+    assert out["setup_stops"] == {"client_id": 9}
+    assert out["devices"] == {"phone": 250, "desktop": None}
+    assert out["connections"] == {
+        "connected": 300,
+        "reconnect_people": 7,
+        "rate_limited_people": 0,
+    }
 
 
-def test_dashboard_needs_sign_in(owner_env, service):
-    assert client.get("/admin/health").status_code == 401
+def test_zero_is_not_hidden():
+    """Nobody at all points to nobody: 0 stays 0."""
+    out = usage.public_totals({**RAW, "active": {"day": 0, "week": 0, "month": 0}})
+    assert out["active"] == {"day": 0, "week": 0, "month": 0}
 
 
-def test_owner_sees_the_dashboard(owner_env, service, as_user):
-    as_user(OWNER)
-    res = client.get("/admin/health?days=30")
+def test_totals_drop_rows_that_fewer_than_five_people_share():
+    out = usage.public_totals(RAW)
+    assert [e["key"] for e in out["errors"]] == ["spotify_unavailable"]
+    assert [r["route"] for r in out["routes"]] == ["GET /startup"]
+    assert [s["screen"] for s in out["screens"]] == ["home"]
+
+
+def test_totals_carry_no_ids_times_or_sizes():
+    out = usage.public_totals(RAW)
+    assert "people" not in out
+    assert "last_at" not in out["errors"][0]
+    assert "largest" not in out["sync"]
+    assert ANON not in str(out)
+
+
+def test_sync_is_hidden_when_fewer_than_five_people_synced():
+    out = usage.public_totals(
+        {
+            **RAW,
+            "sync": {"runs": 9, "failed": 1, "people": 2, "median_ms": 5, "p90_ms": 9},
+        }
+    )
+    assert out["sync"] == {
+        "runs": None,
+        "failed": None,
+        "median_ms": None,
+        "p90_ms": None,
+    }
+
+
+def test_totals_survive_missing_parts():
+    out = usage.public_totals({"days": 1})
+    assert (
+        out["errors"] == []
+        and out["daily"] == []
+        and out["active"] == {"day": None, "week": None, "month": None}
+    )
+
+
+def test_public_health_needs_no_sign_in(service):
+    service.answer = RAW
+    res = client.get("/public/health?days=30")
     assert res.status_code == 200
-    assert res.json() == {"days": 7}
+    assert res.json() == usage.public_totals(RAW)
     assert service.calls == [("usage_dashboard", {"p_days": 30})]
 
 
-def test_dashboard_days_are_kept_in_range(owner_env, service, as_user):
-    as_user(OWNER)
-    client.get("/admin/health?days=999")
-    client.get("/admin/health?days=0")
-    assert [p["p_days"] for _, p in service.calls] == [30, 1]
+def test_public_health_is_cached(service):
+    service.answer = RAW
+    first = client.get("/public/health?days=7")
+    client.get("/public/health?days=7")
+    assert len(service.calls) == 1
+    cache = first.headers["cache-control"]
+    assert "public" in cache and "s-maxage=" in cache
 
 
-def test_owner_sees_one_persons_path(owner_env, service, as_user):
-    as_user(OWNER)
-    res = client.get(f"/admin/health/people/{ANON}")
-    assert res.status_code == 200
-    assert service.calls == [("usage_person", {"p_anon": ANON})]
+def test_public_health_only_has_three_periods(service):
+    service.answer = RAW
+    for asked in (0, 1, 3, 7, 8, 999):
+        client.get(f"/public/health?days={asked}")
+    assert sorted({p["p_days"] for _, p in service.calls}) == [1, 7, 30]
 
 
-def test_path_needs_a_real_id(owner_env, service, as_user):
-    as_user(OWNER)
-    assert client.get("/admin/health/people/not-an-id").status_code == 404
-    assert service.calls == []
+def test_public_health_says_unavailable_when_the_database_fails(monkeypatch):
+    db = FakeService(broken=True)
+    monkeypatch.setattr("routers.usage.get_service_db", lambda: db)
+    res = client.get("/public/health")
+    assert res.status_code == 503
+    assert "s-maxage=60" in res.headers["cache-control"]
 
 
-def test_owner_list_allows_several_ids(monkeypatch):
-    monkeypatch.setenv("OWNER_USER_IDS", f" {STRANGER['user_id']} , {OWNER['user_id']}")
-    assert usage.is_owner(OWNER["user_id"])
-    assert not usage.is_owner("someone-else")
+def test_there_is_no_per_person_route(service):
+    assert client.get(f"/admin/health/people/{ANON}").status_code == 404
+    assert client.get("/admin/health").status_code == 404
 
 
 # --- what /startup tells the app ---------------------------------------------
@@ -304,7 +429,6 @@ def test_owner_list_allows_several_ids(monkeypatch):
 
 def test_usage_flags(monkeypatch):
     monkeypatch.setenv("USAGE_STATS", "on")
-    monkeypatch.setenv("OWNER_USER_IDS", OWNER["user_id"])
-    assert usage.flags(OWNER["user_id"]) == {"collect": True, "owner": True}
+    assert usage.flags() == {"collect": True}
     monkeypatch.setenv("USAGE_STATS", "off")
-    assert usage.flags(STRANGER["user_id"]) == {"collect": False, "owner": False}
+    assert usage.flags() == {"collect": False}

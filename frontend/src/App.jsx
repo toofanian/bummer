@@ -6,12 +6,6 @@ import { flushSync } from 'react-dom'
 // cache state. This ensures the frontend always sees strings.
 // The album page's Back link is named after the screen it returns to.
 const VIEW_LABELS = { home: 'Home', library: 'Library', digest: 'Digest' }
-// The tab a view belongs to: Health opens from Settings (#508).
-function tabFor(view) {
-  if (view === 'health') return 'settings'
-  return view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
-}
-
 function albumBackLabel(view) {
   return VIEW_LABELS[view] || 'Back'
 }
@@ -41,7 +35,6 @@ import {
   ArtistPage,
   LabelPage,
   FolderManagerPage,
-  HealthPage,
   DigestView,
   SettingsPage,
   OnboardingWizard,
@@ -216,10 +209,9 @@ export default function App() {
   const sessionRef = useRef(session)
   sessionRef.current = session
   // App health stats (#508): sent with this session, only once /startup says
-  // collection is on. The owner also gets the Health screen in Settings.
+  // collection is on.
   useEffect(() => { setUsageSession(session) }, [session])
   useEffect(() => { recordOpen() }, [])
-  const [isOwner, setIsOwner] = useState(false)
   const savedApiFetch = useCallback((path, options) => apiFetch(path, options, sessionRef.current), [])
   // A save that went to Spotify, or a removal, changes the synced library:
   // kept on this device too, so the next open doesn't show the old list.
@@ -401,10 +393,7 @@ export default function App() {
         return {}
       })
 
-      if (startup.usage) {
-        configureUsage(startup.usage)
-        setIsOwner(startup.usage.owner === true)
-      }
+      if (startup.usage) configureUsage(startup.usage)
       setLabelLogoSeed(prev => objectOrNull(startup.label_logos) ?? prev ?? {})
       const noService = Array.isArray(startup.services) && startup.services.length === 0
       if (Array.isArray(startup.services)) setServiceConnected(!noService)
@@ -1570,7 +1559,7 @@ export default function App() {
   const demoMenu = useDemoMenu({ enabled: demoMenuEnabled })
   const pressTab = useStableCallback(tab => {
     if (__DEMO_MODE__) demoMenu.onTab(tab)
-    const current = tabFor(view)
+    const current = view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'
     if (tab !== current) return switchTab(tab)
     const atRoot = view === tab && !detailsAlbumId && nav.depth === 0 && !(tab === 'library' && libraryPage)
     if (atRoot) {
@@ -1581,7 +1570,6 @@ export default function App() {
     switchTab(tab)
   })
   const manageFolders = useCallback(() => setView('folder-manager'), [])
-  const openHealth = useCallback(() => setView('health'), [])
   // Which screen is showing, as a slug, for the health stats (#508). Never
   // what's on it: no album, artist, label or search text.
   const screenSlug = nowPlayingOpen
@@ -1847,7 +1835,7 @@ export default function App() {
               <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
             </TabPane>
             <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} onOpenHealth={isOwner ? openHealth : undefined} />
+              <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
               {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
             </TabPane>
             {view === 'folder-manager' && (
@@ -1861,11 +1849,6 @@ export default function App() {
                   onReorder={handleReorderFolders}
                   onClose={() => setView('library')}
                 />
-              </div>
-            )}
-            {view === 'health' && (
-              <div className="[grid-area:1/1] min-h-0 overflow-hidden">
-                <HealthPage session={session} onClose={() => setView('settings')} />
               </div>
             )}
           </TabStack>
@@ -1946,7 +1929,7 @@ export default function App() {
         />
 
         <BottomTabBar
-          activeTab={tabFor(view)}
+          activeTab={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
           onTabChange={pressTab}
           syncing={albumsLoading || syncing}
         />
@@ -1978,7 +1961,7 @@ export default function App() {
 
       <div className="flex-1 flex min-h-0">
       <SideRail
-        active={tabFor(view)}
+        active={view === 'home' || view === 'digest' || view === 'settings' ? view : 'library'}
         syncing={albumsLoading || syncing}
         onChange={pressTab}
       />
@@ -1996,7 +1979,7 @@ export default function App() {
             <DigestView onPlay={onPlay} session={session} onOpenAlbum={openAlbum} active={view === 'digest'} listenCounts={listenCounts} albumCollectionMap={albumCollectionMap} rotationMap={rotationMap} />
           </TabPane>
           <TabPane active={view === 'settings'} tabId="settings" className="relative flex flex-col">
-            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} onOpenHealth={isOwner ? openHealth : undefined} />
+            <SettingsPage onLogout={onLogout} session={session} onStartTour={onStartTour} albums={albums} collections={collections} serviceConnected={serviceConnected} onConnectService={connectFromSettings} onDisconnectService={disconnectService} />
             {__DEMO_MODE__ && demoMenu.open && <DemoMenu onClose={demoMenu.close} />}
           </TabPane>
           {view === 'folder-manager' && (
@@ -2010,11 +1993,6 @@ export default function App() {
                 onReorder={handleReorderFolders}
                 onClose={() => setView('library')}
               />
-            </div>
-          )}
-          {view === 'health' && (
-            <div className="[grid-area:1/1] min-h-0 overflow-hidden">
-              <HealthPage session={session} onClose={() => setView('settings')} />
             </div>
           )}
         </TabStack>

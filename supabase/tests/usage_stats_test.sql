@@ -55,8 +55,6 @@ BEGIN
         $q$SELECT public.record_usage(%L, 'phone', 'b1', %L::jsonb)$q$, erin, one_event)), 'denied');
     PERFORM pg_temp.expect(role || ' opens the dashboard',
       pg_temp.as_role(role, erin, 'SELECT public.usage_dashboard(7)'), 'denied');
-    PERFORM pg_temp.expect(role || ' reads a path',
-      pg_temp.as_role(role, erin, format('SELECT public.usage_person(%L)', gen_random_uuid())), 'denied');
     PERFORM pg_temp.expect(role || ' purges',
       pg_temp.as_role(role, erin, 'SELECT public.purge_usage_events()'), 'denied');
   END LOOP;
@@ -86,6 +84,12 @@ BEGIN
   v := public.usage_dashboard(7);
   PERFORM pg_temp.expect('active this week', v->'active'->>'week', '2');
   PERFORM pg_temp.expect('screens counted', (v->'screens'->0->>'screen'), 'home');
+  -- Totals only: no random ids or per-person rows come out.
+  PERFORM pg_temp.expect('no per-person list', (v ? 'people')::text, 'false');
+  PERFORM pg_temp.expect('no ids in the totals',
+    (v::text LIKE '%' || (SELECT anon_id::text FROM usage.ids WHERE user_id = erin) || '%')::text, 'false');
+  PERFORM pg_temp.expect('no usage_person function',
+    (to_regprocedure('public.usage_person(uuid)') IS NULL)::text, 'true');
 
   -- Old events are purged.
   SELECT anon_id INTO anon FROM usage.ids WHERE user_id = finn;
