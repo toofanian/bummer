@@ -76,10 +76,11 @@ class AheadBoundary extends Component {
  * an inactive pane is transparent and inert (no taps, focus or screen
  * reader) but still in the page.
  */
-export function TabPane({ active, preload = true, tabId, paged = false, className = '', testId, children }) {
-  const [opened, setOpened] = useState(active)
+export function TabPane({ active, preload = true, eager = false, tabId, paged = false, className = '', testId, children }) {
+  // eager: built with the stack, hidden, so it starts its work at once.
+  const [opened, setOpened] = useState(active || eager)
   // Built ahead and not opened since; false once the tab has been open.
-  const [ahead, setAhead] = useState(false)
+  const [ahead, setAhead] = useState(eager && !active)
   const [aheadFailed, setAheadFailed] = useState(false)
   if (active && !opened) setOpened(true)
   if (active && ahead) setAhead(false)

@@ -27,6 +27,24 @@ function TypeChips({ value, onChange, types }) {
   )
 }
 
+// Stands in for the album grid when there is nothing to show: a panel the
+// size of a row of covers, with a record mark, the message and any action.
+function ListNotice({ testId, text, children }) {
+  return (
+    <div
+      role="status"
+      data-testid={testId}
+      className="flex flex-col items-center justify-center text-center min-h-48 px-6 py-10 rounded-xl border border-dashed border-border bg-surface-2/40"
+    >
+      <svg viewBox="0 0 24 24" className="w-10 h-10 text-text-dim opacity-70" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="0.6" fill="currentColor" />
+      </svg>
+      <p className="mt-3 text-sm font-semibold text-text">{text}</p>
+      {children}
+    </div>
+  )
+}
+
 /**
  * Loads a list of Spotify albums with load() and shows it (#365): a
  * skeleton while it loads, Try again if it fails, and type chips when the
@@ -63,19 +81,18 @@ export default function SpotifyAlbums({ load, showArtist = false, emptyText = 'N
   }
   if (state.status === 'error') {
     return (
-      <div className="py-6 text-sm text-text-dim">
-        <p>Couldn't load albums.</p>
+      <ListNotice testId="catalog-error" text="Couldn't load albums.">
         <button
           type="button"
           onClick={() => setAttempt(n => n + 1)}
-          className="mt-3 px-4 min-h-9 rounded-full border border-solid border-border bg-transparent text-text text-sm font-semibold cursor-pointer hover:bg-hover"
+          className="mt-4 px-4 min-h-9 rounded-full border border-solid border-border bg-transparent text-text text-sm font-semibold cursor-pointer hover:bg-hover"
         >
           Try again
         </button>
-      </div>
+      </ListNotice>
     )
   }
-  if (!state.albums.length) return <p className="py-6 text-sm text-text-dim">{emptyText}</p>
+  if (!state.albums.length) return <ListNotice testId="catalog-empty" text={emptyText} />
   return (
     <div>
       {types.size > 1 && (

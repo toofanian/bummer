@@ -136,14 +136,15 @@ it('shows a library artist’s other albums from the catalogue', async () => {
   await user.type(screen.getByPlaceholderText('Search…'), lila.name)
   await user.click(await screen.findByTestId(`library-row-${lila.service_id}`))
   const albumPage = await screen.findByTestId('album-page')
-  await user.click(within(albumPage).getByText('Lila Moreau'))
-
-  const page = await screen.findByTestId('group-page')
+  // All loads as the artist page opens (#549), so its answer is set first.
   mb.client.getArtistAlbums.mockResolvedValueOnce([
     { ...mb.albums[0], service_id: 'mb:44444444-4444-4444-8444-444444444444', name: lila.name, artists: [{ id: 'mb:x', name: 'Lila Moreau' }] },
     mb.albums[1],
   ])
-  await user.click(within(page).getByRole('tab', { name: 'All' }))
+  await user.click(within(albumPage).getByText('Lila Moreau'))
+
+  const page = await screen.findByTestId('group-page')
+  await user.click(await within(page).findByRole('tab', { name: /^All/ }))
   expect(await within(page).findByLabelText(`${lila.name} is in your library`)).toBeInTheDocument()
   expect(within(page).getAllByRole('button', { name: /^Add .* to library$/ }).length).toBeGreaterThan(0)
   expect(mb.client.searchArtists).toHaveBeenCalledWith('Lila Moreau')

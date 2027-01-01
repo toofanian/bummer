@@ -113,8 +113,9 @@ describe('ArtistPage — All albums (#365, #397)', () => {
     expect(screen.getByRole('tab', { name: 'In your library · 3' })).toHaveAttribute('aria-selected', 'true')
     // The counts are on the tabs (#549), so the separate album count goes.
     expect(screen.queryByTestId('artist-meta')).not.toBeInTheDocument()
-    expect(artist).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('tab', { name: 'All' }))
+    // All starts loading as the page opens, so it's ready when picked.
+    expect(artist).toHaveBeenCalledWith({ id: null, name: 'Radiohead' })
+    await userEvent.click(await screen.findByRole('tab', { name: 'All · 2' }))
     expect(await screen.findByText('Amnesiac')).toBeInTheDocument()
     expect(artist).toHaveBeenCalledWith({ id: null, name: 'Radiohead' })
     expect(screen.getByLabelText('OK Computer is in your library')).toBeInTheDocument()

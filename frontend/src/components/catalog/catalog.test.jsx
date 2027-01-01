@@ -76,14 +76,16 @@ describe('SpotifyAlbums', () => {
 
   it('says so when the catalogue has nothing', async () => {
     wrap(<SpotifyAlbums load={async () => ({ albums: [] })} emptyText="No albums found." />)
-    expect(await screen.findByText('No albums found.')).toBeInTheDocument()
+    const empty = await screen.findByTestId('catalog-empty')
+    expect(empty).toHaveTextContent('No albums found.')
+    expect(empty.querySelector('svg')).not.toBeNull()
   })
 
   it('offers Try again after a failure', async () => {
     let fail = true
     const load = vi.fn(async () => { if (fail) throw new Error('x'); return { albums: [sp('1', 'Back')] } })
     wrap(<SpotifyAlbums load={load} />)
-    await screen.findByText("Couldn't load albums.")
+    expect(await screen.findByTestId('catalog-error')).toHaveTextContent("Couldn't load albums.")
     fail = false
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Back')).toBeInTheDocument()
