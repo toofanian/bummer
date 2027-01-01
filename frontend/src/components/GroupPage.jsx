@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import PageBar from './PageBar'
 import NameLinks, { LINK_CLASS } from './NameLinks'
 import AlbumTable from './AlbumTable'
 import { plural } from '../lib/libraryGroups'
-import ScopeSwitch from './catalog/ScopeSwitch'
+import TabBar from './TabBar'
+import { TabStack, TabPane } from './TabPanes'
+import { useScrollPager } from '../hooks/useScrollPager'
 import SpotifyAlbums from './catalog/SpotifyAlbums'
 
 const NEWEST_FIRST = { key: 'release_date', dir: 'desc' }
+const SCOPES = ['library', 'spotify']
 const RELATED_MAX = 5
 
 function formatDay(iso) {
@@ -38,7 +41,9 @@ function SectionTitle({ children }) {
  * that opens that name's page (#279).
  *
  * spotify is { load, showArtist, emptyText } when the catalog is available
- * (#365): a switch above the albums then shows everything Spotify has.
+ * (#365): tabs above the albums then switch between the library's albums and
+ * everything in the catalogue (#549: full-width tabs with the counts on them,
+ * and a swipe between the two lists).
  */
 export default function GroupPage({
   title,
@@ -59,6 +64,21 @@ export default function GroupPage({
   const [showAllRelated, setShowAllRelated] = useState(false)
   const [scope, setScope] = useState('library')
   const [spotifyCount, setSpotifyCount] = useState(null)
+  const [pager, setPager] = useState(null)
+  const pagerRef = useScrollPager({ tabs: SCOPES, activeTab: scope, onChange: setScope, enabled: !!spotify })
+  // The two lists sit side by side; the pager is as tall as the open one, so
+  // a short list doesn't leave the other one's length below it.
+  const [pagerHeight, setPagerHeight] = useState(null)
+  useLayoutEffect(() => {
+    const pane = pager?.querySelector(`[data-tab="${scope}"]`)
+    if (!pane) return
+    const measure = () => setPagerHeight(pane.offsetHeight || null)
+    measure()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(pane)
+    return () => ro.disconnect()
+  }, [pager, scope])
   const plays = albums.reduce((sum, a) => sum + ((listenCounts ?? {})[a.service_id] || 0), 0)
   const latest = albums.reduce((max, a) => (a.added_at && a.added_at > max ? a.added_at : max), '')
   return (
@@ -72,7 +92,7 @@ export default function GroupPage({
               <div className="mt-1 flex justify-center md:block">{art}</div>
               <div className="text-center md:text-left">
                 <h2 className={`font-display font-normal text-[22px] uppercase tracking-[0.02em] leading-[1.1] mt-4 text-text break-words ${italic ? 'italic' : ''}`}>{name}</h2>
-                <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>
+                {!spotify && <div data-testid={metaTestId} className="text-base text-text-dim mt-1">{plural(albums.length, 'album')}</div>}
               </div>
             </div>
 
@@ -101,14 +121,40 @@ export default function GroupPage({
           </aside>
 
           <section aria-label="Albums" data-nav-scroll="group-albums" className="order-2 min-w-0 pt-4 md:pt-0 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
-            {spotify && (
-              <div className="px-4 md:px-6 pb-3 md:pt-4">
-                <ScopeSwitch value={scope} onChange={setScope} libraryCount={albums.length} spotifyCount={spotifyCount} />
-              </div>
-            )}
-            {spotify && scope === 'spotify' ? (
-              <div className="px-4 md:px-6 pb-40 md:pb-8">
-                <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
+            {spotify ? (
+              <div className="md:pt-2">
+                <TabBar
+                  tabs={[
+                    { id: 'library', label: `In your library · ${albums.length}` },
+                    { id: 'spotify', label: spotifyCount == null ? 'All' : `All · ${spotifyCount}` },
+                  ]}
+                  activeTab={scope}
+                  onTabChange={setScope}
+                  ariaLabel="Show albums"
+                />
+                <TabStack
+                  ref={el => { pagerRef(el); setPager(el) }}
+                  paged
+                  className="items-start mt-3"
+                  style={pagerHeight ? { height: pagerHeight } : undefined}
+                  testId="group-album-pager"
+                >
+                  <TabPane tabId="library" paged active={scope === 'library'} className="self-start" testId="group-albums-library">
+                    <AlbumTable
+                      albums={albums}
+                      loading={false}
+                      onPlay={onPlay}
+                      listenCounts={listenCounts}
+                      sortStorageKey="group_album_sort"
+                      defaultSort={NEWEST_FIRST}
+                      {...tableProps}
+                    />
+                  </TabPane>
+                  {/* Not built ahead: it asks the catalogue, so only once opened. */}
+                  <TabPane tabId="spotify" paged preload={false} active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-40 md:pb-8">
+                    <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
+                  </TabPane>
+                </TabStack>
               </div>
             ) : (
               <AlbumTable

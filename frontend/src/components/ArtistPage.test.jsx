@@ -110,18 +110,21 @@ describe('ArtistPage — All albums (#365, #397)', () => {
         <ArtistPage group={groups.find(g => g.name === 'Radiohead')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
       </CatalogProvider>,
     )
-    expect(screen.getByRole('radio', { name: 'In your library · 3' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('tab', { name: 'In your library · 3' })).toHaveAttribute('aria-selected', 'true')
+    // The counts are on the tabs (#549), so the separate album count goes.
+    expect(screen.queryByTestId('artist-meta')).not.toBeInTheDocument()
     expect(artist).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('radio', { name: 'All' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'All' }))
     expect(await screen.findByText('Amnesiac')).toBeInTheDocument()
     expect(artist).toHaveBeenCalledWith({ id: null, name: 'Radiohead' })
     expect(screen.getByLabelText('OK Computer is in your library')).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'All · 2' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'All · 2' })).toBeInTheDocument()
   })
 
   it('has no switch without the catalog (Apple Music, tests)', () => {
     setup()
-    expect(screen.queryByRole('radiogroup', { name: 'Show albums' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('artist-meta')).toHaveTextContent(/^3 albums$/)
+    expect(screen.queryByRole('tablist', { name: 'Show albums' })).not.toBeInTheDocument()
   })
 })
 

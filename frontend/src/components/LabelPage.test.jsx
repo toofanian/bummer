@@ -161,7 +161,11 @@ describe('LabelPage — All albums (#365, #397)', () => {
         <LabelPage group={groups.find(g => g.key === 'parlophone')} onBack={vi.fn()} onPlay={vi.fn()} albumCollectionMap={{}} />
       </CatalogProvider>,
     )
-    await userEvent.click(screen.getByRole('radio', { name: 'All' }))
+    const tabs = screen.getByRole('tablist', { name: 'Show albums' })
+    // Both lists sit side by side in one swipeable pager (#549).
+    expect(screen.getByTestId('group-album-pager')).toContainElement(screen.getByTestId('group-albums-library'))
+    expect(tabs).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'All' }))
     expect(await screen.findByText('Hail to the Thief')).toBeInTheDocument()
     expect(label).toHaveBeenCalledWith('Parlophone')
     expect(screen.getByText('Radiohead · Album')).toBeInTheDocument()
