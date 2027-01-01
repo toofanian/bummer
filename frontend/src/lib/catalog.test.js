@@ -17,6 +17,15 @@ describe('isInLibrary', () => {
     expect(isInLibrary(index, { service_id: 'mb:zz', name: 'MINUIT ', artists: [{ name: 'lila moreau', id: 'mb:x' }] })).toBe(true)
   })
 
+  it('sets a remaster note aside, so the same album shows once (#551)', () => {
+    const idx = libraryIndex([{ service_id: 's1', name: 'Abbey Road (Remastered 2019)', artists: ['The Beatles'] }])
+    expect(isInLibrary(idx, { service_id: 'mb:ab', name: 'Abbey Road', artists: [{ name: 'The Beatles' }] })).toBe(true)
+    const idx2 = libraryIndex([{ service_id: 's2', name: 'Abbey Road', artists: ['The Beatles'] }])
+    expect(isInLibrary(idx2, { service_id: 'x', name: 'Abbey Road - 2009 Remaster', artists: ['The Beatles'] })).toBe(true)
+    // A deluxe or live edition is another album.
+    expect(isInLibrary(idx2, { service_id: 'y', name: 'Abbey Road (Super Deluxe Edition)', artists: ['The Beatles'] })).toBe(false)
+  })
+
   it('is false for albums not in the library', () => {
     expect(isInLibrary(index, { service_id: 'zz', name: 'Minuit', artists: ['Someone Else'] })).toBe(false)
   })

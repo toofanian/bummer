@@ -25,6 +25,15 @@ describe('Privacy and terms pages (#384)', () => {
     expect(text).toMatch(/do not sell/i)
   })
 
+  it('the privacy policy says health stats are anonymous and their totals public (#508)', () => {
+    render(<LegalPage page="privacy" />)
+    const text = document.body.textContent
+    expect(text).toMatch(/random id/i)
+    expect(text).toMatch(/30 days/)
+    expect(text).toMatch(/public/i)
+    expect(screen.getByRole('link', { name: /thedeathofshuffle\.com\/health/ })).toHaveAttribute('href', '/health')
+  })
+
   it('terms page names the app', () => {
     render(<LegalPage page="terms" />)
     expect(screen.getByRole('heading', { level: 1, name: /terms of service/i })).toBeInTheDocument()
@@ -52,13 +61,13 @@ describe('Privacy and terms pages (#384)', () => {
   })
 })
 
-describe('vercel.json routes /privacy and /terms on every host (#384)', () => {
+describe('vercel.json routes /privacy, /terms and /health on every host (#384, #508)', () => {
   it('rewrites them to the landing page before the app catch-all', async () => {
     const { readFileSync } = await import('node:fs')
     const { resolve } = await import('node:path')
     const cfg = JSON.parse(readFileSync(resolve(__dirname, '../../../vercel.json'), 'utf8'))
     const catchAll = cfg.rewrites.findIndex(r => r.destination === '/app.html')
-    for (const path of ['/privacy', '/terms']) {
+    for (const path of ['/privacy', '/terms', '/health']) {
       const i = cfg.rewrites.findIndex(r => r.source === path && r.destination === '/landing.html' && !r.has)
       expect(i, path).toBeGreaterThan(-1)
       expect(i, path).toBeLessThan(catchAll)

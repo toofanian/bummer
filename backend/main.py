@@ -27,6 +27,7 @@ from routers import (
     release_notes,
     saved_albums,
     startup,
+    usage,
 )
 from spotify_client import (
     NoServiceConnected,
@@ -215,6 +216,7 @@ app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
 app.include_router(release_notes.router)
+app.include_router(usage.router)
 
 
 @app.get("/health")
