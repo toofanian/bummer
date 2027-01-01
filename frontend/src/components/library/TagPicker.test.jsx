@@ -38,6 +38,14 @@ describe('TagPicker', () => {
     expect(picker).toHaveTextContent('15')
   })
 
+  it('the album count sits flush right, after the check, like the folder chevrons (#553)', () => {
+    renderPicker()
+    for (const row of screen.getAllByTestId('tag-picker-row')) {
+      expect(row.lastElementChild).toHaveAttribute('data-testid', 'tag-count')
+    }
+    expect(screen.getAllByTestId('tag-count').map(c => c.textContent)).toEqual(['15', '12'])
+  })
+
   it('adds and removes a tag', () => {
     const h = renderPicker()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Sunday coffee' }))
