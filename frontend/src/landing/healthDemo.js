@@ -164,8 +164,8 @@ export function demoHealth(days = 7, nowMs = Date.now()) {
     },
     connections: {
       connected: Math.round(ACCOUNTS * 0.56),
-      reconnect_people: scale(41, d),
-      rate_limited_people: scale(6, d),
+      reconnect_people: hide(scale(41, d)),
+      rate_limited_people: hide(scale(6, d)),
     },
   }
 }

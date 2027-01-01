@@ -38,8 +38,8 @@ function Stat({ label, value, sub, problem = false, className = '' }) {
   return (
     <div className={`flex flex-col gap-0.5 min-w-0 p-3 rounded-lg bg-surface ${className}`}>
       <span className={`font-display font-extrabold text-[30px] leading-none tracking-[0.02em] ${problem ? problemText : 'text-text'}`}>{value}</span>
-      <span className="text-[13px] leading-snug text-text-dim truncate">{label}</span>
-      {sub && <span className="text-[12px] leading-snug text-text-dim truncate">{sub}</span>}
+      <span className="text-[13px] leading-snug text-text-dim">{label}</span>
+      {sub && <span className="text-[12px] leading-snug text-text-dim">{sub}</span>}
     </div>
   )
 }
