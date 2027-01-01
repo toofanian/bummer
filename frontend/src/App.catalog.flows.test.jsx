@@ -31,8 +31,9 @@ const mb = vi.hoisted(() => {
       searchAlbums: vi.fn(async () => albums),
       searchArtists: vi.fn(async name => [{ id: 'mb:33333333-3333-4333-8333-333333333333', name }]),
       searchLabels: vi.fn(async () => []),
-      getArtistAlbums: vi.fn(async () => albums),
-      getLabelAlbums: vi.fn(async () => []),
+      getArtistAlbums: vi.fn(async () => ({ albums, next: null })),
+      getLabelAlbums: vi.fn(async () => ({ albums: [], next: null })),
+      labelIdsForArtists: vi.fn(async () => []),
       getAlbum: vi.fn(async mbid => {
         const a = albums.find(x => x.service_id === `mb:${mbid}`)
         return { album: { ...a, label: 'Hinterland', total_tracks: 2 }, tracks: [], links: [{ service: 'bandcamp', url: 'https://moreau.bandcamp.com/album/x' }] }
@@ -116,7 +117,7 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   expect(demo.backend.state.savedAlbums.some(a => a.service_id === albumId && a.label === 'Hinterland')).toBe(true)
   expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true)
   // The artist came from MusicBrainz search, so their page needs no lookup by name.
-  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333')
+  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', { offset: 0 })
 })
 
 it('shows a library artist’s other albums from the catalogue', async () => {
@@ -129,10 +130,10 @@ it('shows a library artist’s other albums from the catalogue', async () => {
   await user.click(await screen.findByTestId(`library-row-${lila.service_id}`))
   const albumPage = await screen.findByTestId('album-page')
   // All loads as the artist page opens (#549), so its answer is set first.
-  mb.client.getArtistAlbums.mockResolvedValueOnce([
+  mb.client.getArtistAlbums.mockResolvedValueOnce({ albums: [
     { ...mb.albums[0], service_id: 'mb:44444444-4444-4444-8444-444444444444', name: lila.name, artists: [{ id: 'mb:x', name: 'Lila Moreau' }] },
     mb.albums[1],
-  ])
+  ], next: null })
   await user.click(within(albumPage).getByText('Lila Moreau'))
 
   const page = await screen.findByTestId('group-page')
@@ -140,7 +141,7 @@ it('shows a library artist’s other albums from the catalogue', async () => {
   expect(await within(page).findByLabelText(`${lila.name} is in your library`)).toBeInTheDocument()
   expect(within(page).getAllByRole('button', { name: /^Add .* to library$/ }).length).toBeGreaterThan(0)
   expect(mb.client.searchArtists).toHaveBeenCalledWith('Lila Moreau')
-  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333')
+  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', { offset: 0 })
 })
 
 // With Spotify connected (#397): an album Spotify has is saved there too and

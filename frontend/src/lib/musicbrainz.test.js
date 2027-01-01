@@ -333,14 +333,24 @@ describe('createMusicBrainz', () => {
     expect(res.album.name).toBe('Blue Train')
   })
 
-  it('getArtistAlbums browses albums and EPs by the artist', async () => {
-    const { mb, calls } = setup(() => jsonResponse({ 'release-groups': RG_SEARCH['release-groups'], 'release-group-count': 2 }))
-    const albums = await mb.getArtistAlbums('b625448e-bf4a-41c3-a421-72ad46cdb831')
+  it('getArtistAlbums browses albums and EPs by the artist, a page at a time', async () => {
+    const { mb, calls } = setup(() => jsonResponse({ 'release-groups': RG_SEARCH['release-groups'], 'release-group-count': 250 }))
+    const page = await mb.getArtistAlbums('b625448e-bf4a-41c3-a421-72ad46cdb831')
     const url = new URL(calls[0].url)
     expect(url.pathname).toBe('/ws/2/release-group')
     expect(url.searchParams.get('artist')).toBe('b625448e-bf4a-41c3-a421-72ad46cdb831')
     expect(url.searchParams.get('type')).toBe('album|ep')
-    expect(albums).toHaveLength(2)
+    expect(url.searchParams.get('offset')).toBe('0')
+    expect(page.albums).toHaveLength(2)
+    // 2 of 250 seen: the next page starts at 2.
+    expect(page.next).toBe(2)
+    await mb.getArtistAlbums('b625448e-bf4a-41c3-a421-72ad46cdb831', { offset: 2 })
+    expect(new URL(calls[1].url).searchParams.get('offset')).toBe('2')
+  })
+
+  it('getArtistAlbums has no next page once the count is reached', async () => {
+    const { mb } = setup(() => jsonResponse({ 'release-groups': RG_SEARCH['release-groups'], 'release-group-count': 2 }))
+    expect((await mb.getArtistAlbums('x')).next).toBeNull()
   })
 
   it('searchArtists and searchLabels map to id and name', async () => {
@@ -361,9 +371,34 @@ describe('createMusicBrainz', () => {
         { id: 'r4', 'release-group': rg('g3', 'EP', 'An EP') },
       ],
     }))
-    const albums = await mb.getLabelAlbums('l1')
+    const { albums, next } = await mb.getLabelAlbums('l1')
     expect(new URL(calls[0].url).searchParams.get('label')).toBe('l1')
     expect(albums.map(a => a.name)).toEqual(['Blue Train', 'An EP'])
     expect(albums[0].artists).toEqual([{ id: 'mb:a', name: 'John Coltrane' }])
+    expect(next).toBeNull()
+  })
+
+  it('getLabelAlbums pages through releases by offset, counting releases', async () => {
+    const rel = i => ({ id: `r${i}`, 'release-group': { id: `g${i}`, 'primary-type': 'Album', title: `T${i}` } })
+    const { mb, calls } = setup(() => jsonResponse({ releases: [rel(1), rel(2), rel(3)], 'release-count': 240 }))
+    const first = await mb.getLabelAlbums('l1')
+    expect(first.next).toBe(3)
+    await mb.getLabelAlbums('l1', { offset: 3 })
+    expect(new URL(calls[1].url).searchParams.get('offset')).toBe('3')
+    expect(new URL(calls[1].url).searchParams.get('limit')).toBe('100')
+  })
+
+  it('labelIdsForArtists finds which labels released the artists\' records', async () => {
+    const { mb, calls } = setup(() => jsonResponse({ releases: [
+      { id: 'r1', 'label-info': [{ label: { id: 'l2', name: 'Parlophone' } }] },
+      { id: 'r2', 'label-info': [{ label: { id: 'l2', name: 'Parlophone' } }, { label: { id: 'l9', name: 'EMI' } }] },
+    ] }))
+    const ids = await mb.labelIdsForArtists('Parlophone', ['Radiohead', 'Coldplay'])
+    const q = new URL(calls[0].url).searchParams.get('query')
+    expect(new URL(calls[0].url).pathname).toBe('/ws/2/release')
+    expect(q).toContain('label:"Parlophone"')
+    expect(q).toContain('artist:"Radiohead"')
+    expect(q).toContain('artist:"Coldplay"')
+    expect(ids).toEqual(['mb:l2', 'mb:l9'])
   })
 })

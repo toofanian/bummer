@@ -19,6 +19,10 @@
 export const MB_BASE = 'https://musicbrainz.org/ws/2'
 export const COVER_BASE = 'https://coverartarchive.org/release-group'
 export const MIN_GAP_MS = 1100
+// Browse page size: MusicBrainz's largest.
+const PAGE = 100
+const nextOffset = (offset, got, count) => (got > 0 && Number.isFinite(count) && offset + got < count ? offset + got : null)
+
 export const BACKOFF_MS = [1000, 2000, 2000, 3000, 3000, 4000, 5000, 5000]
 export const ALBUM_TTL_MS = 30 * 24 * 3600 * 1000
 export const SEARCH_LIMIT = 25
@@ -230,17 +234,26 @@ export function createMusicBrainz({
       return (data?.labels || []).map(l => ({ id: mbKey(l.id), name: l.name, disambiguation: l.disambiguation || '' }))
     },
 
-    async getArtistAlbums(mbid) {
-      const data = await get('release-group', { artist: mbid, type: 'album|ep', limit: 100 })
-      return (data?.['release-groups'] || []).map(rg => albumFromReleaseGroup(rg))
+    // Browses come a page of PAGE at a time (#562); next is the offset of
+    // the following page, or null when there is none.
+    async getArtistAlbums(mbid, { offset = 0 } = {}) {
+      const data = await get('release-group', { artist: mbid, type: 'album|ep', limit: PAGE, offset })
+      const groups = data?.['release-groups'] || []
+      return {
+        albums: groups.map(rg => albumFromReleaseGroup(rg)),
+        next: nextOffset(offset, groups.length, data?.['release-group-count']),
+      }
     },
 
     // Albums and EPs on a label: its releases, grouped to release groups.
-    async getLabelAlbums(mbid) {
-      const data = await get('release', { label: mbid, inc: 'release-groups+artist-credits', limit: 100 })
+    // A page of releases can repeat a group from an earlier page; the
+    // catalogue drops those.
+    async getLabelAlbums(mbid, { offset = 0 } = {}) {
+      const data = await get('release', { label: mbid, inc: 'release-groups+artist-credits', limit: PAGE, offset })
+      const releases = data?.releases || []
       const seen = new Set()
       const out = []
-      for (const r of data?.releases || []) {
+      for (const r of releases) {
         const rg = r['release-group']
         if (!rg?.id || seen.has(rg.id)) continue
         const type = (rg['primary-type'] || '').toLowerCase()
@@ -248,7 +261,24 @@ export function createMusicBrainz({
         seen.add(rg.id)
         out.push(albumFromReleaseGroup({ ...rg, 'artist-credit': rg['artist-credit'] || r['artist-credit'] }))
       }
-      return out
+      return { albums: out, next: nextOffset(offset, releases.length, data?.['release-count']) }
+    },
+
+    // Labels that released records by these artists, most often first:
+    // tells apart labels that share a name (#562).
+    async labelIdsForArtists(labelName, artistNames) {
+      const names = artistNames.filter(Boolean).slice(0, 5)
+      if (!names.length) return []
+      const query = `label:"${escapeLucene(labelName)}" AND (${names.map(n => `artist:"${escapeLucene(n)}"`).join(' OR ')})`
+      const data = await get('release', { query, limit: PAGE })
+      const counts = new Map()
+      for (const r of data?.releases || []) {
+        for (const li of r['label-info'] || []) {
+          const id = li.label?.id
+          if (id) counts.set(id, (counts.get(id) || 0) + 1)
+        }
+      }
+      return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => mbKey(id))
     },
 
     async getAlbum(mbid) {
