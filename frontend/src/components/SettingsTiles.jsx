@@ -1,3 +1,4 @@
+import { Children } from 'react'
 import { ExternalIcon } from './icons'
 
 // Settings tiles (#493): each item is a rounded tile with its amber icon at
@@ -7,19 +8,26 @@ import { ExternalIcon } from './icons'
 // headings). Two tiles to a row on phone, four on desktop. The whole tile is the tap, on desktop too. A link
 // tile shows the external mark in its top corner.
 
+// The groups share the screen below the header: each grows by its number of
+// tile rows and its rows share its height, so the tiles fill the screen
+// without scrolling. A tile never shrinks below its content, so on a short
+// screen the page scrolls instead.
 export function SettingsTiles({ desktop, children, ...rest }) {
   return (
-    <div className={`flex flex-col ${desktop ? 'gap-8 px-8 pt-2' : 'gap-3 px-4 pt-1'}`} {...rest}>
+    <div className={`flex-1 flex flex-col ${desktop ? 'gap-4 px-8 pt-1' : 'gap-3 px-4 pt-1'}`} {...rest}>
       {children}
     </div>
   )
 }
 
 export function SettingsGroup({ desktop, children }) {
+  const count = Children.toArray(children).filter(Boolean).length
+  const rows = Math.max(1, Math.ceil(count / (desktop ? 4 : 2)))
   return (
     <div
       data-testid="settings-group"
       className={`grid rounded-2xl bg-surface ${desktop ? 'grid-cols-4 gap-3 p-3' : 'grid-cols-2 gap-2 p-2'}`}
+      style={{ flex: `${rows} 1 0px`, gridTemplateRows: `repeat(${rows}, 1fr)` }}
     >
       {children}
     </div>
@@ -30,7 +38,7 @@ const frame = 'relative flex flex-col items-start bg-surface-2 text-left text-te
 const tapFrame = `${frame} cursor-pointer hover:bg-hover active:bg-selected transition-colors duration-150 disabled:opacity-60 disabled:cursor-default`
 const dangerText = 'text-red-400 [@media(prefers-color-scheme:light)]:text-red-700'
 // Phone tiles stay short so all of Settings fits one iPhone screen.
-const size = desktop => (desktop ? 'min-h-[176px] gap-3 p-5' : 'gap-2 p-3')
+const size = desktop => (desktop ? 'gap-3 p-4' : 'gap-2 p-3')
 
 function TileIcon({ icon, danger, desktop }) {
   return (
@@ -70,7 +78,7 @@ export function SettingsTile({ icon, title, subtitle, href, onClick, disabled, d
         {children && <span className="flex flex-wrap items-center gap-2 mt-2">{children}</span>}
       </span>
       {href && (
-        <span className={`absolute text-text-dim ${desktop ? 'top-5 right-5' : 'top-3 right-3'}`}><ExternalIcon size={12} /></span>
+        <span className={`absolute text-text-dim ${desktop ? 'top-4 right-4' : 'top-3 right-3'}`}><ExternalIcon size={12} /></span>
       )}
     </>
   )

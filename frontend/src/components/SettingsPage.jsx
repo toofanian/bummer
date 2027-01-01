@@ -101,7 +101,7 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   return (
     <>
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain">
-        <div data-testid="settings-page" className={`flex flex-col ${desktop ? 'pb-10' : 'pb-6'}`}>
+        <div data-testid="settings-page" className={`min-h-full flex flex-col ${desktop ? 'pb-24' : 'pb-4'}`}>
           <SettingsHeader
             albums={albums}
             email={email}

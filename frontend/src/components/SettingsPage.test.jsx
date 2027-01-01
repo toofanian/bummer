@@ -378,6 +378,15 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('button', { name: /delete account/i })).toHaveAttribute('data-settings-tile')
     })
 
+    it('stretches the groups to fill the screen, each by its number of tile rows (#493)', () => {
+      page({ onStartTour: vi.fn(), serviceConnected: false, onConnectService: vi.fn() })
+      expect(screen.getByTestId('settings-page').className).toMatch(/min-h-full/)
+      expect(screen.getByTestId('settings-tiles').className).toMatch(/flex-1/)
+      const groups = screen.getAllByTestId('settings-group')
+      expect(groups.map(g => g.style.flexGrow)).toEqual(['1', '1', '1'])
+      groups.forEach(g => expect(g.style.gridTemplateRows).toMatch(/repeat\(\d, minmax\(0px?, 1fr\)\)|repeat\(\d, 1fr\)/))
+    })
+
     it('puts each group in its own rounded panel, tiles a shade lighter inside (#493)', () => {
       page()
       for (const g of screen.getAllByTestId('settings-group')) {
@@ -403,6 +412,11 @@ describe('SettingsPage', () => {
       const tile = screen.getByRole('button', { name: 'Take the tour' })
       expect(tile.className).not.toMatch(/min-h-\[/)
       expect(tile.querySelector('.line-clamp-1')).not.toBeNull()
+    })
+
+    it('gives the four-tile group twice the height of the two-tile groups (#493)', () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} onStartTour={vi.fn()} serviceConnected={false} onConnectService={vi.fn()} />)
+      expect(screen.getAllByTestId('settings-group').map(g => g.style.flexGrow)).toEqual(['1', '2', '1'])
     })
 
     it('tiles sit two to a row, and the whole tile is the tap (#493)', () => {
