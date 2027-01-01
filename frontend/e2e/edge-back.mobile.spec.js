@@ -151,3 +151,42 @@ test('on a tab\'s main screen an edge swipe does nothing (#342)', async ({ page 
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
   await expect(tabBar(page).getByRole('button', { name: 'Library' })).toBeVisible()
 })
+
+// iPhones have their own edge swipe, which a page can't turn off. Running
+// ours too showed two back animations at once (#546), so on iOS the finger
+// swipe is left to iOS, which goes back through history.
+test.describe('on an iPhone (#546)', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1' })
+
+  test('an edge swipe leaves the page still, for iOS\'s own swipe', async ({ page }) => {
+    await openAlbum(page)
+    const release = await drag(page, 5, page.viewportSize().width * 0.6, { hold: true })
+    expect(await translateX(page)).toBe(0)
+    await release()
+    await page.waitForTimeout(400)
+    await expect(albumHeading(page)).toBeVisible()
+  })
+
+  test('going back through history (iOS\'s swipe) shows the list without sliding anything', async ({ page }) => {
+    await openAlbum(page)
+    await content(page).evaluate(el => {
+      window.__xs = []
+      const sample = () => {
+        window.__xs.push(new DOMMatrix(getComputedStyle(el).transform).m41)
+        if (window.__xs.length < 30) requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+    await page.evaluate(() => history.back())
+    await expect(albumPage(page)).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.__xs.length)).toBe(30)
+    expect((await page.evaluate(() => window.__xs)).every(x => x === 0)).toBe(true)
+  })
+
+  test('the slide-in on open and slide-out on Back still play', async ({ page }) => {
+    await openAlbum(page) // waits for the slide-in to settle
+    await page.getByRole('button', { name: 'Back', exact: true }).tap()
+    await expect(albumPage(page)).toHaveCount(0)
+  })
+})
