@@ -62,7 +62,7 @@ export default function SpotifyGroupPage({ kind, id = null, name, imageUrl = nul
           <section aria-label="Albums" data-nav-scroll="group-albums" className="min-w-0 px-4 md:px-6 pt-5 pb-40 md:pb-8 md:col-start-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
             <SpotifyAlbums
               load={load}
-              onLoaded={setCount}
+              onLoaded={(n, complete) => setCount(complete === false ? `${n}+` : n)}
               showArtist={kind === 'label'}
               emptyText={kind === 'label' ? 'No albums listed for this label.' : 'No albums found for this artist.'}
             />
