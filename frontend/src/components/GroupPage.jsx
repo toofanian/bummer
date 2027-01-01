@@ -150,8 +150,8 @@ export default function GroupPage({
                       {...tableProps}
                     />
                   </TabPane>
-                  {/* Not built ahead: it asks the catalogue, so only once opened. */}
-                  <TabPane tabId="spotify" paged eager active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-40 md:pb-8">
+                  {/* Built with the page, so its catalogue lookup starts at once. */}
+                  <TabPane tabId="spotify" paged eager active={scope === 'spotify'} className="self-start px-4 md:px-6 pb-2 md:pb-8" testId="group-albums-all">
                     <SpotifyAlbums load={spotify.load} showArtist={spotify.showArtist} emptyText={spotify.emptyText} onLoaded={setSpotifyCount} />
                   </TabPane>
                 </TabStack>

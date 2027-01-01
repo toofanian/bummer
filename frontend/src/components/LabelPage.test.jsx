@@ -163,6 +163,9 @@ describe('LabelPage — All albums (#365, #397)', () => {
     )
     expect(label).toHaveBeenCalledWith('Parlophone')
     expect(await screen.findByRole('tab', { name: 'All · 1' })).toBeInTheDocument()
+    // The details follow right below the list: no room left for the
+    // playback bar here, the details below keep that (#549).
+    expect(screen.getByTestId('group-albums-all').className).not.toMatch(/(^|\s)pb-40(\s|$)/)
   })
 
   it('switches to all albums on the label', async () => {
