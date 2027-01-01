@@ -145,6 +145,16 @@ export const HOW_IT_WORKS = [
     sources: ['frontend/src/lib/rotation.js'],
   },
   {
+    id: 'health-stats',
+    question: 'Does Bummer track how I use it?',
+    answer: [
+      'Only as anonymous totals. The app reports which screens and features get used, how long requests take and which errors happen, under a random id instead of your account. Nothing you type or save is sent, and each report is deleted after 30 days.',
+      'The totals are public, with anything fewer than 5 people share left out.',
+    ],
+    link: { href: '/health', label: 'Health' },
+    sources: ['backend/usage.py', 'frontend/src/lib/usage.js'],
+  },
+  {
     id: 'data',
     question: 'What does Bummer keep?',
     answer: [
