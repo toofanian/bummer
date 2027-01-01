@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import DigestView from './DigestView'
@@ -167,6 +167,11 @@ describe('DigestView', () => {
   })
 
   it('renders change events grouped by date with type badges', async () => {
+    // The fixture days are in 2026: read them as this year's (from 2027 on
+    // the headings would switch to the earlier-year format).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 4, 1, 12))
+    onTestFinished(() => vi.useRealTimers())
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
       expect(screen.getByText('Wed, Apr 29')).toBeInTheDocument()
@@ -213,6 +218,11 @@ describe('DigestView', () => {
   })
 
   it('renders listening history grouped by day', async () => {
+    // The fixture days are in 2026: read them as this year's (from 2027 on
+    // the headings would switch to the earlier-year format).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 4, 1, 12))
+    onTestFinished(() => vi.useRealTimers())
     render(<DigestView onPlay={() => {}} />)
     await waitFor(() => {
       expect(screen.getByText('Thu, Apr 16')).toBeInTheDocument()
