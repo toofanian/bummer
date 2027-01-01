@@ -19,14 +19,14 @@ import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary'
 import { activateDemo, demoActive } from './demo/install'
 import { enablePressFeedback } from './lib/pressFeedback'
-import { listenForInstallPrompt } from './lib/installPrompt'
+import { enableKeyboardDrop } from './lib/dropKeyboard'
 
 // Demo mode (preview deploys only): answer API calls from seeded fake data.
 if (__DEMO_MODE__ && demoActive()) activateDemo()
 
 enablePressFeedback()
-// Catch the browser's install prompt now; Settings offers it later (#373).
-listenForInstallPrompt()
+// Phone: a finger scroll anywhere puts the keyboard away (#557).
+enableKeyboardDrop()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -9,7 +9,7 @@
 
 const REPO_URL = 'https://github.com/toofanian/bummer'
 const ISSUE_URL = `${REPO_URL}/issues/new?template=bug.yml`
-const UPDATED = 'December 31, 2026'
+const UPDATED = 'January 1, 2027'
 
 function Contact() {
   return (
@@ -44,6 +44,7 @@ function Privacy() {
           The tracks themselves aren&rsquo;t kept.
         </li>
         <li><strong>Messages you send us</strong> through Send feedback.</li>
+        <li><strong>Anonymous app health stats</strong>, kept under a random id instead of your account: which screens and features are used, how long requests take, which errors happen and whether library syncs work. Nothing you type or save. Each is deleted after 30 days.</li>
         <li><strong>Server logs:</strong> our hosting keeps short-lived request logs (address, time, page) to run the service and stop abuse.</li>
       </ul>
 
@@ -71,6 +72,11 @@ function Privacy() {
         <li><strong>Wikidata</strong>, <strong>Wikipedia</strong> and <strong>fanart.tv</strong> are asked for record label logos, by label name only.</li>
       </ul>
 
+      <h2>What is public</h2>
+      <ul>
+        <li>Totals from the health stats are public at <a href="/health">thedeathofshuffle.com/health</a>: how many people are active, where setup stops, errors and speed. No ids and no one person&rsquo;s activity; anything fewer than 5 people share is left out or shown as &lt;5.</li>
+      </ul>
+
       <h2>Cookies and browser storage</h2>
       <ul>
         <li>Bummer uses no advertising or tracking cookies, and lets no one else place them.</li>
@@ -81,6 +87,7 @@ function Privacy() {
       <ul>
         <li>Your account and what you add: until you delete them or your account.</li>
         <li>Spotify data: until you disconnect Spotify or delete your account. Disconnecting removes the token, the library copy and album plays within five days.</li>
+        <li>Anonymous health stats: 30 days.</li>
         <li>Backups: encrypted copies of the database, deleted within 30 days.</li>
       </ul>
 

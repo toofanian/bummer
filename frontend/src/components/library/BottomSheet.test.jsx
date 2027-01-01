@@ -67,6 +67,41 @@ describe('BottomSheet', () => {
     expect(move.defaultPrevented).toBe(false)
   })
 
+  // A touch event at (x, y), as iOS sends it.
+  function touch(type, el, x, y) {
+    const e = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(e, 'touches', { value: [{ clientX: x, clientY: y }] })
+    el.dispatchEvent(e)
+    return e
+  }
+
+  function pagerWithShortPage() {
+    render(
+      <BottomSheet title="Release notes" onClose={() => {}}>
+        <div data-testid="pager" style={{ overflowX: 'auto' }}>
+          <div style={{ overflowY: 'auto' }}><p>short page</p></div>
+        </div>
+      </BottomSheet>
+    )
+    const pager = screen.getByTestId('pager')
+    Object.defineProperty(pager, 'scrollWidth', { configurable: true, value: 1200 })
+    Object.defineProperty(pager, 'clientWidth', { configurable: true, value: 400 })
+    return screen.getByText('short page')
+  }
+
+  it('blocks an up-and-down drag on a short page of a sideways pager, so the app behind stays put (#482)', () => {
+    const page = pagerWithShortPage()
+    touch('touchstart', page, 200, 300)
+    expect(touch('touchmove', page, 202, 260).defaultPrevented).toBe(true)
+    expect(touch('touchmove', page, 205, 200).defaultPrevented).toBe(true)
+  })
+
+  it('still lets a sideways drag on that page through to the pager (#482)', () => {
+    const page = pagerWithShortPage()
+    touch('touchstart', page, 200, 300)
+    expect(touch('touchmove', page, 150, 302).defaultPrevented).toBe(false)
+  })
+
   it('a tall sheet runs from its top to the bottom and slides up from off screen (#439)', () => {
     render(<BottomSheet title="Filter" tall top="12px" onClose={() => {}}>x</BottomSheet>)
     const sheet = screen.getByRole('dialog')

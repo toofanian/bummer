@@ -17,7 +17,13 @@ export function filterByType(albums, type) {
 
 const nameOf = a => (typeof a === 'string' ? a : a?.name) ?? ''
 const norm = s => String(s ?? '').trim().toLowerCase()
-const titleKey = album => `${norm(album.name)}|${norm(nameOf((album.artists ?? [])[0]))}`
+// Like the backend's spotify_match.normalize: accents and punctuation
+// dropped, "&" as "and", and a remaster note at the end of a title set aside
+// ("Abbey Road (Remastered 2019)" is "Abbey Road"; deluxe or live is not).
+const plain = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}_\s]/gu, ' ').split(/\s+/).filter(Boolean).join(' ')
+const REMASTER = /\s+(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+(?:version|edition))?$/
+const titleKey = album => `${plain(album.name).replace(REMASTER, '')}|${plain(nameOf((album.artists ?? [])[0]))}`
 // Label names without the usual suffixes ("Blue Note Records" = "Blue Note").
 const labelKey = s => norm(s).replace(/\s+(records|recordings|music|ltd\.?|inc\.?)$/, '')
 

@@ -105,6 +105,20 @@ export const HOW_IT_WORKS = [
     sources: ['backend/dedup.py'],
   },
   {
+    id: 'search-source',
+    question: 'Where do search results beyond my library come from?',
+    answer: [
+      'From MusicBrainz, an open music database, whether or not a music service is connected.',
+      {
+        bullets: [
+          'An album already in your library isn\u2019t listed again, even when one copy has a remaster note in its title.',
+          'A search you\u2019ve made in the last day answers right away.',
+        ],
+      },
+    ],
+    sources: ['frontend/src/lib/primarySearch.js', 'frontend/src/lib/catalog.js'],
+  },
+  {
     id: 'genres',
     question: 'Where do genres and decades come from?',
     answer: [
@@ -129,6 +143,16 @@ export const HOW_IT_WORKS = [
       'No. Rotation is only what you set on each album. Bummer never changes it based on what you play.',
     ],
     sources: ['frontend/src/lib/rotation.js'],
+  },
+  {
+    id: 'health-stats',
+    question: 'Does Bummer track how I use it?',
+    answer: [
+      'Only as anonymous totals. The app reports which screens and features get used, how long requests take and which errors happen, under a random id instead of your account. Nothing you type or save is sent, and each report is deleted after 30 days.',
+      'The totals are public, with anything fewer than 5 people share left out.',
+    ],
+    link: { href: '/health', label: 'Health' },
+    sources: ['backend/usage.py', 'frontend/src/lib/usage.js'],
   },
   {
     id: 'data',

@@ -16,6 +16,6 @@ const page = pageFor(window.location.pathname)
 
 createRoot(document.getElementById('landing-root')).render(
   <StrictMode>
-    {page === 'home' || page === 'releases' ? <LandingPage page={page} /> : <LegalPage page={page} />}
+    {page === 'privacy' || page === 'terms' ? <LegalPage page={page} /> : <LandingPage page={page} />}
   </StrictMode>,
 )
