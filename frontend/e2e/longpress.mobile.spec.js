@@ -87,9 +87,12 @@ test('Tags from the menu tags the album from a sheet (#348)', async ({ page }) =
   await albumMenu(page).getByRole('menuitem', { name: 'Tags' }).tap()
   const sheet = page.getByRole('dialog', { name: 'Tags' }).last()
   await expect(sheet).toBeVisible()
-  // Folders start closed (#354): open the first one.
+  // The album's own tags show first, checked (#554).
+  await expect(sheet.getByRole('checkbox').first()).toBeChecked()
+  // Folders start closed (#354): open the first one and tick a tag in it.
   await sheet.locator('button[aria-expanded="false"]').first().tap()
-  const box = sheet.getByRole('checkbox').first()
+  const name = await sheet.getByRole('checkbox', { checked: false }).first().getAttribute('aria-label')
+  const box = sheet.getByRole('checkbox', { name, exact: true }).first()
   await expect(box).not.toBeChecked()
   await box.tap()
   await expect(box).toBeChecked()
