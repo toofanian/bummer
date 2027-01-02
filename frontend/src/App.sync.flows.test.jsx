@@ -113,6 +113,48 @@ describe('library sync', () => {
     await waitFor(async () => expect(await albumCount()).toBe(state().albums.length))
   })
 
+  // #532: the album list is the biggest thing the server reads and sends.
+  it('remembers which server copy of the library it cached', async () => {
+    render(<App />)
+    await openLibrary()
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(CACHE_KEY))?.syncedAt).toEqual(expect.any(String)))
+  })
+
+  it('an unchanged library is not sent again: the cached copy stays', async () => {
+    state().spotifyConnected = false // no sync after opening, only /startup
+    const cached = state().albums.slice(0, 3)
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 3, cachedAt: new Date().toISOString(), syncedAt: 'S1' }))
+    const asked = []
+    const inner = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const url = String(input)
+      if (!url.includes('/startup')) return inner(input, init)
+      asked.push(new URL(url, 'http://localhost/').searchParams.get('library_since'))
+      const body = await (await inner(input, init)).json()
+      body.library = { albums: null, unchanged: true, last_synced: 'S1' }
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    render(<App />)
+    await openLibrary()
+    await waitFor(() => expect(asked).toEqual(['S1']))
+    await waitFor(async () => expect(await albumCount()).toBe(3))
+    expect(screen.queryByText(/couldn't load/i)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(CACHE_KEY)).syncedAt).toBe('S1')
+  })
+
+  it('a cold start asks for the whole library', async () => {
+    const asked = []
+    const inner = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes('/startup')) asked.push(String(input))
+      return inner(input, init)
+    }
+    render(<App />)
+    await openLibrary()
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0))
+    expect(asked[0]).not.toContain('library_since')
+  })
+
   it('a failed sync keeps the cached library on screen, with no error', async () => {
     const cached = state().albums.slice(0, 5)
     localStorage.setItem(CACHE_KEY, JSON.stringify({ albums: cached, total: 5, cachedAt: new Date().toISOString() }))

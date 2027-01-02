@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from slowapi import Limiter
 
+import album_cache
 import label_logos
 from auth_middleware import get_authed_db, get_current_user, rate_limit_key
 from db import Client
@@ -48,6 +49,10 @@ def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
     a photo URL for every artist in the library.
     """
     cache_key = user_id or "albums"
+    wanted = [c.strip() for c in columns.split(",")]
+    if user_id and "albums" in wanted:
+        # Read the album list only when it changed (#532).
+        return album_cache.read_row(db, user_id, wanted)
     result = db.table("library_cache").select(columns).eq("id", cache_key).execute()
     if result.data:
         return result.data[0]
@@ -61,6 +66,8 @@ def _save_supabase_cache(db: Client, albums: list, total: int, user_id: str = No
     missing from it, so new artists are picked up without refetching the rest.
     """
     cache_key = user_id or "albums"
+    if user_id:
+        album_cache.forget(user_id)
     db.table("library_cache").upsert(
         {
             "id": cache_key,
@@ -68,7 +75,8 @@ def _save_supabase_cache(db: Client, albums: list, total: int, user_id: str = No
             "albums": albums,
             "total": total,
             "synced_at": "now()",
-        }
+        },
+        returning=album_cache.MINIMAL,
     ).execute()
 
 
@@ -166,14 +174,31 @@ def library_state(db: Client, user_id: str) -> dict:
     return _library_from_row(row)
 
 
-def library_and_label_logos(db: Client, user_id: str) -> tuple[dict, dict, list[str]]:
+def library_and_label_logos(
+    db: Client, user_id: str, since: str | None = None
+) -> tuple[dict, dict, list[str]]:
     """The cached library, its label logo answers and the labels due a lookup.
 
     For GET /startup, in one read. Every cached label is answered, a miss due
     a new lookup too (as no logo), so the Labels tab shows its final picture
     at once; the client looks the due ones up quietly, and what's found shows
     on the next open (#425, #444).
+
+    `since` is the last_synced of the copy the app already has: when the
+    library hasn't changed since, the album list is left out (#532).
     """
+    if since:
+        probe = (
+            db.table("library_cache")
+            .select("synced_at, label_logos")
+            .eq("id", user_id)
+            .execute()
+            .data
+        )
+        if probe and probe[0].get("synced_at") == since:
+            logos, stale = cached_label_logo_answers(probe[0].get("label_logos") or {})
+            library = {"albums": None, "unchanged": True, "last_synced": since}
+            return library, logos, stale
     row = _get_supabase_cache(
         db, user_id=user_id, columns="albums, synced_at, label_logos"
     )
@@ -414,9 +439,9 @@ def get_artist_images(
         return JSONResponse({"artist_images": cached_images})
 
     images = {**cached_images, **resolved}
-    db.table("library_cache").update({"artist_images": images}).eq(
-        "id", user["user_id"]
-    ).execute()
+    db.table("library_cache").update(
+        {"artist_images": images}, returning=album_cache.MINIMAL
+    ).eq("id", user["user_id"]).execute()
 
     return JSONResponse({"artist_images": images})
 
@@ -459,9 +484,9 @@ def get_artist_genres(
         return JSONResponse({"artist_genres": cached})
 
     genres = {**cached, **resolved}
-    db.table("library_cache").update({"artist_genres": genres}).eq(
-        "id", user["user_id"]
-    ).execute()
+    db.table("library_cache").update(
+        {"artist_genres": genres}, returning=album_cache.MINIMAL
+    ).eq("id", user["user_id"]).execute()
     return JSONResponse({"artist_genres": genres})
 
 
@@ -532,9 +557,9 @@ def get_label_logos(
                 "v": LABEL_LOOKUP_VERSION,
             }
             logos = {**cached, **{k: v or miss for k, v in resolved.items()}}
-            db.table("library_cache").update({"label_logos": logos}).eq(
-                "id", user["user_id"]
-            ).execute()
+            db.table("library_cache").update(
+                {"label_logos": logos}, returning=album_cache.MINIMAL
+            ).eq("id", user["user_id"]).execute()
     return JSONResponse(
         {
             "label_logos": {k: _logo_answer(v) for k, v in logos.items() if k in seen},

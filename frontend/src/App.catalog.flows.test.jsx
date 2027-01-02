@@ -31,8 +31,9 @@ const mb = vi.hoisted(() => {
       searchAlbums: vi.fn(async () => albums),
       searchArtists: vi.fn(async name => [{ id: 'mb:33333333-3333-4333-8333-333333333333', name }]),
       searchLabels: vi.fn(async () => []),
-      getArtistAlbums: vi.fn(async () => albums),
-      getLabelAlbums: vi.fn(async () => []),
+      getArtistAlbums: vi.fn(async () => ({ albums, next: null })),
+      getLabelAlbums: vi.fn(async () => ({ albums: [], next: null })),
+      labelIdsForArtists: vi.fn(async () => []),
       getAlbum: vi.fn(async mbid => {
         const a = albums.find(x => x.service_id === `mb:${mbid}`)
         return { album: { ...a, label: 'Hinterland', total_tracks: 2 }, tracks: [], links: [{ service: 'bandcamp', url: 'https://moreau.bandcamp.com/album/x' }] }
@@ -73,24 +74,16 @@ afterEach(() => {
 
 const nav = () => within(document.querySelector('nav'))
 
-it('Library search lists more albums on Spotify; + saves one in Spotify and the library (#397)', async () => {
+it('with Spotify connected, Library search lists more music from MusicBrainz (#551)', async () => {
   render(<App />)
   const user = userEvent.setup()
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
   await user.click(nav().getByRole('button', { name: 'Library' }))
-  await user.type(screen.getByPlaceholderText('Search…'), 'trio garance')
-  expect(screen.getByRole('heading', { name: 'More on Spotify' })).toBeInTheDocument()
-  const tile = (await screen.findAllByTestId(/^spotify-album-/))[0]
-  const albumId = tile.getAttribute('data-testid').replace('spotify-album-', '')
-  expect(demo.backend.state.albums.some(a => a.service_id === albumId)).toBe(false)
-  await user.click(within(tile).getByRole('button', { name: /^Add .* to library$/ }))
-  await waitFor(() => expect(demo.backend.state.albums[0].service_id).toBe(albumId))
-  expect(harness.calls.some(c => c.method === 'POST' && c.path === `/library/spotify-albums/${albumId}`)).toBe(true)
-  // Now it's yours: listed under Your library, not again under More on Spotify.
-  await waitFor(() => expect(screen.getByRole('heading', { name: 'Your library' })).toBeInTheDocument())
-  expect(screen.getByTestId(`library-row-${albumId}`)).toBeInTheDocument()
-  expect(screen.queryByTestId(`spotify-album-${albumId}`)).toBeNull()
-  expect(mb.client.searchAlbums).not.toHaveBeenCalled()
+  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  expect(screen.getByRole('heading', { name: 'More music' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'More on Spotify' })).toBeNull()
+  await screen.findByTestId(`spotify-album-${mb.albums[0].service_id}`)
+  expect(mb.client.searchAlbums).toHaveBeenCalled()
 })
 
 it('finds an artist in the catalogue, opens their album and adds it to the library', async () => {
@@ -99,7 +92,7 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
   await user.click(nav().getByRole('button', { name: 'Library' }))
   await user.click(screen.getByRole('tab', { name: 'Artists' }))
-  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  await user.type(screen.getByPlaceholderText('Search…'), 'Moreau & Fils')
 
   await user.click(await screen.findByRole('button', { name: /Moreau & Fils/ }))
   const artistPage = await screen.findByTestId('spotify-group-page')
@@ -119,11 +112,12 @@ it('finds an artist in the catalogue, opens their album and adds it to the libra
   await user.click(within(albumPage).getByRole('button', { name: 'Add to library' }))
 
   await waitFor(() => expect(within(albumPage).queryByRole('button', { name: 'Add to library' })).toBeNull())
-  expect(within(albumPage).getByText('Your library')).toBeInTheDocument()
+  // Saved: the page shows the library's marks beside Play.
+  expect(albumPage.querySelector('[data-mark="tagged"]')).not.toBeNull()
   expect(demo.backend.state.savedAlbums.some(a => a.service_id === albumId && a.label === 'Hinterland')).toBe(true)
   expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true)
-  // A Spotify artist's page lists their albums from MusicBrainz, found by name.
-  expect(mb.client.searchArtists).toHaveBeenCalledWith('Moreau & Fils')
+  // The artist came from MusicBrainz search, so their page needs no lookup by name.
+  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', { offset: 0 })
 })
 
 it('shows a library artist’s other albums from the catalogue', async () => {
@@ -135,18 +129,19 @@ it('shows a library artist’s other albums from the catalogue', async () => {
   await user.type(screen.getByPlaceholderText('Search…'), lila.name)
   await user.click(await screen.findByTestId(`library-row-${lila.service_id}`))
   const albumPage = await screen.findByTestId('album-page')
+  // All loads as the artist page opens (#549), so its answer is set first.
+  mb.client.getArtistAlbums.mockResolvedValueOnce({ albums: [
+    { ...mb.albums[0], service_id: 'mb:44444444-4444-4444-8444-444444444444', name: lila.name, artists: [{ id: 'mb:x', name: 'Lila Moreau' }] },
+    mb.albums[1],
+  ], next: null })
   await user.click(within(albumPage).getByText('Lila Moreau'))
 
   const page = await screen.findByTestId('group-page')
-  mb.client.getArtistAlbums.mockResolvedValueOnce([
-    { ...mb.albums[0], service_id: 'mb:44444444-4444-4444-8444-444444444444', name: lila.name, artists: [{ id: 'mb:x', name: 'Lila Moreau' }] },
-    mb.albums[1],
-  ])
-  await user.click(within(page).getByRole('radio', { name: 'All' }))
+  await user.click(await within(page).findByRole('tab', { name: /^All/ }))
   expect(await within(page).findByLabelText(`${lila.name} is in your library`)).toBeInTheDocument()
   expect(within(page).getAllByRole('button', { name: /^Add .* to library$/ }).length).toBeGreaterThan(0)
   expect(mb.client.searchArtists).toHaveBeenCalledWith('Lila Moreau')
-  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333')
+  expect(mb.client.getArtistAlbums).toHaveBeenCalledWith('33333333-3333-4333-8333-333333333333', { offset: 0 })
 })
 
 // With Spotify connected (#397): an album Spotify has is saved there too and
@@ -167,7 +162,7 @@ it('saves an album Spotify has in Spotify, as one copy, and removes it again', a
   await waitFor(() => expect(document.querySelector('nav')).not.toBeNull())
   await user.click(nav().getByRole('button', { name: 'Library' }))
   await user.click(screen.getByRole('tab', { name: 'Artists' }))
-  await user.type(screen.getByPlaceholderText('Search…'), 'moreau')
+  await user.type(screen.getByPlaceholderText('Search…'), 'Moreau & Fils')
   await user.click(await screen.findByRole('button', { name: /Moreau & Fils/ }))
   const artistPage = await screen.findByTestId('spotify-group-page')
   const tile = (await within(artistPage).findAllByTestId(/^spotify-album-/))[0]
@@ -178,7 +173,7 @@ it('saves an album Spotify has in Spotify, as one copy, and removes it again', a
 
   await waitFor(() => expect(harness.calls.some(c => c.method === 'POST' && c.path === '/library/albums')).toBe(true))
   // The page follows the album to its Spotify id.
-  await waitFor(() => expect(screen.getByTestId('album-page')).toHaveTextContent('Your library'))
+  await waitFor(() => expect(screen.getByTestId('album-page').querySelector('[data-mark="tagged"]')).not.toBeNull())
   const save = harness.calls.find(c => c.method === 'POST' && c.path === '/library/albums')
   expect(save.body).toMatchObject({ spotify_id: SPOTIFY_ID, barcode: '123456789012' })
   // One copy: the Spotify album in the synced library, nothing kept aside.
@@ -279,5 +274,7 @@ it('starting empty, then connecting a Spotify library that has a saved album: on
   expect(demo.backend.state.rotations['mb:1']).toBeUndefined()
   await user.click(within(row).getAllByText(/Premier Étage/)[0])
   const page = await screen.findByTestId('album-page')
-  expect(within(page).getAllByText('Late night').length).toBeGreaterThan(0)
+  // The tag and rotation it had are marked beside Play.
+  expect(within(page).getByRole('button', { name: '1 tag' })).toBeInTheDocument()
+  expect(within(page).getByRole('button', { name: 'Rotation: Core' })).toBeInTheDocument()
 })
