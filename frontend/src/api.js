@@ -47,19 +47,25 @@ export function resetSpotifyRateLimit() {
   rateLimitedUntil = 0
 }
 
+// A Spotify rate limit, from the backend's 503 or from Spotify itself (the
+// browser polls playback directly, #533): back off every Spotify call.
+export function noteSpotifyRateLimit(retryAfterSeconds, { background = false } = {}) {
+  const seconds = Math.min(
+    Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0 ? retryAfterSeconds : DEFAULT_BACKOFF_S,
+    MAX_BACKOFF_S,
+  )
+  rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + seconds * 1000)
+  window.dispatchEvent(
+    new CustomEvent(SPOTIFY_RATE_LIMITED_EVENT, { detail: { until: rateLimitedUntil, background } })
+  )
+}
+
 async function signalIfRateLimited(res, background) {
   if (res?.status !== 503 || typeof res.clone !== 'function') return
   try {
     const body = await res.clone().json()
     if (!RATE_LIMIT_CODES.has(body?.code)) return
-    const seconds = Math.min(
-      Number.isFinite(body.retry_after) && body.retry_after > 0 ? body.retry_after : DEFAULT_BACKOFF_S,
-      MAX_BACKOFF_S,
-    )
-    rateLimitedUntil = Math.max(rateLimitedUntil, Date.now() + seconds * 1000)
-    window.dispatchEvent(
-      new CustomEvent(SPOTIFY_RATE_LIMITED_EVENT, { detail: { until: rateLimitedUntil, background } })
-    )
+    noteSpotifyRateLimit(body.retry_after, { background })
   } catch { /* non-JSON 503 — not ours */ }
 }
 

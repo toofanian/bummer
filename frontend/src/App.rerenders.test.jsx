@@ -100,7 +100,8 @@ describe('re-renders (desktop)', () => {
     await act(async () => { window.dispatchEvent(new Event('focus')) })
     await settle()
     counter.stop()
-    expect(harness.callsTo('GET', '/playback/state').length).toBeGreaterThan(1)
+    // Polls go straight to Spotify (#533); the demo answers them.
+    expect(harness.callsTo('GET', /^\/(playback\/state|v1\/me\/player)$/).length).toBeGreaterThan(1)
     expect(counter.count('App')).toBe(0)
 
     // A new track is news.
