@@ -400,6 +400,7 @@
 .lp-footer { border-top: 1px solid var(--color-border); padding: 48px 0 calc(48px + env(safe-area-inset-bottom, 0px)); }
 .lp-footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px; align-items: baseline; }
 .lp-footer-tag { color: var(--color-text-dim); font-size: 0.9rem; margin-top: 8px; }
+.lp-footer-note { margin: 6px 0 0; font-size: 0.8125rem; color: var(--color-text-dim); }
 .lp-footer-links { display: flex; flex-wrap: wrap; gap: 12px 26px; }
 .lp-footer-links a {
   font-family: var(--font-mono); font-weight: 600; font-size: 0.85rem;
