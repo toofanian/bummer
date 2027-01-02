@@ -1,12 +1,14 @@
 import logging
 import os
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID
 
 import requests
 import spotipy
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from postgrest.types import ReturnMethod
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from slowapi import Limiter
 
 import album_cache
@@ -34,12 +36,42 @@ class SyncedAlbum(BaseModel):
     service_id: ServiceId
 
 
+# Vercel refuses a request or response body over 4.5 MB (#544). An album is
+# about 300 bytes of JSON, so a library of 11,000 or more could no longer be
+# sent in one commit or read in one response. The app sends a sync in chunks
+# and reads a big library in pages, each well under the limit.
+MAX_CHUNK_ALBUMS = 2_500
+MAX_SYNC_CHUNKS = MAX_LIBRARY_ALBUMS // 1_000  # leaves room for smaller chunks
+MAX_PAGE_ALBUMS = 4_000
+# /startup carries the library only up to this size; past it the app reads
+# GET /library/albums in pages.
+STARTUP_MAX_ALBUMS = 4_000
+# Chunks of a sync that never finished are cleared after this long.
+ABANDONED_SYNC_AGE = timedelta(hours=1)
+
+
 class SyncCompleteRequest(BaseModel):
-    albums: list[SyncedAlbum] = Field(..., max_length=MAX_LIBRARY_ALBUMS)
+    albums: list[SyncedAlbum] | None = Field(None, max_length=MAX_LIBRARY_ALBUMS)
+    # Or: the id of a sync sent in chunks to /library/sync-chunk, and how
+    # many chunks it has. All of them must be there, or nothing is written.
+    sync_id: UUID | None = None
+    chunks: int | None = Field(None, ge=1, le=MAX_SYNC_CHUNKS)
     # How many albums Spotify said the library holds. A sync that came back
     # with fewer (a page lost, or shifted by a change mid-sync) keeps the
     # albums it didn't see instead of reading them as removals.
     expected_total: int | None = Field(None, ge=0)
+
+    @model_validator(mode="after")
+    def _albums_or_chunks(self):
+        if self.albums is None and (self.sync_id is None or self.chunks is None):
+            raise ValueError("send albums, or sync_id with chunks")
+        return self
+
+
+class SyncChunkRequest(BaseModel):
+    sync_id: UUID
+    index: int = Field(..., ge=0, lt=MAX_SYNC_CHUNKS)
+    albums: list[SyncedAlbum] = Field(..., max_length=MAX_CHUNK_ALBUMS)
 
 
 def _get_supabase_cache(db: Client, user_id: str = None, columns: str = "*"):
@@ -155,17 +187,36 @@ def _normalize_album(item: dict) -> dict:
 
 @router.get("/albums")
 def get_albums(
+    offset: int = Query(0, ge=0),
+    limit: int | None = Query(None, ge=1, le=MAX_PAGE_ALBUMS),
     db: Client = Depends(get_authed_db),
     user: dict = Depends(get_current_user),
 ):
     """Return the user's cached library state. No Spotify calls.
 
     The frontend is responsible for driving a sync loop via POST /library/sync
-    when the cache is empty or stale.
+    when the cache is empty or stale. With `limit`, one page of the albums;
+    `total` is still the whole library's count (#544).
     """
+    state = library_state(db, user["user_id"])
+    if limit is not None:
+        state["albums"] = state["albums"][offset : offset + limit]
     # JSONResponse skips jsonable_encoder: the album list is JSON from
     # PostgREST already, and walking it costs ~30 ms for 1,500 albums (#234).
-    return JSONResponse(library_state(db, user["user_id"]))
+    return JSONResponse(state)
+
+
+def trim_for_startup(library: dict | None) -> dict | None:
+    """/startup's library part: without the albums past STARTUP_MAX_ALBUMS,
+    which the app then reads from GET /library/albums in pages (#544)."""
+    if library is None or len(library.get("albums") or []) <= STARTUP_MAX_ALBUMS:
+        return library
+    return {
+        "albums": None,
+        "total": library["total"],
+        "last_synced": library.get("last_synced"),
+        "paged": True,
+    }
 
 
 def library_state(db: Client, user_id: str) -> dict:
@@ -244,6 +295,65 @@ def sync_one_page(
     }
 
 
+@router.post("/sync-chunk")
+def sync_chunk(
+    body: SyncChunkRequest,
+    db: Client = Depends(get_authed_db),
+    user: dict = Depends(get_current_user),
+):
+    """Stage one chunk of a library sync (#544). Nothing changes in the
+    library until /library/sync-complete finds every chunk."""
+    user_id = user["user_id"]
+    if body.index == 0:
+        # Chunks of syncs that never finished (app closed mid-sync).
+        cutoff = (datetime.now(UTC) - ABANDONED_SYNC_AGE).isoformat()
+        db.table("library_sync_chunks").delete().eq("user_id", user_id).lt(
+            "created_at", cutoff
+        ).execute()
+    db.table("library_sync_chunks").upsert(
+        {
+            "user_id": user_id,
+            "sync_id": str(body.sync_id),
+            "idx": body.index,
+            "albums": [a.model_dump() for a in body.albums],
+        },
+        returning=ReturnMethod.minimal,
+    ).execute()
+    return {"ok": True}
+
+
+def _staged_albums(db: Client, user_id: str, sync_id: str, chunks: int) -> list[dict]:
+    """Every album of a sync sent in chunks, in order. 409 when a chunk is
+    missing, so a sync that stopped partway writes nothing."""
+    rows = (
+        db.table("library_sync_chunks")
+        .select("idx, albums")
+        .eq("user_id", user_id)
+        .eq("sync_id", sync_id)
+        .order("idx")
+        .execute()
+        .data
+    ) or []
+    if [r["idx"] for r in rows] != list(range(chunks)):
+        logger.warning(
+            "Library sync incomplete: user=%s chunks=%d got=%s",
+            user_id,
+            chunks,
+            [r["idx"] for r in rows],
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "sync_incomplete", "message": "Library sync incomplete."},
+        )
+    albums = [a for r in rows for a in (r.get("albums") or [])]
+    if len(albums) > MAX_LIBRARY_ALBUMS:
+        raise HTTPException(status_code=422, detail="Library too large")
+    try:
+        return [SyncedAlbum.model_validate(a).model_dump() for a in albums]
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Album without an id") from None
+
+
 @router.post("/sync-complete")
 def sync_complete(
     body: SyncCompleteRequest,
@@ -251,7 +361,26 @@ def sync_complete(
     user: dict = Depends(get_current_user),
 ):
     user_id = user["user_id"]
+    if body.albums is not None:
+        albums = [a.model_dump() for a in body.albums]
+        return _commit_albums(db, user_id, albums, body.expected_total)
+    sync_id = str(body.sync_id)
+    try:
+        albums = _staged_albums(db, user_id, sync_id, body.chunks)
+        return _commit_albums(db, user_id, albums, body.expected_total)
+    finally:
+        # Committed or refused, this sync's chunks are done with: the app
+        # sends a new sync_id when it tries again. Clearing them here keeps
+        # repeated failures from filling the per-user row cap.
+        db.table("library_sync_chunks").delete().eq("user_id", user_id).eq(
+            "sync_id", sync_id
+        ).execute()
 
+
+def _commit_albums(
+    db: Client, user_id: str, albums: list[dict], expected_total: int | None
+) -> dict:
+    """Write a full library sync to library_cache in one write."""
     # Filter out previously deduped albums
     suppressed = (
         db.table("deduped_albums")
@@ -260,7 +389,7 @@ def sync_complete(
         .execute()
     )
     suppressed_ids = {r["old_service_id"] for r in suppressed.data}
-    albums = [a.model_dump() for a in body.albums if a.service_id not in suppressed_ids]
+    albums = [a for a in albums if a["service_id"] not in suppressed_ids]
 
     # Repeats come from pages that shifted while the sync ran: keep one.
     seen = set()
@@ -271,7 +400,7 @@ def sync_complete(
     # Read current cache to compute diff
     existing = _get_supabase_cache(db, user_id=user_id, columns="albums")
     old_albums = (existing or {}).get("albums") or []
-    if body.expected_total is not None and len(albums) < body.expected_total:
+    if expected_total is not None and len(albums) < expected_total:
         # Short of what Spotify reported: what's missing wasn't seen, not
         # removed. Keep it until a complete sync says otherwise.
         new_ids = {a["service_id"] for a in albums}
@@ -280,7 +409,7 @@ def sync_complete(
             "Library sync short: user=%s got=%d expected=%d kept=%d",
             user_id,
             len(albums),
-            body.expected_total,
+            expected_total,
             len(missing),
         )
         albums = albums + missing

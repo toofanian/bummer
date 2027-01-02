@@ -59,6 +59,7 @@ export const ROUTES = [
   'POST /library/label-logos',
   'GET /library/listen-counts',
   'POST /library/sync',
+  'POST /library/sync-chunk',
   'POST /library/sync-complete',
   'GET /metadata/all',
   'DELETE /metadata/{album_id}/rotation',

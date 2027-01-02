@@ -27,7 +27,7 @@ function flattenArtists(albums) {
 }
 
 import PlaybackBar from './components/PlaybackBar'
-import { syncLibrary, QUIET_RETRY_DELAYS_MS, SYNC_FINGERPRINT_KEY } from './librarySync'
+import { syncLibrary, fetchLibrary, QUIET_RETRY_DELAYS_MS, SYNC_FINGERPRINT_KEY } from './librarySync'
 import { cachedTracks, peekTracks } from './trackCache'
 import { skipGuess } from './lib/skipGuess'
 import { configureUsage, recordOpen, recordSync, recordView, setUsageSession } from './lib/usage'
@@ -436,7 +436,12 @@ export default function App() {
       // The server couldn't read the saved library: a server error.
       if (!startup.library) throw new ApiError({ status: 500 })
       const unchanged = startup.library.unchanged === true && since !== null
-      const serverAlbums = unchanged ? cached.albums : (startup.library.albums ?? [])
+      // A library too big for one response comes in pages (#544).
+      const serverAlbums = unchanged
+        ? cached.albums
+        : startup.library.paged
+          ? (await fetchLibrary((path, options) => apiFetch(path, { ...options, background }, sessionRef.current))).albums
+          : (startup.library.albums ?? [])
 
       if (unchanged) {
         // The copy on screen is the server's copy (#532): nothing to do.

@@ -106,6 +106,19 @@ BEGIN
     pg_temp.try_as(alice, format($q$DELETE FROM public.user_albums WHERE user_id = %L$q$, bob)), 'ok:0');
   PERFORM pg_temp.expect('user_albums reassign to other user',
     pg_temp.try_as(alice, format($q$UPDATE public.user_albums SET user_id = %L$q$, bob)), 'denied');
+  -- library_sync_chunks (#544)
+  INSERT INTO public.library_sync_chunks(user_id, sync_id, idx, albums)
+    VALUES (bob, '00000000-0000-0000-0000-0000000000b0', 0, '[]');
+  PERFORM pg_temp.expect('library_sync_chunks insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.library_sync_chunks(user_id, sync_id, idx, albums) VALUES (%L, gen_random_uuid(), 0, '[]')$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('library_sync_chunks insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.library_sync_chunks(user_id, sync_id, idx, albums) VALUES (%L, gen_random_uuid(), 0, '[]')$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('library_sync_chunks read other user',
+    pg_temp.try_as(alice, format($q$SELECT * FROM public.library_sync_chunks WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('library_sync_chunks delete other user',
+    pg_temp.try_as(alice, format($q$DELETE FROM public.library_sync_chunks WHERE user_id = %L$q$, bob)), 'ok:0');
+  PERFORM pg_temp.expect('library_sync_chunks reassign to other user',
+    pg_temp.try_as(alice, format($q$UPDATE public.library_sync_chunks SET user_id = %L$q$, bob)), 'denied');
   -- album_listen_counts (#536): counts only the caller's own plays
   INSERT INTO public.play_history(album_id, user_id, played_at) VALUES
     ('a1', alice, now()), ('a1', alice, now() - interval '1 day'), ('b1', bob, now());
