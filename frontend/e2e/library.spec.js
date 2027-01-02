@@ -83,7 +83,7 @@ test('the label link opens the label page', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Search…' }).fill('Brass Republic')
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Blue Lantern' }).click()
   await expect(page.getByRole('heading', { name: 'Blue Lantern', level: 2 })).toBeVisible()
-  await expect(page.getByTestId('label-meta')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Show albums' })).toBeVisible()
   // Back returns to the Albums list it was opened from (#336).
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Albums', selected: true })).toBeVisible()
@@ -94,7 +94,7 @@ test('clicking an artist opens the Artists view on that artist', async ({ page }
   await openLibrary(page)
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Kwame Asante Big Band' }).click()
   await expect(page.getByRole('heading', { name: 'Kwame Asante Big Band', level: 2 })).toBeVisible()
-  await expect(page.getByTestId('artist-meta')).toHaveText(/^\d+ albums?$/)
+  await expect(page.getByRole('tab', { name: /^In your library · \d+$/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Play a random album' })).toHaveCount(0)
 })
 
@@ -122,7 +122,7 @@ test('a tag filter carries over to artists, with matching / total counts', async
   await page.getByRole('tab', { name: 'Artists' }).click()
   await expect(page.locator('[data-testid^="artist-row-"]').first().getByTestId('group-albums')).toHaveAttribute('aria-label', /^\d+ of \d+ albums$/)
   await page.locator('[data-testid^="artist-row-"]').first().click()
-  await expect(page.getByTestId('artist-meta')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Show albums' })).toBeVisible()
 })
 
 test('right click on a list row opens the album menu, with keyboard focus in it (#348)', async ({ page }) => {
@@ -145,7 +145,7 @@ test('right click on a list row opens the album menu, with keyboard focus in it 
 test('right click on an album row of an artist page opens the album menu (#348)', async ({ page }) => {
   await openLibrary(page)
   await albumRow(page, 'Brass Republic').getByRole('button', { name: 'Kwame Asante Big Band' }).click()
-  await expect(page.getByTestId('artist-meta')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Show albums' })).toBeVisible()
   const row = page.getByTestId('group-page').locator('tr.album-row').first()
   await row.click({ button: 'right' })
   await expect(page.getByRole('menu')).toBeVisible()

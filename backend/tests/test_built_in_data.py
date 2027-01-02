@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import spotipy
 from fastapi.testclient import TestClient
+from postgrest.types import ReturnMethod
 
 from auth_middleware import get_authed_db, get_current_user
 from main import app
@@ -69,7 +70,8 @@ def test_artist_genres_resolves_missing_artists_and_caches_them():
                 "Artist One": ["indie folk"],
                 "Artist Two": ["deep house", "techno"],
             }
-        }
+        },
+        returning=ReturnMethod.minimal,
     )
 
 

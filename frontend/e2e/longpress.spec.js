@@ -21,5 +21,5 @@ test('Go to label from the right-click menu opens the label page (#348)', async 
   await page.getByRole('radio', { name: 'Grid view' }).click()
   await page.locator('[data-testid^="library-tile-"]').first().locator('[data-tile-cover]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Go to label' }).click()
-  await expect(page.getByTestId('label-meta')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Show albums' })).toBeVisible()
 })

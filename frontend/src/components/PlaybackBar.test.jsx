@@ -824,9 +824,11 @@ describe('PlaybackBar', () => {
     expect(children[0].style.background).not.toContain('rgba(255')
     // filled track (second child)
     expect(children[1].style.background).not.toContain('rgba(255')
-    // thumb (third child)
+    // Fill and thumb use the text colour, not amber, so volume looks
+    // different from track progress (#569).
+    expect(children[1].style.background).toContain('var(--color-text)')
     expect(children[2].style.background).not.toBe('#ffffff')
-    expect(children[2].style.background).toContain('var(--color-accent)')
+    expect(children[2].style.background).toContain('var(--color-text)')
   })
 
   // --- Volume slider ---
