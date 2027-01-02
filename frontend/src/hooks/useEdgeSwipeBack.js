@@ -11,9 +11,15 @@ import { flushSync } from 'react-dom'
 // It only takes a touch that starts at the very edge and moves sideways
 // first, so scrolling is untouched, and only while there is somewhere to go
 // back to (enabled), so the tab swipe on Home and Digest (#326) never meets
-// it. Touches on elements marked data-own-swipe are theirs. In a Safari tab
-// Safari's own edge swipe may take the touch instead: it goes back through
-// history (popstate), and this stands down, so it never goes back twice.
+// it. Touches on elements marked data-own-swipe are theirs.
+//
+// iPhones and iPads have their own edge swipe, in Safari and in a home-screen
+// web app, and a page can't switch it off. Both ran at once (#546): iOS slid
+// the whole app over its picture of the last screen while this slid the page
+// inside it, because iOS only says it went back (popstate) once its swipe ends.
+// So on iOS the finger swipe is left to iOS, which goes back through history
+// (useNavStack listens for that); the slide-in and Back animations still play.
+// If another browser's own swipe does take a drag, this stands down on popstate.
 //
 // The same motion plays without a finger (#342 follow-up): animateIn() slides
 // a newly opened page in from the right over the previous screen, and
@@ -50,6 +56,14 @@ function endSpeed(samples) {
   const dt = tEnd - anchor[0]
   if (dt <= 0) return xEnd > anchor[1] ? Infinity : 0
   return (xEnd - anchor[1]) / dt
+}
+
+// iPhone, iPod, or iPad (which may say it's a Mac, but has touch).
+export function hasSystemBackSwipe() {
+  const nav = typeof navigator === 'undefined' ? null : navigator
+  if (!nav) return false
+  if (/iP(hone|od|ad)/.test(nav.userAgent || '')) return true
+  return /Mac/.test(nav.platform || '') && (nav.maxTouchPoints || 0) > 1
 }
 
 function reducedMotion() {
@@ -184,6 +198,7 @@ export default function useEdgeSwipeBack({ onBack, enabled = true, underlay } = 
     function start(e) {
       g = null
       if (busy === 'off' || !latest.current.enabled || e.touches.length !== 1) return
+      if (hasSystemBackSwipe()) return
       if (e.target.closest?.('[data-own-swipe]')) return
       const t = e.touches[0]
       const r = el.getBoundingClientRect()

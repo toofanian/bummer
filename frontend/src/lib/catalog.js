@@ -17,7 +17,13 @@ export function filterByType(albums, type) {
 
 const nameOf = a => (typeof a === 'string' ? a : a?.name) ?? ''
 const norm = s => String(s ?? '').trim().toLowerCase()
-const titleKey = album => `${norm(album.name)}|${norm(nameOf((album.artists ?? [])[0]))}`
+// Like the backend's spotify_match.normalize: accents and punctuation
+// dropped, "&" as "and", and a remaster note at the end of a title set aside
+// ("Abbey Road (Remastered 2019)" is "Abbey Road"; deluxe or live is not).
+const plain = s => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}_\s]/gu, ' ').split(/\s+/).filter(Boolean).join(' ')
+const REMASTER = /\s+(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+(?:version|edition))?$/
+const titleKey = album => `${plain(album.name).replace(REMASTER, '')}|${plain(nameOf((album.artists ?? [])[0]))}`
 // Label names without the usual suffixes ("Blue Note Records" = "Blue Note").
 const labelKey = s => norm(s).replace(/\s+(records|recordings|music|ltd\.?|inc\.?)$/, '')
 
@@ -66,26 +72,48 @@ export function createCatalog({ client }) {
     })
   }
 
+  // A list that comes a page at a time (#562): the albums so far, and
+  // more(), which loads the next page and answers the longer list (each
+  // album once), or null once there is nothing left. Pages are kept too.
+  function paged(key, loadPage, extra = {}) {
+    const pageAt = (offset, before) => once(`${key}@${offset}`, async () => {
+      const { albums, next } = await loadPage(offset)
+      const seen = new Set(before.map(a => a.service_id))
+      const all = before.concat(albums.filter(a => !seen.has(a.service_id) && seen.add(a.service_id)))
+      return { ...extra, albums: all, more: next == null ? null : () => pageAt(next, all) }
+    })
+    return pageAt(0, [])
+  }
+
   async function artist({ id = null, name }) {
     let mbid = isMbKey(id) ? mbidFromKey(id) : null
     let artistName = name
     if (!mbid) {
       const found = (await client.searchArtists(name)).find(a => norm(a.name) === norm(name))
-      if (!found) return { artist: null, albums: [] }
+      if (!found) return { artist: null, albums: [], more: null }
       mbid = mbidFromKey(found.id)
       artistName = found.name
     }
-    return once(`artist:${mbid}`, async () => ({
-      artist: { id: `mb:${mbid}`, name: artistName, image_url: null },
-      albums: await client.getArtistAlbums(mbid),
-    }))
+    return once(`artist:${mbid}`, () => paged(
+      `artist:${mbid}`,
+      offset => client.getArtistAlbums(mbid, { offset }),
+      { artist: { id: `mb:${mbid}`, name: artistName, image_url: null } },
+    ))
   }
 
-  function label(name) {
+  // artists: names of the library's artists on the label, to tell apart
+  // labels that share its name (#562).
+  function label(name, { artists = [] } = {}) {
     return once(`label:${labelKey(name)}`, async () => {
-      const found = (await client.searchLabels(name)).find(l => labelKey(l.name) === labelKey(name))
-      if (!found) return { albums: [] }
-      return { albums: await client.getLabelAlbums(mbidFromKey(found.id)) }
+      const matches = (await client.searchLabels(name)).filter(l => labelKey(l.name) === labelKey(name))
+      if (!matches.length) return { albums: [], more: null }
+      let found = matches[0]
+      if (matches.length > 1 && artists.length) {
+        const ids = await client.labelIdsForArtists(name, artists)
+        found = ids.map(id => matches.find(l => l.id === id)).find(Boolean) ?? found
+      }
+      const mbid = mbidFromKey(found.id)
+      return paged(`label:${mbid}`, offset => client.getLabelAlbums(mbid, { offset }))
     })
   }
 

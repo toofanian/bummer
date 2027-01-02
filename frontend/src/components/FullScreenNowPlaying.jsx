@@ -35,8 +35,9 @@ const VolumeLowIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" {...
 const VolumeHighIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" {...lineIcon} aria-hidden="true"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z" fill="currentColor" /><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a8 8 0 0 1 0 11" /></svg>
 const PlayingBars = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><rect x="1" y="5" width="2.5" height="8" rx="1" /><rect x="5.75" y="1" width="2.5" height="12" rx="1" /><rect x="10.5" y="7" width="2.5" height="6" rx="1" /></svg>
 
-// One slider style for both progress and volume: thin track, amber fill,
-// small amber thumb, 44px tall touch area. Arrow keys move by `step`.
+// Shared slider for progress and volume: thin track, filled part and small
+// thumb, 44px tall touch area. Progress is amber; volume (`tone="neutral"`)
+// uses the text colour so the two don't look the same (#569). Arrow keys move by `step`.
 // Only a drag that starts on the knob moves it (#417): a tap elsewhere on the
 // bar does nothing, so a stray touch can't jump the song or the volume. The
 // knob follows the finger from where it was grabbed. `onChange` fires while
@@ -44,13 +45,14 @@ const PlayingBars = () => <svg width="14" height="14" viewBox="0 0 14 14" fill="
 // value while dragging and null when the drag ends.
 const GRAB_RADIUS = 22
 
-function Slider({ label, value, max, step, onChange, onCommit, onScrub, className = '' }) {
+function Slider({ label, value, max, step, onChange, onCommit, onScrub, tone = 'accent', className = '' }) {
   const ref = useRef(null)
   const drag = useRef(null)
   const [dragValue, setDragValue] = useState(null)
   const shown = dragValue ?? value
   const pct = max > 0 ? Math.min(100, (shown / max) * 100) : 0
   const interactive = !!(onChange || onCommit)
+  const fillClass = tone === 'neutral' ? 'bg-text' : 'bg-accent'
 
   function handlePointerDown(e) {
     if (!interactive || !max) return
@@ -110,9 +112,9 @@ function Slider({ label, value, max, step, onChange, onCommit, onScrub, classNam
       className={`relative h-11 flex items-center touch-none ${className}`}
     >
       <div className="relative w-full h-1 rounded-full bg-[color-mix(in_srgb,var(--color-text)_16%,transparent)]">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        <div className={`absolute inset-y-0 left-0 rounded-full ${fillClass}`} style={{ width: `${pct}%` }} />
         <div
-          className={`absolute top-1/2 rounded-full bg-accent shadow-[0_0_0_3px_var(--color-bar)] transition-[width,height,margin] duration-150 ${dragValue != null ? 'w-4 h-4 -mt-2 -ml-2' : 'w-3 h-3 -mt-1.5 -ml-1.5'} ${interactive ? 'cursor-grab' : ''}`}
+          className={`absolute top-1/2 rounded-full ${fillClass} shadow-[0_0_0_3px_var(--color-bar)] transition-[width,height,margin] duration-150 ${dragValue != null ? 'w-4 h-4 -mt-2 -ml-2' : 'w-3 h-3 -mt-1.5 -ml-1.5'} ${interactive ? 'cursor-grab' : ''}`}
           style={{ left: `${pct}%` }}
         />
       </div>
@@ -403,7 +405,7 @@ export default function FullScreenNowPlaying({
           {/* Volume */}
           <div className="w-full mt-4 flex items-center gap-3 text-text-dim">
             <VolumeLowIcon />
-            <Slider label="Volume" value={volume} max={100} step={5} onChange={changeVolume} className="flex-1" />
+            <Slider label="Volume" value={volume} max={100} step={5} onChange={changeVolume} tone="neutral" className="flex-1" />
             <VolumeHighIcon />
           </div>
 

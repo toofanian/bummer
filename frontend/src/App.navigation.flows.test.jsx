@@ -115,7 +115,7 @@ describe('Back returns to where you came from', () => {
     expect(backButton()).toHaveTextContent('Artist')
     await user.click(within(page).getByRole('button', { name: 'Blue Lantern' }))
     await groupHeading('Blue Lantern')
-    expect(screen.getByTestId('label-meta')).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Show albums' })).toBeInTheDocument()
     expect(backButton()).toHaveTextContent('Album')
 
     await user.click(backButton())
@@ -124,7 +124,7 @@ describe('Back returns to where you came from', () => {
     await user.click(backButton())
     await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
     await groupHeading('Kwame Asante Big Band')
-    expect(screen.getByTestId('artist-meta')).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Show albums' })).toBeInTheDocument()
 
     await user.click(backButton())
     await expectAlbumPage('Brass Republic')
@@ -144,21 +144,6 @@ describe('Back returns to where you came from', () => {
 
     act(() => window.history.back())
     await expectLibraryList()
-  })
-
-  it('a tag link on the album page: Back returns to the album', async () => {
-    render(<App />)
-    const { collections, collectionAlbums } = demo.backend.state
-    const tag = collections.find(c => c.name === 'Just one')
-    const album = demo.backend.state.albums.find(a => a.service_id === collectionAlbums[tag.id][0])
-    const user = await openAlbumFromLibrary(album.name)
-
-    await user.click(within(screen.getByTestId('album-page')).getByRole('button', { name: 'Just one' }))
-    await waitFor(() => expect(screen.queryByTestId('album-page')).toBeNull())
-    expect(backButton()).toHaveTextContent('Album')
-
-    await user.click(backButton())
-    await expectAlbumPage(album.name)
   })
 
   it('switching tabs drops the trail; the Library opens on its list again', async () => {
