@@ -518,15 +518,13 @@ def get_listen_counts(
 
 
 def listen_count_map(db: Client, user_id: str) -> dict[str, int]:
-    """{album_id: plays} from the user's play history."""
-    rows = (
-        db.table("play_history").select("album_id").eq("user_id", user_id).execute()
-    ).data
-    counts = {}
-    for row in rows:
-        aid = row["album_id"]
-        counts[aid] = counts.get(aid, 0) + 1
-    return counts
+    """{album_id: plays} from the user's play history.
+
+    Counted in the database (#536): downloading the rows and counting them
+    here stopped at PostgREST's 1,000-row cap, and sent every play each open.
+    """
+    counts = db.rpc("album_listen_counts", {"p_user_id": user_id}).execute().data
+    return counts if isinstance(counts, dict) else {}
 
 
 @router.get("/artist-images")

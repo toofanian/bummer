@@ -119,4 +119,11 @@ BEGIN
     pg_temp.try_as(alice, format($q$DELETE FROM public.library_sync_chunks WHERE user_id = %L$q$, bob)), 'ok:0');
   PERFORM pg_temp.expect('library_sync_chunks reassign to other user',
     pg_temp.try_as(alice, format($q$UPDATE public.library_sync_chunks SET user_id = %L$q$, bob)), 'denied');
+  -- album_listen_counts (#536): counts only the caller's own plays
+  INSERT INTO public.play_history(album_id, user_id, played_at) VALUES
+    ('a1', alice, now()), ('a1', alice, now() - interval '1 day'), ('b1', bob, now());
+  PERFORM pg_temp.expect('album_listen_counts own',
+    pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{"a1": 2}'::jsonb$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('album_listen_counts for other user',
+    pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{}'::jsonb$q$, bob)), 'ok:1');
 END $$;

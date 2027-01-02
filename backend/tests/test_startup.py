@@ -50,12 +50,31 @@ class _Query:
         return _Result(rows)
 
 
+class _Rpc:
+    def __init__(self, db, name, params):
+        self.db, self.name, self.params = db, name, params
+
+    def execute(self):
+        assert self.name == "album_listen_counts"
+        self.db.reads.append("play_history")
+        if "play_history" in self.db.broken:
+            raise RuntimeError("play_history is down")
+        counts = {}
+        for r in self.db.data.get("play_history", []):
+            if r.get("user_id") == self.params["p_user_id"]:
+                counts[r["album_id"]] = counts.get(r["album_id"], 0) + 1
+        return _Result(counts)
+
+
 class FakeDB:
     def __init__(self, data, broken=()):
         self.data, self.broken, self.reads = data, set(broken), []
 
     def table(self, name):
         return _Query(self, name)
+
+    def rpc(self, name, params):
+        return _Rpc(self, name, params)
 
 
 ALBUMS = [
