@@ -14,6 +14,9 @@ import { splitLabels } from '../lib/labels'
 import { ROTATION_LEVELS } from '../lib/rotation'
 import { RotationSymbol, RotationChooser, NoRotationSymbol } from './library/RotationMenu'
 import { formatReleaseDate } from '../utils/albumDetails'
+import { isMbKey } from '../lib/musicbrainz'
+import { albumLink } from '../lib/albumLink'
+import SpotifyAttribution from './SpotifyAttribution'
 
 function formatDay(iso) {
   if (!iso) return null
@@ -324,6 +327,9 @@ export default function AlbumPage({
                     </Row>
                   )}
                 </dl>
+                {album.service_id && !isMbKey(album.service_id) && (
+                  <SpotifyAttribution url={albumLink(album)} className="mt-3" />
+                )}
               </section>
 
             </div>

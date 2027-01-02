@@ -28,6 +28,18 @@ describe('FullScreenNowPlaying', () => {
     albumImageUrl: 'https://example.com/art.jpg',
   }
 
+  // Playing views attribute Spotify and link back (#511).
+  it('links the playing album on Spotify with the Spotify logo', () => {
+    render(<FullScreenNowPlaying {...defaultProps} />)
+    const link = screen.getByRole('link', { name: 'Listen on Spotify' })
+    expect(link).toHaveAttribute('href', 'https://open.spotify.com/album/abc123')
+  })
+
+  it('has no Spotify link when nothing is playing', () => {
+    render(<FullScreenNowPlaying {...defaultProps} state={{ is_playing: false, track: null, device: null }} albumSpotifyId={null} />)
+    expect(screen.queryByRole('link', { name: 'Listen on Spotify' })).toBeNull()
+  })
+
   it('renders album art and track info when open', () => {
     render(<FullScreenNowPlaying {...defaultProps} />)
     // Album as the title, "track · artist" under it.
