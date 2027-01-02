@@ -96,13 +96,31 @@ def store_spotify_token(
     return {"status": "ok"}
 
 
+# What disconnecting Spotify removes (#510). Spotify's Developer Terms (V and
+# the Data Protection Appendix) require deleting a user's Spotify data within
+# five days of disconnecting: the token, the library copy and everything worked
+# out from it or from recently played. What the user made stays: tags,
+# folders, rotation and albums saved in Bummer.
+_SPOTIFY_DATA_TABLES = (
+    "music_tokens",
+    "library_cache",
+    "library_snapshots",
+    "library_changes",
+    "play_history",
+    "history_sync",
+    "history_gaps",
+    "deduped_albums",
+)
+
+
 @router.delete("/spotify-token")
 def delete_spotify_token(
     user: dict = Depends(get_current_user),
 ):
-    """Delete Spotify tokens for the authenticated user."""
+    """Disconnect Spotify: delete the tokens and the user's Spotify data."""
     db = get_service_db()
-    db.table("music_tokens").delete().eq("user_id", user["user_id"]).execute()
+    for table in _SPOTIFY_DATA_TABLES:
+        db.table(table).delete().eq("user_id", user["user_id"]).execute()
     forget_spotify_token(user["user_id"])
     return {"status": "ok"}
 

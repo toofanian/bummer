@@ -490,9 +490,15 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ saved: true })
     }],
     ['DELETE', '/onboarding/progress', () => { state.onboardingProgress = null; return ok({ status: 'ok' }) }],
+    // Disconnecting deletes the Spotify data too (#510); tags, rotation and
+    // albums saved in Bummer stay.
     ['DELETE', '/auth/spotify-token', () => {
       state.spotifyConnected = false
       state.spotifyClientId = null
+      state.albums = []
+      state.removedAlbums = []
+      state.playHistory = []
+      state.libraryChanges = []
       return ok({ status: 'ok' })
     }],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],

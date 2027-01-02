@@ -11,8 +11,9 @@ import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
 import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
 
-// Streaming service (#433): connect one, or disconnect Spotify (asked twice;
-// the library and tags stay). Connected shows the service's own logo (#493).
+// Streaming service (#433): connect one, or disconnect Spotify (asked twice).
+// Disconnecting deletes the Spotify library copy and plays (#510); tags stay.
+// Connected shows the service's own logo (#493).
 function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -21,7 +22,7 @@ function ServiceTile({ connected, onConnect, onDisconnect, desktop }) {
   }
   if (confirming) {
     return (
-      <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service">
+      <SettingsTile desktop={desktop} icon={<SpeakerIcon />} title="Streaming service" subtitle="Deletes library and plays">
         <button
           type="button"
           disabled={busy}

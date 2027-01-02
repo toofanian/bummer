@@ -169,8 +169,9 @@ export const HOW_IT_WORKS = [
     answer: [
       'What you make: tags, folders and rotation levels. What Bummer works out: your plays, stretches it couldn\u2019t track, and a log of albums added or removed.',
       'It also keeps your music service connection, and a copy of your album list with its artists, genres and label logos so the app opens fast.',
+      'Disconnecting your music service deletes that copy and your plays. Your tags, folders, rotation and saved albums stay.',
     ],
     link: { href: '/privacy', label: 'Privacy policy' },
-    sources: ['frontend/src/landing/LegalPage.jsx'],
+    sources: ['frontend/src/landing/LegalPage.jsx', 'backend/routers/auth.py'],
   },
 ]
