@@ -1,0 +1,90 @@
+# Nightly encrypted database backup (#513).
+#
+# Supabase's Free plan keeps no backups and recommends regular off-site
+# exports (https://supabase.com/docs/guides/platform/backups). This job dumps
+# the schemas a restore needs, encrypts the dump with a passphrase (the repo
+# is public, so nothing unencrypted may be stored), and keeps it as a workflow
+# artifact for 14 days. Restore steps: docs/runbooks/backup-restore.md.
+#
+# Does nothing until both repo secrets exist:
+#   SUPABASE_DB_URL     session pooler connection string (IPv4), from
+#                       Supabase → Connect → Session pooler
+#   BACKUP_PASSPHRASE   a long random passphrase, also kept in a password manager
+name: Database backup
+
+on:
+  schedule:
+    - cron: '17 11 * * *' # daily, 03:17 Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check secrets
+        id: check
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::notice::Backups are off: add the SUPABASE_DB_URL and BACKUP_PASSPHRASE repo secrets to turn them on."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install pg_dump 17 (matches the Supabase server)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump
+        if: steps.check.outputs.configured == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%MZ)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          # Custom format: compressed, restorable table by table.
+          # public = app data, auth = accounts, supabase_migrations = which
+          # migrations are applied (so `supabase db push` keeps working).
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --schema=supabase_migrations \
+            --file="bummer-$stamp.dump"
+          ls -la "bummer-$stamp.dump"
+
+      - name: Encrypt
+        if: steps.check.outputs.configured == 'true'
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            --output "bummer-$STAMP.dump.gpg" "bummer-$STAMP.dump"
+          shred -u "bummer-$STAMP.dump"
+          ls -la "bummer-$STAMP.dump.gpg"
+
+      - name: Keep for 14 days
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.STAMP }}
+          path: bummer-${{ env.STAMP }}.dump.gpg
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
