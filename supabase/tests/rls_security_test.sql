@@ -106,6 +106,13 @@ BEGIN
     pg_temp.try_as(alice, format($q$DELETE FROM public.user_albums WHERE user_id = %L$q$, bob)), 'ok:0');
   PERFORM pg_temp.expect('user_albums reassign to other user',
     pg_temp.try_as(alice, format($q$UPDATE public.user_albums SET user_id = %L$q$, bob)), 'denied');
+  -- album_listen_counts (#536): counts only the caller's own plays
+  INSERT INTO public.play_history(album_id, user_id, played_at) VALUES
+    ('a1', alice, now()), ('a1', alice, now() - interval '1 day'), ('b1', bob, now());
+  PERFORM pg_temp.expect('album_listen_counts own',
+    pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{"a1": 2}'::jsonb$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('album_listen_counts for other user',
+    pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{}'::jsonb$q$, bob)), 'ok:1');
 
   -- feedback (#512)
   INSERT INTO public.feedback(user_id, message) VALUES (bob, 'bob says');

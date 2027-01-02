@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from postgrest.types import ReturnMethod
 
 from auth_middleware import get_authed_db, get_current_user
 from main import app
@@ -885,7 +886,7 @@ def test_artist_images_fetches_only_artists_missing_from_cache():
         assert res.json()["artist_images"] == expected
         sp.artists.assert_called_once_with(["art2"])
         db.table.return_value.update.assert_called_once_with(
-            {"artist_images": expected}
+            {"artist_images": expected}, returning=ReturnMethod.minimal
         )
     finally:
         clear_overrides()
@@ -929,7 +930,8 @@ def test_get_albums_does_not_fetch_artist_images():
         client.get("/library/albums")
     finally:
         app.dependency_overrides.clear()
-    assert _selected_columns(db) == ["albums, synced_at"]
+    # A synced_at probe, then the album list (#532).
+    assert _selected_columns(db) == ["synced_at", "albums, synced_at"]
 
 
 def test_get_album_cache_fetches_only_albums():
@@ -937,8 +939,13 @@ def test_get_album_cache_fetches_only_albums():
 
     db = mock_db_with_cache([{"service_id": "abc"}], 1)
     assert get_album_cache(db, user_id="u1")[0] == {"service_id": "abc"}
-    # library_cache albums, then the saved catalogue albums (#397).
-    assert _selected_columns(db) == ["albums", "album, saved_at"]
+    # library_cache synced_at probe and albums (#532), then the saved
+    # catalogue albums (#397).
+    assert _selected_columns(db) == [
+        "synced_at",
+        "albums, synced_at",
+        "album, saved_at",
+    ]
 
 
 def test_no_library_cache_read_selects_every_column():

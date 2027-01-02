@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import requests
 from fastapi.testclient import TestClient
+from postgrest.types import ReturnMethod
 
 import label_logos
 from auth_middleware import get_authed_db, get_current_user
@@ -708,7 +709,8 @@ def test_endpoint_resolves_missing_labels_in_order_and_saves(monkeypatch):
                     "v": 3,
                 },
             }
-        }
+        },
+        returning=ReturnMethod.minimal,
     )
 
 
