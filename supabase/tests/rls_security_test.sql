@@ -113,4 +113,13 @@ BEGIN
     pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{"a1": 2}'::jsonb$q$, alice)), 'ok:1');
   PERFORM pg_temp.expect('album_listen_counts for other user',
     pg_temp.try_as(alice, format($q$SELECT 1 WHERE public.album_listen_counts(%L) = '{}'::jsonb$q$, bob)), 'ok:1');
+
+  -- feedback (#512)
+  INSERT INTO public.feedback(user_id, message) VALUES (bob, 'bob says');
+  PERFORM pg_temp.expect('feedback insert own',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.feedback(user_id, message) VALUES (%L, 'hi')$q$, alice)), 'ok:1');
+  PERFORM pg_temp.expect('feedback insert for other user',
+    pg_temp.try_as(alice, format($q$INSERT INTO public.feedback(user_id, message) VALUES (%L, 'hi')$q$, bob)), 'denied');
+  PERFORM pg_temp.expect('feedback read other user',
+    pg_temp.try_as(alice, format($q$SELECT * FROM public.feedback WHERE user_id = %L$q$, bob)), 'ok:0');
 END $$;

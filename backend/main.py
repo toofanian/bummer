@@ -19,6 +19,7 @@ from routers import (
     auth_proxy,
     digest,
     export,
+    feedback,
     folders,
     home,
     library,
@@ -233,6 +234,7 @@ app.include_router(folders.router)
 app.include_router(onboarding.router)
 app.include_router(startup.router)
 app.include_router(release_notes.router)
+app.include_router(feedback.router)
 app.include_router(usage.router)
 
 

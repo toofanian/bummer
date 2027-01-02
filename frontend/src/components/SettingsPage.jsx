@@ -9,6 +9,7 @@ import { useReleaseNotes } from '../lib/releaseNotes'
 import ReleaseNotesDialog from './ReleaseNotesDialog'
 import HowItWorksDialog from './HowItWorksDialog'
 import ExportSheet from './ExportSheet'
+import FeedbackSheet from './FeedbackSheet'
 import { ChatIcon, CompassIcon, DownloadIcon, NotesIcon, QuestionIcon, SignOutIcon, SpeakerIcon, TrashIcon } from './icons'
 
 // Streaming service (#433): connect one, or disconnect Spotify (asked twice;
@@ -65,6 +66,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
   const [deleteError, setDeleteError] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
   const closeExport = useCallback(() => setExportOpen(false), [])
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const closeFeedback = useCallback(() => setFeedbackOpen(false), [])
   const [notesOpen, setNotesOpen] = useState(false)
   const notes = useReleaseNotes(notesOpen)
   const closeNotes = useCallback(() => setNotesOpen(false), [])
@@ -151,8 +154,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
                 desktop={desktop}
                 icon={<ChatIcon />}
                 title="Send feedback"
-                subtitle="Ideas and bugs, on GitHub"
-                href="https://github.com/toofanian/bummer/discussions"
+                subtitle="Problems, ideas, anything"
+                onClick={() => setFeedbackOpen(true)}
               />
             </SettingsGroup>
 
@@ -179,6 +182,8 @@ function SettingsPage({ onLogout, session, onStartTour, albums, collections, ser
         )}
 
         {howOpen && <HowItWorksDialog desktop={desktop} onClose={closeHow} />}
+
+        {feedbackOpen && <FeedbackSheet session={session} desktop={desktop} onClose={closeFeedback} />}
 
         {deleteModalOpen && (
           <div

@@ -14,10 +14,18 @@ test('settings shows its header and rows, and the nav leaves it', async ({ page 
   for (const row of ['Export library', 'Take the tour', 'Log out']) {
     await expect(page.getByRole('button', { name: row })).toBeVisible()
   }
-  await expect(page.getByRole('link', { name: 'Send feedback' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send feedback' })).toBeVisible()
   await page.getByRole('button', { name: 'Library', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Export library' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Albums' })).toBeVisible()
+})
+
+test('send feedback opens a sheet and sends the message (#512)', async ({ page }) => {
+  await openSettings(page)
+  await page.getByRole('button', { name: 'Send feedback' }).click()
+  await page.getByRole('textbox', { name: 'Message' }).fill('The tour skipped a step')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(page.getByText('Sent. Thanks.')).toBeVisible()
 })
 
 test('export opens a sheet that says what it holds, then downloads the JSON file (#442)', async ({ page }) => {

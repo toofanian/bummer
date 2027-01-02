@@ -35,6 +35,7 @@ export const ROUTES = [
   'GET /digest/history',
   'GET /digest/stats',
   'GET /export',
+  'POST /feedback',
   'GET /folders',
   'POST /folders',
   'PUT /folders/reorder',

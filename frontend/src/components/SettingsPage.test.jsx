@@ -24,6 +24,43 @@ describe('SettingsPage', () => {
     vi.clearAllMocks()
   })
 
+  // Report a problem without a GitHub account (#512).
+  describe('send feedback (#512)', () => {
+    it('opens a form that sends the message to Bummer', async () => {
+      fetch.mockResolvedValue(new Response(JSON.stringify({ status: 'ok' }), { status: 201 }))
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      const box = await screen.findByRole('textbox', { name: /message/i })
+      const send = screen.getByRole('button', { name: 'Send' })
+      expect(send).toBeDisabled()
+      fireEvent.change(box, { target: { value: 'Search froze after saving' } })
+      fireEvent.click(send)
+      await waitFor(() => expect(fetch).toHaveBeenCalled())
+      const [url, init] = fetch.mock.calls.at(-1)
+      expect(url).toMatch(/\/feedback$/)
+      expect(init.method).toBe('POST')
+      expect(JSON.parse(init.body)).toMatchObject({ message: 'Search froze after saving', page: 'settings', device: 'desktop' })
+      expect(await screen.findByText(/thanks/i)).toBeInTheDocument()
+    })
+
+    it('keeps the message and says so when sending fails', async () => {
+      fetch.mockResolvedValue(new Response('{}', { status: 500 }))
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      const box = await screen.findByRole('textbox', { name: /message/i })
+      fireEvent.change(box, { target: { value: 'It broke' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+      expect(await screen.findByText(/couldn.t send/i)).toBeInTheDocument()
+      expect(box).toHaveValue('It broke')
+    })
+
+    it('still links ideas on GitHub', async () => {
+      render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      expect(await screen.findByRole('link', { name: /github/i })).toHaveAttribute('href', 'https://github.com/toofanian/bummer/discussions')
+    })
+  })
+
   describe('streaming service (#433)', () => {
     it('offers to connect one when none is connected', () => {
       const onConnectService = vi.fn()
@@ -66,12 +103,6 @@ describe('SettingsPage', () => {
   it('has no Demo data section outside demo builds (#281)', () => {
     render(<SettingsPage onLogout={vi.fn()} session={null} />)
     expect(screen.queryByRole('heading', { name: 'Demo data' })).not.toBeInTheDocument()
-  })
-
-  it('has a GitHub Discussions link for feedback', () => {
-    render(<SettingsPage onLogout={vi.fn()} session={fakeSession} />)
-    const link = screen.getByRole('link', { name: /send feedback/i })
-    expect(link).toHaveAttribute('href', 'https://github.com/toofanian/bummer/discussions')
   })
 
   it('calls onLogout when Log Out is clicked', () => {
@@ -445,9 +476,7 @@ describe('SettingsPage', () => {
       expect(exp).toHaveAttribute('data-settings-tile')
       expect(exp).toHaveTextContent('Export library')
       expect(screen.getByRole('button', { name: 'Log out' })).toHaveAttribute('data-settings-tile')
-      const feedback = screen.getByRole('link', { name: /send feedback/i })
-      expect(feedback).toHaveAttribute('data-settings-tile')
-      expect(feedback).toHaveAttribute('target', '_blank')
+      expect(screen.getByRole('button', { name: /send feedback/i })).toHaveAttribute('data-settings-tile')
       expect(screen.queryByRole('button', { name: /^export$/i })).toBeNull()
     })
   })

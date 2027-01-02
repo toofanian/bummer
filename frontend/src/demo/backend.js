@@ -496,6 +496,12 @@ export function createDemoBackend({ storage = null, now = () => Date.now() } = {
       return ok({ status: 'ok' })
     }],
     ['DELETE', '/auth/account', () => { reset(); return ok({ deleted: true }) }],
+    // Settings → Send feedback (#512): kept in the demo, sent nowhere.
+    ['POST', '/feedback', (_, body) => {
+      if (!body?.message?.trim()) return error(422, 'message is empty')
+      ;(state.feedback ||= []).push({ ...body, created_at: iso(now()) })
+      return ok({ status: 'ok' })
+    }],
     ['GET', '/auth/apple-music/status', () => ok({ has_credentials: false })],
     ['GET', '/auth/apple-music/developer-token', () => error(503, 'Apple Music is not available in demo mode')],
     ['POST', '/auth/apple-music/token', () => error(503, 'Apple Music is not available in demo mode')],
