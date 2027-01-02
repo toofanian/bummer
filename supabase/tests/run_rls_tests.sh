@@ -45,4 +45,5 @@ done
 "${psql[@]}" -f "$here/limits_test.sql"
 "${psql[@]}" -f "$here/unique_names_test.sql"
 "${psql[@]}" -f "$here/usage_stats_test.sql"
+"${psql[@]}" -f "$here/delete_user_data_test.sql"
 echo "RLS tests passed"

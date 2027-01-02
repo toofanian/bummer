@@ -150,63 +150,54 @@ def test_spotify_status_requires_auth():
 # --- delete-account tests ---
 
 
-def test_delete_account_removes_user_data():
+def _delete_account_db():
+    db = MagicMock()
+    db.rpc.return_value.execute.return_value = MagicMock(data=None)
+    return db
+
+
+def test_delete_account_wipes_data_in_one_call_then_the_auth_user():
+    """#537: one database function deletes every row, all or nothing."""
     _override_current_user()
-    mock_db = MagicMock()
-    # table().delete().eq().execute() chain
-    mock_db.table.return_value.delete.return_value.eq.return_value.execute.return_value = MagicMock()
-    # auth.admin.delete_user
-    mock_db.auth.admin.delete_user.return_value = MagicMock()
+    db = _delete_account_db()
+    admin = MagicMock()
+    order = MagicMock()
+    order.attach_mock(db.rpc, "rpc")
+    order.attach_mock(admin.delete_user, "delete_user")
 
     with (
-        patch("routers.auth.get_service_db", return_value=mock_db),
-        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
+        patch("routers.auth.get_service_db", return_value=db),
+        patch("routers.auth.get_auth_admin", return_value=admin),
     ):
         response = client.delete("/auth/account")
 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
-
-    # Verify deletes happened across user-owned tables
-    called_tables = [call_args[0][0] for call_args in mock_db.table.call_args_list]
-    for t in [
-        "music_tokens",
-        "album_metadata",
-        "collection_albums",
-        "collections",
-        "library_cache",
-        "library_snapshots",
-        "play_history",
-        "profiles",
-    ]:
-        assert t in called_tables, f"expected delete on {t}, got {called_tables}"
-
-    # auth user itself must be deleted
-    mock_db.auth.admin.delete_user.assert_called_once_with("user-123")
+    db.rpc.assert_called_once_with("delete_user_data", {"target": "user-123"})
+    db.table.assert_not_called()  # no table-by-table deletes
+    admin.delete_user.assert_called_once_with("user-123")
+    assert [c[0] for c in order.mock_calls if c[0] in ("rpc", "delete_user")] == [
+        "rpc",
+        "delete_user",
+    ]
     _clear_overrides()
 
 
-def test_delete_account_only_deletes_own_user_rows():
+def test_delete_account_keeps_the_auth_user_if_data_deletion_fails():
+    """A failure leaves the account whole, so trying again starts clean."""
     _override_current_user()
-    mock_db = MagicMock()
-    mock_db.table.return_value.delete.return_value.eq.return_value.execute.return_value = MagicMock()
-    mock_db.auth.admin.delete_user.return_value = MagicMock()
+    db = _delete_account_db()
+    db.rpc.return_value.execute.side_effect = Exception("timeout")
+    admin = MagicMock()
 
     with (
-        patch("routers.auth.get_service_db", return_value=mock_db),
-        patch("routers.auth.get_auth_admin", return_value=mock_db.auth.admin),
+        patch("routers.auth.get_service_db", return_value=db),
+        patch("routers.auth.get_auth_admin", return_value=admin),
     ):
         response = client.delete("/auth/account")
 
-    assert response.status_code == 200
-    # Every delete().eq() call must filter by user_id = "user-123"
-    eq_calls = mock_db.table.return_value.delete.return_value.eq.call_args_list
-    assert len(eq_calls) > 0
-    for call_args in eq_calls:
-        # eq("user_id", "user-123") — or for profiles table eq("id", "user-123")
-        col, val = call_args[0][0], call_args[0][1]
-        assert val == "user-123"
-        assert col in ("user_id", "id")
+    assert response.status_code >= 500
+    admin.delete_user.assert_not_called()
     _clear_overrides()
 
 
@@ -355,8 +346,7 @@ def test_refresh_spotify_token_requires_auth():
 
 def test_delete_account_rate_limited():
     _override_current_user()
-    mock_db = MagicMock()
-    mock_db.table.return_value.delete.return_value.eq.return_value.execute.return_value = MagicMock()
+    mock_db = _delete_account_db()
     mock_db.auth.admin.delete_user.return_value = MagicMock()
 
     # Reset the limiter state so this test is deterministic regardless of
@@ -378,26 +368,14 @@ def test_delete_account_rate_limited():
     _clear_overrides()
 
 
-def test_delete_account_covers_every_table_with_user_id():
-    """Every public table with a user_id column is wiped on account deletion.
-
-    library_changes and deduped_albums reference auth.users without ON DELETE
-    CASCADE, so missing them made deleting the auth user fail (#238).
-    """
-    import re
+def test_account_data_deletion_covers_every_user_table():
+    """The table list lives in the database now (#537): delete_user_data
+    finds every public table with a user_id itself, and
+    supabase/tests/delete_user_data_test.sql fills and checks each one."""
     from pathlib import Path
 
-    from routers.auth import _USER_DATA_TABLES
-
-    migrations = Path(__file__).resolve().parents[2] / "supabase" / "migrations"
-    tables = set()
-    for f in migrations.glob("*.sql"):
-        sql = f.read_text()
-        for name, body in re.findall(
-            r"CREATE TABLE public\.(\w+) \((.*?)\n\);", sql, flags=re.S
-        ):
-            if re.search(r"^\s*user_id\s", body, flags=re.M):
-                tables.add(name)
-    assert {"library_changes", "deduped_albums", "tags"} <= tables
-    missing = tables - set(_USER_DATA_TABLES)
-    assert not missing, f"delete_account does not wipe {sorted(missing)}"
+    root = Path(__file__).resolve().parents[2] / "supabase"
+    migration = next(root.glob("migrations/*_delete_user_data.sql")).read_text()
+    assert "attname = 'user_id'" in migration
+    runner = (root / "tests" / "run_rls_tests.sh").read_text()
+    assert "delete_user_data_test.sql" in runner

@@ -148,27 +148,6 @@ def spotify_status(
     }
 
 
-# Tables that store per-user rows keyed by a `user_id` column.
-_USER_DATA_TABLES = (
-    "music_tokens",
-    "album_metadata",
-    "collection_albums",
-    "collections",
-    "library_cache",
-    "library_changes",
-    "library_snapshots",
-    "play_history",
-    "deduped_albums",
-    "label_aliases",
-    # Deleting tags also removes their collection_tags rows (ON DELETE CASCADE).
-    "tags",
-    "onboarding_progress",
-    "history_sync",
-    "history_gaps",
-    "user_albums",
-)
-
-
 @router.delete("/account")
 @limiter.limit("3/hour")
 def delete_account(
@@ -177,20 +156,13 @@ def delete_account(
 ):
     """Delete all data for the authenticated user and remove the auth user itself.
 
-    Wipes rows across every user-owned table, then deletes the Supabase auth
-    user. This is irreversible.
+    One database function (delete_user_data, #537) deletes every row the
+    account owns in a single transaction, so a failure leaves the account
+    whole and a retry starts clean. Only then is the Supabase auth user
+    deleted. This is irreversible.
     """
-    db = get_service_db()
     user_id = user["user_id"]
-
-    for table in _USER_DATA_TABLES:
-        db.table(table).delete().eq("user_id", user_id).execute()
+    get_service_db().rpc("delete_user_data", {"target": user_id}).execute()
     forget_spotify_token(user_id)
-
-    # profiles table uses `id` (PK = auth.users.id) rather than `user_id`
-    db.table("profiles").delete().eq("id", user_id).execute()
-
-    # Finally remove the Supabase auth user record itself
     get_auth_admin().delete_user(user_id)
-
     return {"status": "ok"}
