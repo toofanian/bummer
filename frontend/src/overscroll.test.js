@@ -19,8 +19,17 @@ describe('base styles', () => {
     expect(rootRule()[0]).toMatch(/overflow-x:\s*clip/)
   })
 
+  // Mouse and trackpad screens are the one exception (#377): there html stops
+  // scrolls from carrying on to a page the app is embedded in. Phones (coarse
+  // pointers, iOS standalone included) never get it.
+  const FINE = /@media \(pointer: fine\) \{ html \{ overscroll-behavior: none; \} \}/
+
+  it('stops overscroll on html only for mouse and trackpad screens (#377)', () => {
+    expect(css).toMatch(FINE)
+  })
+
   it('sets neither overscroll-behavior nor overflow-x on html or body (#201)', () => {
-    const rules = css.match(/(^|[\s,}])(html|body)(\s*,\s*(html|body))?\s*\{[^}]*\}/g) || []
+    const rules = css.replace(FINE, '').match(/(^|[\s,}])(html|body)(\s*,\s*(html|body))?\s*\{[^}]*\}/g) || []
     for (const rule of rules) {
       expect(rule).not.toMatch(/overscroll-behavior|overflow-x/)
     }

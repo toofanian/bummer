@@ -135,6 +135,13 @@
     background-repeat: no-repeat;
   }
 
+  /* Exception for mouse and trackpad screens only (never the phone, see
+     above): a scroll over something that doesn't scroll itself (a Home
+     column heading, the side rail, the player) went on to whatever holds
+     the app. In an embed (the app map's desktop frame) that moved the whole
+     app up and left it there (#377). */
+  @media (pointer: fine) { html { overscroll-behavior: none; } }
+
   #root {
     height: var(--app-height);
     display: flex;
